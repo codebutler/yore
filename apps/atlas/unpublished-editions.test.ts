@@ -1,0 +1,158 @@
+// The phase 1 editions (1999, 2002, 2003, 2005) before their discs are
+// published, end to end: the real registry rows go through the real channel
+// resolver with no latest.json on the host (404), become catalog rows, and
+// feed the one disc-status holder every Atlas surface reads. From there the
+// edition in effect, a trip's written edition (fail closed), the edition card,
+// the timeline's ticks and Play must all treat them as not there (plan ruling
+// 10, amended: the PR may merge before publishing).
+
+import { expect, test } from "bun:test";
+import { getPackage } from "../../sdk/system/packages/internal/registry.ts";
+import { resolvePackageEntry } from "../../sdk/system/packages/internal/channel.ts";
+import { EDITIONS } from "./catalog.ts";
+import { createDiscStatuses, type CatalogRow } from "./disc-status.ts";
+import { editionInEffect, shownEdition } from "./map-choice.ts";
+import { discPlayable, playableYears, playYears } from "./play.ts";
+import { editionCard, timelineMarks } from "./timeline.ts";
+import { encodeMap } from "./trip-file.ts";
+
+const NEW = ["atlas-1999", "atlas-2002", "atlas-2003", "atlas-2005"];
+/** What the host publishes today: a latest.json for the three old years. */
+const LATEST: Record<string, { version: number; bytes: number }> = {
+  "atlas-1992": { version: 5, bytes: 2_321_285_120 },
+  "atlas-2000": { version: 3, bytes: 2_319_384_576 },
+  "atlas-2006": { version: 3, bytes: 2_780_233_728 },
+};
+
+/** The host: latest.json for a published channel, 404 for the rest. */
+const host = ((url: string): Promise<Response> => {
+  const id = /packages\/([^/]+)\/latest\.json$/.exec(url)?.[1] ?? "";
+  const live = LATEST[id];
+  if (!live) return Promise.resolve(new Response("Not found", { status: 404 }));
+  return Promise.resolve(
+    Response.json({
+      version: live.version,
+      image: {
+        url: `https://example.invalid/${id}.iso`,
+        bytes: live.bytes,
+        sha256: "ab".repeat(32),
+      },
+    }),
+  );
+}) as typeof fetch;
+
+/** The package catalog as `packages()` builds it: each channel row resolved,
+ *  then its state from the installed disc's recorded version (status.ts). */
+async function catalog(installed: Record<string, number>): Promise<CatalogRow[]> {
+  return Promise.all(
+    EDITIONS.map(async (e) => {
+      const entry = await resolvePackageEntry(e.id, {
+        getPackage,
+        fetchImpl: host,
+        stat: () => Promise.resolve(null),
+      });
+      const rec = installed[e.id];
+      const state = rec === undefined ? "missing" : rec === entry.version ? "current" : "stale";
+      return { id: e.id, state, bytes: entry.bytes, unavailableReason: null };
+    }),
+  );
+}
+
+test("unpublished phase 1 editions never take effect, are never written, and never play", async () => {
+  // 1992, 2000 and 2006 installed at their live versions.
+  const rows = await catalog({ "atlas-1992": 5, "atlas-2000": 3, "atlas-2006": 3 });
+  for (const id of NEW)
+    expect(rows.find((r) => r.id === id)).toMatchObject({ state: "missing", bytes: 0 });
+
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  const discs = createDiscStatuses({
+    ids: EDITIONS.map((e) => e.id),
+    list: async () => {
+      await gate;
+      return rows;
+    },
+  });
+
+  // Before the catalog answers, a trip written at 2003 records no disc edition.
+  expect(encodeMap({ map: "year", year: 2003 }, discs.publishedForWrite).edition).toBe("base");
+  release();
+  await discs.loaded;
+
+  for (const id of NEW) {
+    expect(discs.published(id)).toBe(false);
+    expect(discs.publishedForWrite(id)).toBe(false);
+  }
+  // The edition in effect at 2003 is 2000, and the map shows it.
+  const at2003 = { map: "year", year: 2003 } as const;
+  expect(editionInEffect(at2003, discs.published)).toBe("atlas-2000");
+  expect(shownEdition(at2003, (id) => discs.current(id), discs.published)).toBe("atlas-2000");
+  // A trip written at 2003 records the 2000 Edition.
+  expect(encodeMap(at2003, discs.publishedForWrite)).toEqual({
+    map: "year",
+    year: 2003,
+    edition: "atlas-2000",
+    mapEdition: "atlas-2000",
+  });
+  // 2005 is in effect from 2005 on only once published: 2005 shows 2000 too.
+  expect(editionInEffect({ map: "year", year: 2005 }, discs.published)).toBe("atlas-2000");
+
+  // The card for each new year's slot says it is not published, offers no
+  // Install for it, and describes the edition that is shown instead.
+  for (const year of [1999, 2002, 2003, 2005]) {
+    const card = editionCard({ map: "year", year }, (id) => discs.status(id));
+    const before = year === 1999 ? "1992" : "2000";
+    expect(card).toMatchObject({
+      heading: `${before} Edition — TIGER/Line ${before} (Census)`,
+      cursor: `${String(year)} Edition — not published yet; showing the ${before} Edition`,
+      size: "Installed",
+      action: null,
+    });
+  }
+  // 2005 keeps the First Edition's reason as its note even while unpublished.
+  expect(editionCard({ map: "year", year: 2005 }, (id) => discs.status(id)).note).toBe(
+    "The 2005 First Edition survives only in a research archive that needs an account.",
+  );
+
+  // Ticks: the new years are hollow, the installed ones solid, 2005 not hatched.
+  const marks = timelineMarks((id) => {
+    const st = discs.status(id)?.state;
+    return st === "current" || st === "stale";
+  });
+  for (const y of [1999, 2002, 2003, 2005])
+    expect(marks.filter((m) => m.value === y && m.tone !== "none")).toEqual([
+      { value: y, tone: "hollow", pageStop: true },
+    ]);
+  for (const y of [1992, 2000, 2006])
+    expect(marks.find((m) => m.value === y && m.tone !== "none")?.tone).toBe("solid");
+
+  // Play steps only the published, installed years.
+  const playable = discPlayable(discs);
+  expect(playableYears(playable, "streets")).toEqual([1992, 2000, 2006]);
+  expect(playYears(playable, "streets", 1992)).toEqual([2000, 2006]);
+});
+
+test("nothing published and nothing installed: the slot reads Not published yet, no Install", async () => {
+  const offline = (() => Promise.reject(new Error("offline"))) as typeof fetch;
+  const rows = await Promise.all(
+    EDITIONS.map(async (e): Promise<CatalogRow> => {
+      const entry = await resolvePackageEntry(e.id, { getPackage, fetchImpl: offline });
+      return { id: e.id, state: "missing", bytes: entry.bytes, unavailableReason: null };
+    }),
+  );
+  const discs = createDiscStatuses({
+    ids: EDITIONS.map((e) => e.id),
+    list: () => Promise.resolve(rows),
+  });
+  await discs.loaded;
+  const card = editionCard({ map: "year", year: 2002 }, (id) => discs.status(id));
+  expect(card).toMatchObject({
+    heading: "No road map before 1992",
+    cursor: "2002 Edition — not published yet",
+    unavailable: "Not published yet",
+    action: null,
+  });
+  expect(shownEdition({ map: "year", year: 2002 }, () => false, discs.published)).toBe("none");
+});

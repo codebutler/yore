@@ -10,6 +10,7 @@ import {
 } from "../../sdk/platform/renderer/slider-scale.ts";
 import { sliderIntrinsicSize } from "../../sdk/platform/renderer/slider-defaults.ts";
 import { EDITIONS, MISSING_EDITIONS } from "./catalog.ts";
+import { tigerEditionYear } from "./editions.ts";
 import { discPublished, type DiscStatus } from "./layers.ts";
 import { editionInEffect, type MapChoice } from "./map-choice.ts";
 import { encodeMap } from "./trip-file.ts";
@@ -50,14 +51,14 @@ const PLANNED_SLOTS = timelineSlots(
   [{ year: 1990 }, { year: 1994 }],
 );
 
-test("phase 0 slots and a scale that starts at 1790 and ends at 2025", () => {
+test("phase 1 slots and a scale that starts at 1790 and ends at 2025", () => {
   expect(timelineSlots(EDITIONS, MISSING_EDITIONS)).toEqual([
-    1980, 1990, 1992, 1994, 1995, 1997, 1998, 2000, 2004, 2005, 2006, 2025,
+    1980, 1990, 1992, 1994, 1995, 1997, 1998, 1999, 2000, 2002, 2003, 2004, 2005, 2006, 2025,
   ]);
   const s = timelineScale(timelineSlots(EDITIONS, MISSING_EDITIONS));
   expect(s[0]).toEqual({ from: 1790, to: 1980, share: 0.2 });
   expect(s.at(-1)?.to).toBe(2025);
-  expect(s).toHaveLength(12);
+  expect(s).toHaveLength(15);
 });
 
 test("the toolkit accepts both scales", () => {
@@ -93,9 +94,12 @@ test("cards at the edges and holes", () => {
     size: "4.5 GB",
     note: "Hawaii is drawn as filed and may sit a little off.",
   });
-  expect(editionCard({ map: "year", year: 2005 }, missingAll).cursor).toBe(
-    "2005 First Edition. The 2005 First Edition survives only in a research archive that needs an account.",
-  );
+  // 2005 has its Second Edition; the First Edition's reason is the card's note.
+  expect(editionCard({ map: "year", year: 2005 }, missingAll)).toMatchObject({
+    heading: "2005 Edition — TIGER/Line 2005 Second Edition (Census)",
+    cursor: null,
+    note: "The 2005 First Edition survives only in a research archive that needs an account.",
+  });
   expect(editionCard({ map: "year", year: 2025 }, missingAll)).toMatchObject({
     heading: "2006 Edition — TIGER/Line 2006 Second Edition (Census)",
     cursor: "2025 — no edition that year; showing the 2006 Edition",
@@ -118,18 +122,18 @@ test("nothing published: no edition takes effect and the card says so", () => {
   });
 });
 
-/** Only the 2006 Edition is unpublished. */
-const only2006Unpublished = (id: string): DiscStatus =>
-  id === "atlas-2006" ? { state: "missing", bytes: 0 } : missingAll();
+/** Every edition after 2000 is unpublished. */
+const after2000Unpublished = (id: string): DiscStatus =>
+  (tigerEditionYear(id) ?? 0) > 2000 ? { state: "missing", bytes: 0 } : missingAll();
 
-test("an unpublished edition never takes effect: its year shows the one before it", () => {
-  expect(editionCard({ map: "year", year: 2006 }, only2006Unpublished)).toMatchObject({
+test("unpublished editions never take effect: their years show the one before", () => {
+  expect(editionCard({ map: "year", year: 2006 }, after2000Unpublished)).toMatchObject({
     heading: "2000 Edition — TIGER/Line 2000 (Census)",
     cursor: "2006 Edition — not published yet; showing the 2000 Edition",
     action: "Install",
     unavailable: null,
   });
-  const published = (id: string) => discPublished(only2006Unpublished(id));
+  const published = (id: string) => discPublished(after2000Unpublished(id));
   expect(editionInEffect({ map: "year", year: 2010 }, published)).toBe("atlas-2000");
   expect(encodeMap({ map: "year", year: 2006 }, published)).toEqual({
     map: "year",
@@ -218,9 +222,13 @@ test("marks: installed solid, not installed hollow, gaps hatched, labels none", 
     { value: 1995, tone: "hatched", pageStop: false },
     { value: 1997, tone: "hatched", pageStop: false },
     { value: 1998, tone: "hatched", pageStop: false },
+    { value: 1999, tone: "hollow", pageStop: true },
     { value: 2000, tone: "hollow", pageStop: true },
+    { value: 2002, tone: "hollow", pageStop: true },
+    { value: 2003, tone: "hollow", pageStop: true },
     { value: 2004, tone: "hatched", pageStop: false },
-    { value: 2005, tone: "hatched", pageStop: false },
+    // 2005's Second Edition is a tick; its missing First Edition adds no hatch.
+    { value: 2005, tone: "hollow", pageStop: true },
     { value: 2006, tone: "hollow", pageStop: true },
   ]);
   expect(marks.filter((m) => m.tone === "none")).toEqual(

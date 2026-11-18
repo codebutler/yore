@@ -10,6 +10,8 @@
 
 import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import { EDITIONS, type EditionDetail } from "./catalog.ts";
+import type { DiscStatus } from "./layers.ts";
+import type { PublishedLookup } from "./map-choice.ts";
 
 /** How long Play holds each year once its route is on the map (ms). */
 export const PLAY_BEAT_MS = 1500;
@@ -23,6 +25,19 @@ export function playNote(year: number): string {
 /** Whether an edition can take part in Play: installed and current, routable
  *  (and its disc carries the routing data). The view supplies it. */
 export type Playable = (id: string) => boolean;
+
+/** The view's Playable over the disc statuses (disc-status.ts): installed
+ *  and current, published (an unpublished row never takes part, even when a
+ *  disc for it sits on this desktop), and not a disc built before routing. */
+export function discPlayable(discs: {
+  status(id: string): DiscStatus | null;
+  readonly published: PublishedLookup;
+}): Playable {
+  return (id) =>
+    discs.status(id)?.state === "current" &&
+    discs.published(id) &&
+    discs.status(id)?.directions !== false;
+}
 
 /** The years of the playable editions of `detail`, ascending. */
 export function playableYears(current: Playable, detail: EditionDetail): number[] {

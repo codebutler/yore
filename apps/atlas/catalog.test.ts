@@ -53,14 +53,16 @@ describe("the edition catalog", () => {
     }
   });
 
-  test("missing years ascend and never name a year that has an edition", () => {
+  test("missing years ascend; one that has an edition names the other edition", () => {
     let last = -Infinity;
     const years = new Set(EDITIONS.map((e) => e.year));
     for (const m of MISSING_EDITIONS) {
       expect(m.year).toBeGreaterThan(last);
-      expect(years.has(m.year)).toBe(false);
+      // 2005: the Second Edition is in the catalog, the First Edition is not.
+      if (years.has(m.year)) expect(m.label).toBe(`${String(m.year)} First Edition`);
       last = m.year;
     }
+    expect(MISSING_EDITIONS.filter((m) => years.has(m.year)).map((m) => m.year)).toEqual([2005]);
   });
 
   test("the catalog is frozen", () => {
@@ -71,12 +73,11 @@ describe("the edition catalog", () => {
     expect(Object.isFrozen(ROAD_ROWS)).toBe(true);
   });
 
-  test("the phase 0 rows", () => {
+  test("the TIGER/Line rows", () => {
     for (const e of EDITIONS)
       expect(e).toMatchObject({
         kind: "tiger-rt",
         publisher: "Census",
-        released: null,
         routable: true,
         addresses: true,
         detail: "streets",
@@ -97,8 +98,58 @@ describe("the edition catalog", () => {
       datum: "NAD83",
       note: null,
     });
+    for (const id of ["atlas-1992", "atlas-2000", "atlas-2006"])
+      expect(editionById(id)?.released).toBeNull();
     expect(editionById("atlas-1993")).toBeNull();
     expect(editionById("base")).toBeNull();
+  });
+
+  test("the phase 1 rows: released from each release's own documentation", () => {
+    const rows: [number, string, string][] = [
+      [1999, "TIGER/Line 1999", "Issued June 2000"],
+      [2002, "TIGER/Line 2002", "Issued January 2003"],
+      [2003, "TIGER/Line 2003", "Issued March 2004"],
+      [2005, "TIGER/Line 2005 Second Edition", "Issued May 2006"],
+    ];
+    for (const [year, source, released] of rows) {
+      expect(editionById(`atlas-${String(year)}`)).toEqual({
+        id: `atlas-${String(year)}`,
+        year,
+        label: `${String(year)} Edition`,
+        kind: "tiger-rt",
+        source,
+        publisher: "Census",
+        released,
+        datum: "NAD83",
+        routable: true,
+        addresses: true,
+        detail: "streets",
+        coverage: "Every county",
+        note: null,
+      });
+      const dictionary = JSON.parse(
+        readFileSync(
+          join(import.meta.dir, `../../scripts/atlas/tiger/dictionaries/${String(year)}.json`),
+          "utf8",
+        ),
+      ) as { source: { released: string } };
+      expect(released).toBe(dictionary.source.released);
+    }
+  });
+
+  test("the phase 1 registry rows wait for publishing (no seed disc)", () => {
+    for (const year of [1999, 2002, 2003, 2005])
+      expect(getPackage(`atlas-${String(year)}`)).toEqual({
+        pkgId: `atlas-${String(year)}`,
+        title: `Atlas USA ${String(year)}`,
+        isoName: `atlas-${String(year)}.iso`,
+        channel: true,
+        url: `https://pc-previews.eric-c6b.workers.dev/packages/atlas-${String(year)}/1.iso`,
+        bytes: 0,
+        sha256: "0".repeat(64),
+        version: 1,
+        volumeName: `Atlas Data ${String(year)}`,
+      });
   });
 
   test("the base maps and the road-less map", () => {
@@ -109,21 +160,24 @@ describe("the edition catalog", () => {
     ]);
   });
 
-  test("the derived lists keep their old values", () => {
-    expect(TIGER_EDITIONS).toEqual(["atlas-1992", "atlas-2000", "atlas-2006"]);
-    expect(ROAD_EDITIONS).toEqual(["base", "atlas-data", "atlas-1992", "atlas-2000", "atlas-2006"]);
-    expect(ROAD_ROWS.map((s) => s.id)).toEqual([
-      "base",
-      "atlas-data",
-      "atlas-2006",
-      "atlas-2000",
+  test("the derived lists name the seven editions", () => {
+    const seven = [
       "atlas-1992",
-    ]);
-    expect(ROAD_ROWS.slice(2).map((s) => [s.label, s.sub])).toEqual([
-      ["2006 Edition", "TIGER/Line"],
-      ["2000 Edition", "TIGER/Line"],
-      ["1992 Edition", "TIGER/Line"],
-    ]);
+      "atlas-1999",
+      "atlas-2000",
+      "atlas-2002",
+      "atlas-2003",
+      "atlas-2005",
+      "atlas-2006",
+    ];
+    expect(TIGER_EDITIONS).toEqual(seven);
+    expect(ROAD_EDITIONS).toEqual(["base", "atlas-data", ...seven]);
+    expect(ROAD_ROWS.map((s) => s.id)).toEqual(["base", "atlas-data", ...[...seven].reverse()]);
+    expect(ROAD_ROWS.slice(2).map((s) => [s.label, s.sub])).toEqual(
+      [1992, 1999, 2000, 2002, 2003, 2005, 2006]
+        .reverse()
+        .map((y) => [`${String(y)} Edition`, "TIGER/Line"]),
+    );
     expect(tigerEditionYear("atlas-2000")).toBe(2000);
   });
 });

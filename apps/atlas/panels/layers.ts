@@ -75,7 +75,9 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     }
     if (ticket !== refreshing) return;
     const next = new Map<string, DiscStatus>();
-    for (const p of rows) if (ids.has(p.id)) next.set(p.id, { state: p.state, bytes: p.bytes });
+    for (const p of rows)
+      if (ids.has(p.id))
+        next.set(p.id, { state: p.state, bytes: p.bytes, unavailableReason: p.unavailableReason });
     statuses.set(next);
     for (const s of ROAD_SOURCES as SourceRow[]) {
       const st = next.get(s.id);

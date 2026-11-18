@@ -1,0 +1,262 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../vendor/canvaskit/canvaskit.cjs";
+import { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
+import {
+  placeSliderLabels,
+  sliderMarkGeometry,
+  sliderScaleProblem,
+} from "../../sdk/platform/renderer/slider-scale.ts";
+import { sliderIntrinsicSize } from "../../sdk/platform/renderer/slider-defaults.ts";
+import { EDITIONS, MISSING_EDITIONS } from "./catalog.ts";
+import { discPublished, type DiscStatus } from "./layers.ts";
+import { editionInEffect } from "./map-choice.ts";
+import { encodeMap } from "./trip-file.ts";
+import {
+  AXIS_MAX,
+  AXIS_MIN,
+  LABEL_YEARS,
+  LAYERS_TRACK_PX,
+  editionCard,
+  slotWidthPx,
+  supportsLine,
+  timelineMarks,
+  timelineScale,
+  timelineSlots,
+} from "./timeline.ts";
+
+const range = (from: number, to: number): number[] =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+const PLANNED = [
+  1980,
+  1992,
+  1995,
+  1997,
+  1998,
+  1999,
+  2000,
+  2002,
+  2003,
+  2004,
+  2005,
+  2006,
+  ...range(2007, 2025),
+];
+const PLANNED_SLOTS = timelineSlots(
+  PLANNED.map((year) => ({ year })),
+  [{ year: 1990 }, { year: 1994 }],
+);
+
+test("phase 0 slots and a scale that starts at 1790 and ends at 2025", () => {
+  expect(timelineSlots(EDITIONS, MISSING_EDITIONS)).toEqual([
+    1980, 1990, 1992, 1994, 1995, 1997, 1998, 2000, 2004, 2005, 2006, 2025,
+  ]);
+  const s = timelineScale(timelineSlots(EDITIONS, MISSING_EDITIONS));
+  expect(s[0]).toEqual({ from: 1790, to: 1980, share: 0.2 });
+  expect(s.at(-1)?.to).toBe(2025);
+  expect(s).toHaveLength(12);
+});
+
+test("the toolkit accepts both scales", () => {
+  for (const slots of [timelineSlots(EDITIONS, MISSING_EDITIONS), PLANNED_SLOTS])
+    expect(sliderScaleProblem(timelineScale(slots), AXIS_MIN, AXIS_MAX)).toBeNull();
+});
+
+test("the full planned catalog keeps every slot at least 6 px on the Layers track", () => {
+  expect(PLANNED_SLOTS).toHaveLength(33);
+  expect(slotWidthPx(LAYERS_TRACK_PX, PLANNED_SLOTS)).toBeGreaterThanOrEqual(6);
+});
+
+const missingAll = (): DiscStatus => ({ state: "missing", bytes: 4_800_000_000 });
+
+test("cards at the edges and holes", () => {
+  expect(editionCard({ map: "year", year: 1790 }, missingAll)).toMatchObject({
+    heading: "No road map before 1992",
+    cursor: null,
+    action: null,
+    supports: null,
+  });
+  expect(editionCard({ map: "year", year: 1990 }, missingAll)).toMatchObject({
+    heading: "No road map before 1992",
+    cursor:
+      "1990. The first TIGER/Line files. A complete copy survives only in a research archive that needs an account; Atlas does not use logins.",
+    action: null,
+  });
+  expect(editionCard({ map: "year", year: 1993 }, missingAll)).toMatchObject({
+    heading: "1992 Edition — TIGER/Line 1992 (Census)",
+    cursor: "1993 — no edition that year; showing the 1992 Edition",
+    supports: "Streets, addresses and directions",
+    action: "Install",
+    size: "4.5 GB",
+    note: "Hawaii is drawn as filed and may sit a little off.",
+  });
+  expect(editionCard({ map: "year", year: 2005 }, missingAll).cursor).toBe(
+    "2005 First Edition. The 2005 First Edition survives only in a research archive that needs an account.",
+  );
+  expect(editionCard({ map: "year", year: 2025 }, missingAll)).toMatchObject({
+    heading: "2006 Edition — TIGER/Line 2006 Second Edition (Census)",
+    cursor: "2025 — no edition that year; showing the 2006 Edition",
+  });
+  expect(editionCard({ map: "year", year: 2000 }, missingAll)).toMatchObject({
+    heading: "2000 Edition — TIGER/Line 2000 (Census)",
+    cursor: null,
+    note: null,
+  });
+});
+
+test("nothing published: no edition takes effect and the card says so", () => {
+  const card = editionCard({ map: "year", year: 2006 }, () => ({ state: "missing", bytes: 0 }));
+  expect(card).toMatchObject({
+    heading: "No road map before 1992",
+    cursor: "2006 Edition — not published yet",
+    action: null,
+    unavailable: "Not published yet",
+    size: null,
+  });
+});
+
+/** Only the 2006 Edition is unpublished. */
+const only2006Unpublished = (id: string): DiscStatus =>
+  id === "atlas-2006" ? { state: "missing", bytes: 0 } : missingAll();
+
+test("an unpublished edition never takes effect: its year shows the one before it", () => {
+  expect(editionCard({ map: "year", year: 2006 }, only2006Unpublished)).toMatchObject({
+    heading: "2000 Edition — TIGER/Line 2000 (Census)",
+    cursor: "2006 Edition — not published yet; showing the 2000 Edition",
+    action: "Install",
+    unavailable: null,
+  });
+  const published = (id: string) => discPublished(only2006Unpublished(id));
+  expect(editionInEffect({ map: "year", year: 2010 }, published)).toBe("atlas-2000");
+  expect(encodeMap({ map: "year", year: 2006 }, published)).toEqual({
+    map: "year",
+    year: 2006,
+    edition: "atlas-2000",
+    mapEdition: "atlas-2000",
+  });
+});
+
+test("the published lookup: unknown and unavailable count as published", () => {
+  expect(discPublished(null)).toBe(true);
+  expect(discPublished({ state: "unavailable", bytes: 0 })).toBe(true);
+  expect(discPublished({ state: "missing", bytes: 0 })).toBe(false);
+  expect(discPublished({ state: "missing", bytes: 10 })).toBe(true);
+  expect(discPublished({ state: "current", bytes: 0 })).toBe(true);
+});
+
+test("installed, stale, unavailable and unknown discs", () => {
+  const card = (st: DiscStatus | null) => editionCard({ map: "year", year: 2000 }, () => st);
+  expect(card({ state: "current", bytes: 1 })).toMatchObject({ size: "Installed", action: null });
+  expect(card({ state: "stale", bytes: 1 })).toMatchObject({
+    size: "Update available",
+    action: "Update",
+  });
+  expect(card({ state: "current", bytes: 1, directions: false }).supports).toBe(
+    "Streets; directions use the built-in highways",
+  );
+  expect(
+    card({ state: "unavailable", bytes: 1, unavailableReason: "Needs more storage." }),
+  ).toMatchObject({ action: null, unavailable: "Needs more storage." });
+  expect(card(null)).toMatchObject({ size: null, action: null, unavailable: null });
+});
+
+test("base and Detailed cards", () => {
+  expect(editionCard({ map: "base", year: 1993 }, missingAll)).toEqual({
+    heading: "Built-in highways — Natural Earth",
+    cursor: null,
+    supports: "Highways and directions",
+    size: "On disk",
+    action: null,
+    unavailable: null,
+    note: null,
+  });
+  expect(
+    editionCard({ map: "detailed", year: 1993 }, () => ({ state: "missing", bytes: 41 * 2 ** 20 })),
+  ).toMatchObject({ heading: "Detailed — Natural Earth", size: "41 MB", action: "Install" });
+});
+
+test("supports lines", () => {
+  const e = EDITIONS[0];
+  if (!e) throw new Error("no edition");
+  expect(supportsLine(e)).toBe("Streets, addresses and directions");
+  expect(supportsLine({ ...e, detail: "major", addresses: false })).toBe(
+    "Major roads only, with directions",
+  );
+  expect(supportsLine({ ...e, routable: false })).toBe("Streets, addresses, no directions");
+  expect(supportsLine(e, false)).toBe("Streets; directions use the built-in highways");
+});
+
+test("marks: installed solid, not installed hollow, gaps hatched, labels none", () => {
+  const marks = timelineMarks((id) => id === "atlas-1992");
+  expect(marks.filter((m) => m.tone !== "none")).toEqual([
+    { value: 1990, tone: "hatched", pageStop: false },
+    { value: 1992, tone: "solid", pageStop: true },
+    { value: 1994, tone: "hatched", pageStop: false },
+    { value: 1995, tone: "hatched", pageStop: false },
+    { value: 1997, tone: "hatched", pageStop: false },
+    { value: 1998, tone: "hatched", pageStop: false },
+    { value: 2000, tone: "hollow", pageStop: true },
+    { value: 2004, tone: "hatched", pageStop: false },
+    { value: 2005, tone: "hatched", pageStop: false },
+    { value: 2006, tone: "hollow", pageStop: true },
+  ]);
+  expect(marks.filter((m) => m.tone === "none")).toEqual(
+    LABEL_YEARS.map((y) => ({ value: y, tone: "none", label: String(y), pageStop: false })),
+  );
+  const values = marks.map((m) => m.value);
+  expect(values).toEqual(values.slice().sort((a, b) => a - b));
+});
+
+// The labels the Slider actually draws on the Layers track, measured in the UI
+// face (VT323, 11 px) by the Skia text engine.
+const kit = await init({
+  locateFile: (name: string) =>
+    fileURLToPath(new URL(`../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+
+function drawnLabels(slots: readonly number[]): string[] {
+  const text = new SkiaText(kit, { ui: face });
+  try {
+    const marks = timelineMarks(() => false);
+    const height = sliderIntrinsicSize("horizontal", marks).height;
+    const rect = {
+      left: 0,
+      top: 0,
+      width: LAYERS_TRACK_PX,
+      height,
+      right: LAYERS_TRACK_PX,
+      bottom: height,
+    };
+    const placed = sliderMarkGeometry(
+      rect,
+      { min: AXIS_MIN, max: AXIS_MAX },
+      timelineScale(slots),
+      marks,
+      "horizontal",
+    );
+    return placeSliderLabels(
+      rect,
+      placed,
+      "horizontal",
+      (s) =>
+        text.measure(s, { family: "ui", size: 11, lineHeight: { unit: "px", value: 14 } }).width,
+    ).map((l) => l.text);
+  } finally {
+    text.dispose();
+  }
+}
+
+test("1980 is drawn on the Layers track (phase 0 and the full catalog)", () => {
+  // 1850 sits too close to 1790, 1990 to 1980 — skipped by the shared rule.
+  expect(drawnLabels(timelineSlots(EDITIONS, MISSING_EDITIONS))).toEqual([
+    "1790",
+    "1980",
+    "2000",
+    "2010",
+  ]);
+  expect(drawnLabels(PLANNED_SLOTS)).toEqual(["1790", "1980", "2000", "2010", "2020"]);
+});

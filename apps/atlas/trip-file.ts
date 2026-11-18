@@ -10,7 +10,13 @@
 
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { isRoadEdition } from "./editions.ts";
-import { choiceFromEdition, editionInEffect, parseChoice, type MapChoice } from "./map-choice.ts";
+import {
+  choiceFromEdition,
+  editionInEffect,
+  parseChoice,
+  type MapChoice,
+  type PublishedLookup,
+} from "./map-choice.ts";
 import type { RouteOptions } from "./router.ts";
 import type { StopSource } from "./stops.ts";
 import { TRIP_RANGES, type ResolvedStop, type TripSettings } from "./trip.ts";
@@ -320,23 +326,29 @@ function withoutId(item: { readonly id: string }): JsonValue {
 
 /** A map choice as a trip's four map keys: `map` and `year`, plus `edition`
  *  (the edition in effect, "base" when none) for older Atlases, and
- *  `mapEdition`, the same id, so an older Atlas's rewrite of `edition` shows. */
-export function encodeMap(map: MapChoice): {
+ *  `mapEdition`, the same id, so an older Atlas's rewrite of `edition` shows.
+ *  `published` is the edition card's lookup (layers.ts `discPublished`), so
+ *  an unpublished edition is never written as the one in effect. */
+export function encodeMap(
+  map: MapChoice,
+  published?: PublishedLookup,
+): {
   map: string;
   year: number;
   edition: string;
   mapEdition: string;
 } {
-  const edition = editionInEffect(map) ?? "base";
+  const edition = editionInEffect(map, published) ?? "base";
   return { map: map.map, year: map.year, edition, mapEdition: edition };
 }
 
-/** The trip as the flat object that is written to disk. */
-export function encodeTrip(trip: Trip): { [key: string]: JsonValue } {
+/** The trip as the flat object that is written to disk (`published` as for
+ *  `encodeMap`). */
+export function encodeTrip(trip: Trip, published?: PublishedLookup): { [key: string]: JsonValue } {
   const out: { [key: string]: JsonValue } = {
     format: TRIP_FORMAT,
     version: TRIP_VERSION,
-    ...encodeMap(trip.map),
+    ...encodeMap(trip.map, published),
     stops: trip.stops.map((s) => ({ ...s })) as unknown as JsonValue,
     roundTrip: trip.roundTrip,
     options: { ...trip.options },

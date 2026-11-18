@@ -13,7 +13,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
 import { atIndex, must } from "../../../apps/atlas/must.ts";
 import { chainId } from "../../../apps/atlas/tiger/codec.ts";
 import type { RouteOptions } from "../../../apps/atlas/router.ts";
@@ -26,10 +25,9 @@ import {
   stopWindow,
 } from "../../../apps/atlas/tiger/graph-router.ts";
 import { streetTileReader } from "../../../apps/atlas/tiger/street-routing.ts";
-import { openStreetStore, type StreetClass } from "../../../apps/atlas/tiger/streets.ts";
-import { parseIso, type IsoNode } from "../../../sdk/system/files/internal/iso9660.ts";
+import { openStreetStore } from "../../../apps/atlas/tiger/streets.ts";
 import { midpoint, samplePairs } from "./oracle.ts";
-import { tigerFilesFromIso } from "./stitch-timing.ts";
+import { tigerFilesFromIso } from "./iso-files.ts";
 import type { PlanRequest } from "../../../apps/atlas/route-plan.ts";
 import { DEFAULT_TRIP } from "../../../apps/atlas/trip.ts";
 import { openTigerSource, planTiger } from "../../../apps/atlas/tiger/plan.ts";
@@ -64,7 +62,7 @@ interface Parity {
   crossStreet: Record<Objective, number[]>;
   /** Street metres over legacy metres, − 1, for pairs driving the same chains. */
   sameDrift: Record<Objective, number[]>;
-  /** Shortest pairs whose street route is longer, in street cm, than the legacy sequence. */
+  /** Pairs (either objective) whose street route is longer, in street cm, than the legacy sequence. */
   streetWorse: string[];
 }
 
@@ -146,7 +144,10 @@ async function runParity(v: 1992 | 2006): Promise<Parity> {
       // sequence costed in the other format's lengths.
       const cs = sum(streetCm, xs) / sum(streetCm, ys) - 1;
       const cl = sum(legacyCm, ys) / sum(legacyCm, xs) - 1;
-      if (obj === "shortest" && cs < -1e-9) out.streetWorse.push(`${tag}: ${String(cs)}`);
+      // Never longer in its own lengths: the definition for Shortest; for
+      // Quickest (whose objective is seconds) it held on every pair measured,
+      // so it is asserted too and would flag a regression.
+      if (cs < -1e-9) out.streetWorse.push(`${tag}: ${String(cs)}`);
       out.crossLegacy[obj].push(cl);
       out.crossStreet[obj].push(cs);
       if (excess <= CLOSE) out.close++;
@@ -197,30 +198,15 @@ describe("street format against today's, Middlesex", () => {
     }, 300_000);
 });
 
-/** A file off a built disc. */
-function isoFile(iso: Uint8Array, root: IsoNode, path: string): Uint8Array {
-  let node: IsoNode = root;
-  for (const part of path.split("/").filter(Boolean)) {
-    const next = node.children?.find((c) => c.name === part);
-    if (!next) throw new Error(`${path}: not on the disc`);
-    node = next;
-  }
-  return iso.subarray(node.lba * 2048, node.lba * 2048 + node.size);
-}
-
 describe("the CT 1992 street disc's absent-but-reached tiles", () => {
   test("are read through their neighbours, and never budgeted as 0", async () => {
     const iso = new Uint8Array(
       readFileSync(join(import.meta.dir, "../../../test-fixtures/atlas-1992-ct-street.iso")),
     );
-    const { root } = await parseIso(iso);
-    const meta = JSON.parse(gunzipSync(isoFile(iso, root, "/meta.json")).toString()) as {
-      tiger: { streets: string; classes: StreetClass[] };
-    };
-    const store = await openStreetStore(
-      new Blob([isoFile(iso, root, meta.tiger.streets).slice()]),
-      meta.tiger.classes,
-    );
+    const files = await tigerFilesFromIso(iso);
+    if (files.format !== "street") throw new Error("not a street disc");
+    const store = await openStreetStore(files.streets, files.classes);
+    const classes = files.classes;
     const r = streetTileReader(store);
     // Every routable chain of the W, S and SW tiles whose bbox touches (tx, ty),
     // read straight from their geometry.
@@ -235,7 +221,7 @@ describe("the CT 1992 street disc's absent-but-reached tiles", () => {
         if (k < 0) continue;
         const g = await store.geometry(k);
         for (let i = 0; i < store.entry(k).chains; i++) {
-          if (meta.tiger.classes[atIndex(g.classIdx, i)]?.[1] == null) continue;
+          if (classes[atIndex(g.classIdx, i)]?.[1] == null) continue;
           let w = Infinity;
           let s = Infinity;
           let e = -Infinity;

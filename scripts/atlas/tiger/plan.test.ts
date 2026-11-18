@@ -7,9 +7,8 @@ import { required as requiredFixtureValue } from "../../../sdk/std/testing/requi
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
-import { parseIso, type IsoNode } from "../../../sdk/system/files/internal/iso9660.ts";
-import type { TigerFiles } from "../../../apps/atlas/data-source.ts";
+import { tigerFilesFromIso } from "./iso-files.ts";
+import type { TigerFiles } from "../../../apps/atlas/tiger-files.ts";
 import { bearingDeg, TOWARD_DEGREES, type Step } from "../../../apps/atlas/itinerary.ts";
 import type { PlanRequest } from "../../../apps/atlas/route-plan.ts";
 import { DEFAULT_TRIP } from "../../../apps/atlas/trip.ts";
@@ -35,38 +34,10 @@ const OLD_SAYBROOK = { lon: -72.3762, lat: 41.2918, label: "Old Saybrook" };
 const MI = 1609.344;
 
 /** The disc's routing, place and address files as Blobs (as the worker gets them). */
-async function fixtureFiles(): Promise<TigerFiles> {
-  const iso = new Uint8Array(
-    readFileSync(join(import.meta.dir, "../../../test-fixtures/atlas-1992-ct.iso")),
+function fixtureFiles(): Promise<TigerFiles> {
+  return tigerFilesFromIso(
+    new Uint8Array(readFileSync(join(import.meta.dir, "../../../test-fixtures/atlas-1992-ct.iso"))),
   );
-  const { root } = await parseIso(iso);
-  const file = (path: string): Uint8Array => {
-    let node: IsoNode = root;
-    for (const part of path.split("/").filter(Boolean)) {
-      const next = node.children?.find((c) => c.name === part);
-      if (!next) throw new Error(`${path}: not on the disc`);
-      node = next;
-    }
-    return iso.subarray(node.lba * 2048, node.lba * 2048 + node.size);
-  };
-  const blob = (path: string) => new Blob([file(path).slice()]);
-  const meta = JSON.parse(gunzipSync(file("/meta.json")).toString()) as {
-    tiger: { year: number; states: string[] } & Record<
-      "graph" | "graphGeom" | "local" | "places" | "highways" | "address",
-      string
-    >;
-  };
-  const t = meta.tiger;
-  return {
-    format: "pmtiles",
-    year: t.year,
-    graph: blob(t.graph),
-    graphGeom: blob(t.graphGeom),
-    local: blob(t.local),
-    places: blob(t.places),
-    highways: blob(t.highways),
-    address: Object.fromEntries(t.states.map((st) => [st, blob(t.address.replace("{ss}", st))])),
-  };
 }
 
 const req = (

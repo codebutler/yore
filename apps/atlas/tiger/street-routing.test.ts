@@ -278,6 +278,27 @@ describe("streetTileReader on a hand-made store", () => {
     expect(x.identities).toBe(y.identities);
   });
 
+  test("a routable chain reaching a tile only through its south-west neighbour", async () => {
+    // Home (TX, TY); runs north-east into (TX+1, TY+1). Neither (TX+1, TY)
+    // nor (TX, TY+1) nor (TX+1, TY+1) is in the directory.
+    const diag = chain(9, [at(TX, TY, 2400, 2400), at(TX + 1, TY + 1, 100, 100)]);
+    const { store, idOf } = await handStore([
+      { tx: TX, ty: TY, chains: [diag], reachE: 1, reachN: 1 },
+    ]);
+    const r = streetTileReader(store);
+    const D = must(idOf.get(9), "diag");
+    for (const [x, y] of [
+      [TX + 1, TY + 1],
+      [TX + 1, TY],
+      [TX, TY + 1],
+    ] as const) {
+      expect(store.find(x, y)).toBe(-1);
+      expect((await r.tile(x, y)).map((c) => c.tlid)).toEqual([D]);
+    }
+    const home = store.entry(store.find(TX, TY));
+    expect(r.bytes(TX + 1, TY + 1)).toBe(streetTileCost(home.length, home.chains));
+  });
+
   test("a home cache too small for two tiles still gives every tile", async () => {
     const { store, idOf } = await make();
     const r = streetTileReader(store, 64, 1);

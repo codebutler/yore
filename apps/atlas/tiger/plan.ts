@@ -23,7 +23,7 @@
 // of the map reaches nothing else fails "unroutable".
 
 import { atIndex, must } from "../must.ts";
-import type { TigerFiles } from "../data-source.ts";
+import type { TigerFiles } from "../tiger-files.ts";
 import { buildItinerary, TIGER_SCALE, type City, type ItineraryContext } from "../itinerary.ts";
 import {
   EMPTY_ITINERARY,

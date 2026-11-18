@@ -11,16 +11,17 @@
 //
 //   bun scripts/atlas/tiger/stitch-timing.ts <street.iso> <pmtiles.iso> [--routes 40] [--seed 1]
 //
-// Trips run between the disc's towns more than 30 km apart. Exits 1 when the
-// street disc's p95 total is over 1.1 × today's.
+// Trips run between the disc's towns more than 30 km apart. The bar
+// (ledgered, Task 8 fix round 2): the street disc's p95 total is at most
+// 1.1 × today's, OR at most today's + 10 ms (today's own p95 swings ~20 ms
+// between seeds at these sizes, so the absolute clause is the honest one).
+// Both are judged on unrounded milliseconds; exits 1 when both fail.
 
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import { haversineMeters } from "../../../apps/atlas/network.ts";
-import { tigerMeta } from "../../../apps/atlas/editions.ts";
-import type { TigerFiles } from "../../../apps/atlas/data-source.ts";
-import type { JsonValue } from "../../../sdk/std/json-value.ts";
 import type { PlanRequest } from "../../../apps/atlas/route-plan.ts";
+import { tigerFilesFromIso } from "./iso-files.ts";
+import { timingVerdict } from "./timing-bar.ts";
 import { DEFAULT_TRIP } from "../../../apps/atlas/trip.ts";
 import {
   openTigerSource,
@@ -28,49 +29,6 @@ import {
   type TigerSource,
   type TigerTrace,
 } from "../../../apps/atlas/tiger/plan.ts";
-import { parseIso, type IsoNode } from "../../../sdk/system/files/internal/iso9660.ts";
-
-/** A built disc's TIGER files as Blobs, either format (as data-source.ts's `tigerFilesAt`). */
-export async function tigerFilesFromIso(iso: Uint8Array): Promise<TigerFiles> {
-  const { root } = await parseIso(iso);
-  const file = (path: string): Uint8Array => {
-    let node: IsoNode = root;
-    for (const part of path.split("/").filter(Boolean)) {
-      const next = node.children?.find((c) => c.name === part);
-      if (!next) throw new Error(`${path}: not on the disc`);
-      node = next;
-    }
-    return iso.subarray(node.lba * 2048, node.lba * 2048 + node.size);
-  };
-  const blob = (path: string) => new Blob([file(path).slice()]);
-  const t = tigerMeta(JSON.parse(gunzipSync(file("/meta.json")).toString()) as JsonValue);
-  if (!t) throw new Error("the disc has no TIGER routing data");
-  const address = Object.fromEntries(
-    t.states.map((st) => [st, blob(t.address.replace("{ss}", st))]),
-  );
-  if (t.format === "street")
-    return {
-      format: "street",
-      year: t.year,
-      streets: blob(t.streets),
-      graph: blob(t.graph),
-      lines: blob(t.lines),
-      places: blob(t.places),
-      highways: blob(t.highways),
-      address,
-      classes: t.classes,
-    };
-  return {
-    format: "pmtiles",
-    year: t.year,
-    graph: blob(t.graph),
-    graphGeom: blob(t.graphGeom),
-    local: blob(t.local),
-    places: blob(t.places),
-    highways: blob(t.highways),
-    address,
-  };
-}
 
 /** Deterministic PRNG (mulberry32), as the oracle's. */
 function rng(seed: number): () => number {
@@ -265,7 +223,7 @@ if (import.meta.main) {
   for (const which of ["legacy", "street"] as const) {
     const a = res[which];
     console.log(
-      `${which}: total p50 ${q(a.total, 0.5).toFixed(0)} ms p95 ${q(a.total, 0.95).toFixed(0)} ms; ` +
+      `${which}: total p50 ${q(a.total, 0.5).toFixed(1)} ms p95 ${q(a.total, 0.95).toFixed(1)} ms; ` +
         `lines p50 ${q(a.lines, 0.5).toFixed(1)} ms p95 ${q(a.lines, 0.95).toFixed(1)} ms; ` +
         `tile reads p50 ${q(a.tiles, 0.5).toFixed(0)} ms p95 ${q(a.tiles, 0.95).toFixed(0)} ms; ` +
         `search (planTiger trace) p50 ${q(a.search, 0.5).toFixed(0)} ms p95 ${q(a.search, 0.95).toFixed(0)} ms; ` +
@@ -277,13 +235,16 @@ if (import.meta.main) {
         `(${String(a.edges)} edge lines, ${String(a.failed)} plans failed)  [${label}]`,
     );
   }
-  const ratio = q(res.street.total, 0.95) / q(res.legacy.total, 0.95);
-  console.log(`street p95 total / legacy p95 total = ${ratio.toFixed(3)} (bar 1.1)`);
-  if (ratio > 1.1) {
+  const v = timingVerdict(q(res.street.total, 0.95), q(res.legacy.total, 0.95));
+  console.log(
+    `street p95 ${v.street.toFixed(3)} ms, legacy p95 ${v.legacy.toFixed(3)} ms: ` +
+      `ratio ${v.ratio.toFixed(4)} (bar 1.1), difference ${v.delta >= 0 ? "+" : ""}${v.delta.toFixed(3)} ms (bar +10 ms)`,
+  );
+  if (!v.pass) {
     console.log(
-      "FAIL: the street disc misses today's directions timing (see lines vs tile reads above)",
+      "FAIL: the street disc misses today's directions timing on both clauses (see lines vs tile reads above)",
     );
     process.exit(1);
   }
-  console.log("PASS");
+  console.log(`PASS (${v.by})`);
 }

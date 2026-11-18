@@ -6,7 +6,6 @@
 
 import { atIndex } from "../../../apps/atlas/must.ts";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { parseIso, type IsoNode } from "../../../sdk/system/files/internal/iso9660.ts";
 import {
   decodeGraph,
   decodeLine,
@@ -26,6 +25,7 @@ import { layerChains, topoInput, type TopoChain } from "../../../apps/atlas/tige
 import { assembleCounty } from "./county.ts";
 import { ctFiles } from "./fixture.ts";
 import { buildGraph } from "./graph-build.ts";
+import { isoReader } from "./iso-files.ts";
 import type { Vintage } from "./reader.ts";
 import { decodeStreetRouting } from "./street-fixture.ts";
 import type { StreetClass } from "../../../apps/atlas/tiger/streets.ts";
@@ -120,25 +120,35 @@ export async function decodeRouting(
   };
 }
 
-/** A built edition disc's meta.json, the fields the oracle reads (either format). */
-export interface DiscRoutingMeta {
-  /** Absent on a disc built before the field: "pmtiles". */
-  format?: "pmtiles" | "street";
+/** A built edition disc's meta.json, the fields the oracle reads, by format. */
+export type DiscRoutingMeta = {
   routing: number;
   datum: string;
-  tiger: {
-    year: number;
-    tileDeg: number;
-    graph: string;
-    states: string[];
-    /** pmtiles */
-    graphGeom?: string;
-    local?: string;
-    /** street */
-    streets?: string;
-    classes?: StreetClass[];
-  };
-}
+} & (
+  | {
+      /** Absent on a disc built before the field. */
+      format?: "pmtiles";
+      tiger: {
+        year: number;
+        tileDeg: number;
+        graph: string;
+        graphGeom: string;
+        local: string;
+        states: string[];
+      };
+    }
+  | {
+      format: "street";
+      tiger: {
+        year: number;
+        tileDeg: number;
+        graph: string;
+        streets: string;
+        classes: StreetClass[];
+        states: string[];
+      };
+    }
+);
 
 /**
  * A built edition disc (scripts/atlas/build-tiger-edition.mjs) read as the
@@ -150,26 +160,14 @@ export interface DiscRoutingMeta {
 export async function routingFixtureFromIso(
   iso: Uint8Array,
 ): Promise<{ meta: DiscRoutingMeta; fixture: RoutingFixture }> {
-  const { root } = await parseIso(iso);
-  const file = (path: string | undefined): Uint8Array => {
-    if (path === undefined) throw new Error("meta.json names no such file");
-    let node: IsoNode = root;
-    for (const part of path.split("/").filter(Boolean)) {
-      const next = node.children?.find((c) => c.name === part);
-      if (!next) throw new Error(`${path}: not on the disc`);
-      node = next;
-    }
-    return iso.subarray(node.lba * 2048, node.lba * 2048 + node.size);
-  };
+  const file = await isoReader(iso);
   const meta = JSON.parse(gunzipSync(file("/meta.json")).toString()) as DiscRoutingMeta;
   if (meta.routing !== 1) throw new Error("the disc carries no routing data");
   if (meta.format === "street") {
-    const classes = meta.tiger.classes;
-    if (!classes) throw new Error("meta.json: a street disc with no class table");
     const fixture = await decodeStreetRouting(
       file(meta.tiger.streets),
       file(meta.tiger.graph),
-      classes,
+      meta.tiger.classes,
     );
     return { meta, fixture };
   }

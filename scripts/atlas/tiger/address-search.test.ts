@@ -10,14 +10,13 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
-import { parseIso, type IsoNode } from "../../../sdk/system/files/internal/iso9660.ts";
+import { tigerFilesFromIso } from "./iso-files.ts";
 import {
   SAME_PLACE_METERS,
   searchAddress,
   type AddressAnswer,
 } from "../../../apps/atlas/address-search.ts";
-import type { TigerFiles } from "../../../apps/atlas/data-source.ts";
+import type { TigerFiles } from "../../../apps/atlas/tiger-files.ts";
 import { haversineMeters } from "../../../apps/atlas/network.ts";
 import { interpolate, routeAliases } from "../../../apps/atlas/tiger/address.ts";
 import { addressShardReader, type AddressShard } from "../../../apps/atlas/tiger/format.ts";
@@ -52,40 +51,10 @@ async function open(files: TigerFiles): Promise<Disc> {
 
 /** The committed CT 1992 ISO's files as Blobs (as the worker gets them). */
 function isoFiles(): Promise<TigerFiles> {
-  return (async () => {
-    const iso = new Uint8Array(
-      readFileSync(join(import.meta.dir, "../../../test-fixtures/atlas-1992-ct.iso")),
-    );
-    const { root } = await parseIso(iso);
-    const file = (path: string): Uint8Array => {
-      let node: IsoNode = root;
-      for (const part of path.split("/").filter(Boolean)) {
-        const next = node.children?.find((c) => c.name === part);
-        if (!next) throw new Error(`${path}: not on the disc`);
-        node = next;
-      }
-      return iso.subarray(node.lba * 2048, node.lba * 2048 + node.size);
-    };
-    const blob = (path: string) => new Blob([file(path).slice()]);
-    const t = (JSON.parse(gunzipSync(file("/meta.json")).toString()) as { tiger: TigerMetaPaths })
-      .tiger;
-    return {
-      format: "pmtiles",
-      year: t.year,
-      graph: blob(t.graph),
-      graphGeom: blob(t.graphGeom),
-      local: blob(t.local),
-      places: blob(t.places),
-      highways: blob(t.highways),
-      address: Object.fromEntries(t.states.map((st) => [st, blob(t.address.replace("{ss}", st))])),
-    };
-  })();
+  return tigerFilesFromIso(
+    new Uint8Array(readFileSync(join(import.meta.dir, "../../../test-fixtures/atlas-1992-ct.iso"))),
+  );
 }
-
-type TigerMetaPaths = { year: number; states: string[] } & Record<
-  "graph" | "graphGeom" | "local" | "places" | "highways" | "address",
-  string
->;
 
 const root = mkdtempSync(join(tmpdir(), "tiger-address-search-"));
 afterAll(() => {

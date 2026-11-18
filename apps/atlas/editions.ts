@@ -6,7 +6,8 @@ import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { TIGER_MPH, type TigerClass } from "./tiger/classes.ts";
 import { TILE_DEG } from "./tiger/format.ts";
 import { STREET_Q } from "./tiger/street-length.ts";
-import { BUCKET_TILES, STREET_TILE_MICRO, type StreetClass } from "./tiger/streets.ts";
+import { BUCKET_TILES, STREET_TILE_MICRO } from "./tiger/street-grid.ts";
+import type { StreetClass } from "./tiger/streets.ts";
 import { BASE_MAPS, EDITIONS, editionById } from "./catalog.ts";
 
 export * from "./catalog.ts";

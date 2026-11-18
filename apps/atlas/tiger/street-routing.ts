@@ -36,6 +36,7 @@ import { streetTileCost } from "./graph-router.ts";
 import type { Feature } from "./names.ts";
 import { streetCm } from "./street-length.ts";
 import { type NamesBucket, type StreetStore, type TileGeometry } from "./streets.ts";
+import { promiseLru } from "./promise-lru.ts";
 import { topoInput } from "./topology.ts";
 
 /** Tiles whose `bytes` a `streetTileReader` remembers (a number each). */
@@ -267,7 +268,8 @@ export function streetTileReader(
     async tile(tx, ty) {
       const k = store.find(tx, ty);
       const homes: number[] = [];
-      if (k >= 0) homes.push(k);
+      // A directory tile with no chain of its own lists only visitors.
+      if (k >= 0 && store.entry(k).chains > 0) homes.push(k);
       const w = store.find(tx - 1, ty);
       const s = store.find(tx, ty - 1);
       const sw = store.find(tx - 1, ty - 1);
@@ -310,33 +312,34 @@ export function streetTileReader(
   };
 }
 
+/** Home tiles' geometry `geometryCache` keeps, by count… */
+export const GEOMETRY_CACHE_TILES = 256;
 /**
- * Home tiles' geometry, most recently used last (`size` of them): what
+ * …and by bytes of their typed arrays. CT 1992's densest tile decodes to
+ * 49 KB (the mean is 8.9 KB; Wyoming's densest 43 KB, mean 2.1 KB), so 256
+ * dense tiles are about 12.6 MB; 24 MB bounds denser national tiles. With
+ * the names cache's 16 MB (streets.ts) the two stay under ~40 MB.
+ */
+export const GEOMETRY_CACHE_BYTES = 24_000_000;
+
+/**
+ * Home tiles' geometry, most recently used last (`size` of them, at most `bytes`): what
  * `stitchEdge` reads, and what `streetTileReader` decodes its home tiles
  * from when given it, so stitching reuses the search's decodes. Separate
  * from the tile cache, which keeps (tx, ty) results of routable chains.
  */
 export function geometryCache(
   store: StreetStore,
-  size = 256,
+  size = GEOMETRY_CACHE_TILES,
+  bytes = GEOMETRY_CACHE_BYTES,
 ): (index: number) => Promise<TileGeometry> {
-  const cache = new Map<number, Promise<TileGeometry>>();
-  return (index) => {
-    const have = cache.get(index);
-    if (have) {
-      cache.delete(index);
-      cache.set(index, have);
-      return have;
-    }
-    const p = store.geometry(index);
-    cache.set(index, p);
-    p.catch(() => {
-      if (cache.get(index) === p) cache.delete(index);
-    });
-    while (cache.size > Math.max(1, size))
-      cache.delete(must(cache.keys().next().value, "geometry cache key"));
-    return p;
-  };
+  const cache = promiseLru<number, TileGeometry>({
+    count: size,
+    bytes,
+    sizeOf: (g) =>
+      256 + g.coords.byteLength + g.starts.byteLength + g.classIdx.byteLength + g.ends.byteLength,
+  });
+  return (index) => cache.get(index, () => store.geometry(index));
 }
 
 /**

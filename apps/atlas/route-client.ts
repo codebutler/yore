@@ -19,7 +19,7 @@
 // still being read, has been posted, so the worker never holds it again
 // behind the release. The road-less map ("none") has no places or addresses
 // of its own: its index and address queries ask the built-in edition.
-import type { TigerFiles } from "./data-source.ts";
+import type { TigerFiles } from "./tiger-files.ts";
 import {
   NO_AVOID,
   type AvoidOptions,

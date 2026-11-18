@@ -48,17 +48,24 @@ import {
   writeStreetHeader,
 } from "./codec.ts";
 import type { Feature } from "./names.ts";
+import { BUCKET_TILES, STREET_TILE_MICRO } from "./street-grid.ts";
+import { promiseLru } from "./promise-lru.ts";
 import { cellMicro, quantCell, STREET_Q } from "./street-length.ts";
 
 export const STREETS_MAGIC = "ATS1";
 export const STREETS_FILE = "streets.bin";
-/** A tile's side, µdeg (`TILE_DEG`). */
-export const STREET_TILE_MICRO = 50_000;
-/** A bucket's side, in tiles (`BUCKET_DEG` / `TILE_DEG`). */
-export const BUCKET_TILES = 10;
+export { BUCKET_TILES, STREET_TILE_MICRO } from "./street-grid.ts";
 export const STREETS_HEADER_BYTES = 52;
 /** Buckets whose decoded names `openStreetStore` keeps, most recently used last. */
 export const NAMES_CACHE_BUCKETS = 8;
+/**
+ * And at most this many (estimated) bytes of them. CT 1992's densest bucket
+ * (-146,83, 45,382 chains) estimates 4.8 MB (its heap measured about 5.7 MB
+ * with the store), so this holds about three such buckets, and eight
+ * sparse ones (Wyoming's densest estimates 0.9 MB). With the geometry
+ * cache's 24 MB (street-routing.ts) the two stay under ~40 MB.
+ */
+export const NAMES_CACHE_BYTES = 16_000_000;
 /** Most chains a tile may hold (chain ids pack the index in 16 bits). */
 export const MAX_TILE_CHAINS = 65_536;
 
@@ -456,11 +463,18 @@ function decodeBucketNames(
   tiles: readonly StreetDirEntry[],
   what: (slot: number) => string,
   bucket: string,
-): TileNames[] {
+): { tiles: TileNames[]; bytes: number } {
   const r = new ByteReader(raw, bucket);
   const nameCount = r.uvarint();
   const features: Feature[] = [];
-  for (let i = 0; i < nameCount; i++) features.push(parseFeature(readString(r), bucket));
+  // A rough heap estimate for the cache's byte bound: a feature object and
+  // its four strings, then per chain its slots, alternates array and refs.
+  let bytes = 0;
+  for (let i = 0; i < nameCount; i++) {
+    const text = readString(r);
+    bytes += 96 + 2 * text.length;
+    features.push(parseFeature(text, bucket));
+  }
   const stateCount = r.uvarint();
   const states: string[] = [];
   for (let i = 0; i < stateCount; i++) states.push(readString(r));
@@ -494,11 +508,12 @@ function decodeBucketNames(
       names.primary.push(primary);
       names.alts.push(alts);
       names.state.push(s === 0 ? "" : atIndex(states, s - 1));
+      bytes += 80 + 8 * alts.length;
     }
     out.push(names);
   }
   if (!r.done) throw new Error(`${what(0)}: trailing bytes after the names block's tiles`);
-  return out;
+  return { tiles: out, bytes };
 }
 
 // ---------------------------------------------------------------- sections
@@ -862,7 +877,11 @@ export async function openStreetStore(
 
   // Inflated names blocks, most recently used last: every tile of a bucket
   // shares one block, so a window's tiles read and decode it once.
-  const namesCache = new Map<string, Promise<TileNames[]>>();
+  const namesCache = promiseLru<string, { tiles: TileNames[]; bytes: number }>({
+    count: NAMES_CACHE_BUCKETS,
+    bytes: NAMES_CACHE_BYTES,
+    sizeOf: (v) => v.bytes,
+  });
 
   return {
     tiles: entries.length,
@@ -918,32 +937,18 @@ export async function openStreetStore(
       const key = `${String(bx)},${String(by)}`;
       const b = bucketAt.get(key);
       if (!b) throw new Error(`${tileWhat(e)}: no names block for bucket ${key}`);
-      let p = namesCache.get(key);
-      if (p) {
-        namesCache.delete(key);
-        namesCache.set(key, p);
-      } else {
-        const what = (slot: number): string => `${tileWhat(entry(atIndex(b.tiles, slot)))} names`;
-        const bucket = `${F} bucket ${key} names`;
-        p = (async () => {
-          const raw = await inflateNamed(await readRange(blob, b.offset, b.length, bucket), bucket);
-          return decodeBucketNames(
-            raw,
-            b.tiles.map((i) => entry(i)),
-            what,
-            bucket,
-          );
-        })();
-        const mine = p;
-        namesCache.set(key, mine);
-        // A failed read is forgotten, unless a newer read replaced it.
-        mine.catch(() => {
-          if (namesCache.get(key) === mine) namesCache.delete(key);
-        });
-        while (namesCache.size > NAMES_CACHE_BUCKETS)
-          namesCache.delete(must(namesCache.keys().next().value, "names cache key"));
-      }
-      return atIndex(await p, atIndex(slotOf, index));
+      const what = (slot: number): string => `${tileWhat(entry(atIndex(b.tiles, slot)))} names`;
+      const bucket = `${F} bucket ${key} names`;
+      const p = namesCache.get(key, async () => {
+        const raw = await inflateNamed(await readRange(blob, b.offset, b.length, bucket), bucket);
+        return decodeBucketNames(
+          raw,
+          b.tiles.map((i) => entry(i)),
+          what,
+          bucket,
+        );
+      });
+      return atIndex((await p).tiles, atIndex(slotOf, index));
     },
   };
 }

@@ -53,6 +53,68 @@ describe("tigerMeta", () => {
   test("a disc cut at another tile size fails loudly", () => {
     expect(() => tigerMeta(tiger({ tileDeg: 0.1 }))).toThrow(/tiles are 0.1°.*0.05°/);
   });
+  test("today's disc says pmtiles, or says nothing", () => {
+    expect(tigerMeta({ format: "pmtiles", ...(tiger() as object) })?.format).toBe("pmtiles");
+    expect(tigerMeta(tiger())?.format).toBe("pmtiles");
+  });
+
+  const street = (over: Record<string, JsonValue> = {}): JsonValue => ({
+    format: "street",
+    routing: 1,
+    tiger: {
+      year: 1992,
+      tileDeg: TILE_DEG,
+      bucketDeg: 0.5,
+      q: 20,
+      streets: "/streets.bin",
+      graph: "/routing/graph.bin",
+      lines: "/routing/lines.bin",
+      places: "/find/places.json.gz",
+      highways: "/find/highways.json.gz",
+      address: "/address/{ss}.bin",
+      states: ["09"],
+      classes: [
+        ["A41", "A4"],
+        ["F10", null],
+      ],
+      ...over,
+    },
+  });
+
+  test("reads a street disc: its files and class table", () => {
+    expect(tigerMeta(street())).toEqual({
+      format: "street",
+      year: 1992,
+      streets: "/streets.bin",
+      graph: "/routing/graph.bin",
+      lines: "/routing/lines.bin",
+      places: "/find/places.json.gz",
+      highways: "/find/highways.json.gz",
+      address: "/address/{ss}.bin",
+      states: ["09"],
+      classes: [
+        ["A41", "A4"],
+        ["F10", null],
+      ],
+    });
+  });
+
+  test("a street disc of another bucket, q, or a bad class row fails loudly", () => {
+    expect(() => tigerMeta(street({ bucketDeg: 1 }))).toThrow(
+      /bucketDeg is 1, this Atlas reads 0.5/,
+    );
+    expect(() => tigerMeta(street({ q: 10 }))).toThrow(/q is 10, this Atlas reads 20/);
+    expect(() => tigerMeta(street({ tileDeg: 0.1 }))).toThrow(/tiles are 0.1°/);
+    expect(() => tigerMeta(street({ classes: [["A41", "A9"]] }))).toThrow(/classes\[0\]/);
+    expect(() => tigerMeta(street({ classes: "A41" }))).toThrow(/classes is not a list/);
+    expect(() => tigerMeta(street({ streets: 3 }))).toThrow(/meta.tiger.streets is not a path/);
+  });
+
+  test("an unknown format fails loudly", () => {
+    const m = { ...(street() as object), format: "zstd-street" } as JsonValue;
+    expect(() => tigerMeta(m)).toThrow(/format "zstd-street" is unknown/);
+  });
+
   test("a disc that does not say its tile size fails loudly", () => {
     const meta = tiger() as { tiger: Record<string, JsonValue> };
     delete meta.tiger["tileDeg"];

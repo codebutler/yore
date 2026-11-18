@@ -58,6 +58,7 @@ async function fixtureFiles(): Promise<TigerFiles> {
   };
   const t = meta.tiger;
   return {
+    format: "pmtiles",
     year: t.year,
     graph: blob(t.graph),
     graphGeom: blob(t.graphGeom),

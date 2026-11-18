@@ -28,7 +28,9 @@
 // state index (0 = none, else 1 + its place in the list).
 //
 // Encoders take a `Deflate`; the reader inflates with DecompressionStream.
-// Decoded tiles are not cached here: callers cache. Loads headless.
+// Decoded geometry is not cached here (callers cache); a bucket's names are,
+// in a small LRU (`NAMES_CACHE_BUCKETS`), since every tile of the bucket
+// shares one names block. Loads headless.
 
 import { atIndex, must } from "../must.ts";
 import type { TigerClass } from "./classes.ts";
@@ -55,6 +57,8 @@ export const STREET_TILE_MICRO = 50_000;
 /** A bucket's side, in tiles (`BUCKET_DEG` / `TILE_DEG`). */
 export const BUCKET_TILES = 10;
 export const STREETS_HEADER_BYTES = 52;
+/** Buckets whose decoded names `openStreetStore` keeps, most recently used last. */
+export const NAMES_CACHE_BUCKETS = 8;
 /** Most chains a tile may hold (chain ids pack the index in 16 bits). */
 export const MAX_TILE_CHAINS = 65_536;
 
@@ -118,6 +122,7 @@ export interface StreetStore {
   geometry(index: number): Promise<TileGeometry>;
   /** Tiles from..to inclusive, read with one Blob slice. */
   geometryRun(from: number, to: number): Promise<TileGeometry[]>;
+  /** A tile's names. Shared with every later call (cached per bucket): do not change them. */
   names(index: number): Promise<TileNames>;
 }
 
@@ -427,53 +432,60 @@ function parseFeature(key: string, what: string): Feature {
   return { dirp, name, type, dirs };
 }
 
-/** The names of one tile (its rank among its bucket's tiles is `slot`). */
+/**
+ * Every tile's names in one bucket's names block, in slot order. `tiles`
+ * are the bucket's directory entries in slot order: each tile's chain count
+ * is checked against its entry (`what(slot)` names the tile in an error).
+ * The features are one object per name id, shared by every chain that
+ * carries it: readers must not change them.
+ */
 function decodeBucketNames(
   raw: Uint8Array,
-  slot: number,
-  bucketTiles: number,
-  chains: number,
-  what: string,
-): TileNames {
-  const r = new ByteReader(raw, what);
+  tiles: readonly StreetDirEntry[],
+  what: (slot: number) => string,
+  bucket: string,
+): TileNames[] {
+  const r = new ByteReader(raw, bucket);
   const nameCount = r.uvarint();
   const features: Feature[] = [];
-  for (let i = 0; i < nameCount; i++) features.push(parseFeature(readString(r), what));
+  for (let i = 0; i < nameCount; i++) features.push(parseFeature(readString(r), bucket));
   const stateCount = r.uvarint();
   const states: string[] = [];
   for (let i = 0; i < stateCount; i++) states.push(readString(r));
-  const tiles = r.uvarint();
-  if (tiles !== bucketTiles)
+  const count = r.uvarint();
+  if (count !== tiles.length)
     throw new Error(
-      `${what}: names block holds ${String(tiles)} tiles, not ${String(bucketTiles)}`,
+      `${what(0)}: names block holds ${String(count)} tiles, not ${String(tiles.length)}`,
     );
-  const feat = (): Feature => {
-    const id = r.uvarint();
-    const f = features[id];
-    if (!f) throw new Error(`${what}: name id ${String(id)} is past the table`);
-    return { ...f };
-  };
-  for (let t = 0; t < tiles; t++) {
+  const out: TileNames[] = [];
+  for (let t = 0; t < count; t++) {
+    const w = what(t);
+    const feat = (): Feature => {
+      const id = r.uvarint();
+      const f = features[id];
+      if (!f) throw new Error(`${w}: name id ${String(id)} is past the table`);
+      return f;
+    };
     const n = r.uvarint();
-    if (t === slot && n !== chains)
-      throw new Error(`${what}: names hold ${String(n)} chains, the directory ${String(chains)}`);
-    const out: TileNames = { primary: [], alts: [], state: [] };
+    const chains = atIndex(tiles, t).chains;
+    if (n !== chains)
+      throw new Error(`${w}: names hold ${String(n)} chains, the directory ${String(chains)}`);
+    const names: TileNames = { primary: [], alts: [], state: [] };
     for (let i = 0; i < n; i++) {
       const v = r.uvarint();
       const primary = v % 2 === 1 ? feat() : null;
       const alts: Feature[] = [];
       for (let k = Math.floor(v / 2); k > 0; k--) alts.push(feat());
       const s = r.uvarint();
-      if (s > states.length) throw new Error(`${what}: state index ${String(s)} is past the list`);
-      if (t === slot) {
-        out.primary.push(primary);
-        out.alts.push(alts);
-        out.state.push(s === 0 ? "" : atIndex(states, s - 1));
-      }
+      if (s > states.length) throw new Error(`${w}: state index ${String(s)} is past the list`);
+      names.primary.push(primary);
+      names.alts.push(alts);
+      names.state.push(s === 0 ? "" : atIndex(states, s - 1));
     }
-    if (t === slot) return out;
+    out.push(names);
   }
-  throw new Error(`${what}: tile slot ${String(slot)} is past the names block`);
+  if (!r.done) throw new Error(`${what(0)}: trailing bytes after the names block's tiles`);
+  return out;
 }
 
 // ---------------------------------------------------------------- sections
@@ -625,7 +637,8 @@ function decodeVisitors(raw: Uint8Array): Map<number, number[]> {
   return out;
 }
 
-function bucketOf(tx: number, ty: number): [number, number] {
+/** The 0.5° bucket (names block) a tile belongs to. */
+export function bucketOf(tx: number, ty: number): [number, number] {
   return [Math.floor(tx / BUCKET_TILES), Math.floor(ty / BUCKET_TILES)];
 }
 
@@ -834,6 +847,10 @@ export async function openStreetStore(
     }
   };
 
+  // Inflated names blocks, most recently used last: every tile of a bucket
+  // shares one block, so a window's tiles read and decode it once.
+  const namesCache = new Map<string, Promise<TileNames[]>>();
+
   return {
     tiles: entries.length,
     classes,
@@ -884,26 +901,36 @@ export async function openStreetStore(
     },
     async names(index) {
       const e = entry(index);
-      const what = tileWhat(e);
       const [bx, by] = bucketOf(e.tx, e.ty);
-      const b = bucketAt.get(`${String(bx)},${String(by)}`);
-      if (!b) throw new Error(`${what}: no names block for bucket ${String(bx)},${String(by)}`);
-      const raw = await inflateNamed(
-        await readRange(blob, b.offset, b.length, `${what} names`),
-        `${what} names`,
-      );
-      try {
-        return decodeBucketNames(
-          raw,
-          atIndex(slotOf, index),
-          b.tiles.length,
-          e.chains,
-          `${what} names`,
-        );
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        throw new Error(msg.startsWith(what) ? msg : `${what} names: ${msg}`, { cause: err });
+      const key = `${String(bx)},${String(by)}`;
+      const b = bucketAt.get(key);
+      if (!b) throw new Error(`${tileWhat(e)}: no names block for bucket ${key}`);
+      let p = namesCache.get(key);
+      if (p) {
+        namesCache.delete(key);
+        namesCache.set(key, p);
+      } else {
+        const what = (slot: number): string => `${tileWhat(entry(atIndex(b.tiles, slot)))} names`;
+        const bucket = `${F} bucket ${key} names`;
+        p = (async () => {
+          const raw = await inflateNamed(await readRange(blob, b.offset, b.length, bucket), bucket);
+          return decodeBucketNames(
+            raw,
+            b.tiles.map((i) => entry(i)),
+            what,
+            bucket,
+          );
+        })();
+        const mine = p;
+        namesCache.set(key, mine);
+        // A failed read is forgotten, unless a newer read replaced it.
+        mine.catch(() => {
+          if (namesCache.get(key) === mine) namesCache.delete(key);
+        });
+        while (namesCache.size > NAMES_CACHE_BUCKETS)
+          namesCache.delete(must(namesCache.keys().next().value, "names cache key"));
       }
+      return atIndex(await p, atIndex(slotOf, index));
     },
   };
 }

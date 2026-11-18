@@ -548,7 +548,8 @@ function bboxTouchesOther(pts: [number, number][], k: string, bucketDeg: number)
 /**
  * Middlesex County, CT built in memory through the street pass (tests): the
  * streets.bin bytes, the graph (`streetCm` lengths, members by chain id),
- * the graph chains' final lines by chain id, the postings by state, the
+ * the graph chains' final lines by chain id, the graph build's edge lines
+ * (`geom`), the postings by state, the
  * class table and the pass's stats (`tlidOfChain` kept).
  */
 export function memoryStreetDisc(
@@ -558,6 +559,8 @@ export function memoryStreetDisc(
   streets: Uint8Array;
   graph: TigerGraph;
   lines: Map<number, [number, number][]>;
+  /** The graph build's edge lines, graph-geom.bin encoded (`graph.geomOffset`). */
+  geom: Uint8Array;
   postings: Map<string, AddressPosting[]>;
   classes: StreetClass[];
   stats: StreetPassStats;
@@ -615,6 +618,7 @@ export function memoryStreetDisc(
     streets,
     graph: { ...built.graph, memberReversed: built.memberReversed },
     lines: new Map(graphChains.map((c) => [c.tlid, c.pts])),
+    geom: built.geom,
     postings,
     classes: streetClasses(classes),
     stats,

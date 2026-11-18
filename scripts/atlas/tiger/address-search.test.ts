@@ -70,6 +70,7 @@ function isoFiles(): Promise<TigerFiles> {
     const t = (JSON.parse(gunzipSync(file("/meta.json")).toString()) as { tiger: TigerMetaPaths })
       .tiger;
     return {
+      format: "pmtiles",
       year: t.year,
       graph: blob(t.graph),
       graphGeom: blob(t.graphGeom),
@@ -105,6 +106,7 @@ function middlesexFiles(year: 2000 | 2006): TigerFiles {
   b.buildRouting(disc, ["09"]);
   const blob = (path: string) => new Blob([readFileSync(join(disc, path))]);
   return {
+    format: "pmtiles",
     year,
     graph: blob(DISC_PATHS.graph),
     graphGeom: blob(DISC_PATHS.graphGeom),

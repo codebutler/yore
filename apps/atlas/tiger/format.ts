@@ -666,7 +666,8 @@ export interface TileReader {
   bytes(tx: number, ty: number): number;
 }
 
-const SHARED_ENDS: readonly [0 | 1, 0 | 1][] = [
+/** The four end-layer pairs, one frozen array each: every chain with the same ends shares one. */
+export const SHARED_ENDS: readonly [0 | 1, 0 | 1][] = [
   Object.freeze([0, 0]) as [0, 0],
   Object.freeze([0, 1]) as [0, 1],
   Object.freeze([1, 0]) as [1, 0],

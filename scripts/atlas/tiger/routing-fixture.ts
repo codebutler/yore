@@ -27,6 +27,8 @@ import { assembleCounty } from "./county.ts";
 import { ctFiles } from "./fixture.ts";
 import { buildGraph } from "./graph-build.ts";
 import type { Vintage } from "./reader.ts";
+import { decodeStreetRouting } from "./street-fixture.ts";
+import type { StreetClass } from "../../../apps/atlas/tiger/streets.ts";
 
 export interface RoutingFixture {
   /** Local tile size, degrees. */
@@ -118,30 +120,39 @@ export async function decodeRouting(
   };
 }
 
-/** A built edition disc's meta.json, the fields the oracle reads. */
+/** A built edition disc's meta.json, the fields the oracle reads (either format). */
 export interface DiscRoutingMeta {
+  /** Absent on a disc built before the field: "pmtiles". */
+  format?: "pmtiles" | "street";
   routing: number;
   datum: string;
   tiger: {
     year: number;
     tileDeg: number;
     graph: string;
-    graphGeom: string;
-    local: string;
     states: string[];
+    /** pmtiles */
+    graphGeom?: string;
+    local?: string;
+    /** street */
+    streets?: string;
+    classes?: StreetClass[];
   };
 }
 
 /**
  * A built edition disc (scripts/atlas/build-tiger-edition.mjs) read as the
  * worker reads it: its meta.json and its routing files decoded, the
- * exhaustive network rebuilt from every local tile.
+ * exhaustive network rebuilt from every local tile. A street disc is read
+ * through the street store (street-fixture.ts `decodeStreetRouting`), its
+ * tile bytes the reader's, as the app budgets them.
  */
 export async function routingFixtureFromIso(
   iso: Uint8Array,
 ): Promise<{ meta: DiscRoutingMeta; fixture: RoutingFixture }> {
   const { root } = await parseIso(iso);
-  const file = (path: string): Uint8Array => {
+  const file = (path: string | undefined): Uint8Array => {
+    if (path === undefined) throw new Error("meta.json names no such file");
     let node: IsoNode = root;
     for (const part of path.split("/").filter(Boolean)) {
       const next = node.children?.find((c) => c.name === part);
@@ -152,6 +163,16 @@ export async function routingFixtureFromIso(
   };
   const meta = JSON.parse(gunzipSync(file("/meta.json")).toString()) as DiscRoutingMeta;
   if (meta.routing !== 1) throw new Error("the disc carries no routing data");
+  if (meta.format === "street") {
+    const classes = meta.tiger.classes;
+    if (!classes) throw new Error("meta.json: a street disc with no class table");
+    const fixture = await decodeStreetRouting(
+      file(meta.tiger.streets),
+      file(meta.tiger.graph),
+      classes,
+    );
+    return { meta, fixture };
+  }
   const fixture = await decodeRouting(
     file(meta.tiger.graph),
     file(meta.tiger.graphGeom),

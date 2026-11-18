@@ -702,6 +702,15 @@ export const ROUTE_TILE_BUDGET = 600;
 export const ROUTE_BYTE_BUDGET = 4_000_000;
 
 /**
+ * What one routable chain of a street-format disc costs against the budget
+ * and the tile cache (plan ruling 10): CT 1992's local.bin bytes per
+ * routable chain, 7,056,082 / 188,333 = 37.5, rounded up. A street tile's
+ * `bytes` is its home chains times this, so both formats spend the same
+ * heap per budget.
+ */
+export const STREET_CHAIN_BYTES = 38;
+
+/**
  * What visiting a tile costs on top of its bytes: an empty tile (the sea, a
  * desert, past the disc's edge) is not free, or a ring search around a stop
  * that reaches nothing would grow forever. 256 bytes a tile bounds a search

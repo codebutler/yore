@@ -12,6 +12,7 @@ import {
   encodeStreetsFile,
   encodeTileGeometry,
   encodeVisitors,
+  NAMES_CACHE_BUCKETS,
   openStreetStore,
   orderTileChains,
   type StreetChain,
@@ -161,6 +162,32 @@ describe("streets.bin", () => {
       expect(n.alts[i]).toEqual(c.alts);
       expect(n.state[i]).toBe(c.state);
     });
+  });
+
+  test("a bucket's names are inflated once and kept, a bounded number of buckets", async () => {
+    // Tiles in NAMES_CACHE_BUCKETS + 1 buckets, two in the first.
+    const tiles: FileTile[] = [
+      { tx: TX, ty: TY, chains: [chain(1, [at(TX, TY, 1, 1), at(TX, TY, 9, 9)])] },
+      { tx: TX + 1, ty: TY, chains: [chain(2, [at(TX + 1, TY, 1, 1), at(TX + 1, TY, 9, 9)])] },
+    ];
+    for (let b = 1; b <= NAMES_CACHE_BUCKETS; b++) {
+      const tx = TX + 10 * b;
+      tiles.push({ tx, ty: TY, chains: [chain(10 + b, [at(tx, TY, 1, 1), at(tx, TY, 9, 9)])] });
+    }
+    const store = await open(buildFile(tiles).bytes);
+    const first = store.find(TX, TY);
+    const second = store.find(TX + 1, TY);
+    const a = await store.names(first);
+    // The same bucket: the same decoded block, so the same objects.
+    expect(await store.names(first)).toBe(a);
+    const b = await store.names(second);
+    expect(b.primary[0]?.name).toBe("Road 2");
+    expect(await store.names(first)).toBe(a);
+    // Every other bucket pushes the first one out.
+    for (let k = 1; k <= NAMES_CACHE_BUCKETS; k++) await store.names(store.find(TX + 10 * k, TY));
+    const again = await store.names(first);
+    expect(again).not.toBe(a);
+    expect(again).toEqual(a);
   });
 
   test("chains come back in orderTileChains order, and chainId(index, i) names the i-th", async () => {

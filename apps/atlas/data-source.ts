@@ -27,6 +27,7 @@ import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { hasDirectionsData } from "./layers.ts";
 import { tigerMeta, type TigerMeta } from "./editions.ts";
+import type { StreetClass } from "./tiger/streets.ts";
 import { NO_ROADS, ROAD_ROWS } from "./catalog.ts";
 import {
   choiceFromEdition,
@@ -170,24 +171,52 @@ const ROUTING_SHARD = "/roads/routing.json";
 /**
  * A TIGER edition's routing, place and address files, each a Blob off the
  * mounted disc (read lazily: the route worker slices them). `address` is
- * keyed by state FIPS code ("09").
+ * keyed by state FIPS code ("09"). `format` is the disc's: "pmtiles" routes
+ * on local.bin and graph-geom.bin, "street" on streets.bin (its class table
+ * in `classes`), graph.bin v3 and, for previews, lines.bin.
  */
-export interface TigerFiles {
-  year: number;
-  graph: Blob;
-  graphGeom: Blob;
-  local: Blob;
-  places: Blob;
-  highways: Blob;
-  address: Record<string, Blob>;
-}
+export type TigerFiles =
+  | {
+      format: "pmtiles";
+      year: number;
+      graph: Blob;
+      graphGeom: Blob;
+      local: Blob;
+      places: Blob;
+      highways: Blob;
+      address: Record<string, Blob>;
+    }
+  | {
+      format: "street";
+      year: number;
+      streets: Blob;
+      graph: Blob;
+      lines: Blob;
+      places: Blob;
+      highways: Blob;
+      address: Record<string, Blob>;
+      classes: StreetClass[];
+    };
 
 /** A TIGER disc's files off its mount, as meta.json's `tiger` member names them. */
 async function tigerFilesAt(base: string, t: TigerMeta): Promise<TigerFiles> {
   const at = (path: string) => readBlob(`${base}${path}`);
   const address: Record<string, Blob> = {};
   for (const st of t.states) address[st] = await at(t.address.replace("{ss}", st));
+  if (t.format === "street")
+    return {
+      format: "street",
+      year: t.year,
+      streets: await at(t.streets),
+      graph: await at(t.graph),
+      lines: await at(t.lines),
+      places: await at(t.places),
+      highways: await at(t.highways),
+      address,
+      classes: t.classes,
+    };
   return {
+    format: "pmtiles",
     year: t.year,
     graph: await at(t.graph),
     graphGeom: await at(t.graphGeom),

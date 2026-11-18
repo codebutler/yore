@@ -52,7 +52,16 @@ function isLatestPointer(v: unknown): v is LatestPointer {
   return versionType === "number" || versionType === "string";
 }
 
-export type ResolvedPackageEntry = PackageEntry & { minEngine?: number };
+export type ResolvedPackageEntry = PackageEntry & {
+  minEngine?: number;
+  /** Nothing can be installed: no latest.json could be read, no disc is
+   *  installed, and the registry seed is empty (bytes 0 — the registry's
+   *  "not yet published" row). A browser cannot tell a missing pointer from
+   *  an unreachable host (the host's 404 carries no CORS header), so this is
+   *  also what an offline desktop reports for such a row; either way the
+   *  seed has nothing to download. */
+  unpublished?: true;
+};
 
 /**
  * Resolve a package id to the installer entry installCore consumes.
@@ -119,7 +128,8 @@ export async function resolvePackageEntry(
         sha256: installed.sha256 || row.sha256,
       };
     }
-    // Nothing published, nothing installed → seed from the static row.
-    return row;
+    // Nothing published, nothing installed → seed from the static row; an
+    // empty seed (bytes 0) has nothing to install.
+    return row.bytes ? row : { ...row, unpublished: true };
   }
 }

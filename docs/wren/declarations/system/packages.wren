@@ -60,6 +60,11 @@ class PackageInfo {
   // Why an "unavailable" package cannot be installed here, else null.
   unavailableReason as String or Null
 
+  // False when there is nothing to install: a channel package with no
+  // readable latest.json, no disc installed here, and an empty registry seed
+  // (the "not yet published" row). True otherwise.
+  published as Bool
+
   // The version installed, or null when none is.
   installedVersion as String or Null
 

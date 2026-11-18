@@ -26,6 +26,8 @@ export interface Pkg {
   kind?: "files";
   manifest?: () => Promise<{ default: Parameters<typeof removeFiles>[1] }>;
   minEngine?: number;
+  /** A channel package with nothing published yet (channel.ts). */
+  unpublished?: boolean;
   preflight?: (entry: ResolvedPackageEntry) => Promise<void>;
   removeAlso?: string[];
 }

@@ -77,6 +77,10 @@ export interface PackageInfo {
   readonly state: string;
   /** Why an "unavailable" package cannot be installed here, else null. */
   readonly unavailableReason: string | null;
+  /** False when there is nothing to install: a channel package with no
+   *  readable latest.json, no disc installed here, and an empty registry
+   *  seed (the "not yet published" row). True otherwise. */
+  readonly published: boolean;
   /** The version installed, or null when none is. */
   readonly installedVersion: string | null;
   /** The app that uses it (an app id), or null. */
@@ -99,6 +103,7 @@ export async function packages(): Promise<PackageInfo[]> {
     version: String(pkg.version ?? ""),
     state,
     unavailableReason: reason ?? null,
+    published: !(state === "missing" && pkg.unpublished),
     installedVersion:
       state !== "missing" && rec?.pkgVersion != null ? String(rec.pkgVersion) : null,
     owner: ownerOfPackage(pkg.pkgId) ?? null,

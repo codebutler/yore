@@ -87,6 +87,39 @@ test("no pointer and nothing installed → seed from the static row", async () =
   expect(entry).toEqual(ROW);
 });
 
+test("an empty seed with no pointer and nothing installed is unpublished", async () => {
+  const EMPTY = { ...ROW, bytes: 0, sha256: "0".repeat(64) };
+  for (const fetchImpl of [
+    () => fixturePromise(() => jsonResp(null, false, 404)),
+    // A browser sees the host's CORS-less 404 as a failed fetch, like offline.
+    () => fixturePromise<Response>(() => Promise.reject(new TypeError("Failed to fetch"))),
+  ]) {
+    const entry = await resolvePackageEntry("omnia", {
+      getPackage: () => EMPTY,
+      fetchImpl,
+      stat: () => fixturePromise(() => null),
+    });
+    expect(entry).toEqual({ ...EMPTY, unpublished: true });
+  }
+  // A disc already installed for it is what resolves, never unpublished.
+  const installed = await resolvePackageEntry("omnia", {
+    getPackage: () => EMPTY,
+    fetchImpl: () => fixturePromise(() => jsonResp(null, false, 404)),
+    stat: () => fixturePromise(() => ({ pkgVersion: 1, size: 7, sha256: "d".repeat(64) })),
+  });
+  expect(installed.unpublished).toBeUndefined();
+  expect(installed.version).toBe(1);
+  // Published: the pointer's image, never unpublished.
+  const live = await resolvePackageEntry("omnia", {
+    getPackage: () => EMPTY,
+    fetchImpl: () =>
+      fixturePromise(() =>
+        jsonResp({ version: 2, image: { url: "u", bytes: 9, sha256: "e".repeat(64) } }),
+      ),
+  });
+  expect(live.unpublished).toBeUndefined();
+});
+
 test("malformed latest.json falls back (does not crash)", async () => {
   const entry = await resolvePackageEntry("omnia", {
     getPackage: () => ROW,

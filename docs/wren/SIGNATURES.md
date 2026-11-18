@@ -7687,6 +7687,7 @@ A package the desktop offers, and whether it is installed.
 - `version` — `version as String`. The version the catalog offers.
 - `state` — `state as String`. "missing", "current", "stale" (an update is available) or "unavailable" (this desktop cannot install it; `unavailableReason` says why).
 - `unavailableReason` — `unavailableReason as String or Null`. Why an "unavailable" package cannot be installed here, else null.
+- `published` — `published as Bool`. False when there is nothing to install: a channel package with no readable latest.json, no disc installed here, and an empty registry seed (the "not yet published" row). True otherwise.
 - `installedVersion` — `installedVersion as String or Null`. The version installed, or null when none is.
 - `owner` — `owner as String or Null`. The app that uses it (an app id), or null.
 - `ownerTitle` — `ownerTitle as String`. That app's name ("—" when none).

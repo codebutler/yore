@@ -63,6 +63,9 @@ test("unpublished phase 1 editions never take effect, are never written, and nev
   const rows = await catalog({ "atlas-1992": 5, "atlas-2000": 3, "atlas-2006": 3 });
   for (const id of NEW)
     expect(rows.find((r) => r.id === id)).toMatchObject({ state: "missing", bytes: 0 });
+  // The resolver says so outright (Settings ▸ Packages reads it).
+  for (const id of NEW)
+    expect((await resolvePackageEntry(id, { getPackage, fetchImpl: host })).unpublished).toBe(true);
 
   let release: () => void = () => {};
   const gate = new Promise<void>((r) => {

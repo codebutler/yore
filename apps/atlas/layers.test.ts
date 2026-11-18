@@ -107,7 +107,7 @@ describe("edition lines", () => {
     for (const directions of [true, false, undefined])
       for (const state of ["missing", "current", "stale", "unavailable"])
         expect(
-          editionLine({ sub: "Natural Earth" }, { state, bytes: 1, directions }),
+          editionLine({ sub: "Natural Earth" }, { state, bytes: 1, published: true, directions }),
         ).not.toContain("Update for directions");
   });
 
@@ -123,17 +123,33 @@ describe("edition lines", () => {
     );
     // Not known yet: never a guess.
     expect(editionLine({ sub: "TIGER/Line" }, null)).toBe("TIGER/Line · …");
-    expect(editionLine({ sub: "TIGER/Line" }, { state: "missing", bytes: 212 * 1024 * 1024 })).toBe(
-      "TIGER/Line · 212 MB",
-    );
     expect(
-      editionLine({ sub: "TIGER/Line" }, { state: "current", bytes: 1, directions: true }),
+      editionLine(
+        { sub: "TIGER/Line" },
+        { state: "missing", bytes: 212 * 1024 * 1024, published: true },
+      ),
+    ).toBe("TIGER/Line · 212 MB");
+    expect(
+      editionLine(
+        { sub: "TIGER/Line" },
+        { state: "current", bytes: 1, published: true, directions: true },
+      ),
     ).toBe("TIGER/Line · installed");
     expect(
-      editionLine({ sub: "TIGER/Line" }, { state: "current", bytes: 1, directions: false }),
+      editionLine(
+        { sub: "TIGER/Line" },
+        { state: "current", bytes: 1, published: true, directions: false },
+      ),
     ).toBe("TIGER/Line · Directions use the built-in highways");
-    expect(editionLine({ sub: "TIGER/Line" }, { state: "stale", bytes: 1 })).toBe(
+    expect(editionLine({ sub: "TIGER/Line" }, { state: "stale", bytes: 1, published: true })).toBe(
       "TIGER/Line · update available",
     );
+    // Unpublished, or a host that cannot be reached: said, never a size.
+    expect(
+      editionLine({ sub: "TIGER/Line" }, { state: "missing", bytes: 0, published: false }),
+    ).toBe("TIGER/Line · not published yet");
+    expect(
+      editionLine({ sub: "TIGER/Line" }, { state: "missing", bytes: 0, published: null }),
+    ).toBe("TIGER/Line · can't reach the package host");
   });
 });

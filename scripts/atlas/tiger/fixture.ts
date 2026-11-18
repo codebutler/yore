@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { RELEASE_TYPES } from "./layouts.ts";
 import { recordFileName, type RecordType, type Vintage } from "./reader.ts";
 
 const ROOT = join(import.meta.dir, "../../../test-fixtures/tiger/09007");
@@ -15,15 +16,11 @@ export function ctRecords(vintage: Vintage, type: RecordType): string {
   return gunzipSync(readFileSync(join(ROOT, String(vintage), `${name}.gz`))).toString("latin1");
 }
 
-const TYPES: Record<Vintage, RecordType[]> = {
-  1992: ["1", "2", "4", "5", "6", "7", "NAM"],
-  2000: ["1", "2", "4", "5", "6", "7", "C"],
-  2006: ["1", "2", "4", "5", "6", "7", "C"],
-};
-
 /** Every committed record file of one vintage, as `assembleCounty` takes them. */
 export function ctFiles(vintage: Vintage): Partial<Record<RecordType, string>> {
   const out: Partial<Record<RecordType, string>> = {};
-  for (const t of TYPES[vintage]) out[t] = ctRecords(vintage, t);
+  const types = RELEASE_TYPES[vintage];
+  if (!types) throw new Error(`TIGER/Line ${String(vintage)} has no transcribed layouts`);
+  for (const t of types) out[t] = ctRecords(vintage, t);
   return out;
 }

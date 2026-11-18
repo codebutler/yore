@@ -58,7 +58,7 @@ import { describePlace } from "./nearest.ts";
 import { discMeta, editionData, getMapChoice } from "./data-source.ts";
 import { NO_ROADS, editionById, type EditionDetail } from "./catalog.ts";
 import { editionInEffect, statusText, type MapChoice } from "./map-choice.ts";
-import { createPlayback, playYears, playableYears } from "./play.ts";
+import { createPlayback, discPlayable, playYears, playableYears } from "./play.ts";
 import { batch, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
@@ -633,10 +633,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   // trip document are never touched, nothing is installed, and the map goes
   // back to the trip's year when it stops. The edition effect above releases
   // every disc edition but the one shown, so the worker holds one at a time.
-  const playable = (id: string): boolean =>
-    discs.status(id)?.state === "current" &&
-    discs.published(id) &&
-    discs.status(id)?.directions !== false;
+  const playable = discPlayable(discs);
   /** What Play compares: the shown edition's detail (streets or major). */
   const playDetail = (): EditionDetail =>
     editionById(state.edition.get())?.detail ??

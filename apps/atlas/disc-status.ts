@@ -8,7 +8,13 @@
 
 import { signal, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
-import { asksDirections, discPublished, hasDirectionsData, type DiscStatus } from "./layers.ts";
+import {
+  asksDirections,
+  discPublished,
+  discPublishedForWrite,
+  hasDirectionsData,
+  type DiscStatus,
+} from "./layers.ts";
 import type { PublishedLookup } from "./map-choice.ts";
 
 /** A catalog row, as `packages()` gives it. */
@@ -17,6 +23,7 @@ export interface CatalogRow {
   readonly state: string;
   readonly bytes: number;
   readonly unavailableReason: string | null;
+  readonly published: boolean | null;
 }
 
 export interface DiscStatusSeams {
@@ -28,6 +35,9 @@ export interface DiscStatusSeams {
   meta?(id: string): Promise<unknown>;
   /** Told once when the catalog cannot be read. */
   warn?: (message: string, err: unknown) => void;
+  /** Debug trace (`yore.atlas.discDebug`, `[atlas-discs]`): each read, what
+   *  it found and whether it was kept. */
+  log?: (...a: unknown[]) => void;
 }
 
 export interface DiscStatuses {
@@ -69,12 +79,15 @@ export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
     markLoaded = resolve;
   });
 
+  const log = seams.log ?? (() => {});
   const read = async (): Promise<void> => {
     const mine = ++ticket;
+    log(`read ${String(mine)} start`);
     let rows: readonly CatalogRow[];
     try {
       rows = await seams.list();
     } catch (err) {
+      log(`read ${String(mine)} failed`, err);
       markLoaded();
       if (mine !== ticket) return;
       known = false;
@@ -87,14 +100,26 @@ export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
       return;
     }
     if (mine !== ticket) {
+      log(`read ${String(mine)} superseded by ${String(ticket)}`);
       markLoaded();
       return;
     }
     const next = new Map<string, DiscStatus>();
     for (const p of rows)
       if (ids.has(p.id))
-        next.set(p.id, { state: p.state, bytes: p.bytes, unavailableReason: p.unavailableReason });
+        next.set(p.id, {
+          state: p.state,
+          bytes: p.bytes,
+          published: p.published,
+          unavailableReason: p.unavailableReason,
+        });
     known = true;
+    log(
+      `read ${String(mine)} kept`,
+      [...next]
+        .map(([id, st]) => `${id}:${st.state}:${String(st.bytes)}:${String(st.published)}`)
+        .join(" "),
+    );
     statuses.set(next);
     markLoaded();
     if (!seams.meta) return;
@@ -130,6 +155,6 @@ export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
     refresh: read,
     current: (id) => peek(id)?.state === "current",
     published: (id) => discPublished(peek(id)),
-    publishedForWrite: (id) => known && peek(id) !== null && discPublished(peek(id)),
+    publishedForWrite: (id) => known && discPublishedForWrite(peek(id)),
   };
 }

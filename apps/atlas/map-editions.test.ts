@@ -73,13 +73,13 @@ describe("showing a map choice", () => {
     for (const c of [
       year(1850),
       year(1992),
-      year(2003),
+      year(2001),
       year(2025),
       { map: "detailed" as const, year: 2006 },
     ])
       for (const current of [only(), only("atlas-1992"), only("atlas-1992", "atlas-2006")])
         expect(choiceStep(c, current, ALL, false).kind).toBe("show");
-    expect(choiceStep(year(2003), only("atlas-1992"), ALL, false)).toEqual({
+    expect(choiceStep(year(2001), only("atlas-1992"), ALL, false)).toEqual({
       kind: "show",
       edition: "atlas-1992",
     });
@@ -90,7 +90,7 @@ describe("showing a map choice", () => {
   });
 
   test("with install, only the edition in effect that is not here", () => {
-    expect(choiceStep(year(2003), only("atlas-1992"), ALL, true)).toEqual({
+    expect(choiceStep(year(2001), only("atlas-1992"), ALL, true)).toEqual({
       kind: "install",
       edition: "atlas-2000",
     });

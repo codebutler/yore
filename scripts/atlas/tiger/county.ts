@@ -105,6 +105,18 @@ export interface CountyStats {
   unnamedCodes: Record<string, number>;
   /** A code filed under two names in the name records → counties that read it (the first name is kept). */
   nameConflicts: Record<string, number>;
+  /**
+   * Records accepted though they break their dictionary, by reason (the
+   * reader's `RT1.quirk`, `EntityName.quirk` and `RT7.quirk`): CT 1999's DATAYR 1999 RTC
+   * rows with a blank NAME and 0xFF codes, read for their year only and never
+   * named from; CT 2002's RT7 row with a blank FILE and a +0/+0 point; an RTC
+   * row Atlas would name from with a blank ENTITY, or a blank NAME where the
+   * release forbids one (reader.ts BLANK_EXCEPTIONS), never named from;
+   * an RT1 side's all-0xFF COUSUB (`COUSUB_0XFF`) and an all-0xFF RTC FIPS
+   * (`RTC_FIPS_0XFF`). Boundary class disagreements join them in the build
+   * record (`classDisagreeQuirk`), counted by the bucket pass.
+   */
+  quirks: Record<string, number>;
 }
 
 const LSAD = [
@@ -131,16 +143,46 @@ export function stripLsad(name: string): string {
 }
 
 const DIGITS = /^\d+$/;
+
+/** How one release's records are read into chains, beyond their layouts. */
+export interface ReleaseRules {
+  /** Where entity names are filed: the state's NAM file (1992), or the county's RTC. */
+  readonly names: "NAM" | "C";
+  /**
+   * The impute flag codes the release's doc defines; any other flag is
+   * counted in `undocumentedFlags`, not read. A `1` at either end marks a
+   * range approximate. Null when the flags are not impute flags at all.
+   */
+  readonly imputeFlags: readonly string[] | null;
+  /** The flag code that drops a range side ("exclude from geocoding"), or null. */
+  readonly excludeFlag: string | null;
+}
+
 /**
- * Impute flag codes by vintage: the 2000 doc (Census 2000 TIGER/Line, p. 3-22)
- * lists blank, 0 (not imputed) and 1 (imputed); the 2006 doc §3 adds 2,
- * "exclude from geocoding". Any other flag is counted, not read. 1992's flags
- * are source codes (ruling 2) and are not read.
+ * Rules per release whose dictionary has been read. 1992's flags are source
+ * codes (ruling 2 of the TIGER plan) and mean neither imputed nor excluded.
+ * The 2000 doc (Census 2000 TIGER/Line, p. 3-22) lists blank, 0 (not
+ * imputed) and 1 (imputed). The 2006 doc §3 adds 2, "exclude from
+ * geocoding". The transcribed releases' come from dictionaries/<year>.json
+ * `imputeFlags`: 1999's and 2002's are 2000's; 2003 and 2005 add 2, "Exclude
+ * from geocoding", as 2006 does.
  */
-const IMPUTE_FLAGS: Record<2000 | 2006, string[]> = {
-  2000: ["", "0", "1"],
-  2006: ["", "0", "1", "2"],
+export const RELEASE_RULES: Partial<Record<Vintage, ReleaseRules>> = {
+  1992: { names: "NAM", imputeFlags: null, excludeFlag: null },
+  1999: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
+  2000: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
+  2002: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
+  2003: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
+  2005: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
+  2006: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
 };
+
+/** A release's rules; throws for one whose dictionary has not been read. */
+export function rulesFor(vintage: Vintage): ReleaseRules {
+  const rules = RELEASE_RULES[vintage];
+  if (!rules) throw new Error(`TIGER/Line ${String(vintage)} has no release rules`);
+  return rules;
+}
 const ROUTE_WORD = /\b(?:Hwy|Highway|Rte|Route)\b/i;
 
 function feature(f: { dirp: string; name: string; type: string; dirs: string }): Feature {
@@ -185,6 +227,7 @@ export function assembleCounty(
   counties: Record<string, string>;
   stats: CountyStats;
 } {
+  const rules = rulesFor(vintage);
   const fileName = (t: RecordType): string => recordFileName(t, vintage, state, county);
   const read = (t: RecordType): string => files[t] ?? "";
   const rt1 = readRecords(
@@ -194,10 +237,10 @@ export function assembleCounty(
     fileName("1"),
   );
   const names = readRecords(
-    required(files, vintage === 1992 ? "NAM" : "C", vintage, state, county),
-    vintage === 1992 ? "NAM" : "C",
+    required(files, rules.names, vintage, state, county),
+    rules.names,
     vintage,
-    fileName(vintage === 1992 ? "NAM" : "C"),
+    fileName(rules.names),
   );
   const rt2 = readRecords(read("2"), "2", vintage, fileName("2"));
   const rt4 = readRecords(read("4"), "4", vintage, fileName("4"));
@@ -256,7 +299,10 @@ export function assembleCounty(
     unnamedCodes: {},
     nameConflicts: {},
     undocumentedFlags: {},
+    quirks: {},
   };
+  for (const r of [...rt1, ...names, ...rt7])
+    if (r.quirk !== undefined) stats.quirks[r.quirk] = (stats.quirks[r.quirk] ?? 0) + 1;
   // South Carolina's secondary road numbers ("State Hwy S-10-123") are its own.
   const routeCtx = { sc: state === "45" };
   const noteRouteLike = (f: Feature): void => {
@@ -301,13 +347,12 @@ export function assembleCounty(
     let skipped = 0;
     const side = (raw: RangeRaw, s: "L" | "R", zip: string): void => {
       if (raw.from === "" && raw.to === "") return;
-      if (
-        vintage !== 1992 &&
-        [raw.impFrom, raw.impTo].some((f) => !IMPUTE_FLAGS[vintage].includes(f))
-      )
+      const flags = rules.imputeFlags;
+      if (flags !== null && [raw.impFrom, raw.impTo].some((f) => !flags.includes(f)))
         stats.undocumentedFlags[`${raw.impFrom}${raw.impTo}`] =
           (stats.undocumentedFlags[`${raw.impFrom}${raw.impTo}`] ?? 0) + 1;
-      if (vintage === 2006 && (raw.impFrom === "2" || raw.impTo === "2")) {
+      const exclude = rules.excludeFlag;
+      if (exclude !== null && (raw.impFrom === exclude || raw.impTo === exclude)) {
         stats.excludedSides++;
         return;
       }
@@ -319,7 +364,7 @@ export function assembleCounty(
         side: s,
         from: Number(raw.from),
         to: Number(raw.to),
-        imputed: vintage !== 1992 && (raw.impFrom === "1" || raw.impTo === "1"),
+        imputed: flags !== null && (raw.impFrom === "1" || raw.impTo === "1"),
         zip,
         place: s === "L" ? r.placeL : r.placeR,
         cousub: s === "L" ? r.cousubL : r.cousubR,
@@ -357,7 +402,7 @@ export function assembleCounty(
     return { ...l, lon, lat };
   });
 
-  const { places, cousubs, counties, conflicts } = entityNames(names, vintage, state, county);
+  const { places, cousubs, counties, conflicts } = entityNames(names, rules, state, county);
   for (const c of conflicts) stats.nameConflicts[c] = (stats.nameConflicts[c] ?? 0) + 1;
   const localities = placeLocalities(chains, byTlid, places, cousubs, state, county, stats);
   return { chains, landmarks, localities, counties, stats };
@@ -371,7 +416,7 @@ export function assembleCounty(
  */
 function entityNames(
   rows: EntityName[],
-  vintage: Vintage,
+  rules: ReleaseRules,
   state: string,
   county: string,
 ): {
@@ -387,8 +432,8 @@ function entityNames(
   const years = new Map<string, string>();
   for (const r of rows) {
     if (r.kind === null || r.state !== state) continue;
-    if (vintage !== 1992 && !rtcYearUsed(r.dataYear)) continue;
-    const name = vintage === 1992 && r.kind !== "county" ? stripLsad(r.name) : r.name;
+    if (rules.names === "C" && !rtcYearUsed(r.dataYear)) continue;
+    const name = rules.names === "NAM" && r.kind !== "county" ? stripLsad(r.name) : r.name;
     let key: string;
     if (r.kind === "county") key = `C${String(r.county)}`;
     else if (r.kind === "cousub") {
@@ -564,6 +609,32 @@ export function sameClassCode(a: string, b: string): boolean {
   return kinds.has("A") && kinds.has("P") && a.slice(1) === b.slice(1);
 }
 
+/**
+ * The code kept when two copies' CFCCs name different major classes of one
+ * feature letter, or null when they do not: the more major class (the lower
+ * class digit: A2 primary beats A4 local), and any known class over class 0
+ * (A00, category unknown). Different letters (and P against A) and the same
+ * class digit with different sub-codes (A40 vs A41) are not resolved.
+ * (2002 DE/MD counties 10005/24019 file 19 chains A21 that the other files
+ * A41; 2003 OH 39011/39149 file TLID 36425459 A41 and A00.)
+ */
+export function majorClassCode(a: string, b: string): string | null {
+  const re = /^([A-Z])(\d)\d$/;
+  const ma = re.exec(a);
+  const mb = re.exec(b);
+  if (!ma || !mb || ma[1] !== mb[1] || ma[2] === mb[2]) return null;
+  const ca = Number(ma[2]);
+  const cb = Number(mb[2]);
+  if (ca === 0) return b;
+  if (cb === 0) return a;
+  return ca < cb ? a : b;
+}
+
+/** The quirk key `mergeDuplicate` counts a class disagreement under. */
+export function classDisagreeQuirk(kept: string, dropped: string): string {
+  return `boundary-class-disagree: kept ${kept}, dropped ${dropped}`;
+}
+
 /** Kinds of disagreement `mergeDuplicate` resolves when told the copies' counties. */
 export type MergeResolution = "nameCase" | "name" | "ranges" | "state";
 
@@ -574,6 +645,8 @@ export type MergeResolution = "nameCase" | "name" | "ranges" | "state";
 export interface MergeContext {
   counties: [string, string];
   resolved: (kind: MergeResolution) => void;
+  /** A class disagreement resolved by `majorClassCode`, by the codes kept and dropped. */
+  classDisagree: (kept: string, dropped: string) => void;
 }
 
 /**
@@ -594,7 +667,10 @@ export interface MergeContext {
  * - the side states: the copy that names its own county's state on a side
  *   wins both (NM and TX both file TLID 131254846; only NM's copy has a
  *   TX side at all), else a's.
- * Points and a different class still throw: they are not one chain.
+ * - CFCCs of different major classes of one feature letter: the more major
+ *   class is kept (`majorClassCode`), counted through `ctx.classDisagree`.
+ * Points, different letters and different sub-codes of one class still
+ * throw: they are not one chain.
  */
 export function mergeDuplicate(a: TigerChain, bIn: TigerChain, ctx?: MergeContext): TigerChain {
   // Two counties may file one chain in opposite directions (WY 2006 TLID
@@ -606,9 +682,17 @@ export function mergeDuplicate(a: TigerChain, bIn: TigerChain, ctx?: MergeContex
     );
   };
   if (a.tlid !== b.tlid) fail("tlid", a.tlid, b.tlid);
-  if (!sameClassCode(a.cfcc, b.cfcc)) fail("cfcc", a.cfcc, b.cfcc);
+  let cfcc: string;
+  if (sameClassCode(a.cfcc, b.cfcc)) cfcc = a.cfcc.startsWith("P") ? b.cfcc : a.cfcc;
+  else {
+    const major = majorClassCode(a.cfcc, b.cfcc);
+    if (major === null || !ctx) return fail("cfcc", a.cfcc, b.cfcc);
+    cfcc = major;
+  }
   if (!same(a.pts, b.pts)) fail("pts", a.pts, b.pts);
-  const cfcc = a.cfcc.startsWith("P") ? b.cfcc : a.cfcc;
+  // Counted only once the copies are known to be one chain.
+  if (!sameClassCode(a.cfcc, b.cfcc))
+    must(ctx, "ctx").classDisagree(cfcc, cfcc === a.cfcc ? b.cfcc : a.cfcc);
   const fill = <T>(field: string, x: T, y: T, empty: (v: T) => boolean): T | undefined => {
     if (empty(x)) return y;
     if (empty(y) || same(x, y)) return x;

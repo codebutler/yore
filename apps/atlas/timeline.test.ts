@@ -10,7 +10,8 @@ import {
 } from "../../sdk/platform/renderer/slider-scale.ts";
 import { sliderIntrinsicSize } from "../../sdk/platform/renderer/slider-defaults.ts";
 import { EDITIONS, MISSING_EDITIONS } from "./catalog.ts";
-import { discPublished, type DiscStatus } from "./layers.ts";
+import { tigerEditionYear } from "./editions.ts";
+import { discPublished, discPublishedForWrite, type DiscStatus } from "./layers.ts";
 import { editionInEffect, type MapChoice } from "./map-choice.ts";
 import { encodeMap } from "./trip-file.ts";
 import {
@@ -50,14 +51,14 @@ const PLANNED_SLOTS = timelineSlots(
   [{ year: 1990 }, { year: 1994 }],
 );
 
-test("phase 0 slots and a scale that starts at 1790 and ends at 2025", () => {
+test("phase 1 slots and a scale that starts at 1790 and ends at 2025", () => {
   expect(timelineSlots(EDITIONS, MISSING_EDITIONS)).toEqual([
-    1980, 1990, 1992, 1994, 1995, 1997, 1998, 2000, 2004, 2005, 2006, 2025,
+    1980, 1990, 1992, 1994, 1995, 1997, 1998, 1999, 2000, 2002, 2003, 2004, 2005, 2006, 2025,
   ]);
   const s = timelineScale(timelineSlots(EDITIONS, MISSING_EDITIONS));
   expect(s[0]).toEqual({ from: 1790, to: 1980, share: 0.2 });
   expect(s.at(-1)?.to).toBe(2025);
-  expect(s).toHaveLength(12);
+  expect(s).toHaveLength(15);
 });
 
 test("the toolkit accepts both scales", () => {
@@ -70,7 +71,7 @@ test("the full planned catalog keeps every slot at least 6 px on the Layers trac
   expect(slotWidthPx(LAYERS_TRACK_PX, PLANNED_SLOTS)).toBeGreaterThanOrEqual(6);
 });
 
-const missingAll = (): DiscStatus => ({ state: "missing", bytes: 4_800_000_000 });
+const missingAll = (): DiscStatus => ({ state: "missing", bytes: 4_800_000_000, published: true });
 
 test("cards at the edges and holes", () => {
   expect(editionCard({ map: "year", year: 1790 }, missingAll)).toMatchObject({
@@ -93,9 +94,12 @@ test("cards at the edges and holes", () => {
     size: "4.5 GB",
     note: "Hawaii is drawn as filed and may sit a little off.",
   });
-  expect(editionCard({ map: "year", year: 2005 }, missingAll).cursor).toBe(
-    "2005 First Edition. The 2005 First Edition survives only in a research archive that needs an account.",
-  );
+  // 2005 has its Second Edition; the First Edition's reason is the card's note.
+  expect(editionCard({ map: "year", year: 2005 }, missingAll)).toMatchObject({
+    heading: "2005 Edition — TIGER/Line 2005 Second Edition (Census)",
+    cursor: null,
+    note: "The 2005 First Edition survives only in a research archive that needs an account.",
+  });
   expect(editionCard({ map: "year", year: 2025 }, missingAll)).toMatchObject({
     heading: "2006 Edition — TIGER/Line 2006 Second Edition (Census)",
     cursor: "2025 — no edition that year; showing the 2006 Edition",
@@ -105,10 +109,20 @@ test("cards at the edges and holes", () => {
     cursor: null,
     note: null,
   });
+  // 1999's archive gap is its card's note.
+  expect(editionCard({ map: "year", year: 1999 }, missingAll)).toMatchObject({
+    heading: "1999 Edition — TIGER/Line 1999 (Census)",
+    cursor: null,
+    note: "Western Nebraska (25 counties) is missing from every surviving copy of this release.",
+  });
 });
 
 test("nothing published: no edition takes effect and the card says so", () => {
-  const card = editionCard({ map: "year", year: 2006 }, () => ({ state: "missing", bytes: 0 }));
+  const card = editionCard({ map: "year", year: 2006 }, () => ({
+    state: "missing",
+    bytes: 0,
+    published: false,
+  }));
   expect(card).toMatchObject({
     heading: "No road map before 1992",
     cursor: "2006 Edition — not published yet",
@@ -118,18 +132,20 @@ test("nothing published: no edition takes effect and the card says so", () => {
   });
 });
 
-/** Only the 2006 Edition is unpublished. */
-const only2006Unpublished = (id: string): DiscStatus =>
-  id === "atlas-2006" ? { state: "missing", bytes: 0 } : missingAll();
+/** Every edition after 2000 is unpublished. */
+const after2000Unpublished = (id: string): DiscStatus =>
+  (tigerEditionYear(id) ?? 0) > 2000
+    ? { state: "missing", bytes: 0, published: false }
+    : missingAll();
 
-test("an unpublished edition never takes effect: its year shows the one before it", () => {
-  expect(editionCard({ map: "year", year: 2006 }, only2006Unpublished)).toMatchObject({
+test("unpublished editions never take effect: their years show the one before", () => {
+  expect(editionCard({ map: "year", year: 2006 }, after2000Unpublished)).toMatchObject({
     heading: "2000 Edition — TIGER/Line 2000 (Census)",
     cursor: "2006 Edition — not published yet; showing the 2000 Edition",
     action: "Install",
     unavailable: null,
   });
-  const published = (id: string) => discPublished(only2006Unpublished(id));
+  const published = (id: string) => discPublished(after2000Unpublished(id));
   expect(editionInEffect({ map: "year", year: 2010 }, published)).toBe("atlas-2000");
   expect(encodeMap({ map: "year", year: 2006 }, published)).toEqual({
     map: "year",
@@ -139,26 +155,75 @@ test("an unpublished edition never takes effect: its year shows the one before i
   });
 });
 
-test("the published lookup: unknown and unavailable count as published", () => {
+test("the published lookup: published or installed takes effect; unknown catalog counts", () => {
+  // The catalog not read yet: nothing changes while it is.
   expect(discPublished(null)).toBe(true);
-  expect(discPublished({ state: "unavailable", bytes: 0 })).toBe(true);
-  expect(discPublished({ state: "missing", bytes: 0 })).toBe(false);
-  expect(discPublished({ state: "missing", bytes: 10 })).toBe(true);
-  expect(discPublished({ state: "current", bytes: 0 })).toBe(true);
+  // Published: shown, whatever its size.
+  expect(discPublished({ state: "missing", bytes: 10, published: true })).toBe(true);
+  expect(discPublished({ state: "missing", bytes: 0, published: true })).toBe(true);
+  expect(discPublished({ state: "unavailable", bytes: 0, published: true })).toBe(true);
+  // Unpublished: skipped, whatever its size.
+  expect(discPublished({ state: "missing", bytes: 0, published: false })).toBe(false);
+  expect(discPublished({ state: "missing", bytes: 10, published: false })).toBe(false);
+  // The host could not be read and nothing is installed: skipped.
+  expect(discPublished({ state: "missing", bytes: 0, published: null })).toBe(false);
+  // Installed (any version) takes effect even when the host cannot be read.
+  expect(discPublished({ state: "current", bytes: 0, published: null })).toBe(true);
+  expect(discPublished({ state: "stale", bytes: 0, published: null })).toBe(true);
+  // Writes: only a known yes.
+  expect(discPublishedForWrite({ state: "missing", bytes: 0, published: null })).toBe(false);
+  expect(discPublishedForWrite(null)).toBe(false);
+  expect(discPublishedForWrite({ state: "current", bytes: 0, published: true })).toBe(true);
+});
+
+test("a host that cannot be reached: the year is skipped and its line says why", () => {
+  // 1999 published, 2000 unreachable and not installed.
+  const st = (id: string): DiscStatus =>
+    id === "atlas-2000" ? { state: "missing", bytes: 0, published: null } : missingAll();
+  expect(editionCard({ map: "year", year: 2000 }, st)).toMatchObject({
+    heading: "1999 Edition — TIGER/Line 1999 (Census)",
+    cursor: "2000 Edition — can't reach the package host; showing the 1999 Edition",
+    action: "Install",
+    unavailable: null,
+  });
+  // Installed, the unreachable year is its own edition.
+  const installed = (id: string): DiscStatus =>
+    id === "atlas-2000" ? { state: "current", bytes: 1, published: null } : missingAll();
+  expect(editionCard({ map: "year", year: 2000 }, installed)).toMatchObject({
+    heading: "2000 Edition — TIGER/Line 2000 (Census)",
+    cursor: null,
+    size: "Installed",
+  });
+  // Nothing reachable at all: no edition, and the card says why.
+  const none = (): DiscStatus => ({ state: "missing", bytes: 0, published: null });
+  expect(editionCard({ map: "year", year: 2000 }, none)).toMatchObject({
+    heading: "No road map before 1992",
+    cursor: "2000 Edition — can't reach the package host",
+    action: null,
+    unavailable: "Can't reach the package host",
+  });
 });
 
 test("installed, stale, unavailable and unknown discs", () => {
   const card = (st: DiscStatus | null) => editionCard({ map: "year", year: 2000 }, () => st);
-  expect(card({ state: "current", bytes: 1 })).toMatchObject({ size: "Installed", action: null });
-  expect(card({ state: "stale", bytes: 1 })).toMatchObject({
+  expect(card({ state: "current", bytes: 1, published: true })).toMatchObject({
+    size: "Installed",
+    action: null,
+  });
+  expect(card({ state: "stale", bytes: 1, published: true })).toMatchObject({
     size: "Update available",
     action: "Update",
   });
-  expect(card({ state: "current", bytes: 1, directions: false }).supports).toBe(
+  expect(card({ state: "current", bytes: 1, published: true, directions: false }).supports).toBe(
     "Streets; directions use the built-in highways",
   );
   expect(
-    card({ state: "unavailable", bytes: 1, unavailableReason: "Needs more storage." }),
+    card({
+      state: "unavailable",
+      bytes: 1,
+      published: true,
+      unavailableReason: "Needs more storage.",
+    }),
   ).toMatchObject({ action: null, unavailable: "Needs more storage." });
   expect(card(null)).toMatchObject({ size: null, action: null, unavailable: null });
 });
@@ -175,14 +240,18 @@ test("base and Detailed cards", () => {
     onMap: null,
   });
   expect(
-    editionCard({ map: "detailed", year: 1993 }, () => ({ state: "missing", bytes: 41 * 2 ** 20 })),
+    editionCard({ map: "detailed", year: 1993 }, () => ({
+      state: "missing",
+      bytes: 41 * 2 ** 20,
+      published: true,
+    })),
   ).toMatchObject({ heading: "Detailed — Natural Earth", size: "41 MB", action: "Install" });
 });
 
 test("the card names the older installed edition the map draws", () => {
   // 2006 selected, only the 1992 disc installed and current.
   const st = (id: string): DiscStatus =>
-    id === "atlas-1992" ? { state: "current", bytes: 1 } : missingAll();
+    id === "atlas-1992" ? { state: "current", bytes: 1, published: true } : missingAll();
   expect(editionCard({ map: "year", year: 2010 }, st)).toMatchObject({
     heading: "2006 Edition — TIGER/Line 2006 Second Edition (Census)",
     action: "Install",
@@ -194,7 +263,7 @@ test("the card names the older installed edition the map draws", () => {
   expect(editionCard({ map: "year", year: 2010 }, missingAll).onMap).toBeNull();
   // A stale disc is not drawn (it would open Setup), so it is not named.
   const stale = (id: string): DiscStatus =>
-    id === "atlas-1992" ? { state: "stale", bytes: 1 } : missingAll();
+    id === "atlas-1992" ? { state: "stale", bytes: 1, published: true } : missingAll();
   expect(editionCard({ map: "year", year: 2010 }, stale).onMap).toBeNull();
 });
 
@@ -218,9 +287,13 @@ test("marks: installed solid, not installed hollow, gaps hatched, labels none", 
     { value: 1995, tone: "hatched", pageStop: false },
     { value: 1997, tone: "hatched", pageStop: false },
     { value: 1998, tone: "hatched", pageStop: false },
+    { value: 1999, tone: "hollow", pageStop: true },
     { value: 2000, tone: "hollow", pageStop: true },
+    { value: 2002, tone: "hollow", pageStop: true },
+    { value: 2003, tone: "hollow", pageStop: true },
     { value: 2004, tone: "hatched", pageStop: false },
-    { value: 2005, tone: "hatched", pageStop: false },
+    // 2005's Second Edition is a tick; its missing First Edition adds no hatch.
+    { value: 2005, tone: "hollow", pageStop: true },
     { value: 2006, tone: "hollow", pageStop: true },
   ]);
   expect(marks.filter((m) => m.tone === "none")).toEqual(

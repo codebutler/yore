@@ -116,12 +116,20 @@ await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(900);
 
 // Pick the edition's year on the Layers timeline — By year, Home (1790),
-// then PageUp once per edition up to it (editions are the page stops);
-// showChoice emits "<label> loaded." when the cursor settles there.
+// then PageUp from edition to edition (editions are the page stops, the
+// unpublished ones included) until the cursor is on its year; showChoice
+// emits "<label> loaded." when the cursor settles there.
 await win.getByRole("button", { name: "By year", exact: true }).click({ timeout: 10000 });
 const year = win.getByRole("slider", { name: "Year", exact: true });
+const want = EDITION.slice("atlas-".length);
+/** The slider's year (the native range's value, or its ARIA value). */
+const cursor = () =>
+  year.evaluate(
+    (el) => el.getAttribute("aria-valuenow") ?? /** @type {HTMLInputElement} */ (el).value,
+  );
 await year.press("Home");
-for (let i = 0; i <= Object.keys(LABELS).indexOf(EDITION); i++) await year.press("PageUp");
+for (let i = 0; i < 40 && (await cursor()) !== want; i++) await year.press("PageUp");
+if ((await cursor()) !== want) throw new Error(`the Year slider never reached ${want}`);
 // The status message is a plain toolkit Span now; match its text in the window.
 await win.getByText(`${LABEL} loaded`).waitFor({ timeout: 20000 });
 await page.waitForTimeout(500);

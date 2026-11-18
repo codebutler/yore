@@ -1,6 +1,7 @@
 // Retained source-code editor capability. A shared editing session owns behavior;
 // DOM and native projections consume its document-shaped state.
 
+import { flagLog } from "../../../platform/perf-debug.ts";
 import { EditorChromeWidgets } from "./editor-chrome-widgets.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 
@@ -137,6 +138,15 @@ export class CodeEditor extends Widget {
       chrome.observe(event.chrome);
     });
     this.onCodeEditorChangeEvent((event) => {
+      flagLog(
+        "yore.codeEditor.inputDebug",
+        "code-editor-input",
+        "change",
+        this.id,
+        event.userEdit ? "user" : "code",
+        "length",
+        event.document.length,
+      );
       this.#observeState({ document: event.document });
       if (this.#commandLine) this.#commandHeight();
     });
@@ -176,6 +186,19 @@ export class CodeEditor extends Widget {
   }
 
   #setState(changes: Partial<CodeEditorState>): this {
+    // localStorage["yore.codeEditor.inputDebug"]="1" traces what reaches an
+    // editor (with the Skia renderer's text input, `[code-editor-input]`): a
+    // document a program loads replaces whatever was typed before it.
+    if (changes.document !== undefined && changes.document !== this.#state.document)
+      flagLog(
+        "yore.codeEditor.inputDebug",
+        "code-editor-input",
+        "doc",
+        this.id,
+        this.lifecycle,
+        "length",
+        changes.document.length,
+      );
     this.#state = { ...this.#state, ...changes };
     if (this.#fit && changes.document !== undefined) this.#fitHeight();
     if (

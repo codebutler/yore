@@ -55,6 +55,17 @@ const INLINE_BREAKS = new Set(["\v", "\f", "\u2028", "\u2029"]);
 
 /** Projection only: the toolkit session supplied through execute owns text,
  * selection, composition and undo. This object owns viewport and shaping. */
+
+const graphemes = new Intl.Segmenter();
+/** Whether a key, unclaimed, types its character: one character (a key
+ *  name such as "Enter" is longer), with no Ctrl or Meta (a command chord).
+ *  Alt may type one (Option on a Mac). */
+function typesText(key: string, modifiers: EventModifiers): boolean {
+  if (!key || modifiers.ctrl || modifiers.meta) return false;
+  const first = graphemes.segment(key)[Symbol.iterator]().next();
+  return !first.done && first.value.segment === key;
+}
+
 export class SkiaEditorSurface {
   keyboardPlatform?: EditorKeyboardPlatform;
   /** The host clipboard a recognized clipboard chord reads and writes. */
@@ -506,6 +517,8 @@ export class SkiaEditorSurface {
 
   key(key: string, modifiers: EventModifiers): EditingPresentation {
     let result = this.#applyNow({ type: "read" });
+    /** The key waits behind earlier input (set once the queue says so). */
+    let deferred = false;
     let prepared = false;
     let preparedRevision = -1;
     let cancelled = false;
@@ -541,7 +554,14 @@ export class SkiaEditorSurface {
       }
       if (isCancelled()) return;
       result = this.#keyReady(key, modifiers);
+      // A key that waited behind earlier input (a press still placing the
+      // caret while the text shapes) was claimed when it came, so the
+      // browser never typed it: a character the editor does not take as a
+      // command is typed here, in its place in the input, or it is lost.
+      if (deferred && !result.handled && typesText(key, modifiers))
+        result = this.apply({ type: "text", text: key });
     });
+    deferred = pending;
     return pending ? { ...result, handled: true } : result;
   }
 

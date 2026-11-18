@@ -72,7 +72,7 @@ concurrency: atlas-vintage-disc
 
 jobs:
   rebuild:
-    runs-on: [self-hosted, linux, ARM64, lima]
+    runs-on: [self-hosted, linux, ARM64, lima, heavy] # long job: the separate heavy pool, never a CI slot
     # A national build downloads ~3,200 counties; the default 6 h job limit is
     # too tight for that on a shared host.
     timeout-minutes: 720

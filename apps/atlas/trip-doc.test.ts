@@ -26,6 +26,7 @@ import {
 } from "./trip-file.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 import { choiceFromEdition } from "./map-choice.ts";
+import { tigerEditionYear } from "./editions.ts";
 import type { RouteOptions } from "./router.ts";
 import { createViews } from "./views.ts";
 import { openDocumentFile } from "../../sdk/lib/documents/internal/value-document.ts";
@@ -469,11 +470,11 @@ describe("bindTrip", () => {
     const binding = bindTrip(doc, f.models, env(["base", "atlas-1992"]));
     await settle();
     f.models.edition.set("atlas-1992");
-    f.models.mapChoice.set({ map: "year", year: 2003 });
+    f.models.mapChoice.set({ map: "year", year: 2001 });
     binding.edited("Year", "map");
     expect(requiredFixtureValue(sets[0], "sets[0]").value).toMatchObject({
       map: "year",
-      year: 2003,
+      year: 2001,
       edition: "atlas-2000",
       mapEdition: "atlas-2000",
     });
@@ -483,8 +484,9 @@ describe("bindTrip", () => {
   test("an unpublished edition is never written as the trip's edition", async () => {
     const { doc, sets } = fakeDoc(tripValue());
     const f = fakeModels();
-    const not2006 = (e: string): boolean => e !== "atlas-2006";
-    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992"], not2006, not2006));
+    // Nothing after 2000 is published (the phase 1 rows before their discs are).
+    const upTo2000 = (e: string): boolean => (tigerEditionYear(e) ?? 0) <= 2000;
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992"], upTo2000, upTo2000));
     await settle();
     f.models.edition.set("atlas-1992");
     f.models.mapChoice.set({ map: "year", year: 2010 });
@@ -499,7 +501,7 @@ describe("bindTrip", () => {
   });
 
   test("after a failed catalog read the trip still shows its installed roads; writes record base", async () => {
-    const { doc, sets } = fakeDoc(tripValue({ map: { map: "year", year: 2003 } }));
+    const { doc, sets } = fakeDoc(tripValue({ map: { map: "year", year: 2001 } }));
     const f = fakeModels();
     // The read failed: display counts the unknown as published, writes do not.
     const binding = bindTrip(
@@ -530,11 +532,11 @@ describe("bindTrip", () => {
       env(["base"], () => false),
     );
     await settle();
-    f.models.mapChoice.set({ map: "year", year: 2003 });
+    f.models.mapChoice.set({ map: "year", year: 2001 });
     binding.edited("Year", "map");
     expect(requiredFixtureValue(sets[0], "sets[0]").value).toMatchObject({
       map: "year",
-      year: 2003,
+      year: 2001,
       edition: "base",
       mapEdition: "base",
     });
@@ -680,13 +682,13 @@ describe("bindTrip", () => {
   });
 
   test("a trip on a year shows the latest installed edition at or before it", async () => {
-    const { doc, sets } = fakeDoc(tripValue({ map: { map: "year", year: 2003 } }));
+    const { doc, sets } = fakeDoc(tripValue({ map: { map: "year", year: 2001 } }));
     const f = fakeModels();
     const binding = bindTrip(doc, f.models, env(["base", "atlas-1992", "atlas-2006"]));
     await settle();
     expect(f.calls.shown).toEqual(["atlas-1992"]);
     expect(binding.editionNote.get()).toBe("Planned on the 2000 map — shown on the 1992 map.");
-    expect(f.models.mapChoice.get()).toEqual({ map: "year", year: 2003 });
+    expect(f.models.mapChoice.get()).toEqual({ map: "year", year: 2001 });
     expect(sets.length).toBe(0);
   });
 });

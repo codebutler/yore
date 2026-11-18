@@ -442,6 +442,7 @@ export class TigerDiscBuild {
     undocumentedFlags: {},
     nameConflicts: {},
     unnamedCodes: {},
+    quirks: {},
   };
 
   /**
@@ -518,6 +519,7 @@ export class TigerDiscBuild {
     addCounts(t.undocumentedFlags, s.undocumentedFlags);
     addCounts(t.unnamedCodes, s.unnamedCodes, `${fips} `);
     addCounts(t.nameConflicts, s.nameConflicts);
+    addCounts(t.quirks, s.quirks, `${fips} `);
     this.#countyFips.push(fips);
     if (this.#countyFips.length % 25 === 0) collectGarbage();
     else sampleRss();
@@ -579,7 +581,7 @@ export class TigerDiscBuild {
     collectGarbage();
     this.#drop(join(this.#work, "buckets"));
     log(
-      `buckets: ${String(buckets.buckets)} (${String(buckets.chains)} chains, ${String(buckets.duplicates)} duplicates merged, ${String(buckets.provisionalMerged)} P/A merged, disagreements resolved ${JSON.stringify(buckets.mergeResolved)}, ${String(buckets.spanning)} spanning); rss ${String(Math.round(sampleRss() / 1048576))} MB`,
+      `buckets: ${String(buckets.buckets)} (${String(buckets.chains)} chains, ${String(buckets.duplicates)} duplicates merged, ${String(buckets.provisionalMerged)} P/A merged, disagreements resolved ${JSON.stringify(buckets.mergeResolved)}, class disagreements ${JSON.stringify(buckets.classDisagree)}, ${String(buckets.spanning)} spanning); rss ${String(Math.round(sampleRss() / 1048576))} MB`,
     );
     const local = this.clock.time("local.bin encode", () =>
       tiles.finish(join(disc, "routing", "local.bin")),

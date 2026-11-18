@@ -65,6 +65,7 @@ const tigerRt = (
   source: string,
   datum: "NAD27" | "NAD83",
   note: string | null,
+  released: string | null = null,
 ): EditionSpec =>
   Object.freeze({
     id: `atlas-${String(year)}`,
@@ -73,7 +74,7 @@ const tigerRt = (
     kind: "tiger-rt",
     source,
     publisher: "Census",
-    released: null,
+    released,
     datum,
     routable: true,
     addresses: true,
@@ -85,7 +86,21 @@ const tigerRt = (
 /** Every edition, ascending by year. */
 export const EDITIONS: readonly EditionSpec[] = Object.freeze([
   tigerRt(1992, "TIGER/Line 1992", "NAD27", "Hawaii is drawn as filed and may sit a little off."),
+  // `released` is each release's documentation, verbatim
+  // (scripts/atlas/tiger/dictionaries/<year>.json `source.released`).
+  // 1999's Nebraska 31137–31185 survive nowhere (scripts/atlas/tiger/
+  // expected-counties.ts ARCHIVE_GAPS); Help carries this note verbatim.
+  tigerRt(
+    1999,
+    "TIGER/Line 1999",
+    "NAD83",
+    "Western Nebraska (25 counties) is missing from every surviving copy of this release.",
+    "Issued June 2000",
+  ),
   tigerRt(2000, "TIGER/Line 2000", "NAD83", null),
+  tigerRt(2002, "TIGER/Line 2002", "NAD83", null, "Issued January 2003"),
+  tigerRt(2003, "TIGER/Line 2003", "NAD83", null, "Issued March 2004"),
+  tigerRt(2005, "TIGER/Line 2005 Second Edition", "NAD83", null, "Issued May 2006"),
   tigerRt(2006, "TIGER/Line 2006 Second Edition", "NAD83", null),
 ]);
 

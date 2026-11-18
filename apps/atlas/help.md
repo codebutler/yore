@@ -369,8 +369,16 @@ Beyond the built-in map you can install edition discs from the card in
 
 - **Detailed** (Natural Earth): every US state and territory, far more
   lakes, finer road shapes and many more towns.
-- **1992, 2000 and 2006 Editions** (TIGER/Line): a throwback to the annual
-  road-atlas CD-ROMs, built from that year's US Census road data.
+- **1992, 1999, 2000, 2002, 2003, 2005 and 2006 Editions** (TIGER/Line): a
+  throwback to the annual road-atlas CD-ROMs, built from that year's US
+  Census road data. The 2005 and 2006 Editions are the Census Bureau's
+  Second Editions of those years.
+
+An edition whose disc is not published yet shows a hollow tick on the
+timeline and reads **Not published yet** on its card; until it is, its
+years show the edition before it. When the package host cannot be reached
+(offline) and an edition's disc is not installed, that edition is skipped
+the same way, and its year's line says **can't reach the package host**.
 
 On **By year**, the map shows the edition in effect when its disc is
 installed. When it is not, the map shows the newest installed edition
@@ -382,9 +390,12 @@ Find still finds the built-in places there, but Directions cannot plan.
 Directions and street addresses work on the TIGER editions (see Directions
 and Find). Every edition is drawn on the NAD83 datum. The 1992 Census files
 used the older NAD27 datum, so the 1992 disc is shifted to NAD83 with the
-NOAA NADCON grids (about 40 m in Connecticut) and lines up with 2000 and
-2006. Hawaii's 1992 datum is not recorded, so Hawaii on the 1992 disc is left
+NOAA NADCON grids (about 40 m in Connecticut) and lines up with the later
+editions, which were filed in NAD83. Hawaii's 1992 datum is not recorded, so Hawaii on the 1992 disc is left
 as filed and may sit a little off.
+
+The 1999 Edition has no roads in western Nebraska. Western Nebraska (25 counties) is missing from every surviving copy of this release. Atlas leaves it out
+rather than fill it in from another year.
 
 Each disc downloads once and then works offline. Remove ones you don't want
 from Packages in Settings.

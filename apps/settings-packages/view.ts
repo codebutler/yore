@@ -32,22 +32,7 @@ import {
 } from "../../sdk/system/packages.ts";
 import { confirmDialog } from "../../sdk/system/dialog.ts";
 import { itemAt } from "../../sdk/std/array.ts";
-
-function fmtSize(bytes?: number): string {
-  if (!bytes) return "";
-  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
-  return bytes < 1e6
-    ? `${String(Math.round(bytes / 1e3))} KB`
-    : `${String(Math.round(bytes / 1e6))} MB`;
-}
-
-// Channel versions are small ints for in-repo discs and a 64-hex content hash
-// for the linux image; truncate long hashes so the row stays readable.
-function fmtVersion(v: number | string | undefined | null): string {
-  if (v === undefined || v === null || v === "") return "";
-  const s = String(v);
-  return s.length > 16 ? `${s.slice(0, 12)}…` : s;
-}
+import { fmtSize, packageRowStatus } from "./status.ts";
 
 export interface PackagesView {
   refresh(): void;
@@ -130,32 +115,16 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
   }
 
   function buildRow(pkg: PackageInfo, row: ListViewRow): ListViewRow {
-    const { state } = pkg;
-    const statusText =
-      state === "current"
-        ? "Installed"
-        : state === "stale"
-          ? "Update available"
-          : state === "unavailable"
-            ? "Not available on this computer"
-            : "Not installed";
-    // Show the INSTALLED version when present (the recorded pkgVersion) so the
-    // currently-downloaded build is visible — the linux channel especially.
-    const installedVer = pkg.installedVersion ? ` · v${fmtVersion(pkg.installedVersion)}` : "";
-    const statusLine = new Text()
-      .foreground(fg(0.65))
-      .text(`${pkg.ownerTitle} · ${fmtSize(pkg.bytes)} · ${statusText}${installedVer}`);
+    const status = packageRowStatus(pkg);
+    const statusLine = new Text().foreground(fg(0.65)).text(status.line);
     if (pkg.unavailableReason) statusLine.tooltip(pkg.unavailableReason);
     const actions = new Box().flexNone().flexRow().gap(6);
-    // An unavailable package offers no button; its status line says why on hover.
-    if (state === "unavailable") {
-      // nothing to act on
-    } else if (state === "missing") {
-      actions.child(actionBtn("Install", () => void doInstall(pkg)));
-    } else {
-      if (state === "stale") actions.child(actionBtn("Update", () => void doInstall(pkg)));
-      actions.child(actionBtn("Remove", () => void doUninstall(pkg), true));
-    }
+    for (const action of status.actions)
+      actions.child(
+        action === "Remove"
+          ? actionBtn("Remove", () => void doUninstall(pkg), true)
+          : actionBtn(action, () => void doInstall(pkg)),
+      );
     // ListRow (sdk/gui/toolkit.ts) bakes the canonical selectable-row recipe:
     // flexRow + centered items, 8px gap, 6px/10px padding, pointer cursor,
     // accent(0.1) hover wash. This row's card look (border + bg) is an

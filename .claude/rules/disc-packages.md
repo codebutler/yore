@@ -119,7 +119,14 @@ offers "Shut Down & Remove" and quits the app via `quitApp` (#401).
   For a `channel: true` package (`omnia`, `omnia-images`) it overlays the LIVE
   `{version, image:{url,bytes,sha256}}` from `packages/<id>/latest.json` on R2
   (served no-cache) onto the static row; non-channel rows pass through. Fallback
-  chain: online → installed disc (offline) → static row (no pointer yet). The
+  chain: online → installed disc (offline) → static row (no pointer yet). With
+  nothing installed, only a real 404 for `latest.json` says what is published
+  (an empty seed is then `unpublished`, "Not published yet"); any other
+  failure — offline, a non-404 status, a malformed pointer — marks the row
+  `unreachable` ("Can't reach the package host"), and `PackageInfo.published`
+  is `null`. The Worker's `/packages` 404 carries `Access-Control-Allow-Origin`
+  so the page can read it; a Worker without that header makes every missing
+  pointer read as unreachable. The
   install seams (`ensureDisc`/`ensureApp`/`ensurePackageBlob`) and the Add/Remove
   panel resolve through it. This is the generic form of `linux-channel.js` (#297)
   — a republish is pure R2 writes (versioned `.iso` + overwrite `latest.json`),
@@ -192,33 +199,74 @@ already dedicated, so the `/packages/<id>/…` URL maps to the bucket key `<id>/
 (The heavy nars/narinfos are NOT in R2 at all — they proxy Cachix; only the tiny
 `pkgs.nix`/`paths.nix` index files live in `pc-packages` under `linux/<v>/nix-cache/`.)
 
-### TIGER source mirror (local for now; R2 is the planned follow-up)
+### TIGER source mirror (local and NAS; UChicago first, checked by Census)
 
-The vintage Atlas builds read about 3,200 county archives per year from the
-Census archive, whose FTP throttles and whose edge caches a "Request
-Rejected" page (HTTP 200) for hours. So the archives are mirrored once to
-local disk and local builds read the mirror:
+The vintage Atlas builds read about 3,200 county archives per year. The
+Census archive's FTP throttles and its edge caches a "Request Rejected" page
+(HTTP 200) for hours, so the archives are mirrored once to disk and local
+builds read the mirror:
 
-- **Where:** `~/Library/Caches/pc/tiger-sources/<year>/<path as on the
-  Census archive>` (`2006/tiger2006se/CT/TGR09007.ZIP`) plus
-  `<year>/manifest.json` — every file's `path`, `bytes`, `sha256`, `source`
-  (`census` or `wayback`), `url`, Wayback `capture` timestamp and `fetched`
-  date. Persistent (not `$TMPDIR`); writing there needs an unsandboxed shell.
+- **Where:** `~/Library/Caches/pc/tiger-sources` for 1992, 2000 and 2006, and
+  the NAS, `/Volumes/mediaz/Data/GIS/tiger-sources` (`NAS_MIRROR` in
+  `scripts/atlas/tiger/sources.ts`), for 1999, 2002, 2003 and 2005 SE. Under
+  either root: `<year>/<path as on the Census archive>`
+  (`2006/tiger2006se/CT/TGR09007.ZIP`) plus `<year>/manifest.json` — every
+  file's `path`, `bytes`, `sha256`, `source` (`uchicago`, `census` or
+  `wayback`), `url`, Wayback `capture` timestamp, `fetched` date and, once
+  Census agreed, `censusChecked`; and the year's `oracle` record. Persistent
+  (not `$TMPDIR`); writing there needs an unsandboxed shell. A root under
+  `/Volumes/<v>/` is refused before anything is written when the volume is
+  not mounted.
 - **Filling it:** `bun scripts/atlas/tiger/mirror.mjs --year <Y> [--states …]
-  [--seed <a build's --cache dir>]`. Resumable: listed files are verified by
-  sha256 and never fetched again; present-but-unlisted ones are checked and
-  listed; only missing ones are fetched (at most `ATLAS_NET` connections). A
-  file Census still fails after its retries comes from the newest valid
-  Wayback Machine capture of the same URL (`id_` raw bytes, at most two
-  requests to archive.org at a time); the manifest records it.
-- **Reading it:** `build-tiger-edition.mjs --source
-  dir:~/Library/Caches/pc/tiger-sources` lists counties from the manifest and
-  fails on a missing file or one whose bytes or sha256 differ. `--source
-  census` (the default, and what `atlas-vintage-disc.yml` uses) reads the
-  Census archive directly.
+  [--from uchicago|census] [--oracle] [--seed <a build's --cache dir>]`.
+  UChicago first (`--from uchicago`, the default): the UChicago Data Mirror's
+  R2 copy of the Census archive, at most 4 requests at a time, its throttle
+  body retried, HTML refused. A file UChicago fails after its retries comes
+  from Census, then the newest valid Wayback Machine capture (`id_` raw
+  bytes, at most two requests to archive.org at a time); the manifest records
+  where each really came from. After 3 whole-file UChicago failures in a row
+  the rest of the run goes straight to Census (logged once). Resumable:
+  listed files are verified by sha256 and never fetched again;
+  present-but-unlisted ones are checked and listed; only missing ones are
+  fetched (at most `ATLAS_NET` connections).
+- **The Census oracle:** after a run that fetched from UChicago (or with
+  `--oracle`), a sample of the year's UChicago files (Middlesex CT first) is
+  fetched from Census one at a time and compared by sha256. A match sets
+  `censusChecked`; a difference is recorded in the manifest and prints STOP.
+  Exit codes: 0 ok; 1 a recorded mismatch (every run, until a human looks)
+  or an unmounted root; 3 samples Census never served (unchecked, not
+  different).
+- **A short state fails.** Every state's county listing (UChicago, Census or
+  the manifest; the mirror and the build alike) must be exactly the
+  release's county set (`scripts/atlas/tiger/expected-counties.ts`: the
+  2002–2006 set, plus and minus each release's dated county changes, each
+  with its reason). An empty or short state, or an unexpected county, fails
+  the run naming the year, state and counties. A county whose archive is
+  simply missing from every source is not a county change: it goes in
+  `ARCHIVE_GAPS` (owner's ruling only, with its reason), the guard lets
+  exactly those counties be missing, the build records them in
+  `<iso>.json` `counts.archiveGaps`, and the edition's catalog note says
+  so. The one today: 1999 Nebraska 31137–31185 (listed in the release's
+  counts31.txt, on neither Census, UChicago nor Wayback); 1999 ships
+  without western Nebraska rather than borrow another year. File names match
+  in any case (2002's AR/LA/OK/TX are `TGR<ssccc>.ZIP`).
+- **Reading it:** `build-tiger-edition.mjs --mirror <root>` (the same as
+  `--source dir:<root>`) lists counties from the manifest and fails on a
+  missing file or one whose bytes or sha256 differ. It refuses a year with a
+  recorded Census mismatch, or with UChicago files none of which Census has
+  checked (`oracleRefusal`). `--source census` (the build's default) reads
+  the Census archive directly; `--source uchicago` (the vintage workflow's
+  default, `source: uchicago`) reads the UChicago R2 copy first, with no
+  oracle during the build: a state listing it fails comes from Census, a
+  file from Census then the Wayback Machine, with the same breaker as the
+  mirror, and `<iso>.json`'s `sources` counts where each file came from. It
+  also writes `<iso>.sources.json` (every archive read, with its sha256);
+  `tiger/build-oracle.mjs` runs the mirror's Census oracle over it, and the
+  workflow runs that before any upload when `publish` is set (exit 1 on a
+  disagreement or when no sample was checked).
 - **Planned follow-up:** the same layout in a private R2 bucket (not bound to
-  the preview Worker — `pc-packages` is served publicly) so CI builds stop
-  depending on Census too.
+  the preview Worker — `pc-packages` is served publicly) so CI builds read a
+  checked mirror.
 
 ## Adding a new package
 

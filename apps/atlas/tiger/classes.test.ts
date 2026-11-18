@@ -7,6 +7,7 @@ import {
   TIGER_MPH,
   UnknownCfccError,
 } from "./classes.ts";
+import { dictionary } from "../../../scripts/atlas/tiger/dictionaries.ts";
 
 describe("effectiveClass", () => {
   test("numbered ranges", () => {
@@ -76,6 +77,37 @@ describe("effectiveClass", () => {
     expect(effectiveClass("A67", null)).toBe("A6");
     expect(effectiveClass("A66", null)).toBeNull();
     expect(effectiveClass("A75", null)).toBeNull();
+  });
+
+  test("every A code in the 1999 dictionary is known, and its P twin", () => {
+    // dictionaries/1999.json lists A11–A18 … A41–A48, A51–A53, A60–A65,
+    // A70–A74; 1999 files provisional P codes too (Middlesex: P41, P74).
+    const codes = dictionary(1999).cfccA;
+    expect(codes.length).toBe(46);
+    for (const c of codes) {
+      expect(() => effectiveClass(c, null)).not.toThrow();
+      expect(() => effectiveClass(`P${c.slice(1)}`, null)).not.toThrow();
+    }
+    expect(effectiveClass("P74", null)).toBeNull();
+  });
+
+  test("every A code in the 2002, 2003 and 2005 dictionaries is known, and its P twin", () => {
+    // dictionaries/2002.json lists 1999's 46; 2003 adds A00, A19/A29/A39/A49,
+    // A66 and A67 (53); 2005 adds A75 (54) — all codes the 2006 docs list.
+    for (const [y, n] of [
+      [2002, 46],
+      [2003, 53],
+      [2005, 54],
+    ] as const) {
+      const codes = dictionary(y).cfccA;
+      expect({ y, n: codes.length }).toEqual({ y, n });
+      for (const c of codes) {
+        expect(() => effectiveClass(c, null)).not.toThrow();
+        expect(() => effectiveClass(`P${c.slice(1)}`, null)).not.toThrow();
+      }
+    }
+    expect(dictionary(2003).cfccA).toContain("A00");
+    expect(dictionary(2005).cfccA).toContain("A75");
   });
 
   test("unknown throws", () => {

@@ -69,7 +69,12 @@ export interface Tally {
   noRouteBudget: string[];
   /** Pairs neither routes, where the router said "budget" rather than "unroutable". */
   bothNullBudget: number;
+  /** The largest excess over exact among legs that fit the budget (an
+   *  identical leg is 0; a tie is within 1e-9), per objective. */
   maxExcess: { quickest: number; shortest: number };
+  /** The largest excess over exact among approximate (over-budget) legs,
+   *  per objective. Kept apart: those legs are allowed to cost more. */
+  approximateMaxExcess: { quickest: number; shortest: number };
   /** Tiles each fitting leg's ellipse loaded, per objective. */
   ellipse: { quickest: number[]; shortest: number[] };
   /** Tiles each over-budget leg's ellipse would need, per objective. */
@@ -80,6 +85,32 @@ export interface Tally {
   unreached: number;
   /** Compressed local.bin bytes each stop's window read. */
   windowBytes: number[];
+}
+
+/** The statewide disc oracle's options (oracle.test.ts on the committed CT
+ *  1992 disc, oracle-iso.ts on any built disc): far pairs cross counties,
+ *  and a leg over the byte budget is approximate (labelled in the app). */
+export const STATEWIDE = Object.freeze({
+  pairs: 150,
+  farMeters: 30_000,
+  approximateIsMiss: false,
+});
+
+/**
+ * Why a run fails the bar, or [] when it passes: any pair routed on one
+ * objective only, any miss, any leg with no route within the budget where
+ * exact has one, or fewer routable pairs of a kind than asked for (a run
+ * that tested less than it says is no pass).
+ */
+export function oracleFailures(t: Tally, pairs: number): string[] {
+  const out: string[] = [];
+  if (t.mixed.length) out.push(`${String(t.mixed.length)} mixed`);
+  if (t.misses.length) out.push(`${String(t.misses.length)} misses`);
+  if (t.noRouteBudget.length)
+    out.push(`${String(t.noRouteBudget.length)} with no route within budget`);
+  if (t.near < pairs) out.push(`only ${String(t.near)} of ${String(pairs)} near pairs routed`);
+  if (t.far < pairs) out.push(`only ${String(t.far)} of ${String(pairs)} far pairs routed`);
+  return out;
 }
 
 /** Deterministic PRNG (mulberry32). */
@@ -156,6 +187,7 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
     noRouteBudget: [],
     bothNullBudget: 0,
     maxExcess: { quickest: 0, shortest: 0 },
+    approximateMaxExcess: { quickest: 0, shortest: 0 },
     ellipse: { quickest: [], shortest: [] },
     overEllipse: { quickest: [], shortest: [] },
     radii: new Map(),
@@ -237,10 +269,11 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
         const x = shortest ? exact.meters : exact.seconds;
         const y = shortest ? comp.meters : comp.seconds;
         const excess = x === 0 ? 0 : (y - x) / x;
-        const line = `${tag}: exact ${String(x)}, hier ${String(y)} (+${(100 * excess).toFixed(4)}%)`;
+        const line = `${tag}: exact ${String(x)}, hier ${String(y)} (${excess < 0 ? "" : "+"}${(100 * excess).toFixed(4)}%)`;
         if (leg.approximate) {
           if (opts.approximateIsMiss) t.misses.push(`${line} over the budget`);
           else t.approximate[obj].push(line);
+          t.approximateMaxExcess[obj] = Math.max(t.approximateMaxExcess[obj], excess);
           const u = shortest ? comp.meters : reachMeters(comp.seconds);
           t.overEllipse[obj].push(
             must(
@@ -285,6 +318,8 @@ function fixtureByteBudget(fx: RoutingFixture, limit = ROUTE_BYTE_BUDGET): Route
   return byteBudget((tx, ty) => fx.blockBytes.get(tileKey(tx, ty)) ?? 0, limit);
 }
 
+const pct = (x: number): string => `${(100 * x).toFixed(4)}%`;
+
 /** One summary line, then each tie, approximate leg and miss verbatim. */
 export function reportLines(
   label: string,
@@ -293,9 +328,11 @@ export function reportLines(
 ): string[] {
   const out = [
     `oracle ${label}: near ${String(t.near)} (${String(t.nearUnroutable)} unroutable), far ${String(t.far)} (${String(t.farUnroutable)} unroutable, ${String(t.bothNullBudget)} of all unroutable said "budget"), mixed ${String(t.mixed.length)}, ` +
-      `ties ${String(t.ties.length)}, misses ${String(t.misses.length)}, approximate quickest ${String(t.approximate.quickest.length)} shortest ${String(t.approximate.shortest.length)}, ` +
-      `no route within budget ${String(t.noRouteBudget.length)}, max excess quickest ` +
-      `${(100 * t.maxExcess.quickest).toFixed(4)}% shortest ${(100 * t.maxExcess.shortest).toFixed(4)}%, ` +
+      `ties ${String(t.ties.length)}, misses ${String(t.misses.length)}, ` +
+      `over budget (approximate) quickest ${String(t.approximate.quickest.length)} shortest ${String(t.approximate.shortest.length)}, ` +
+      `no route within budget ${String(t.noRouteBudget.length)}, ` +
+      `max excess within budget quickest ${pct(t.maxExcess.quickest)} shortest ${pct(t.maxExcess.shortest)}, ` +
+      `max excess over budget quickest ${pct(t.approximateMaxExcess.quickest)} shortest ${pct(t.approximateMaxExcess.shortest)}, ` +
       `ellipse tiles quickest ${stat(t.ellipse.quickest)} shortest ${stat(t.ellipse.shortest)}, over budget needs quickest ${stat(t.overEllipse.quickest)} shortest ${stat(t.overEllipse.shortest)} ` +
       `(budget ${budget}), window radii ${JSON.stringify([...t.radii].sort((a, b) => a[0] - b[0]))}, ` +
       `unreached ${String(t.unreached)}, window bytes mean ${String(Math.round(mean(t.windowBytes)))}`,

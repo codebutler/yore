@@ -846,7 +846,7 @@ describe("the road-less map", () => {
     expect(dataLimitsLine("none", null, { map: "year", year: 1850 }, ALL)).toBe(
       "No road map for 1850.",
     );
-    expect(dataLimitsLine("none", null, { map: "year", year: 2003 }, ALL)).toBe(
+    expect(dataLimitsLine("none", null, { map: "year", year: 2001 }, ALL)).toBe(
       "The 2000 Edition is not installed. Install it from Layers to get directions.",
     );
     // Ruling 117 unchanged.

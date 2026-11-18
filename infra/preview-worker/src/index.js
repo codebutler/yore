@@ -73,18 +73,6 @@ function withHeaders(body, init, path, extra) {
   return new Response(body, { ...init, headers });
 }
 
-// A /packages 404 carries the same CORS header as a 200, so the page can READ
-// it: a channel resolver tells "not published yet" (a real 404 for
-// <id>/latest.json) from "can't reach the package host" (the fetch throws).
-// Without the header a cross-origin 404 is a CORS failure, indistinguishable
-// from being offline. Not cached: a package can be published later.
-function packageNotFound(key) {
-  return withHeaders(`Not found: ${key}\n`, { status: 404 }, "x.txt", {
-    "Access-Control-Allow-Origin": "*",
-    "Cache-Control": "no-store",
-  });
-}
-
 // Look a path up across the overlay then base. Returns the R2 object, or null
 // (genuinely missing), or "whiteout" (deleted by the PR).
 async function lookup(bucket, layer, path) {
@@ -133,7 +121,7 @@ export default {
         const offset = Number(part[2]);
         const length = Number(part[3]) - offset;
         const ranged = await env.PACKAGES.get(`${part[1]}/disk.img`, { range: { offset, length } });
-        if (!ranged) return packageNotFound(`${part[1]}/disk.img`);
+        if (!ranged) return withHeaders(`Not found: ${part[1]}/disk.img\n`, { status: 404 }, "x.txt");
         return withHeaders(ranged.body, { status: 200 }, "x.img", {
           "Cache-Control": "public, max-age=31536000, immutable",
           "Access-Control-Allow-Origin": "*",
@@ -141,7 +129,7 @@ export default {
         });
       }
       const obj = await env.PACKAGES.get(key);
-      if (!obj) return packageNotFound(key);
+      if (!obj) return withHeaders(`Not found: ${key}\n`, { status: 404 }, "x.txt");
       // The channel pointer (packages/<id>/latest.json) is MUTABLE — overwritten
       // on every republish — so it must not be cached; the versioned .iso / nar
       // objects under it stay immutable. (#315)

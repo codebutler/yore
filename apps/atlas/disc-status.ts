@@ -8,7 +8,13 @@
 
 import { signal, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
-import { asksDirections, discPublished, hasDirectionsData, type DiscStatus } from "./layers.ts";
+import {
+  asksDirections,
+  discPublished,
+  discPublishedForWrite,
+  hasDirectionsData,
+  type DiscStatus,
+} from "./layers.ts";
 import type { PublishedLookup } from "./map-choice.ts";
 
 /** A catalog row, as `packages()` gives it. */
@@ -17,6 +23,7 @@ export interface CatalogRow {
   readonly state: string;
   readonly bytes: number;
   readonly unavailableReason: string | null;
+  readonly published: boolean | null;
 }
 
 export interface DiscStatusSeams {
@@ -100,11 +107,18 @@ export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
     const next = new Map<string, DiscStatus>();
     for (const p of rows)
       if (ids.has(p.id))
-        next.set(p.id, { state: p.state, bytes: p.bytes, unavailableReason: p.unavailableReason });
+        next.set(p.id, {
+          state: p.state,
+          bytes: p.bytes,
+          published: p.published,
+          unavailableReason: p.unavailableReason,
+        });
     known = true;
     log(
       `read ${String(mine)} kept`,
-      [...next].map(([id, st]) => `${id}:${st.state}:${String(st.bytes)}`).join(" "),
+      [...next]
+        .map(([id, st]) => `${id}:${st.state}:${String(st.bytes)}:${String(st.published)}`)
+        .join(" "),
     );
     statuses.set(next);
     markLoaded();
@@ -141,6 +155,6 @@ export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
     refresh: read,
     current: (id) => peek(id)?.state === "current",
     published: (id) => discPublished(peek(id)),
-    publishedForWrite: (id) => known && peek(id) !== null && discPublished(peek(id)),
+    publishedForWrite: (id) => known && discPublishedForWrite(peek(id)),
   };
 }

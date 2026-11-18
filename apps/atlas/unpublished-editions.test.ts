@@ -9,6 +9,7 @@
 import { expect, test } from "bun:test";
 import { getPackage } from "../../sdk/system/packages/internal/registry.ts";
 import { resolvePackageEntry } from "../../sdk/system/packages/internal/channel.ts";
+import { publishedOf } from "../../sdk/system/packages/internal/status.ts";
 import { EDITIONS } from "./catalog.ts";
 import { createDiscStatuses, type CatalogRow } from "./disc-status.ts";
 import { editionInEffect, shownEdition } from "./map-choice.ts";
@@ -53,7 +54,13 @@ async function catalog(installed: Record<string, number>): Promise<CatalogRow[]>
       });
       const rec = installed[e.id];
       const state = rec === undefined ? "missing" : rec === entry.version ? "current" : "stale";
-      return { id: e.id, state, bytes: entry.bytes, unavailableReason: null };
+      return {
+        id: e.id,
+        state,
+        bytes: entry.bytes,
+        published: publishedOf(state, entry),
+        unavailableReason: null,
+      };
     }),
   );
 }
@@ -174,14 +181,25 @@ test("published but not installed before it: the card is that edition's, with it
   expect(playableYears(discPlayable(withDisc), "streets")).toEqual([2002]);
 });
 
-test("nothing published and nothing installed: the slot reads Not published yet, no Install", async () => {
-  const offline = (() => Promise.reject(new Error("offline"))) as typeof fetch;
-  const rows = await Promise.all(
+/** Every row resolved against one host, nothing installed. */
+async function missingRows(fetchImpl: typeof fetch): Promise<CatalogRow[]> {
+  return Promise.all(
     EDITIONS.map(async (e): Promise<CatalogRow> => {
-      const entry = await resolvePackageEntry(e.id, { getPackage, fetchImpl: offline });
-      return { id: e.id, state: "missing", bytes: entry.bytes, unavailableReason: null };
+      const entry = await resolvePackageEntry(e.id, { getPackage, fetchImpl });
+      return {
+        id: e.id,
+        state: "missing",
+        bytes: entry.bytes,
+        published: publishedOf("missing", entry),
+        unavailableReason: null,
+      };
     }),
   );
+}
+
+test("nothing published and nothing installed: the slot reads Not published yet, no Install", async () => {
+  const empty = (() => Promise.resolve(new Response("Not found", { status: 404 }))) as typeof fetch;
+  const rows = await missingRows(empty);
   const discs = createDiscStatuses({
     ids: EDITIONS.map((e) => e.id),
     list: () => Promise.resolve(rows),
@@ -195,4 +213,25 @@ test("nothing published and nothing installed: the slot reads Not published yet,
     action: null,
   });
   expect(shownEdition({ map: "year", year: 2002 }, () => false, discs.published)).toBe("none");
+});
+
+test("offline with nothing installed: never called unpublished, never written, no Install", async () => {
+  const offline = (() => Promise.reject(new TypeError("Failed to fetch"))) as typeof fetch;
+  const rows = await missingRows(offline);
+  for (const r of rows) expect(r.published).toBeNull();
+  const discs = createDiscStatuses({
+    ids: EDITIONS.map((e) => e.id),
+    list: () => Promise.resolve(rows),
+  });
+  await discs.loaded;
+  // Shown as published (fail open): the 2002 slot is the 2002 Edition's
+  // card, which says the host cannot be reached rather than "not published".
+  expect(editionCard({ map: "year", year: 2002 }, (id) => discs.status(id))).toMatchObject({
+    heading: "2002 Edition — TIGER/Line 2002 (Census)",
+    cursor: null,
+    action: null,
+    unavailable: "Can't reach the package host",
+  });
+  // Written closed: a trip never records an edition that may not be.
+  expect(encodeMap({ map: "year", year: 2002 }, discs.publishedForWrite).edition).toBe("base");
 });

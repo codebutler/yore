@@ -33,7 +33,10 @@ export function packageRowStatus(
   pkg: Pick<PackageInfo, "state" | "published" | "bytes" | "ownerTitle" | "installedVersion">,
 ): PackageRowStatus {
   const { state } = pkg;
-  const unpublished = state === "missing" && !pkg.published;
+  // Only a missing package can be unpublished or unknown: an installed one
+  // is published as far as this desktop is concerned.
+  const unpublished = state === "missing" && pkg.published === false;
+  const unreachable = state === "missing" && pkg.published === null;
   const status =
     state === "current"
       ? "Installed"
@@ -43,7 +46,9 @@ export function packageRowStatus(
           ? "Not available on this computer"
           : unpublished
             ? "Not published yet"
-            : "Not installed";
+            : unreachable
+              ? "Can't reach the package host"
+              : "Not installed";
   // Show the INSTALLED version when present (the recorded pkgVersion) so the
   // currently-downloaded build is visible — the linux channel especially.
   const installed = pkg.installedVersion ? `v${fmtVersion(pkg.installedVersion)}` : "";
@@ -51,9 +56,10 @@ export function packageRowStatus(
     .filter(Boolean)
     .join(" · ");
   // An unavailable package offers no button (its status line says why on
-  // hover); an unpublished one has nothing to install.
+  // hover); an unpublished one has nothing to install, and one whose host
+  // cannot be reached could not be downloaded.
   const actions: PackageAction[] =
-    state === "unavailable" || unpublished
+    state === "unavailable" || unpublished || unreachable
       ? []
       : state === "missing"
         ? ["Install"]

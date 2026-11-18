@@ -28,6 +28,8 @@ export interface Pkg {
   minEngine?: number;
   /** A channel package with nothing published yet (channel.ts). */
   unpublished?: boolean;
+  /** A channel package whose pointer could not be read (channel.ts). */
+  unreachable?: boolean;
   preflight?: (entry: ResolvedPackageEntry) => Promise<void>;
   removeAlso?: string[];
 }
@@ -42,6 +44,16 @@ export interface Row {
   rec: DiscRec | null;
   /** Why an "unavailable" package cannot be installed here. */
   reason?: string;
+}
+
+/** Whether a row's package is published (`PackageInfo.published`): true
+ *  once installed or when the catalog knows it is; false only when its host
+ *  answered that nothing is published (channel.ts `unpublished`); null when
+ *  the host could not be read and nothing is installed (`unreachable`). */
+export function publishedOf(state: PkgState, pkg: Pick<Pkg, "unpublished" | "unreachable">) {
+  if (state !== "missing") return true;
+  if (pkg.unpublished) return false;
+  return pkg.unreachable ? null : true;
 }
 
 export async function pkgStatus(

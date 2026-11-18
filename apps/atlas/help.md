@@ -376,7 +376,9 @@ Beyond the built-in map you can install edition discs from the card in
 
 An edition whose disc is not published yet shows a hollow tick on the
 timeline and reads **Not published yet** on its card; until it is, its
-years show the edition before it.
+years show the edition before it. When the package host cannot be reached
+(offline) and the disc is not installed, the card says **Can't reach the
+package host** and offers no Install.
 
 On **By year**, the map shows the edition in effect when its disc is
 installed. When it is not, the map shows the newest installed edition

@@ -171,6 +171,9 @@ export interface DiscStatus {
   /** "missing", "current", "stale" or "unavailable" (`packages()`). */
   state: string;
   bytes: number;
+  /** Whether the package is published (`packages()`'s `published`): false
+   *  when its host says nothing is, null when the host could not be read. */
+  published: boolean | null;
   /** Undefined until the disc's meta has been read. */
   directions?: boolean;
   /** Why this desktop cannot install it (state "unavailable"). */
@@ -178,15 +181,23 @@ export interface DiscStatus {
 }
 
 /**
- * Whether a disc's package is published: an unpublished channel row reads
- * state "missing" with 0 bytes (nothing to download yet). A status not known
- * yet (null) counts as published, so nothing changes while the catalog is
- * read; so does "unavailable" (published, just not installable here). The
- * one lookup the edition in effect, the edition card and a trip's `edition`
- * share (map-choice.ts `PublishedLookup`).
+ * Whether a disc counts as published for what is SHOWN: the catalog's own
+ * `published`. Only a known "no" (the host said nothing is published) is
+ * unpublished; a status not known yet (null), or a host that could not be
+ * read (`published` null), counts as published, so nothing changes while the
+ * catalog is read or offline. The one lookup the edition in effect and the
+ * edition card share (map-choice.ts `PublishedLookup`); what is WRITTEN uses
+ * `discPublishedForWrite`.
  */
 export function discPublished(status: DiscStatus | null): boolean {
-  return !(status && status.state === "missing" && !(status.bytes > 0));
+  return !(status && status.published === false);
+}
+
+/** Whether a disc counts as published for what is WRITTEN (a trip's
+ *  `edition`): only a known yes. Fails closed on a status not known yet and
+ *  on a host that could not be read. */
+export function discPublishedForWrite(status: DiscStatus | null): boolean {
+  return status !== null && status.published === true;
 }
 
 /** The line under an edition or overlay: its source, then its size or
@@ -199,6 +210,9 @@ export function editionLine(
   const tail = (() => {
     if (row.builtin) return "on disk";
     if (!status) return "…";
+    if (status.state === "missing" && status.published === false) return "not published yet";
+    if (status.state === "missing" && status.published === null)
+      return "can't reach the package host";
     if (status.state === "missing") return formatBytes(status.bytes);
     if (status.state === "stale") return "update available";
     if (status.state === "unavailable") return "unavailable here";

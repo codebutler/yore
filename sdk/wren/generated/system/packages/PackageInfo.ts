@@ -18,7 +18,7 @@ export const PackageInfo = defineValue("PackageInfo", {
     version: t.string,
     state: t.string,
     unavailableReason: t.optional(t.string),
-    published: t.bool,
+    published: t.optional(t.bool),
     installedVersion: t.optional(t.string),
     owner: t.optional(t.string),
     ownerTitle: t.string,
@@ -35,7 +35,7 @@ export const PackageInfo = defineValue("PackageInfo", {
       '"missing", "current", "stale" (an update is available) or "unavailable" (this desktop cannot install it; `unavailableReason` says why).',
     unavailableReason: 'Why an "unavailable" package cannot be installed here, else null.',
     published:
-      'False when there is nothing to install: a channel package with no readable latest.json, no disc installed here, and an empty registry seed (the "not yet published" row). True otherwise.',
+      'Whether it is published. False when there is nothing to install: a channel package whose host answered that it has no latest.json, with no disc installed here and an empty registry seed (the "not yet published" row). Null when that is not known: the host could not be reached and no disc is installed. True otherwise (always true once installed).',
     installedVersion: "The version installed, or null when none is.",
     owner: "The app that uses it (an app id), or null.",
     ownerTitle: 'That app\'s name ("—" when none).',

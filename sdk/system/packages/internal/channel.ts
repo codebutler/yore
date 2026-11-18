@@ -54,14 +54,20 @@ function isLatestPointer(v: unknown): v is LatestPointer {
 
 export type ResolvedPackageEntry = PackageEntry & {
   minEngine?: number;
-  /** Nothing can be installed: no latest.json could be read, no disc is
-   *  installed, and the registry seed is empty (bytes 0 — the registry's
-   *  "not yet published" row). A browser cannot tell a missing pointer from
-   *  an unreachable host (the host's 404 carries no CORS header), so this is
-   *  also what an offline desktop reports for such a row; either way the
-   *  seed has nothing to download. */
+  /** Nothing is published: the host answered 404 for latest.json, no disc
+   *  is installed, and the registry seed is empty (bytes 0 — the registry's
+   *  "not yet published" row). Known only from a real 404 (the host's 404
+   *  carries CORS, so the page can read it). */
   unpublished?: true;
+  /** The channel's pointer could not be read (offline, the host down, a
+   *  non-404 failure or a malformed pointer) and no disc is installed: whether
+   *  the package is published is not known, and its seed is all there is.
+   *  Never set together with `unpublished`. */
+  unreachable?: true;
 };
+
+/** Thrown inside the resolver for a real 404: the pointer does not exist. */
+class PointerMissing extends Error {}
 
 /**
  * Resolve a package id to the installer entry installCore consumes.
@@ -72,9 +78,11 @@ export type ResolvedPackageEntry = PackageEntry & {
  *   - online + latest.json present → the channel values;
  *   - offline but the disc is installed → the installed disc's recorded
  *     version/sha, so it still mounts;
- *   - latest.json missing/unreachable and nothing installed → the static row,
+ *   - latest.json missing (a 404) and nothing installed → the static row,
  *     so a freshly-listed channel still installs its seed version before the
- *     first latest.json is published.
+ *     first latest.json is published; an empty seed is marked `unpublished`;
+ *   - latest.json unreadable for any other reason and nothing installed →
+ *     the static row marked `unreachable` (published or not is unknown).
  *
  * @param {string} pkgId
  * @param {Object} [deps]
@@ -98,6 +106,7 @@ export async function resolvePackageEntry(
   const fetchImpl = deps.fetchImpl || fetch;
   try {
     const resp = await fetchImpl(`${CHANNEL_BASE}/${pkgId}/latest.json`, { cache: "no-store" });
+    if (resp.status === 404) throw new PointerMissing("HTTP 404");
     if (!resp.ok) throw new Error(`HTTP ${String(resp.status)}`);
     const m: unknown = await resp.json();
     // version is a number for the in-repo disc channels (omnia/atlas) and a
@@ -116,7 +125,7 @@ export async function resolvePackageEntry(
       // engine-ABI guard (#401). Other channels don't set it → untouched.
       ...(m.minEngine != null ? { minEngine: m.minEngine } : {}),
     };
-  } catch {
+  } catch (err) {
     // Offline (or no pointer yet): reuse the installed disc if present so it
     // still mounts without a network round-trip.
     const installed = deps.stat ? await deps.stat(`${DISCS_DIR}/${String(row.isoName)}`) : null;
@@ -128,8 +137,10 @@ export async function resolvePackageEntry(
         sha256: installed.sha256 || row.sha256,
       };
     }
-    // Nothing published, nothing installed → seed from the static row; an
-    // empty seed (bytes 0) has nothing to install.
+    // Nothing installed → seed from the static row. A real 404 says what is
+    // published: an empty seed (bytes 0) then has nothing to install. Any
+    // other failure says nothing about it — the host could not be read.
+    if (!(err instanceof PointerMissing)) return { ...row, unreachable: true };
     return row.bytes ? row : { ...row, unpublished: true };
   }
 }

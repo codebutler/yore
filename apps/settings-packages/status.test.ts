@@ -17,6 +17,19 @@ test("an unpublished channel row reads Not published yet and offers nothing", ()
   });
 });
 
+test("a host that cannot be reached reads so and offers no Install", () => {
+  // Unknown whether it is published: never claimed unpublished.
+  expect(packageRowStatus(pkg({ published: null, bytes: 0 }))).toEqual({
+    line: "Atlas · Can't reach the package host",
+    actions: [],
+  });
+  // A seed with a size keeps it.
+  expect(packageRowStatus(pkg({ published: null }))).toEqual({
+    line: "Atlas · 2.3 GB · Can't reach the package host",
+    actions: [],
+  });
+});
+
 test("the other states keep their words and buttons", () => {
   expect(packageRowStatus(pkg({}))).toEqual({
     line: "Atlas · 2.3 GB · Not installed",

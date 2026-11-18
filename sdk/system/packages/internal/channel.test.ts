@@ -89,18 +89,13 @@ test("no pointer and nothing installed → seed from the static row", async () =
 
 test("an empty seed with no pointer and nothing installed is unpublished", async () => {
   const EMPTY = { ...ROW, bytes: 0, sha256: "0".repeat(64) };
-  for (const fetchImpl of [
-    () => fixturePromise(() => jsonResp(null, false, 404)),
-    // A browser sees the host's CORS-less 404 as a failed fetch, like offline.
-    () => fixturePromise<Response>(() => Promise.reject(new TypeError("Failed to fetch"))),
-  ]) {
-    const entry = await resolvePackageEntry("omnia", {
-      getPackage: () => EMPTY,
-      fetchImpl,
-      stat: () => fixturePromise(() => null),
-    });
-    expect(entry).toEqual({ ...EMPTY, unpublished: true });
-  }
+  // Only a real 404 says so (the host's 404 carries CORS, so it is read).
+  const entry = await resolvePackageEntry("omnia", {
+    getPackage: () => EMPTY,
+    fetchImpl: () => fixturePromise(() => jsonResp(null, false, 404)),
+    stat: () => fixturePromise(() => null),
+  });
+  expect(entry).toEqual({ ...EMPTY, unpublished: true });
   // A disc already installed for it is what resolves, never unpublished.
   const installed = await resolvePackageEntry("omnia", {
     getPackage: () => EMPTY,
@@ -120,13 +115,40 @@ test("an empty seed with no pointer and nothing installed is unpublished", async
   expect(live.unpublished).toBeUndefined();
 });
 
-test("malformed latest.json falls back (does not crash)", async () => {
+test("malformed latest.json falls back (does not crash), published unknown", async () => {
   const entry = await resolvePackageEntry("omnia", {
     getPackage: () => ROW,
     fetchImpl: () => fixturePromise(() => jsonResp({ nope: true })),
     stat: () => fixturePromise(() => null),
   });
-  expect(entry).toEqual(ROW);
+  expect(entry).toEqual({ ...ROW, unreachable: true });
+});
+
+test("a host that cannot be reached is unreachable, never unpublished", async () => {
+  const EMPTY = { ...ROW, bytes: 0, sha256: "0".repeat(64) };
+  for (const fetchImpl of [
+    // Offline, or a cross-origin answer the page may not read.
+    () => fixturePromise<Response>(() => Promise.reject(new TypeError("Failed to fetch"))),
+    // The host answered, but not with a pointer or a 404.
+    () => fixturePromise(() => jsonResp(null, false, 503)),
+  ]) {
+    for (const seed of [EMPTY, ROW]) {
+      const entry = await resolvePackageEntry("omnia", {
+        getPackage: () => seed,
+        fetchImpl,
+        stat: () => fixturePromise(() => null),
+      });
+      expect(entry).toEqual({ ...seed, unreachable: true });
+    }
+  }
+  // An installed disc resolves as itself, whatever the host does.
+  const installed = await resolvePackageEntry("omnia", {
+    getPackage: () => EMPTY,
+    fetchImpl: () => fixturePromise<Response>(() => Promise.reject(new TypeError("offline"))),
+    stat: () => fixturePromise(() => ({ pkgVersion: 1, size: 7, sha256: "d".repeat(64) })),
+  });
+  expect(installed.unreachable).toBeUndefined();
+  expect(installed.unpublished).toBeUndefined();
 });
 
 test("channel latest.json minEngine is carried onto the resolved entry (#401)", async () => {

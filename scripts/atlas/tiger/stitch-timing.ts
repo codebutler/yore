@@ -126,6 +126,8 @@ async function timePlan(
 }> {
   const line = src.line.bind(src);
   let lines = 0;
+  let linesOpen = 0;
+  let linesSince = 0;
   let edges = 0;
   // Tile reads overlap (a window asks for its ring at once): count the wall
   // time some read is outstanding, not the sum.
@@ -154,12 +156,14 @@ async function timePlan(
         }
       },
     },
+    // Lines may be asked for together: count the wall time some line is
+    // outstanding, as for tiles.
     async line(edge) {
-      const t = performance.now();
+      if (linesOpen++ === 0) linesSince = performance.now();
       try {
         return await line(edge);
       } finally {
-        lines += performance.now() - t;
+        if (--linesOpen === 0) lines += performance.now() - linesSince;
         edges++;
       }
     },

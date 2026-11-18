@@ -42,6 +42,7 @@ import {
   type Deflate,
 } from "./codec.ts";
 import type { TigerGraph } from "./format.ts";
+import { promiseLru } from "./promise-lru.ts";
 import { douglasPeucker } from "./simplify.ts";
 
 export const LINES_MAGIC = "ATN1";
@@ -78,6 +79,8 @@ export interface LinesReader {
   ): Promise<LineBatch[]>;
   /** One edge's line, µdeg. */
   edgeLine(edge: number, level: 0 | 1): Promise<[number, number][]>;
+  /** Cells decoded so far (cache misses), for a debug line's numbers. */
+  cellsDecoded(): number;
 }
 
 function levelPoints(pts: [number, number][], meters: number, q: number): [number, number][] {
@@ -319,7 +322,22 @@ function decodeCell(raw: Uint8Array, c: DirCell): DecodedCell {
   });
 }
 
-const CELL_CACHE = 16;
+/**
+ * Decoded cells kept, and their bytes. A view at z4–9 asks every cell its
+ * box meets, so the cache holds a whole view's: with 16, a Wyoming 2006
+ * statewide pan (32 cells) decoded ~17 cells on every view (Task 11). A
+ * national disc has on the order of 1,200 cells;
+ * decoded at both levels a dense cell is ~80 KB (CT 1992) and a rural one
+ * ~3 KB (WY 2006), so 64 MB holds every cell of a national disc.
+ */
+export const LINE_CELL_CACHE = 2048;
+export const LINE_CELL_CACHE_BYTES = 64_000_000;
+
+const decodedBytes = (d: DecodedCell): number => {
+  let n = d.cls.byteLength + d.boxes[0].byteLength + d.boxes[1].byteLength + 64;
+  for (const level of d.levels) for (const pts of level) n += pts.byteLength + 16;
+  return n;
+};
 
 /** Open a lines.bin: reads the header, the directory and the edge map once. */
 export async function openLines(blob: Blob): Promise<LinesReader> {
@@ -420,31 +438,24 @@ export async function openLines(blob: Blob): Promise<LinesReader> {
     }
   });
 
-  // A small LRU of decoded cells (Map keeps insertion order).
-  const cache = new Map<number, Promise<DecodedCell>>();
-  const cell = (ci: number): Promise<DecodedCell> => {
-    const hit = cache.get(ci);
-    if (hit) {
-      cache.delete(ci);
-      cache.set(ci, hit);
-      return hit;
-    }
-    const c = atIndex(dir, ci);
-    const p = readRange(blob, c.offset, c.length, cellName(c))
-      .then((b) => inflateNamed(b, cellName(c)))
-      .then((raw) => decodeCell(raw, c));
-    p.catch(() => {
-      if (cache.get(ci) === p) cache.delete(ci);
+  // Decoded cells, most recently used last (a rejected read is forgotten).
+  const cache = promiseLru<number, DecodedCell>({
+    count: LINE_CELL_CACHE,
+    bytes: LINE_CELL_CACHE_BYTES,
+    sizeOf: decodedBytes,
+  });
+  let decodes = 0;
+  const cell = (ci: number): Promise<DecodedCell> =>
+    cache.get(ci, () => {
+      const c = atIndex(dir, ci);
+      decodes++;
+      return readRange(blob, c.offset, c.length, cellName(c))
+        .then((b) => inflateNamed(b, cellName(c)))
+        .then((raw) => decodeCell(raw, c));
     });
-    cache.set(ci, p);
-    if (cache.size > CELL_CACHE) {
-      const oldest = cache.keys().next().value;
-      if (oldest !== undefined) cache.delete(oldest);
-    }
-    return p;
-  };
 
   return {
+    cellsDecoded: () => decodes,
     async inBox(box, level, classes) {
       const [w, s, e, n] = box;
       const want = new Set(classes);

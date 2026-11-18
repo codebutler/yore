@@ -67,6 +67,8 @@ export interface ViewStats {
   gapTiles: number;
   gapBytes: number;
   readBytes: number;
+  /** lines.bin cells this view decoded (missed in its cell cache). */
+  lineCells: number;
   points: number;
   ms: number;
 }
@@ -131,6 +133,7 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
         gapTiles: 0,
         gapBytes: 0,
         readBytes: 0,
+        lineCells: 0,
         points: 0,
         ms: 0,
       };
@@ -141,7 +144,9 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
       };
       if (plan.source === "none") return done([]);
       if (plan.source === "lines") {
+        const before = lines.cellsDecoded();
         const batches = await lines.inBox(micro, plan.level ?? 0, plan.classes);
+        stats.lineCells = lines.cellsDecoded() - before;
         return current() ? done(batches) : null;
       }
 

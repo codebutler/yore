@@ -216,6 +216,27 @@ describe("readers", () => {
     expect(await reader.edgeLine(1, 0)).toHaveLength(2);
   });
 
+  test("a view of more cells than the old 16-cell cache decodes each cell once", async () => {
+    // Wyoming statewide (32 cells) re-decoded every cell on every view (Task 11).
+    const many: [TigerClass, [number, number][]][] = [];
+    for (let i = 0; i < 40; i++)
+      many.push([
+        "A1",
+        [
+          [-110_500_000 + i * 1_000_000, 43_200_000],
+          [-110_400_000 + i * 1_000_000, 43_300_000],
+        ],
+      ]);
+    const wide = graphOf(many);
+    const reader = await openLines(blobOf(encodeLines(wide.g, wide.line, deflate)));
+    const box: [number, number, number, number] = [-111e6, 43e6, -70e6, 44e6];
+    const first = await reader.inBox(box, 0, ["P"]);
+    expect(reader.cellsDecoded()).toBe(40);
+    for (let k = 0; k < 3; k++) expect(await reader.inBox(box, k % 2 ? 1 : 0, ["P"])).toBeDefined();
+    expect(reader.cellsDecoded()).toBe(40);
+    expect(linesOf(atIndex(first, 0))).toHaveLength(40);
+  });
+
   test("a truncated cell block throws naming `lines.bin`", async () => {
     let calls = 0;
     // The first deflate call is the first cell's block: drop its last bytes.

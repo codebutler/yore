@@ -263,7 +263,11 @@ export class GraphSpool {
   readonly #roadIndex = new Map<string, number>();
   readonly #roadKeys: string[] = [];
 
-  constructor(private readonly path: string) {
+  /** `cm`: a chain's length in centimetres (the street build passes `streetCm`). */
+  constructor(
+    private readonly path: string,
+    private readonly cm: (pts: [number, number][]) => number = chainCm,
+  ) {
     this.#fd = openSync(path, "w");
   }
 
@@ -278,7 +282,7 @@ export class GraphSpool {
     this.#ends.push(b[0]);
     this.#ends.push(b[1]);
     this.#layers.push(c.ends[0] | (c.ends[1] << 1));
-    this.#cm.push(chainCm(c.pts));
+    this.#cm.push(this.cm(c.pts));
     const key = graphRoadKey(c);
     let r = this.#roadIndex.get(key);
     if (r === undefined) {

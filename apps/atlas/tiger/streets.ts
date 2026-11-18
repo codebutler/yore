@@ -639,6 +639,30 @@ function readU64(v: DataView, at: number): number {
 }
 
 /**
+ * The 52-byte header of a file whose directory starts at `dirOffset` (the
+ * end of the last names block), followed by the bucket table and visitors.
+ */
+export function encodeStreetsHeader(
+  dirOffset: number,
+  dirLen: number,
+  bucketsLen: number,
+  visitorsLen: number,
+): Uint8Array {
+  const head = new Uint8Array(STREETS_HEADER_BYTES);
+  head.set(writeStreetHeader(STREETS_MAGIC));
+  const v = new DataView(head.buffer);
+  v.setUint32(12, STREET_TILE_MICRO, true);
+  v.setUint32(16, BUCKET_TILES, true);
+  v.setUint32(20, STREET_Q, true);
+  writeU64(v, 24, dirOffset);
+  v.setUint32(32, dirLen, true);
+  writeU64(v, 36, dirOffset + dirLen);
+  v.setUint32(44, bucketsLen, true);
+  v.setUint32(48, visitorsLen, true);
+  return head;
+}
+
+/**
  * The whole file in memory (tests, `memoryStreetDisc`). Tiles must be in
  * Hilbert order (their position is the tile index chain ids and `visitors`
  * use), buckets in the order their names blocks are to be written.
@@ -678,20 +702,7 @@ export function encodeStreetsFile(
   );
   const vis = encodeVisitors(visitors, deflate);
   for (const b of buckets) at += b.block.length;
-  const dirOffset = at;
-  const bucketsOffset = dirOffset + dir.length;
-
-  const head = new Uint8Array(STREETS_HEADER_BYTES);
-  head.set(writeStreetHeader(STREETS_MAGIC));
-  const v = new DataView(head.buffer);
-  v.setUint32(12, STREET_TILE_MICRO, true);
-  v.setUint32(16, BUCKET_TILES, true);
-  v.setUint32(20, STREET_Q, true);
-  writeU64(v, 24, dirOffset);
-  v.setUint32(32, dir.length, true);
-  writeU64(v, 36, bucketsOffset);
-  v.setUint32(44, table.length, true);
-  v.setUint32(48, vis.length, true);
+  const head = encodeStreetsHeader(at, dir.length, table.length, vis.length);
 
   const w = new ByteWriter().bytes(head);
   for (const t of tiles) w.bytes(t.block);

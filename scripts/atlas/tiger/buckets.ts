@@ -6,7 +6,8 @@
 // - The county pass (`countyPass`) turns one assembled county into its
 //   drawing NDJSON (tippecanoe's input: every road chain with its draw class,
 //   RT7 point landmarks as places) and its routable chains by bucket — a
-//   chain in every bucket its bbox touches.
+//   chain in every bucket its bbox touches. Drawn-only chains are filed too
+//   (for the street pass, street-pass.ts); `runBuckets` skips them.
 // - A bucket (`runBuckets`) holds every copy of every chain whose bbox
 //   touches it, from any county or state: copies of one chain have one line,
 //   so they land in the same buckets, and `mergeRecords` merges them by TLID
@@ -107,7 +108,11 @@ function checkSizes(o: BucketOptions): void {
     );
 }
 
-/** One copy of a routable chain as a county filed it: `county` is the 5-digit FIPS. */
+/**
+ * One copy of a road chain as a county filed it: `county` is the 5-digit
+ * FIPS. A drawn-only chain (`cls === null`) carries no names, sides or
+ * ranges; `runBuckets` skips it, the street pass draws it.
+ */
 export interface BucketRecord {
   county: string;
   chain: TigerChain;
@@ -157,8 +162,13 @@ export function countyPass(
         geometry: { type: "LineString", coordinates },
       }),
     );
-    if (c.cls === null) continue;
-    const line = JSON.stringify({ county: fips, chain: c } satisfies BucketRecord);
+    // A drawn-only chain is filed with its class and no names, sides or
+    // ranges: the street store draws it and nothing reads more of it.
+    const filed: TigerChain =
+      c.cls === null
+        ? { ...c, primary: null, alts: [], stateL: "", stateR: "", ranges: [], skippedRanges: 0 }
+        : c;
+    const line = JSON.stringify({ county: fips, chain: filed } satisfies BucketRecord);
     for (const k of bucketKeys(c.pts, o.bucketDeg)) push(buckets, k, line);
   }
   const places: string[] = [];
@@ -254,7 +264,7 @@ export interface MergeIssues {
  * `mergeRecords`, each merged chain with the first county that filed it.
  * Without `issues` a disagreement throws; with it, it is recorded there.
  */
-function mergeCopies(records: BucketRecord[], issues?: MergeIssues): BucketRecord[] {
+export function mergeCopies(records: BucketRecord[], issues?: MergeIssues): BucketRecord[] {
   const byTlid = new Map<number, BucketRecord[]>();
   for (const r of records) {
     const list = byTlid.get(r.chain.tlid);
@@ -355,7 +365,11 @@ export function parseRecords(text: string): BucketRecord[] {
   return out;
 }
 
-/** Buckets held in memory, from county passes (tests). `all` is every record once. */
+/**
+ * Buckets held in memory, from county passes (tests). `all` is every
+ * routable record once (the legacy build's input; drawn-only records are
+ * read through `read`).
+ */
 export function memoryBuckets(passes: CountyPass[]): BucketSource & { all(): BucketRecord[] } {
   const keys = [...new Set(passes.flatMap((p) => [...p.buckets.keys()]))];
   const read = (k: string): BucketRecord[] =>
@@ -367,6 +381,7 @@ export function memoryBuckets(passes: CountyPass[]): BucketSource & { all(): Buc
       const seen = new Set<string>();
       return keys.flatMap((k) =>
         read(k).filter((r) => {
+          if (r.chain.cls === null) return false;
           const id = `${r.county}:${String(r.chain.tlid)}`;
           if (seen.has(id)) return false;
           seen.add(id);
@@ -393,7 +408,8 @@ export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink
     classes: new Map(),
   };
   const layer = (k: string, count: boolean): { merged: BucketRecord[]; layered: TopoChain[] } => {
-    const records = src.read(k);
+    // Drawn-only records are the street pass's: the legacy outputs never saw them.
+    const records = src.read(k).filter((r) => r.chain.cls !== null);
     // Pass 1 sees the same copies as pass 2: record its issues only once.
     // (Pass 1 still finishes, keeping a disagreeing chain's first copy.)
     const merged = mergeCopies(

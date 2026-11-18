@@ -10,6 +10,8 @@ import { must } from "../must.ts";
 export interface PromiseLru<K, V> {
   /** The cached promise for `key`, or `make()`'s, kept. */
   get(key: K, make: () => Promise<V>): Promise<V>;
+  /** Whether `key` is held (its use order unchanged). */
+  has(key: K): boolean;
   /** Entries and resolved bytes held (tests, debug). */
   readonly stats: { entries: number; bytes: number };
 }
@@ -54,6 +56,9 @@ export function promiseLru<K, V>(o: {
       );
       trim();
       return entry.p;
+    },
+    has(key) {
+      return cache.has(key);
     },
     get stats() {
       return { entries: cache.size, bytes: held };

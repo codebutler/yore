@@ -141,8 +141,12 @@ export interface StreetStore {
   /** Chain ids from other tiles that reach into this one. */
   visitors(index: number): number[];
   geometry(index: number): Promise<TileGeometry>;
-  /** Tiles from..to inclusive, read with one Blob slice. */
-  geometryRun(from: number, to: number): Promise<TileGeometry[]>;
+  /**
+   * Tiles from..to inclusive, read with one Blob slice. With `only`, the
+   * tiles it refuses (the gaps `coalesceRuns` joined in) are not inflated or
+   * decoded, and left out of the result.
+   */
+  geometryRun(from: number, to: number, only?: (index: number) => boolean): Promise<TileGeometry[]>;
   /** A tile's names. Shared with every later call (cached per bucket): do not change them. */
   names(index: number): Promise<TileNames>;
 }
@@ -915,7 +919,7 @@ export async function openStreetStore(
       const e = entry(index);
       return decode(index, await readRange(blob, e.offset, e.length, tileWhat(e)));
     },
-    async geometryRun(from, to) {
+    async geometryRun(from, to, only) {
       if (to < from) return [];
       const a = entry(from);
       const z = entry(to);
@@ -928,6 +932,7 @@ export async function openStreetStore(
       );
       const out: Promise<TileGeometry>[] = [];
       for (let i = from; i <= to; i++) {
+        if (only && !only(i)) continue;
         const e = entry(i);
         out.push(decode(i, all.subarray(e.offset - base, e.offset - base + e.length)));
       }

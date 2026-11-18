@@ -56,6 +56,27 @@ export const CONTAINER_CLASS = widgetClass(CONTAINER_DESIGN.widget);
 /** The call that puts a control of a set of exclusive options
  *  (`@wren-exclusive-group`, a Radio) in its set, `name` (one per form and
  *  container); none for any other control. */
+
+/** Each control type's own Selectable value: what a widget of it built from
+ *  nothing reads (`isRowsSelectable`), whether or not the type has the row. */
+const PICKS_BY_DEFAULT = new Map<string, boolean>();
+function picksByDefault(type: string): boolean {
+  const known = PICKS_BY_DEFAULT.get(type);
+  if (known !== undefined) return known;
+  const kind = builtinControlType(type);
+  let picks = false;
+  if (kind) {
+    const probe = kind.build("run", {});
+    try {
+      picks = probe.get("rowsSelectable") === true;
+    } finally {
+      probe.dispose();
+    }
+  }
+  PICKS_BY_DEFAULT.set(type, picks);
+  return picks;
+}
+
 export function exclusiveGroupCalls(design: DesignerControl, name: string): string[] {
   return design.exclusiveGroup !== undefined
     ? [`.${design.exclusiveGroup}(${wrenString(name)})`]
@@ -572,9 +593,12 @@ export function buildClassSource(unit: BuildUnit): string {
     const across = repeater.props.direction === "row";
     // A list whose rows may be picked shows the pick and the pointer the
     // way every list does (ListViewRow's washes): the Repeater marks the
-    // picked row selected, and this row box draws it.
+    // picked row selected, and this row box draws it. Picking is the
+    // control's own value: stored, bound, or its widget's (a ListView picks
+    // unless told otherwise, with no Selectable row).
     const picking =
-      repeater.props.rowsSelectable === true || repeater.binds?.rowsSelectable !== undefined
+      repeater.binds?.rowsSelectable !== undefined ||
+      (repeater.props.rowsSelectable ?? picksByDefault(repeater.type)) === true
         ? `.hover(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.1"))).selectedStyle(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.2")))`
         : "";
     lines.push(

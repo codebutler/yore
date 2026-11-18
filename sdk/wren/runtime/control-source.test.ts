@@ -123,6 +123,44 @@ describe("the emitted source", () => {
     expect(source).not.toContain("Host.");
   });
 
+  test("a list that picks by its own default washes its template row as a stored Selectable does", () => {
+    // A ListView picks with no Selectable row; a Repeater only when told.
+    // The row box's hover wash follows the control's own value (Telnet and
+    // Tasks lost it when they moved from a Selectable Repeater to ListView).
+    const rowSource = (type: string, selectable?: boolean): string => {
+      let doc = blankForm();
+      doc = addControl(doc, type, {
+        rect: { x: 0, y: 0, width: 200, height: 120 },
+        id: "c_list",
+      }).doc;
+      doc = addControl(doc, "Text", {
+        rect: { x: 0, y: 0, width: 200, height: 22 },
+        id: "c_name",
+        parent: "c_list",
+      }).doc;
+      if (selectable !== undefined) doc = setProp(doc, "c_list", "rowsSelectable", selectable);
+      const source = buildClassSource({
+        name: "Form1",
+        kind: "form",
+        controls: doc.controls,
+        frame: { width: 400, height: 300 },
+        backColor: null,
+      });
+      return (
+        source
+          .split("\n")
+          .find(
+            (l) =>
+              l.includes("var root = ") && l.includes("flexNone()") && l.includes(".height(22)"),
+          ) ?? ""
+      );
+    };
+    const wash = ".hover(";
+    expect(rowSource("ListView")).toContain(wash);
+    expect(rowSource("Repeater")).not.toContain(wash);
+    expect(rowSource("Repeater", true)).toContain(wash);
+  });
+
   test("goes in Tab order; the z-index carries the document's order", () => {
     let doc = blankForm();
     doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "c_a" }).doc;

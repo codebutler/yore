@@ -707,6 +707,27 @@ describe("createDirections", () => {
     expect(h.sent).toHaveLength(5);
   });
 
+  test("a plan in flight when the cache is cleared is not cached", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    h.point(requiredFixtureValue(a, "expected a").id, 1);
+    h.point(requiredFixtureValue(b, "expected b").id, 2);
+    h.d.getDirections();
+    // A disc is updated while its plan is on its way.
+    h.d.clearPlanCache();
+    requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(100));
+    await flush();
+    expect(h.plan.get()?.itinerary.meters).toBe(100);
+    h.edition.set("atlas-2006");
+    h.fire();
+    requiredFixtureValue(h.sent[1], "expected h.sent[1]").resolve(result(200));
+    await flush();
+    // Back: planned again on the new roads, not the old plan.
+    h.edition.set("base");
+    h.fire();
+    expect(h.sent).toHaveLength(3);
+  });
+
   test("a failed plan answers its request too", async () => {
     const h = harness();
     const [a, b] = h.stops.stops.get();

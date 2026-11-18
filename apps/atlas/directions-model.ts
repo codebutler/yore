@@ -457,8 +457,15 @@ export function createDirections(deps: DirectionsDeps): Directions {
   // lands, so a late plan cannot be filed under the edition shown since.
   // Any edit of the stops, the options or Trip Settings empties it.
   const cache = new Map<string, PlanResult>();
-  const offEdit = stops.onEdit(() => {
+  /** Bumped on every clear: a plan sent before a clear (on roads since
+   *  replaced) is never filed after it. */
+  let cacheEpoch = 0;
+  const clearCache = (): void => {
+    cacheEpoch++;
     cache.clear();
+  };
+  const offEdit = stops.onEdit(() => {
+    clearCache();
   });
   const cacheEffect = effect(() => {
     stops.roundTrip.get();
@@ -467,7 +474,7 @@ export function createDirections(deps: DirectionsDeps): Directions {
     avoidFerries.get();
     trip.get();
     untrack(() => {
-      cache.clear();
+      clearCache();
     });
   });
 
@@ -506,6 +513,7 @@ export function createDirections(deps: DirectionsDeps): Directions {
     const k = untrack(() => key.get());
     lastKey = k;
     const cacheKey = planCacheKey(r.req);
+    const epoch = cacheEpoch;
     const gen = ++generation;
     busy.set(true);
     dbg("plan", gen, r.letters.join(""));
@@ -519,7 +527,7 @@ export function createDirections(deps: DirectionsDeps): Directions {
           answered.set(k);
           return;
         }
-        cache.set(cacheKey, res);
+        if (epoch === cacheEpoch) cache.set(cacheKey, res);
         busy.set(false);
         error.set(null);
         failure.set(failureText(res, r.letters));
@@ -584,7 +592,7 @@ export function createDirections(deps: DirectionsDeps): Directions {
     requestKey: key,
     answered,
     clearPlanCache() {
-      cache.clear();
+      clearCache();
     },
     canOptimize,
     getDirections() {

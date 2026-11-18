@@ -680,8 +680,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     go: async (year, signal) => {
       await engine.showChoice({ map: "year", year }, { install: false });
       if (signal.aborted || quitting) return;
-      // The note says which map is shown; nothing is written.
-      trip.mapShown();
+      // The Directions note says which year is driven (playNote); the trip's
+      // own note comes back with the restore. Nothing is written.
       await routeLanded(signal);
     },
     restore: () => {
@@ -697,12 +697,14 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
         }
       : undefined,
   });
-  /** Why Play cannot start now, or null when it can. */
+  /** Why Play cannot start now, or null when it can. (The button shows
+   *  only under By year.) */
   const playBlocked = computed((): string | null => {
-    if (mapChoice.get().map !== "year") return "Choose By year first";
     if (!trip.editable.get()) return "This trip is read-only";
-    if (!directions.started.get() || directions.request.get().kind !== "ready")
-      return "Get directions first";
+    if (!directions.started.get()) return "Get directions first";
+    const r = directions.request.get();
+    if (r.kind === "blocked") return "Some stops aren't on this map";
+    if (r.kind !== "ready") return "Get directions first";
     if (playableYears(playable, playDetail()).length < 2) return "Install a second edition first";
     return null;
   });

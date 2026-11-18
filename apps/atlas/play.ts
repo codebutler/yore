@@ -14,6 +14,12 @@ import { EDITIONS, type EditionDetail } from "./catalog.ts";
 /** How long Play holds each year once its route is on the map (ms). */
 export const PLAY_BEAT_MS = 1500;
 
+/** The Directions panel's note while Play shows `year`: in place of the
+ *  trip's edition note, which describes the trip's map, not this one. */
+export function playNote(year: number): string {
+  return `Driving the ${String(year)} map — the trip keeps its own year.`;
+}
+
 /** Whether an edition can take part in Play: installed and current, routable
  *  (and its disc carries the routing data). The view supplies it. */
 export type Playable = (id: string) => boolean;
@@ -215,27 +221,34 @@ export function createPlayback(deps: PlaybackDeps): Playback {
   };
 }
 
-/** How long a swallowed gesture may pause before its next input counts as a
- *  new gesture (a drag cancelled without a settle must not eat the next). */
+/** How long a swallowed key gesture may pause before its next input counts
+ *  as a new gesture (a hold whose settle never comes must not eat the next). */
 export const GESTURE_GAP_MS = 1000;
+
+/** What moved the timeline's slider (the toolkit's `SliderCause`). */
+export type CursorCause = "pointer" | "key" | "program";
 
 export interface CursorGuard {
   /** The thumb moved: true when the cursor should follow. */
-  input(year: number): boolean;
+  input(year: number, cause: CursorCause): boolean;
   /** The thumb settled: true when the cursor should settle (commit). */
-  settle(year: number): boolean;
+  settle(year: number, cause: CursorCause): boolean;
+  /** Clears the gap timer (the panel is gone). */
+  dispose(): void;
 }
 
 /**
- * Sits between the timeline's slider and the cursor while Play may run. The
- * user's gesture that stops Play is CONSUMED: Play stops (the map goes back
- * to the trip's year), and that gesture's moves and settle reach neither the
- * cursor nor the trip — so a drag or key that interrupts Play never commits
- * the year Play was showing, or one next to it. `reset` puts the thumb back
- * on the cursor's year. Play's own moves echoing back are ignored.
+ * Sits between the timeline's slider and the cursor while Play may run
+ * (controller ruling, Task 8 fix round 1). Any user move stops Play, and the
+ * map goes back to the trip's year. A POINTER gesture (a drag, a track
+ * click) then goes on as the user's own: it ends at the absolute year they
+ * released on, which settles through the normal path (one "Year" edit when
+ * it differs). A KEY gesture is consumed whole — an arrow from Play's
+ * transient year is ambiguous — so its moves and settle reach neither the
+ * cursor nor the trip, and `reset` puts the thumb back on the cursor's year.
  */
 export function createCursorGuard(
-  play: Pick<Playback, "playing" | "year" | "stop">,
+  play: Pick<Playback, "playing" | "stop">,
   reset: () => void,
   opts: Pick<PlayerOptions, "setTimer" | "clearTimer"> = {},
 ): CursorGuard {
@@ -247,29 +260,38 @@ export function createCursorGuard(
     });
   let swallowing = false;
   let timer: unknown = null;
-  const arm = (): void => {
+  const clear = (): void => {
     if (timer !== null) clearTimer(timer);
+    timer = null;
+  };
+  const arm = (): void => {
+    clear();
     timer = setTimer(() => {
       timer = null;
       swallowing = false;
     }, GESTURE_GAP_MS);
   };
   const end = (): void => {
-    if (timer !== null) clearTimer(timer);
-    timer = null;
+    clear();
     swallowing = false;
     reset();
   };
-  /** True when this report belongs to Play (its echo, or the stopping gesture). */
-  const consumed = (year: number, settled: boolean): boolean => {
+  /** True when this report is consumed (it belongs to a key that stopped Play). */
+  const consumed = (cause: CursorCause, settled: boolean): boolean => {
     if (swallowing) {
-      if (settled) end();
-      else arm();
-      return true;
+      if (cause !== "key") {
+        // Another gesture (a pointer): the key's is over.
+        clear();
+        swallowing = false;
+      } else {
+        if (settled) end();
+        else arm();
+        return true;
+      }
     }
-    if (!play.playing.get()) return false;
-    if (year === play.year.get()) return true;
+    if (cause === "program" || !play.playing.get()) return false;
     play.stop("cursor");
+    if (cause === "pointer") return false;
     if (settled) end();
     else {
       swallowing = true;
@@ -278,7 +300,11 @@ export function createCursorGuard(
     return true;
   };
   return {
-    input: (year) => !consumed(year, false),
-    settle: (year) => !consumed(year, true),
+    input: (_year, cause) => !consumed(cause, false),
+    settle: (_year, cause) => !consumed(cause, true),
+    dispose: () => {
+      clear();
+      swallowing = false;
+    },
   };
 }

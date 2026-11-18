@@ -5,6 +5,7 @@
 // Everything it shows and does is ctx.directions (directions-model.ts) and
 // ctx.stops; this module only builds the widgets.
 
+import { playNote } from "../play.ts";
 import {
   Box,
   Button,
@@ -86,6 +87,11 @@ function committedText(stop: Stop): string {
 }
 
 export function buildDirectionsPanel(ctx: AtlasContext): Widget {
+  const editionNote = computed((): string | null => {
+    const playing = ctx.play.year.get();
+    if (playing !== null) return playNote(playing);
+    return ctx.trip.editionNote.get();
+  });
   const { stops, directions: d } = ctx;
   /** Whether the user may edit the trip (a peer waits for its host). */
   const editable = ctx.trip.editable;
@@ -206,11 +212,13 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
           );
         }),
       ),
-      // The trip was planned on a map this desktop does not have.
+      // The trip was planned on a map this desktop does not have — or, while
+      // Play steps through the years, which year is driven (the trip's note
+      // describes the trip's map, not the stepped one; it is back after).
       new Text()
         .style("caption")
-        .bindText(computed(() => ctx.trip.editionNote.get() ?? ""))
-        .bindVisible(computed(() => ctx.trip.editionNote.get() !== null)),
+        .bindText(computed(() => editionNote.get() ?? ""))
+        .bindVisible(computed(() => editionNote.get() !== null)),
     ]);
 
   const getDirections = new Button("Get Directions")

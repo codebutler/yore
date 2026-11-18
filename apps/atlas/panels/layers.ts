@@ -24,6 +24,7 @@ import {
 import {
   computed,
   effect,
+  onCleanup,
   signal,
   untrack,
   type ReadSignal,
@@ -322,16 +323,20 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
     .bindValue(cursorYear)
     .bindVisible(byYear)
     .bindEnabled(editable)
-    .onInput((y) => {
-      if (guard.input(y)) cursor.input(y);
+    .onInput((y, cause) => {
+      if (guard.input(y, cause)) cursor.input(y);
     })
-    .onChange((y) => {
-      if (guard.settle(y)) cursor.settle(y);
+    .onChange((y, cause) => {
+      if (guard.settle(y, cause)) cursor.settle(y);
     });
-  // The gesture that stops Play is consumed (play.ts): the thumb goes back
-  // to the trip's year, and nothing is committed.
+  // A move stops Play (play.ts): a pointer gesture goes on as the user's (its
+  // release settles normally); a key that stopped it is consumed, and the
+  // thumb goes back to the trip's year.
   const guard = createCursorGuard(play, () => {
     slider.value(untrack(() => cursor.year.get()));
+  });
+  onCleanup(() => {
+    guard.dispose();
   });
 
   // ── The card: what the cursor's year means ──

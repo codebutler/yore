@@ -1,11 +1,19 @@
 // scripts/atlas/tiger/fetch-ct-fixture.mjs
 // Regenerates test-fixtures/tiger/09007/ — Middlesex County, Connecticut, in
-// the three TIGER/Line editions Atlas maps (1992, 2000, 2006 Second Edition) —
-// from the Census Bureau's own archives. Each zip's sha256 is checked before
-// anything is written, so a changed upstream file fails loudly instead of
-// silently moving the reader tests' expected values.
+// every TIGER/Line release Atlas reads (1992, 1999, 2000, 2002, 2003, 2005
+// Second Edition, 2006 Second Edition) — from the Census Bureau's own
+// archives. Each zip's sha256 is checked before anything is written, so a
+// changed upstream file fails loudly instead of silently moving the reader
+// tests' expected values. The 1999–2005 paths and sha256s are the source
+// mirror's manifest entries (fetched from UChicago, sha256-checked against
+// Census).
 //
-//   bun scripts/atlas/tiger/fetch-ct-fixture.mjs [workdir]
+//   bun scripts/atlas/tiger/fetch-ct-fixture.mjs [workdir] [--only 1999,2002]
+//                                                [--mirror <tiger-sources root>]
+//
+// --only regenerates just those directories. --mirror reads each zip from a
+// local source mirror (<root>/<dir>/<path>) instead of Census; the sha256
+// check is the same.
 //
 // Needs `curl` and `unzip`. Output is gzip -9 (no timestamp), so a rerun over
 // unchanged sources rewrites byte-identical files.
@@ -47,15 +55,54 @@ const SOURCES = [
     dir: "2006",
     members: ["1", "2", "4", "5", "6", "7", "C"].map((t) => `TGR09007.RT${t}`),
   },
+  {
+    url: `${BASE}/TIGER1999/CT/tgr09007.zip`,
+    sha256: "2563f1f9b529391f6246a22e27fe9e80e47b2772cd9a113d4bcbb3aa107c008c",
+    dir: "1999",
+    members: ["1", "2", "4", "5", "6", "7", "C"].map((t) => `TGR09007.RT${t}`),
+  },
+  {
+    url: `${BASE}/TIGER2002/09_ct/tgr09007.zip`,
+    sha256: "db9df0203e2162eca2c0ccdba983256ac87ec73cb4cf6ade2825d12fe9f8a7d5",
+    dir: "2002",
+    members: ["1", "2", "4", "5", "6", "7", "C"].map((t) => `TGR09007.RT${t}`),
+  },
+  {
+    url: `${BASE}/TIGER2003/09_CT/tgr09007.zip`,
+    sha256: "d9a69ff379076c39f473dc6593d1f0ca9f4e29ffab7019266593db0163128bfa",
+    dir: "2003",
+    members: ["1", "2", "4", "5", "6", "7", "C"].map((t) => `TGR09007.RT${t}`),
+  },
+  {
+    url: `${BASE}/tiger2005se/09_CT/tgr09007.zip`,
+    sha256: "42962cc80f1cc58bd15d5ba3063d1001fdc3de145d72e9772458a3e1158fc669",
+    dir: "2005",
+    members: ["1", "2", "4", "5", "6", "7", "C"].map((t) => `TGR09007.RT${t}`),
+  },
 ];
 
-const work = process.argv[2] || mkdtempSync(join(tmpdir(), "tiger-ct-"));
+const args = process.argv.slice(2);
+/** @param {string} name @returns {string | null} */
+function option(name) {
+  const i = args.indexOf(name);
+  if (i < 0) return null;
+  const value = args[i + 1];
+  if (!value) throw new Error(`${name} needs a value`);
+  args.splice(i, 2);
+  return value;
+}
+const only = option("--only")?.split(",") ?? null;
+const mirror = option("--mirror");
+
+const work = args[0] || mkdtempSync(join(tmpdir(), "tiger-ct-"));
 mkdirSync(work, { recursive: true });
 
 let total = 0;
 for (const [i, src] of SOURCES.entries()) {
-  const zip = join(work, `src${String(i)}.zip`);
-  execFileSync("curl", ["-fsS", "-o", zip, src.url], { stdio: "inherit" });
+  if (only && !only.includes(src.dir)) continue;
+  let zip = join(work, `src${String(i)}.zip`);
+  if (mirror) zip = join(mirror, src.dir, src.url.slice(BASE.length + 1));
+  else execFileSync("curl", ["-fsS", "-o", zip, src.url], { stdio: "inherit" });
   const digest = createHash("sha256").update(readFileSync(zip)).digest("hex");
   if (digest !== src.sha256) {
     throw new Error(`${src.url}: sha256 ${digest}, expected ${src.sha256}`);

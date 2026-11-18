@@ -155,6 +155,38 @@ regression until it was measured: three runs each at base and head, base
 failing once and head never. That is not a regression, but it had to be
 measured to say so.
 
+## The follow-ups
+
+Three items were left open when #2432 merged. Each came out differently.
+
+**The gate's blind spot was bigger than the two names in the note.** The
+gate caught widget *names*, not one widget's *members* read by name:
+`repeater.props.direction === "row"` and `binds?.rowsSelectable` passed it.
+The gate now also flags any designer row key the base `Widget` class does
+not have, read off a control (`x.props.K`, `props["K"]`) or compared with a
+row key. Its first run found 13 hits, not 2. The rest were Box's
+`flow`, `gridColumns` and `gridRowSizes` in the layout code, and two
+`iconName` and `gridRowSizes` checks in Wrench's Properties code.
+Each became a declaration on the widget: `@wren-template across=direction:row
+picks=rowsSelectable`, `@wren-container flow=flow columns=gridColumns
+rowSizes=gridRowSizes`, and `@wren-design format=icon|tracks`. A first draft
+of the comparison rule flagged every `=== "value"` in the generator (a
+hundred hits), because "value" is a member of some widget too. It now looks
+only at comparisons with a row `key`.
+
+**Porthole's Desktops list became a ListView,** with its pick in a tray
+cell bound to Selected. The rendering is pixel-identical to main on both
+renderers.
+
+**The Tasks timing gap did not reproduce.** The plan was an incremental
+row-key update. A trace and a CPU profile of one add came first, and they
+showed the branch doing no more main-thread or worker work than the
+pre-merge main. The dialog's close animation dominated both. Twenty adds
+each at 5,000 tasks, timed from the click to the status text changing,
+gave 46.6 ms on the pre-merge main and 47.0 ms on the branch: three frames
+either way. The earlier 26 against 21 ms did not show up on the path a
+user waits on, so no code changed for it.
+
 ## What to keep
 
 - **A name check is a capability a subclass silently loses.** Declare
@@ -172,3 +204,6 @@ measured to say so.
 - **Compare against main, pixel for pixel, on both renderers.** The
   doubled scroll, the hover wash and the 1px Skia scroll difference were
   all invisible in tests and obvious in a diff.
+- **Measure a gap on the path the user waits on before fixing it.** The
+  Tasks timing gap did not reproduce there; the fix planned for it would
+  have optimized work that was already the same as main's.

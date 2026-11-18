@@ -1,8 +1,8 @@
 // scripts/atlas/build-tiger-edition.mjs
-// Builds a vintage "annual edition" Atlas Data disc (Atlas USA '92 / '00 /
-// '06) from the U.S. Census Bureau's legacy TIGER/Line record files, with
-// routing data. Each year is a disc package of its own (atlas-1992 /
-// atlas-2000 / atlas-2006).
+// Builds a vintage "annual edition" Atlas Data disc (Atlas USA '92, '99,
+// '00, '02, '03, '05 and '06) from the U.S. Census Bureau's legacy
+// TIGER/Line record files, with routing data. Each year is a disc package of
+// its own (atlas-<year>).
 //
 // No GDAL: the record files are read by our own reader
 // (scripts/atlas/tiger/reader.ts) and assembled per county (county.ts; 1992
@@ -23,28 +23,49 @@
 //   /places.json.gz         towns, counties and ZIPs
 //   /find/highways.json.gz  Find's highway rows
 //
-// Beside the ISO, `<out>.json` records the year, size, sha256, each part's
-// bytes, the counties' stats totals and the peak resident memory.
+// Beside the ISO, `<out>.json` records the year, where the archives came
+// from (`source`: census, uchicago or dir), size, sha256, each part's bytes,
+// the counties' stats totals and the peak resident memory. A `--source
+// uchicago` build also writes `<out>.sources.json`, every archive it read
+// (path, bytes, sha256, where it came from), for tiger/build-oracle.mjs.
 //
-//   bun scripts/atlas/build-tiger-edition.mjs --year 1992 --states 09 \
+//   bun scripts/atlas/build-tiger-edition.mjs \
+//     --year 1992|1999|2000|2002|2003|2005|2006 --states 09 \
 //     [--out data/atlas/_dist/atlas-1992.iso] [--max-zoom 14] [--keep-work] \
 //     [--cache <dir>] [--work <dir>]
 //
 //   --states all     every state and DC (≈3,200 counties; the CI path)
 //   --max-zoom N     the drawing tiles' deepest zoom (default 14)
-//   --source census|dir:<path>
+//   --source census|uchicago|dir:<path>
 //                    where the county archives come from: the Census archive
-//                    (default; CI) or a local source mirror filled by
+//                    (the default), its UChicago R2 mirror (the vintage
+//                    workflow's default; a state listing or file UChicago
+//                    fails after its retries comes from Census, a file then
+//                    from the Wayback Machine, and after 3 such failures in
+//                    a row the rest come from Census; `<iso>.json` counts
+//                    the files in `sources`; no Census oracle during the
+//                    build — tiger/build-oracle.mjs runs one over
+//                    `<out>.sources.json` before a publish), or a local
+//                    source mirror filled by
 //                    tiger/mirror.mjs (on this Mac
-//                    dir:~/Library/Caches/pc/tiger-sources), every file
-//                    checked against its manifest
+//                    dir:~/Library/Caches/pc/tiger-sources for 1992/2000/2006
+//                    and the NAS for the other years), every file checked
+//                    against its manifest. A mirror year with a recorded
+//                    Census mismatch, or with UChicago files none of which
+//                    Census has checked, is refused (sources.ts
+//                    `oracleRefusal`) before any county is read.
+//   --mirror <root>  the same as --source dir:<root>
+//
+// 1992, 2000 and 2006 build their county archive paths (sources.ts
+// `ARCHIVES`); 1999, 2002, 2003 and 2005 take them from the listing (or the
+// mirror's manifest).
 //   --cache <dir>    keep downloaded zips at <dir>/<year>/<ss>/ and reuse them
 //   --keep-work      leave the intermediate files (NDJSON, buckets, spools)
 //   --any-tippecanoe build with a tippecanoe other than the pinned one
 //                    (scripts/atlas/tippecanoe.ref); its digest will differ
 //
 // Strict: a county the archive lists but that cannot be fetched, a missing
-// required record file (RT1; RTC in 2000/2006; the state's NAM in 1992,
+// required record file (RT1; RTC from 1999 on; the state's NAM in 1992,
 // checked for every state before any county is fetched) or a malformed
 // record fails the build. A chain with an unknown CFCC is left out, and
 // every such code is listed and recorded in `<iso>.json`. Nothing is
@@ -54,12 +75,15 @@
 
 // A build-time CLI (curl / unzip / tippecanoe / xorriso shell-outs); the
 // typed stages it drives are in scripts/atlas/tiger/ (tsconfig.atlas-tiger.json).
-/** @import {RecordType} from "./tiger/reader.ts" */
+/** @import {RecordType, Vintage} from "./tiger/reader.ts" */
+/** @import {Source} from "./tiger/sources.ts" */
 import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
 import { buildIsoFromDir } from "../lib/iso-builder.ts";
 import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
 import { BUCKET_DEG } from "./tiger/buckets.ts";
+import { archiveGap } from "./tiger/expected-counties.ts";
 import { TigerDiscBuild, cpuMs, discMeta, gzip, peakRssMb, sampleRss } from "./tiger/disc.ts";
+import { RELEASE_TYPES } from "./tiger/layouts.ts";
 import { recordFileName } from "./tiger/reader.ts";
 import { ALL_STATES, stateName } from "./tiger/states.ts";
 import {
@@ -78,12 +102,13 @@ import { fileURLToPath } from "node:url";
 import {
   member,
   openArchive,
+  openUchicagoFirst,
   run,
   semaphore,
   setStageClock,
   sha256File,
 } from "./tiger/archive.mjs";
-import { ARCHIVES, isSourceYear, namArchive, parseSource } from "./tiger/sources.ts";
+import { isSourceYear, namArchive, oracleRefusal, sourceFromArgs } from "./tiger/sources.ts";
 
 // Counties in flight, and concurrent connections to the Census archive (it
 // throttles a single IP on sustained volume).
@@ -120,12 +145,16 @@ function logp(msg) {
 /** @param {number} n */
 const mb = (n) => `${String(Math.round(n / 1048576))} MB`;
 
-/** @type {Record<1992 | 2000 | 2006, RecordType[]>} */
-const TYPES = {
-  1992: ["1", "2", "4", "5", "6", "7"],
-  2000: ["1", "2", "4", "5", "6", "7", "C"],
-  2006: ["1", "2", "4", "5", "6", "7", "C"],
-};
+/**
+ * The record types read from each county's zip: the release's types, less
+ * 1992's NAM, which is one file per state (read from OtherFiles.zip).
+ * @param {Vintage} year
+ * @returns {RecordType[]} */
+function countyTypes(year) {
+  const types = RELEASE_TYPES[year];
+  if (!types) throw new Error(`TIGER/Line ${String(year)} has no transcribed layouts`);
+  return types.filter((t) => t !== "NAM");
+}
 
 /** A value with every object's keys sorted, so `<iso>.json` does not depend on county order.
  * @param {unknown} v
@@ -245,9 +274,17 @@ async function main() {
   }
   const year = Number(arg("--year"));
   const statesArg = arg("--states", "");
+  /** @type {Source} */
+  let source;
+  try {
+    source = sourceFromArgs({ source: arg("--source"), mirror: arg("--mirror") }, homedir());
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exit(2);
+  }
   if (!isSourceYear(year) || !statesArg) {
     console.error(
-      "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|2000|2006 --states <fips,fips|all> [--source census|dir:<path>] [--out <path>] [--max-zoom 14] [--keep-work] [--cache <dir>] [--work <dir>]",
+      "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|1999|2000|2002|2003|2005|2006 --states <fips,fips|all> [--source census|uchicago|dir:<path> | --mirror <root>] [--out <path>] [--max-zoom 14] [--keep-work] [--cache <dir>] [--work <dir>]",
     );
     process.exit(2);
   }
@@ -271,13 +308,38 @@ async function main() {
     "--out",
     fileURLToPath(new URL(`../../data/atlas/_dist/atlas-${String(year)}.iso`, import.meta.url)),
   );
+  // UChicago first: a file r2.dev cannot serve comes from Census, then the
+  // Wayback Machine, so one failure does not end a national build.
+  const ucFirst = source.kind === "uchicago" ? openUchicagoFirst({ year, net, log: logp }) : null;
+  const archive = ucFirst ?? openArchive({ source, year, net, log: logp });
+  // A mirror year whose Census oracle found a difference, or never checked
+  // any of its UChicago files, is not built from (the oracle record mirror.mjs keeps).
+  const manifest = archive.manifest();
+  const refusal = manifest && oracleRefusal(manifest);
+  if (refusal) {
+    console.error(`refusing to build: ${refusal}`);
+    process.exit(1);
+  }
   const work = resolve(arg("--work", "") || mkdtempSync(join(tmpdir(), `tiger-${String(year)}-`)));
+  // A failed build leaves no work directory behind (or says where it kept
+  // it) and no partial disc: see the guard at the bottom of this file.
+  // The disc and its records are removed only once this run has begun
+  // writing them: an earlier failure leaves a previous build's disc alone.
+  let writingOut = false;
+  cleanUpFailure = () => {
+    if (writingOut)
+      for (const p of [out, `${out}.json`, `${out}.sources.json`]) rmSync(p, { force: true });
+    if (keepWork) console.error(`[${String(year)}] build failed; kept ${work}`);
+    else {
+      rmSync(work, { recursive: true, force: true });
+      console.error(`[${String(year)}] build failed; removed ${work}`);
+    }
+  };
   /** @param {string} st */
   const zipDir = (st) => (cache ? join(cache, String(year), st) : join(work, "zips", st));
-  const source = parseSource(arg("--source", "census"), homedir());
-  const archive = openArchive({ source, year, net, log: logp });
+  const sourceName = source.kind === "dir" ? `dir:${source.path}` : source.kind;
   logp(
-    `[${String(year)}] work ${work}; states ${states.join(",")}; source ${arg("--source", "census")}; pool ${String(POOL)}, net ${String(NET)}`,
+    `[${String(year)}] work ${work}; states ${states.join(",")}; source ${sourceName}; pool ${String(POOL)}, net ${String(NET)}`,
   );
 
   const tileDeg = TILE_DEG;
@@ -334,7 +396,7 @@ async function main() {
       // one after the tries fails the build here, naming it.
       const rt1 = recordFileName("1", year, st, c.slice(2));
       const zip = await archive.get(
-        ARCHIVES[year].county(st, c),
+        archive.path(st, c),
         join(zipDir(st), `${c}.zip`),
         async (z) => {
           if ((await member(z, rt1)) === undefined) throw new Error(`zip has no ${rt1}`);
@@ -342,7 +404,7 @@ async function main() {
       );
       /** @type {Partial<Record<RecordType, string>>} */
       const files = {};
-      for (const t of TYPES[year]) {
+      for (const t of countyTypes(year)) {
         const text = await member(zip, recordFileName(t, year, st, c.slice(2)));
         if (text !== undefined) files[t] = text;
         else if (t !== "1" && t !== "C")
@@ -398,14 +460,34 @@ async function main() {
   writeFileSync(join(disc, "meta.json"), gzip(new TextEncoder().encode(JSON.stringify(meta))));
 
   mkdirSync(dirname(out), { recursive: true });
+  writingOut = true;
   // xorriso runs synchronously: its CPU is not this process's, so only wall time.
   clock.time("xorriso (ISO)", () => {
     buildIsoFromDir({ volumeLabel, dir: disc, out });
   });
   const bytes = statSync(out).size;
   const sha256 = clock.time("sha256", () => sha256File(out));
+  // Accepted dictionary quirks (`CountyStats.quirks`), listed only when a
+  // county had one, so the record of a release without them is unchanged.
+  const { quirks: countyQuirks, ...totals } = build.totals;
+  // Boundary copies whose classes disagreed (county.ts `majorClassCode`)
+  // are quirks too, though only the bucket pass can see them.
+  /** @type {Record<string, number>} */
+  const quirks = { ...countyQuirks, ...routing.buckets.classDisagree };
+  // The known archive gaps this disc shipped with (expected-counties.ts),
+  // by state, listed only when there is one, so other records are unchanged.
+  /** @type {Record<string, string[]>} */
+  const archiveGaps = {};
+  const built = new Set(tasks.map((t) => t.c));
+  for (const st of states) {
+    const lacking = archiveGap(year, st).filter((c) => !built.has(c));
+    if (lacking.length) archiveGaps[st] = lacking;
+  }
   const record = {
     year,
+    source: source.kind,
+    // Per file, where a UChicago-first build's archives really came from.
+    ...(ucFirst ? { sources: ucFirst.tally } : {}),
     bytes,
     sha256,
     parts: {
@@ -419,7 +501,9 @@ async function main() {
     },
     counts: sortKeys({
       counties: tasks.length,
-      ...build.totals,
+      ...totals,
+      ...(Object.keys(quirks).length ? { quirks } : {}),
+      ...(Object.keys(archiveGaps).length ? { archiveGaps } : {}),
       routableChains: routing.buckets.chains,
       duplicatesMerged: routing.buckets.duplicates,
       provisionalMerged: routing.buckets.provisionalMerged,
@@ -438,11 +522,37 @@ async function main() {
     pool: POOL,
   };
   writeFileSync(`${out}.json`, JSON.stringify(record, null, 2) + "\n");
+  // A UChicago-first build lists every archive it read, as a source
+  // manifest, so tiger/build-oracle.mjs can check a sample against Census
+  // before the disc is published.
+  if (ucFirst) {
+    const files = [...ucFirst.files].sort((a, b) => (a.path < b.path ? -1 : 1));
+    writeFileSync(`${out}.sources.json`, JSON.stringify({ year, files }, null, 2) + "\n");
+  }
   logp(
     `[${String(year)}] WROTE ${out} ${mb(bytes)} sha256 ${sha256}; peak rss ${String(record.peakRssMb)} MB`,
   );
+  writingOut = false; // finished: the disc stands whatever happens next
   if (keepWork) logp(`[${String(year)}] kept ${work}`);
   else rmSync(work, { recursive: true, force: true });
 }
 
-if (import.meta.main) await main();
+/** What a failed build undoes; set once main() has made its work directory. */
+let cleanUpFailure = () => {};
+
+// Any failure exits 1 at once, after cleaning up. Exiting here, rather than
+// letting the rejection end the process, also stops the pool's other
+// counties, which would otherwise keep reading until they finished.
+if (import.meta.main) {
+  try {
+    await main();
+  } catch (e) {
+    console.error(e);
+    try {
+      cleanUpFailure();
+    } catch (c) {
+      console.error(`cleaning up after the failure failed too: ${String(c)}`);
+    }
+    process.exit(1);
+  }
+}

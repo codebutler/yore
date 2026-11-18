@@ -115,28 +115,32 @@ export function supportsLine(e: EditionSpec, directions?: boolean): string {
 }
 
 const NOT_PUBLISHED = "Not published yet";
+const UNREACHABLE = "Can't reach the package host";
 const BASE_SUPPORTS = "Highways and directions";
 
 /** A disc's size or install state for the card. */
 function sizeOf(st: DiscStatus | null): string | null {
   if (!st) return null;
-  if (st.state === "missing") return st.bytes > 0 ? formatBytes(st.bytes) : null;
+  if (st.state === "missing")
+    return st.published !== false && st.bytes > 0 ? formatBytes(st.bytes) : null;
   if (st.state === "current") return "Installed";
   if (st.state === "stale") return "Update available";
   return null;
 }
 
-/** The action a disc's state offers (an unpublished row offers none). */
+/** The action a disc's state offers (an unpublished row offers none, nor
+ *  does one whose host cannot be reached). */
 function actionOf(st: DiscStatus | null): "Install" | "Update" | null {
   if (!st) return null;
-  if (st.state === "missing") return st.bytes > 0 ? "Install" : null;
+  if (st.state === "missing") return st.published === true && st.bytes > 0 ? "Install" : null;
   if (st.state === "stale") return "Update";
   return null;
 }
 
 function unavailableOf(st: DiscStatus | null): string | null {
   if (!st) return null;
-  if (st.state === "missing" && !(st.bytes > 0)) return NOT_PUBLISHED;
+  if (st.state === "missing" && st.published === false) return NOT_PUBLISHED;
+  if (st.state === "missing" && st.published === null) return UNREACHABLE;
   if (st.state === "unavailable") return st.unavailableReason || "Unavailable here";
   return null;
 }
@@ -183,7 +187,11 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
   const showing = spec ? `; showing the ${spec.label}` : "";
 
   let cursor: string | null = null;
-  if (exact && exactUnpublished) cursor = `${exact.label} — not published yet${showing}`;
+  // Why the year's own edition is skipped: its host says it is not
+  // published, or the host could not be read (`discPublished`).
+  const exactUnreachable = exactUnpublished && status(exact.id)?.published === null;
+  if (exact && exactUnpublished)
+    cursor = `${exact.label} — ${exactUnreachable ? "can't reach the package host" : "not published yet"}${showing}`;
   else if (!exact && missing) cursor = `${missing.label}. ${missing.reason}`;
   else if (!exact && spec) cursor = `${String(c.year)} — no edition that year${showing}`;
 
@@ -195,7 +203,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
       supports: null,
       size: null,
       action: null,
-      unavailable: exactUnpublished ? NOT_PUBLISHED : null,
+      unavailable: exactUnpublished ? (exactUnreachable ? UNREACHABLE : NOT_PUBLISHED) : null,
       note: exact && missing ? missing.reason : null,
       onMap: null,
     };

@@ -2,10 +2,11 @@
 // Layered chains as a disc's routing data: graph.bin / graph-geom.bin /
 // local.bin, encoded and decoded again, so tests route on exactly what the
 // worker would read. `routingFixture` is the committed Middlesex County, CT
-// records.
+// records; `routingFixtureFromIso` is a built edition disc.
 
 import { atIndex } from "../../../apps/atlas/must.ts";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { parseIso, type IsoNode } from "../../../sdk/system/files/internal/iso9660.ts";
 import {
   decodeGraph,
   decodeLine,
@@ -115,4 +116,47 @@ export async function decodeRouting(
     all,
     exact: localNet(all),
   };
+}
+
+/** A built edition disc's meta.json, the fields the oracle reads. */
+export interface DiscRoutingMeta {
+  routing: number;
+  datum: string;
+  tiger: {
+    year: number;
+    tileDeg: number;
+    graph: string;
+    graphGeom: string;
+    local: string;
+    states: string[];
+  };
+}
+
+/**
+ * A built edition disc (scripts/atlas/build-tiger-edition.mjs) read as the
+ * worker reads it: its meta.json and its routing files decoded, the
+ * exhaustive network rebuilt from every local tile.
+ */
+export async function routingFixtureFromIso(
+  iso: Uint8Array,
+): Promise<{ meta: DiscRoutingMeta; fixture: RoutingFixture }> {
+  const { root } = await parseIso(iso);
+  const file = (path: string): Uint8Array => {
+    let node: IsoNode = root;
+    for (const part of path.split("/").filter(Boolean)) {
+      const next = node.children?.find((c) => c.name === part);
+      if (!next) throw new Error(`${path}: not on the disc`);
+      node = next;
+    }
+    return iso.subarray(node.lba * 2048, node.lba * 2048 + node.size);
+  };
+  const meta = JSON.parse(gunzipSync(file("/meta.json")).toString()) as DiscRoutingMeta;
+  if (meta.routing !== 1) throw new Error("the disc carries no routing data");
+  const fixture = await decodeRouting(
+    file(meta.tiger.graph),
+    file(meta.tiger.graphGeom),
+    file(meta.tiger.local),
+    meta.tiger.tileDeg,
+  );
+  return { meta, fixture };
 }

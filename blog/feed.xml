@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-18T08:15:27Z</updated>
+  <updated>2026-11-18T13:38:50Z</updated>
+  <entry>
+    <title>Atlas reads four more years</title>
+    <id>2026-11-18-atlas-reads-four-more-years</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-18-atlas-reads-four-more-years.md"/>
+    <published>2026-11-18T13:38:50Z</published>
+    <updated>2026-11-18T13:38:50Z</updated>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="census"/>
+    <category term="data"/>
+    <category term="mirror"/>
+    <category term="build"/>
+    <summary>Phase 1 of &quot;complete the years&quot; teaches the TIGER reader the 1999, 2002, 2003 and 2005 releases. That meant mirroring 12,500 county archives, checking a fast mirror against the slow original, and reading 387 million lines strictly enough to find the nine that are wrong.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-18-atlas-reads-four-more-years.md"/>
+  </entry>
   <entry>
     <title>Atlas gets a timeline</title>
     <id>2026-11-18-atlas-gets-a-timeline</id>

@@ -231,6 +231,33 @@ test("a semantic close action handles a retained window without a browser frame"
   }
 });
 
+test("a close whose action already retired the window reports it closed", async () => {
+  // A document's close removes its draft file, and the file's watcher
+  // retires the window before the action answers "continue-default". The
+  // close happened: it must not read as refused (an app quit then aborts
+  // and leaves the app running with no window — Atlas's stale relaunch).
+  const host = recordingEnvironment();
+  const system = createDesktopWindowSystem(host.scheduler);
+  const release = bindDesktopWindowSystem(system);
+  const appWindow = new Window();
+  const mount = host.environment.mount(appWindow);
+  appWindow.own(system.register(appWindow).unregister);
+  setWindowCloseAction(appWindow, () => {
+    appWindow.dispose();
+    return Promise.resolve("continue-default" as const);
+  });
+  try {
+    expect(await system.close(appWindow)).toBe(true);
+    expect(appWindow.lifecycle).toBe("disposed");
+    expect(system.windows()).toEqual([]);
+  } finally {
+    mount.dispose();
+    system.dispose();
+    release();
+    host.environment.dispose();
+  }
+});
+
 test("close effects capture live content before the app's close action", async () => {
   const { closeWindow } = await import("../../windows.ts");
   const host = recordingEnvironment();

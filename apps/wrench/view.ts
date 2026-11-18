@@ -265,6 +265,7 @@ import {
   REPEATER_ROWS_KEY,
   templateControls,
   templateExtent,
+  rowsRunAcross,
   templateOf,
 } from "../../sdk/wren/runtime/repeater-model.ts";
 import { absoluteRect, hitItem } from "../../sdk/gui/design-surface-geom.ts";
@@ -2206,7 +2207,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           }
           for (const ghost of ghosts) ghost.dispose();
           const extent = templateExtent(doc.controls, control);
-          const across = control.props.direction === "row";
+          const across = rowsRunAcross(control);
           const size = across
             ? { width: extent.width, height: control.height }
             : { width: control.width, height: extent.height };

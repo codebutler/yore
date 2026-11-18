@@ -1,0 +1,474 @@
+{
+  "1": {
+    "length": 228,
+    "tag": "1",
+    "fields": {
+      "TLID": {
+        "begin": 6,
+        "end": 15,
+        "kind": "int"
+      },
+      "SIDE1": {
+        "begin": 16,
+        "end": 16,
+        "kind": "flag"
+      },
+      "FEDIRP": {
+        "begin": 18,
+        "end": 19,
+        "kind": "text"
+      },
+      "FENAME": {
+        "begin": 20,
+        "end": 49,
+        "kind": "text"
+      },
+      "FETYPE": {
+        "begin": 50,
+        "end": 53,
+        "kind": "text"
+      },
+      "FEDIRS": {
+        "begin": 54,
+        "end": 55,
+        "kind": "text"
+      },
+      "CFCC": {
+        "begin": 56,
+        "end": 58,
+        "kind": "text"
+      },
+      "FRADDL": {
+        "begin": 59,
+        "end": 69,
+        "kind": "raw"
+      },
+      "TOADDL": {
+        "begin": 70,
+        "end": 80,
+        "kind": "raw"
+      },
+      "FRADDR": {
+        "begin": 81,
+        "end": 91,
+        "kind": "raw"
+      },
+      "TOADDR": {
+        "begin": 92,
+        "end": 102,
+        "kind": "raw"
+      },
+      "FRIADDL": {
+        "begin": 103,
+        "end": 103,
+        "kind": "flag"
+      },
+      "TOIADDL": {
+        "begin": 104,
+        "end": 104,
+        "kind": "flag"
+      },
+      "FRIADDR": {
+        "begin": 105,
+        "end": 105,
+        "kind": "flag"
+      },
+      "TOIADDR": {
+        "begin": 106,
+        "end": 106,
+        "kind": "flag"
+      },
+      "ZIPL": {
+        "begin": 107,
+        "end": 111,
+        "kind": "digits"
+      },
+      "ZIPR": {
+        "begin": 112,
+        "end": 116,
+        "kind": "digits"
+      },
+      "STATEL": {
+        "begin": 131,
+        "end": 132,
+        "kind": "digits"
+      },
+      "STATER": {
+        "begin": 133,
+        "end": 134,
+        "kind": "digits"
+      },
+      "COUNTYL": {
+        "begin": 135,
+        "end": 137,
+        "kind": "digits"
+      },
+      "COUNTYR": {
+        "begin": 138,
+        "end": 140,
+        "kind": "digits"
+      },
+      "COUSUBL": {
+        "begin": 141,
+        "end": 145,
+        "kind": "digits"
+      },
+      "COUSUBR": {
+        "begin": 146,
+        "end": 150,
+        "kind": "digits"
+      },
+      "PLACEL": {
+        "begin": 161,
+        "end": 165,
+        "kind": "digits"
+      },
+      "PLACER": {
+        "begin": 166,
+        "end": 170,
+        "kind": "digits"
+      },
+      "FRLONG": {
+        "begin": 191,
+        "end": 200,
+        "kind": "coord"
+      },
+      "FRLAT": {
+        "begin": 201,
+        "end": 209,
+        "kind": "coord"
+      },
+      "TOLONG": {
+        "begin": 210,
+        "end": 219,
+        "kind": "coord"
+      },
+      "TOLAT": {
+        "begin": 220,
+        "end": 228,
+        "kind": "coord"
+      }
+    }
+  },
+  "2": {
+    "length": 208,
+    "tag": "2",
+    "fields": {
+      "TLID": {
+        "begin": 6,
+        "end": 15,
+        "kind": "int"
+      },
+      "RTSQ": {
+        "begin": 16,
+        "end": 18,
+        "kind": "int"
+      },
+      "LONG1": {
+        "begin": 19,
+        "end": 28,
+        "kind": "coord"
+      },
+      "LAT1": {
+        "begin": 29,
+        "end": 37,
+        "kind": "coord"
+      },
+      "LONG2": {
+        "begin": 38,
+        "end": 47,
+        "kind": "coord"
+      },
+      "LAT2": {
+        "begin": 48,
+        "end": 56,
+        "kind": "coord"
+      },
+      "LONG3": {
+        "begin": 57,
+        "end": 66,
+        "kind": "coord"
+      },
+      "LAT3": {
+        "begin": 67,
+        "end": 75,
+        "kind": "coord"
+      },
+      "LONG4": {
+        "begin": 76,
+        "end": 85,
+        "kind": "coord"
+      },
+      "LAT4": {
+        "begin": 86,
+        "end": 94,
+        "kind": "coord"
+      },
+      "LONG5": {
+        "begin": 95,
+        "end": 104,
+        "kind": "coord"
+      },
+      "LAT5": {
+        "begin": 105,
+        "end": 113,
+        "kind": "coord"
+      },
+      "LONG6": {
+        "begin": 114,
+        "end": 123,
+        "kind": "coord"
+      },
+      "LAT6": {
+        "begin": 124,
+        "end": 132,
+        "kind": "coord"
+      },
+      "LONG7": {
+        "begin": 133,
+        "end": 142,
+        "kind": "coord"
+      },
+      "LAT7": {
+        "begin": 143,
+        "end": 151,
+        "kind": "coord"
+      },
+      "LONG8": {
+        "begin": 152,
+        "end": 161,
+        "kind": "coord"
+      },
+      "LAT8": {
+        "begin": 162,
+        "end": 170,
+        "kind": "coord"
+      },
+      "LONG9": {
+        "begin": 171,
+        "end": 180,
+        "kind": "coord"
+      },
+      "LAT9": {
+        "begin": 181,
+        "end": 189,
+        "kind": "coord"
+      },
+      "LONG10": {
+        "begin": 190,
+        "end": 199,
+        "kind": "coord"
+      },
+      "LAT10": {
+        "begin": 200,
+        "end": 208,
+        "kind": "coord"
+      }
+    }
+  },
+  "4": {
+    "length": 58,
+    "tag": "4",
+    "fields": {
+      "TLID": {
+        "begin": 6,
+        "end": 15,
+        "kind": "int"
+      },
+      "RTSQ": {
+        "begin": 16,
+        "end": 18,
+        "kind": "int?"
+      },
+      "FEAT1": {
+        "begin": 19,
+        "end": 26,
+        "kind": "int?"
+      },
+      "FEAT2": {
+        "begin": 27,
+        "end": 34,
+        "kind": "int?"
+      },
+      "FEAT3": {
+        "begin": 35,
+        "end": 42,
+        "kind": "int?"
+      },
+      "FEAT4": {
+        "begin": 43,
+        "end": 50,
+        "kind": "int?"
+      },
+      "FEAT5": {
+        "begin": 51,
+        "end": 58,
+        "kind": "int?"
+      }
+    }
+  },
+  "5": {
+    "length": 56,
+    "tag": "5",
+    "fields": {
+      "FEAT": {
+        "begin": 11,
+        "end": 18,
+        "kind": "int"
+      },
+      "FEDIRP": {
+        "begin": 19,
+        "end": 20,
+        "kind": "text"
+      },
+      "FENAME": {
+        "begin": 21,
+        "end": 50,
+        "kind": "text"
+      },
+      "FETYPE": {
+        "begin": 51,
+        "end": 54,
+        "kind": "text"
+      },
+      "FEDIRS": {
+        "begin": 55,
+        "end": 56,
+        "kind": "text"
+      }
+    }
+  },
+  "6": {
+    "length": 76,
+    "tag": "6",
+    "fields": {
+      "TLID": {
+        "begin": 6,
+        "end": 15,
+        "kind": "int"
+      },
+      "RTSQ": {
+        "begin": 16,
+        "end": 18,
+        "kind": "int"
+      },
+      "FRADDL": {
+        "begin": 19,
+        "end": 29,
+        "kind": "raw"
+      },
+      "TOADDL": {
+        "begin": 30,
+        "end": 40,
+        "kind": "raw"
+      },
+      "FRADDR": {
+        "begin": 41,
+        "end": 51,
+        "kind": "raw"
+      },
+      "TOADDR": {
+        "begin": 52,
+        "end": 62,
+        "kind": "raw"
+      },
+      "FRIADDL": {
+        "begin": 63,
+        "end": 63,
+        "kind": "flag"
+      },
+      "TOIADDL": {
+        "begin": 64,
+        "end": 64,
+        "kind": "flag"
+      },
+      "FRIADDR": {
+        "begin": 65,
+        "end": 65,
+        "kind": "flag"
+      },
+      "TOIADDR": {
+        "begin": 66,
+        "end": 66,
+        "kind": "flag"
+      },
+      "ZIPL": {
+        "begin": 67,
+        "end": 71,
+        "kind": "digits"
+      },
+      "ZIPR": {
+        "begin": 72,
+        "end": 76,
+        "kind": "digits"
+      }
+    }
+  },
+  "7": {
+    "length": 74,
+    "tag": "7",
+    "fields": {
+      "LAND": {
+        "begin": 11,
+        "end": 20,
+        "kind": "int"
+      },
+      "CFCC": {
+        "begin": 22,
+        "end": 24,
+        "kind": "text"
+      },
+      "LANAME": {
+        "begin": 25,
+        "end": 54,
+        "kind": "text"
+      },
+      "LALONG": {
+        "begin": 55,
+        "end": 64,
+        "kind": "coord?"
+      },
+      "LALAT": {
+        "begin": 65,
+        "end": 73,
+        "kind": "coord?"
+      }
+    }
+  },
+  "C": {
+    "length": 122,
+    "tag": "C",
+    "fields": {
+      "STATE": {
+        "begin": 6,
+        "end": 7,
+        "kind": "digits"
+      },
+      "COUNTY": {
+        "begin": 8,
+        "end": 10,
+        "kind": "digits"
+      },
+      "DATAYR": {
+        "begin": 11,
+        "end": 14,
+        "kind": "raw"
+      },
+      "FIPS": {
+        "begin": 15,
+        "end": 19,
+        "kind": "digits"
+      },
+      "ENTITY": {
+        "begin": 25,
+        "end": 25,
+        "kind": "text"
+      },
+      "NAME": {
+        "begin": 63,
+        "end": 122,
+        "kind": "text"
+      }
+    }
+  }
+}

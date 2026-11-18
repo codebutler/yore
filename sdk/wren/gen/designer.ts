@@ -100,20 +100,28 @@ function lineage(c: ClassIR, classes: ReadonlyMap<string, ClassIR>): ClassIR[] {
   return chain;
 }
 
-/** `@wren-template`, from the class or the nearest ancestor that declares
- *  it: the generated members a designer's row template drives (the shape
- *  rule's `items` and `selectedItem`), and the default row's member. */
+/** `@wren-template`, from the class and its ancestors (each field from the
+ *  nearest that gives it): the generated members a designer's row template
+ *  drives (the shape rule's `items` and `selectedItem`), the default row's
+ *  member, and the rows saying the list runs across and may be picked. */
 function templateOf(
   c: ClassIR,
   classes: ReadonlyMap<string, ClassIR>,
 ): { template?: DesignTemplate } {
-  const declared = lineage(c, classes).find((k) => k.template)?.template;
-  if (!declared) return {};
+  const declared = lineage(c, classes).flatMap((k) => (k.template ? [k.template] : []));
+  if (!declared.length) return {};
+  const field = <K extends "default" | "across" | "picks">(key: K) =>
+    declared.find((t) => t[key] !== undefined)?.[key];
+  const dflt = field("default"),
+    across = field("across"),
+    picks = field("picks");
   return {
     template: {
       items: "items",
       selected: "selectedItem",
-      ...(declared.default !== undefined ? { default: declared.default } : {}),
+      ...(dflt !== undefined ? { default: dflt } : {}),
+      ...(across !== undefined ? { across } : {}),
+      ...(picks !== undefined ? { picks } : {}),
     },
   };
 }
@@ -446,6 +454,11 @@ export function designRows(
             : []
         : undefined;
     const exclusive = opts.get("exclusive");
+    const format = opts.get("format");
+    if (format !== undefined && (kind !== "text" || (format !== "icon" && format !== "tracks")))
+      problems.push(
+        `${where}: format=${format}: a text row's format is icon (a pixel icon's name) or tracks (a grid's shares).`,
+      );
     rows.push({
       key,
       label: (labels.get(key) ?? opts.get("label") ?? words(key)).replace(/_/g, " "),
@@ -459,6 +472,7 @@ export function designRows(
         : {}),
       ...(kind === "color" && p.type.optional ? { theme: true } : {}),
       ...(exclusive === "form" || exclusive === "container" ? { exclusive } : {}),
+      ...(kind === "text" && (format === "icon" || format === "tracks") ? { format } : {}),
       setter: defined(p.sugar.set, "p.sugar.set must exist"),
       reader: p.sugar.get,
       ...(tag.default !== undefined ? { defaultTag: tag.default } : {}),
@@ -564,6 +578,22 @@ export async function probeDesigner(
         if (at < 0) problems.push(`${where}: event=${first} is not one of its events.`);
         else events.unshift(...events.splice(at, 1));
       }
+      const flowBy = c.control.flowBy;
+      if (flowBy) {
+        const rowOf = (key: string) => withDefaults.find((r) => r.key === key);
+        const direction = rowOf(flowBy.direction);
+        if (
+          direction?.kind !== "enum" ||
+          !["row", "column", "grid"].every((v) => direction.options?.some((o) => o.value === v))
+        )
+          problems.push(
+            `${where}: @wren-container flow=${flowBy.direction} names no enum row taking row, column and grid.`,
+          );
+        if (flowBy.columns !== undefined && rowOf(flowBy.columns)?.kind !== "number")
+          problems.push(`${where}: @wren-container columns=${flowBy.columns} names no number row.`);
+        if (flowBy.rowSizes !== undefined && rowOf(flowBy.rowSizes)?.kind !== "text")
+          problems.push(`${where}: @wren-container rowSizes=${flowBy.rowSizes} names no text row.`);
+      }
       controls.push({
         widget: c.name,
         module: c.module,
@@ -576,6 +606,7 @@ export async function probeDesigner(
         min: size(tag.get("min"), { width: 8, height: 8 }),
         container: c.control.container ?? (c.control.slots?.length ? "place" : null),
         flow: c.control.flow ?? null,
+        ...(flowBy ? { flowBy } : {}),
         slots: c.control.slots ?? [],
         rows: withDefaults,
         events,

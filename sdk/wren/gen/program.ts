@@ -1257,6 +1257,8 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     // `@wren-container` (placed), `@wren-container flow row|column` (a Row
     // or Box: its properties lay the children out), `… own` (the widget
     // lays them out itself: a Toolbar).
+    // `… flow=<row> [columns=<row>] [rowSizes=<row>]` (a Box): placed until
+    // its own `flow` row says row, column or grid.
     const containerWords = (tags.container ?? "").trim().split(/\s+/).filter(Boolean);
     const flowSpec: NonNullable<NonNullable<ClassBuilder["control"]>["flow"]> | undefined =
       containerWords[0] === "flow" &&
@@ -1264,8 +1266,28 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       (containerWords.length === 2 || (containerWords.length === 3 && containerWords[2] === "own"))
         ? { direction: containerWords[1], own: containerWords[2] === "own" }
         : undefined;
-    if (tags.container !== undefined && containerWords.length && !flowSpec)
-      problems.push(`${where}: @wren-container takes nothing, or "flow row|column [own]".`);
+    const byPairs = containerWords.map((w) => /^(flow|columns|rowSizes)=([A-Za-z_]\w*)$/.exec(w));
+    const by = Object.fromEntries(byPairs.flatMap((m) => (m ? [[m[1], m[2]]] : []))) as {
+      flow?: string;
+      columns?: string;
+      rowSizes?: string;
+    };
+    const flowBy =
+      !flowSpec &&
+      containerWords.length &&
+      byPairs.every(Boolean) &&
+      Object.keys(by).length === containerWords.length &&
+      by.flow !== undefined
+        ? {
+            direction: by.flow,
+            ...(by.columns !== undefined ? { columns: by.columns } : {}),
+            ...(by.rowSizes !== undefined ? { rowSizes: by.rowSizes } : {}),
+          }
+        : undefined;
+    if (tags.container !== undefined && containerWords.length && !flowSpec && !flowBy)
+      problems.push(
+        `${where}: @wren-container takes nothing, "flow row|column [own]", or "flow=<row> [columns=<row>] [rowSizes=<row>]".`,
+      );
     const control =
       tags.control !== undefined || tags.category !== undefined || tags.container !== undefined
         ? {
@@ -1275,6 +1297,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
               ? {
                   container: flowSpec ? ("flow" as const) : ("place" as const),
                   ...(flowSpec ? { flow: flowSpec } : {}),
+                  ...(flowBy ? { flowBy } : {}),
                 }
               : {}),
           }
@@ -2884,6 +2907,25 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         );
         continue;
       }
+      // `across=` names an enum setter one of whose values lays the rows out
+      // across; `picks=` a boolean setter saying a row may be picked.
+      const setterOf = (name: string) =>
+        chain
+          .flatMap((k) => k.methods)
+          .find((m) => m.name === name && !m.vm && m.fluent && wrenParamCount(m) === 1);
+      const across = c.template.across;
+      if (across) {
+        const type = setterOf(across.key)?.params[0]?.type;
+        if (type?.k !== "enum" || !type.options.includes(across.value))
+          problems.push(
+            `${c.file}: ${c.name}: @wren-template across=${across.key}:${across.value} names no fluent setter of one enum that takes "${across.value}".`,
+          );
+      }
+      const picks = c.template.picks;
+      if (picks !== undefined && setterOf(picks)?.params[0]?.type.k !== "bool")
+        problems.push(
+          `${c.file}: ${c.name}: @wren-template picks=${picks} names no fluent setter of one Bool.`,
+        );
       const render = c.template.default;
       if (render === undefined) continue;
       const maker = chain

@@ -2,10 +2,17 @@ import { expect, test } from "bun:test";
 import { createDiscStatuses, type CatalogRow } from "./disc-status.ts";
 import { encodeMap } from "./trip-file.ts";
 
-const row = (id: string, state: string, bytes = 100): CatalogRow => ({
+// An empty missing row is an unpublished one unless `published` says else.
+const row = (
+  id: string,
+  state: string,
+  bytes = 100,
+  published: boolean | null = !(state === "missing" && bytes === 0),
+): CatalogRow => ({
   id,
   state,
   bytes,
+  published,
   unavailableReason: null,
 });
 
@@ -42,8 +49,34 @@ test("before the catalog is read: shown as published, written as unpublished", a
   expect(discs.status("atlas-2000")).toEqual({
     state: "missing",
     bytes: 100,
+    published: true,
     unavailableReason: null,
   });
+});
+
+test("published comes from the catalog, never from the size", async () => {
+  const discs = createDiscStatuses({
+    ids: IDS,
+    list: () =>
+      Promise.resolve([
+        // A published row whose size is not known yet: published.
+        row("atlas-1992", "missing", 0, true),
+        // Unpublished whatever its seed's size.
+        row("atlas-2000", "missing", 100, false),
+        // The host could not be read, nothing installed: skipped, never written.
+        row("atlas-2006", "missing", 0, null),
+      ]),
+  });
+  await discs.loaded;
+  expect(discs.published("atlas-1992")).toBe(true);
+  expect(discs.publishedForWrite("atlas-1992")).toBe(true);
+  expect(discs.published("atlas-2000")).toBe(false);
+  expect(discs.publishedForWrite("atlas-2000")).toBe(false);
+  expect(discs.published("atlas-2006")).toBe(false);
+  expect(discs.publishedForWrite("atlas-2006")).toBe(false);
+  expect(encodeMap({ map: "year", year: 2010 }, discs.publishedForWrite).edition).toBe(
+    "atlas-1992",
+  );
 });
 
 test("a catalog that cannot be read: writes treat every disc as unpublished, warned once", async () => {
@@ -113,4 +146,19 @@ test("a catalog that never answers: whenLoaded gives way after its timeout, writ
   expect(discs.statuses.get()).toBeNull();
   expect(discs.publishedForWrite("atlas-2000")).toBe(false);
   expect(discs.published("atlas-2000")).toBe(true);
+});
+
+test("a holder made after an install reads the new status", async () => {
+  // Each Atlas instance makes its own holder, which reads the catalog when
+  // made: a relaunch after an install sees the disc (the relaunch used to
+  // reuse the old instance when quitting a draft window looked refused).
+  let catalog: readonly CatalogRow[] = [row("atlas-1992", "missing", 0)];
+  const before = createDiscStatuses({ ids: IDS, list: () => Promise.resolve(catalog) });
+  await before.loaded;
+  expect(before.current("atlas-1992")).toBe(false);
+  catalog = [row("atlas-1992", "current")];
+  const after = createDiscStatuses({ ids: IDS, list: () => Promise.resolve(catalog) });
+  await after.loaded;
+  expect(after.current("atlas-1992")).toBe(true);
+  expect(after.published("atlas-1992")).toBe(true);
 });

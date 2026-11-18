@@ -1,10 +1,17 @@
 # Manually-triggered build + publish of the VINTAGE Atlas editions (#288):
-# "Atlas USA 1992 / 2000 / 2006" — the throwback annual-CD shelf.
+# "Atlas USA 1992 / 1999 / 2000 / 2002 / 2003 / 2005 / 2006" — the throwback
+# annual-CD shelf.
 #
-# Each year is a separate channel disc package (atlas-1992 / atlas-2000 /
-# atlas-2006). This job, per year:
+# Each year is a separate channel disc package (atlas-<year>). This job, per
+# year:
 #   1. fetch + read the legacy Census TIGER/Line data (per-county RT/F5x
-#      format) with our own reader (no GDAL), classify roads by CFCC, tile
+#      format) from the `source` input — the UChicago Data Mirror's R2 copy of
+#      the Census archive (default; a listing or file it fails comes from
+#      Census, a file then from the Wayback Machine, and <iso>.json's
+#      `sources` counts where each came from; with publish=true a sample of
+#      its UChicago files is checked against Census before any upload,
+#      scripts/atlas/tiger/build-oracle.mjs) or the Census archive itself —
+#      with our own reader (no GDAL), classify roads by CFCC, tile
 #      them into a streaming roads.pmtiles vector-tile archive with tippecanoe,
 #      and build the routing/address parts
 #      (scripts/atlas/build-tiger-edition.mjs --states all|<fips,fips>),
@@ -27,7 +34,8 @@
 # in a linux/arm64 container with that cap (2026-11-17: cgroup anon peak
 # 3,639 MiB, Bun 3,637 MB at the graph build, 3,164 s, no OOM); see
 # .claude/rules/disc-packages.md, "TIGER build memory". 1992 is unmeasured
-# there since the address shards began streaming.
+# there since the address shards began streaming, and so are 1999, 2002,
+# 2003 and 2005 SE: their memory in the 4,500 MiB container is unmeasured.
 #
 # Secrets are needed only with publish=true: R2_ACCESS_KEY_ID and
 # R2_SECRET_ACCESS_KEY (the R2 S3 keys rclone uses) and CLOUDFLARE_ACCOUNT_ID.
@@ -44,8 +52,13 @@ on:
       year:
         description: "Which vintage year to (re)build"
         type: choice
-        options: ["1992", "2000", "2006", "all"]
+        options: ["1992", "1999", "2000", "2002", "2003", "2005", "2006", "all"]
         default: "all"
+      source:
+        description: "Where the county archives come from: the UChicago R2 mirror of the Census archive, or Census itself"
+        type: choice
+        options: ["uchicago", "census"]
+        default: "uchicago"
       states:
         description: 'Which states to build: "all", or comma-separated FIPS codes (e.g. "09")'
         type: string
@@ -65,15 +78,16 @@ jobs:
     timeout-minutes: 720
     strategy:
       fail-fast: false
-      # Serialized: three years hitting the Census FTP at once trips its
+      # Serialized: years hitting the Census FTP (or r2.dev) at once trips its
       # per-source throttling (the runners share egress), which stalled the
-      # listing fetch to a timeout. One year at a time is slower but reliable.
+      # listing fetch to a timeout. One year at a time is slower but reliable;
+      # "all" is seven years run one after another.
       max-parallel: 1
       matrix:
         # The year choice builds the matrix, so unselected years never occupy
         # a lima runner slot. (The matrix context is not available in a
         # job-level `if:` — a workflow using it fails to load.)
-        year: ${{ fromJSON(inputs.year == 'all' && '["1992","2000","2006"]' || format('["{0}"]', inputs.year)) }}
+        year: ${{ fromJSON(inputs.year == 'all' && '["1992","1999","2000","2002","2003","2005","2006"]' || format('["{0}"]', inputs.year)) }}
     steps:
       - uses: actions/checkout@v4.2.2
       # The pointer step runs `node -e`, and the runner's ambient node is v20, so
@@ -119,18 +133,36 @@ jobs:
       - name: Build edition disc (states=all is heavy — ~3,200 counties)
         env:
           STATES: ${{ inputs.states }}
+          SOURCE: ${{ inputs.source }}
         run: |
           start=$(date +%s)
-          bun scripts/atlas/build-tiger-edition.mjs --year ${{ matrix.year }} --states "$STATES"
+          bun scripts/atlas/build-tiger-edition.mjs --year ${{ matrix.year }} --states "$STATES" --source "$SOURCE"
           echo "$(( $(date +%s) - start ))" > "$RUNNER_TEMP/build-seconds"
 
       # The whole <iso>.json is ~1 MB nationally (per-key tallies); the summary
       # gets its key fields (scripts/atlas/tiger/digest.ts), the log the same.
       - name: Report digest
+        env:
+          STATES: ${{ inputs.states }}
+          SOURCE: ${{ inputs.source }}
+          PUBLISH: ${{ inputs.publish }}
+          YEAR: ${{ matrix.year }}
         run: |
-          echo "### Atlas USA ${{ matrix.year }} disc built (states ${{ inputs.states }}, publish=${{ inputs.publish }})" >> "$GITHUB_STEP_SUMMARY"
-          bun scripts/atlas/tiger/digest.ts data/atlas/_dist/atlas-${{ matrix.year }}.iso.json "$(cat "$RUNNER_TEMP/build-seconds")" \
+          echo "### Atlas USA ${YEAR} disc built (states ${STATES}, source ${SOURCE}, publish=${PUBLISH})" >> "$GITHUB_STEP_SUMMARY"
+          bun scripts/atlas/tiger/digest.ts "data/atlas/_dist/atlas-${YEAR}.iso.json" "$(cat "$RUNNER_TEMP/build-seconds")" \
             | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # A UChicago-first build read the UChicago copy of the Census archive
+      # with no oracle. Before anything is uploaded, a sample of the archives
+      # it read from UChicago (Middlesex CT first, the rest spread across the
+      # states; <iso>.sources.json) is fetched from Census and compared by
+      # sha256 — the oracle mirror.mjs runs. A disagreement, or no sample
+      # checked at all, fails the job here, before the upload steps.
+      - name: Check the build against Census (before publishing)
+        if: inputs.publish && inputs.source == 'uchicago'
+        env:
+          YEAR: ${{ matrix.year }}
+        run: bun scripts/atlas/tiger/build-oracle.mjs "data/atlas/_dist/atlas-${YEAR}.iso.sources.json"
 
       # The national disc is multi-GB (1992 ≈ 2.2 GiB), which `wrangler r2 object
       # put` CANNOT upload — it has a hard 300 MiB single-file cap and does no

@@ -1,14 +1,14 @@
 {
   "year": 1992,
   "bytes": 21757952,
-  "sha256": "629f6e6d98cdd29dd35cddbd6bc9fd4fc0b16e564766f78ba2d20819515b35c8",
+  "sha256": "3a201eb4a030548bb14a8deab63218df037686d1d7b71a7830dc3627750b96f5",
   "parts": {
     "pmtiles": 6139190,
     "graph": 1457325,
     "graphGeom": 507120,
     "local": 7056082,
     "address": 6074819,
-    "places": 7697,
+    "places": 8554,
     "highways": 8610
   },
   "counts": {
@@ -95,12 +95,16 @@
     "graphEdges": 15480,
     "graphNodes": 12249,
     "highways": 238,
+    "mergeResolved": {},
+    "nameConflicts": {},
+    "provisionalMerged": 0,
     "roads": 188642,
     "routable": 188333,
     "routableChains": 188333,
     "skippedRanges": 11,
     "tiles": 621,
     "undocumentedFlags": {},
+    "unknownCfcc": {},
     "unnamedCodes": {
       "09009 place 09:47500": 6371
     },
@@ -137,5 +141,133 @@
       "W Old Rte 6": 2
     }
   },
-  "peakRssMb": 936
+  "peakRssMb": 828,
+  "tools": {
+    "tippecanoe": "2.79.0",
+    "xorriso": "1.5.8.pl02"
+  },
+  "stages": {
+    "mirror read (sha256 verify)": {
+      "wallMs": 10,
+      "cpuMs": 13,
+      "childCpuMs": 0,
+      "calls": 9,
+      "cores": 1.29
+    },
+    "unzip": {
+      "wallMs": 5639,
+      "cpuMs": 0,
+      "childCpuMs": 761,
+      "calls": 57,
+      "childPeakRssMb": 2,
+      "cores": 0.13
+    },
+    "listing (elapsed)": {
+      "wallMs": 5,
+      "cpuMs": 6,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.18
+    },
+    "county assembly (parse + assemble + datum)": {
+      "wallMs": 1234,
+      "cpuMs": 1744,
+      "childCpuMs": 0,
+      "calls": 8,
+      "cores": 1.41
+    },
+    "county pass (drawing + bucket filing)": {
+      "wallMs": 263,
+      "cpuMs": 343,
+      "childCpuMs": 0,
+      "calls": 8,
+      "cores": 1.31
+    },
+    "county pass (elapsed)": {
+      "wallMs": 1786,
+      "cpuMs": 2383,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.33
+    },
+    "bucket passes (merge + layer + tiles)": {
+      "wallMs": 2591,
+      "cpuMs": 3516,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.36
+    },
+    "local.bin encode": {
+      "wallMs": 18,
+      "cpuMs": 9,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 0.5
+    },
+    "graph build": {
+      "wallMs": 80,
+      "cpuMs": 139,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.74
+    },
+    "graph encode": {
+      "wallMs": 1,
+      "cpuMs": 1,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.2
+    },
+    "places + highways": {
+      "wallMs": 17,
+      "cpuMs": 25,
+      "childCpuMs": 0,
+      "calls": 3,
+      "cores": 1.5
+    },
+    "address shards": {
+      "wallMs": 812,
+      "cpuMs": 938,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.16
+    },
+    "routing data (elapsed)": {
+      "wallMs": 3584,
+      "cpuMs": 4719,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.32
+    },
+    "drawing NDJSON join": {
+      "wallMs": 26,
+      "cpuMs": 12,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 0.44
+    },
+    "tippecanoe": {
+      "wallMs": 6711,
+      "cpuMs": 0,
+      "childCpuMs": 11826,
+      "calls": 1,
+      "childPeakRssMb": 226,
+      "cores": 1.76
+    },
+    "xorriso (ISO)": {
+      "wallMs": 121,
+      "cpuMs": 1,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 0.01
+    },
+    "sha256": {
+      "wallMs": 15,
+      "cpuMs": 15,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1
+    }
+  },
+  "pool": 6
 }

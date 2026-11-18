@@ -1,0 +1,251 @@
+// quantize.ts — the street build's geometry stage: Douglas–Peucker at 4 m,
+// q = 20 µdeg cell-centre quantization, and the nudges that keep two distinct
+// graph nodes from sharing a cell. Every output (store, graph, lines,
+// address) is cut from the points `finalPoints` returns, so graph nodes and
+// local chains meet exactly. Points are [lon, lat] in integer microdegrees.
+
+import {
+  cellMicro,
+  cosPoly,
+  quantCell,
+  STREET_Q,
+} from "../../../apps/atlas/tiger/street-length.ts";
+import { TILE_DEG, tileOfMicro } from "../../../apps/atlas/tiger/format.ts";
+
+export const STREET_DP_METERS = 4;
+
+const R = 6_371_008.8;
+const RAD = Math.PI / 180e6;
+
+/** Distance from p to the segment a–b, in the plane's units. */
+function segDistance(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  let t = len2 === 0 ? 0 : ((px - ax) * dx + (py - ay) * dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+/**
+ * Douglas–Peucker over a chain's points, `meters` tolerance in local metres
+ * (equirectangular at the chain's mean latitude). Keeps index 0 and the last
+ * index, so a loop (start = end) and a two-point chain survive unchanged.
+ */
+export function douglasPeucker(pts: [number, number][], meters: number): [number, number][] {
+  const n = pts.length;
+  if (n <= 2) return pts.map((p) => [p[0], p[1]]);
+  let latSum = 0;
+  for (const p of pts) latSum += p[1];
+  const c = cosPoly((latSum / n) * RAD);
+  const xs = pts.map((p) => p[0] * RAD * R * c);
+  const ys = pts.map((p) => p[1] * RAD * R);
+  const keep = new Uint8Array(n);
+  keep[0] = 1;
+  keep[n - 1] = 1;
+  const stack: [number, number][] = [[0, n - 1]];
+  for (let top = stack.pop(); top !== undefined; top = stack.pop()) {
+    const [lo, hi] = top;
+    let worst = -1;
+    let at = -1;
+    for (let i = lo + 1; i < hi; i++) {
+      const d = segDistance(
+        xs[i] ?? 0,
+        ys[i] ?? 0,
+        xs[lo] ?? 0,
+        ys[lo] ?? 0,
+        xs[hi] ?? 0,
+        ys[hi] ?? 0,
+      );
+      if (d > worst) {
+        worst = d;
+        at = i;
+      }
+    }
+    if (at >= 0 && worst > meters) {
+      keep[at] = 1;
+      stack.push([lo, at], [at, hi]);
+    }
+  }
+  const out: [number, number][] = [];
+  for (let i = 0; i < n; i++) if (keep[i] === 1) out.push([pts[i]?.[0] ?? 0, pts[i]?.[1] ?? 0]);
+  return out;
+}
+
+/** One routable chain end. */
+export interface NodeEnd {
+  point: [number, number];
+  layer: 0 | 1;
+  tlid: number;
+}
+
+const nodeKey = (p: [number, number], layer: number) =>
+  `${String(p[0])},${String(p[1])},${String(layer)}`;
+
+/** Cells per tile edge: tiles and cells nest (50,000 is a multiple of 20). */
+const CELLS_PER_TILE = Math.round((TILE_DEG * 1e6) / STREET_Q);
+
+// Ring 1 as the plan orders it, then ring 2 clockwise from E (y up).
+const OFFSETS: [number, number][] = [
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [0, -1],
+  [1, 1],
+  [-1, 1],
+  [-1, -1],
+  [1, -1],
+  [2, 0],
+  [2, -1],
+  [2, -2],
+  [1, -2],
+  [0, -2],
+  [-1, -2],
+  [-2, -2],
+  [-2, -1],
+  [-2, 0],
+  [-2, 1],
+  [-2, 2],
+  [-1, 2],
+  [0, 2],
+  [1, 2],
+  [2, 2],
+  [2, 1],
+];
+
+/**
+ * The cells distinct nodes must move to so no two distinct exact points of
+ * one layer share a cell. In a shared cell the node with the smallest minimum
+ * TLID stays; the rest move in ascending minimum-TLID order to the first free
+ * same-layer cell of their tile. Independent of the order of `ends`.
+ */
+export function planNudges(ends: NodeEnd[]): {
+  moves: Map<string, [number, number]>;
+  count: number;
+} {
+  interface Node {
+    key: string;
+    lon: number;
+    lat: number;
+    layer: 0 | 1;
+    minTlid: number;
+    cell: [number, number];
+  }
+  const nodes = new Map<string, Node>();
+  for (const e of ends) {
+    const key = nodeKey(e.point, e.layer);
+    const have = nodes.get(key);
+    if (have) {
+      if (e.tlid < have.minTlid) have.minTlid = e.tlid;
+    } else
+      nodes.set(key, {
+        key,
+        lon: e.point[0],
+        lat: e.point[1],
+        layer: e.layer,
+        minTlid: e.tlid,
+        cell: [quantCell(e.point[0]), quantCell(e.point[1])],
+      });
+  }
+  const order = (a: Node, b: Node) =>
+    a.minTlid - b.minTlid || a.lon - b.lon || a.lat - b.lat || a.layer - b.layer;
+  const cellKey = (layer: number, cx: number, cy: number) =>
+    `${String(layer)}:${String(cx)},${String(cy)}`;
+  const byCell = new Map<string, Node[]>();
+  for (const n of nodes.values()) {
+    const k = cellKey(n.layer, n.cell[0], n.cell[1]);
+    const list = byCell.get(k);
+    if (list) list.push(n);
+    else byCell.set(k, [n]);
+  }
+  // A moving node's own cell stays held by the node that stays.
+  const occupied = new Set(byCell.keys());
+  const movers: Node[] = [];
+  for (const list of byCell.values()) {
+    if (list.length < 2) continue;
+    list.sort(order);
+    movers.push(...list.slice(1));
+  }
+  movers.sort(order);
+  const moves = new Map<string, [number, number]>();
+  for (const n of movers) {
+    const tx = Math.floor(n.cell[0] / CELLS_PER_TILE);
+    const ty = Math.floor(n.cell[1] / CELLS_PER_TILE);
+    let placed = false;
+    for (const [dx, dy] of OFFSETS) {
+      const cx = n.cell[0] + dx;
+      const cy = n.cell[1] + dy;
+      if (Math.floor(cx / CELLS_PER_TILE) !== tx || Math.floor(cy / CELLS_PER_TILE) !== ty)
+        continue;
+      const k = cellKey(n.layer, cx, cy);
+      if (occupied.has(k)) continue;
+      occupied.add(k);
+      moves.set(n.key, [cx, cy]);
+      placed = true;
+      break;
+    }
+    if (!placed)
+      throw new Error(
+        `nudge: no free cell within 2 of node ${String(n.lon)},${String(n.lat)} layer ${String(n.layer)} in tile ${String(tx)},${String(ty)}`,
+      );
+  }
+  return { moves, count: moves.size };
+}
+
+/**
+ * A chain's final points: DP 4 m, quantize, apply the nudges to its two ends
+ * (`ends` null: a drawn-only chain, nothing nudged), return cell centres.
+ * Ends are never dropped; interior points that repeat their neighbour (or the
+ * end) are.
+ */
+export function finalPoints(
+  pts: [number, number][],
+  ends: [0 | 1, 0 | 1] | null,
+  moves: Map<string, [number, number]>,
+): [number, number][] {
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  if (first === undefined || last === undefined) throw new RangeError("finalPoints: empty chain");
+  const dp = douglasPeucker(pts, STREET_DP_METERS);
+  const cells = dp.map((p): [number, number] => [quantCell(p[0]), quantCell(p[1])]);
+  const lastIdx = cells.length - 1;
+  if (ends) {
+    const a = moves.get(nodeKey(first, ends[0]));
+    const b = moves.get(nodeKey(last, ends[1]));
+    if (a) cells[0] = a;
+    if (b) cells[lastIdx] = b;
+  }
+  const startCell = cells[0] as [number, number];
+  const endCell = cells[lastIdx] as [number, number];
+  const out: [number, number][] = [startCell];
+  for (let i = 1; i < lastIdx; i++) {
+    const c = cells[i] as [number, number];
+    const prev = out[out.length - 1] as [number, number];
+    if (c[0] !== prev[0] || c[1] !== prev[1]) out.push(c);
+  }
+  if (out.length > 1) {
+    const tail = out[out.length - 1] as [number, number];
+    if (tail[0] === endCell[0] && tail[1] === endCell[1]) out.pop();
+  }
+  out.push(endCell);
+  return out.map((c): [number, number] => [cellMicro(c[0]), cellMicro(c[1])]);
+}
+
+/** The tile of the final bbox's south-west corner. */
+export function homeTile(pts: [number, number][], tileDeg: number): [number, number] {
+  let w = Infinity;
+  let s = Infinity;
+  for (const [x, y] of pts) {
+    if (x < w) w = x;
+    if (y < s) s = y;
+  }
+  if (!Number.isFinite(w)) throw new RangeError("homeTile: empty chain");
+  return tileOfMicro(w, s, tileDeg);
+}

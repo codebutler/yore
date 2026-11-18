@@ -140,14 +140,24 @@ export function incomingRefusal(err: unknown): string {
 /**
  * The note when the map shown is not the trip's edition, or null when it is.
  * `planned` is the trip's edition in effect ("base" when a year has none);
- * `shown` is what the map draws (NO_ROADS for no roads).
+ * `shown` is what the map draws (NO_ROADS for no roads). `unreadable` names
+ * the installed disc that should have been shown when the map is road-less
+ * because that disc could not be read (not because none is installed).
  */
-export function editionNoteText(planned: string, shown: string): string | null {
+export function editionNoteText(
+  planned: string,
+  shown: string,
+  unreadable: string | null = null,
+): string | null {
   if (planned === shown) return null;
   if (shown === NO_ROADS) {
     // A year with no edition in effect has nothing to be planned on.
     if (planned === "base" || !isRoadEdition(planned)) return null;
-    return `Planned on the ${editionMapName(planned)} map — that disc is not installed here.`;
+    const head = `Planned on the ${editionMapName(planned)} map — `;
+    if (unreadable === planned) return `${head}that disc could not be read.`;
+    if (unreadable !== null && isRoadEdition(unreadable))
+      return `${head}the ${editionMapName(unreadable)} disc could not be read.`;
+    return `${head}that disc is not installed here.`;
   }
   return `Planned on the ${editionMapName(planned)} map — shown on the ${editionMapName(shown)} map.`;
 }
@@ -224,6 +234,14 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
   let tripMap: MapChoice = env.defaults().map;
   /** The edition the trip is planned on: its map's edition in effect. */
   const plannedEdition = (): string => editionInEffect(tripMap, env.published) ?? "base";
+  /** The note for the map now shown. A road-less map where an installed
+   *  disc should be (shownEdition over what is installed) means that disc
+   *  could not be read, which the note says rather than "not installed". */
+  const noteFor = (onMap: string): string | null => {
+    const expected = shownEdition(tripMap, (id) => env.installed(id), env.published);
+    const unreadable = onMap === NO_ROADS && expected !== NO_ROADS ? expected : null;
+    return editionNoteText(plannedEdition(), onMap, unreadable);
+  };
   let ticket = 0;
   let first = true;
   let markOpened: () => void = () => {};
@@ -392,7 +410,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         }
         if (up !== null && untrack(() => models.edition.get()) !== up) models.edition.set(up);
         const onMap = untrack(() => models.edition.get());
-        editionNote.set(editionNoteText(planned, onMap));
+        editionNote.set(noteFor(onMap));
         if (onMap !== planned) dbg("edition", planned, "→", onMap);
         if (restore) engine.restoreView(restore);
         reresolveStale(onMap);
@@ -474,12 +492,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         // The user chose another map (Layers): it is the trip's.
         ticket++;
         tripMap = { ...untrack(() => models.mapChoice.get()) };
-        editionNote.set(
-          editionNoteText(
-            plannedEdition(),
-            untrack(() => models.edition.get()),
-          ),
-        );
+        editionNote.set(noteFor(untrack(() => models.edition.get())));
         // A superseded incoming value's stops are still owed to the window.
         payStops();
       }
@@ -488,12 +501,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     mapShown() {
       if (disposed || untrack(() => refusal.get()) !== null) return;
       ticket++;
-      editionNote.set(
-        editionNoteText(
-          plannedEdition(),
-          untrack(() => models.edition.get()),
-        ),
-      );
+      editionNote.set(noteFor(untrack(() => models.edition.get())));
     },
     seedRoute(sources) {
       if (disposed || !canEdit()) return false;

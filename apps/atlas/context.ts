@@ -40,7 +40,9 @@ export interface AtlasContext {
   /** The road edition on the map: a `ROAD_SOURCES` id, or "none" for the
    *  road-less map (a year with no installed edition at or before it). */
   edition: Signal<string>;
-  /** The map the trip is planned on (built-in, Detailed or a year). */
+  /** The map the trip is planned on (built-in, Detailed or a year). Layers'
+   *  Edition section sets it when its timeline settles (one "Year" or "Map"
+   *  edit); its cursor follows it back after Undo, a peer or a trip opening. */
   mapChoice: Signal<MapChoice>;
   /** Whether the Detailed disc on the map carries routing roads (meta.routing);
    *  null before it is read, and on every other edition. */

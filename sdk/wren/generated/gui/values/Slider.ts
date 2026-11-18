@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { SliderChangeEvent } from "./SliderChangeEvent.ts";
 import { SliderInputEvent } from "./SliderInputEvent.ts";
 import { SliderMark } from "./SliderMark.ts";
 import { SliderSegment } from "./SliderSegment.ts";
@@ -218,6 +219,10 @@ export const Slider = defineClass("Slider", {
   },
   events: {
     Input: event({ e: t.value(SliderInputEvent) }, "The user moved the thumb: the new value."),
+    Change: event(
+      { e: t.value(SliderChangeEvent) },
+      "The user settled the thumb (let go of it, or pressed a key): the value. `onInput` reports every move on the way.",
+    ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

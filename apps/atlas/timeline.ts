@@ -5,6 +5,7 @@
 // so it runs under `bun test`. The panel (panels/layers.ts) only draws it.
 
 import type { SliderMark, SliderSegment } from "../../sdk/gui/values.ts";
+import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import { EDITIONS, MISSING_EDITIONS, type EditionSpec } from "./catalog.ts";
 import { editionInEffect, shownEdition, type MapChoice } from "./map-choice.ts";
 import { discPublished, formatBytes, type DiscStatus } from "./layers.ts";
@@ -210,5 +211,41 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
     unavailable: unavailableOf(st),
     note: exact && missing ? missing.reason : spec.note,
     onMap: shownSpec ? `On the map: the ${shownSpec.label}.` : null,
+  };
+}
+
+/** The timeline's cursor: what the year label and the card follow while the
+ *  thumb moves, and the one edit a settle makes. */
+export interface YearCursor {
+  /** The thumb moved (live): the cursor follows, nothing is written. */
+  input(year: number): void;
+  /** The thumb settled: the cursor follows, and `{ map: "year", year }` is
+   *  committed once, only when it differs from the last commit. */
+  settle(year: number): void;
+  /** The choice changed from outside (Undo, a peer, a trip opened): the
+   *  cursor follows and the year is the new baseline, without a commit. */
+  reset(year: number): void;
+  /** The cursor's year. */
+  readonly year: ReadSignal<number>;
+}
+
+export function createYearCursor(opts: { start: number; commit(c: MapChoice): void }): YearCursor {
+  const year = signal(opts.start);
+  let committed = opts.start;
+  return {
+    input: (y) => {
+      year.set(y);
+    },
+    settle: (y) => {
+      year.set(y);
+      if (y === committed) return;
+      committed = y;
+      opts.commit({ map: "year", year: y });
+    },
+    reset: (y) => {
+      committed = y;
+      year.set(y);
+    },
+    year,
   };
 }

@@ -1,41 +1,56 @@
-// Atlas's Layers panel: which road edition the map draws (a radio list over
-// ROAD_SOURCES with each one's source and size or install state, and an
-// inline Install), the streamed overlays, the Show switches (each with a
-// line sample, so the list is also the map's legend) and the overlays'
-// opacity. The switches are layers.ts's signals; the engine follows them.
-// Sizes and install states come from the package catalog (packages()); a
-// state not known yet reads "…".
+// Atlas's Layers panel: which map the roads come from (Built-in highways,
+// Detailed or a year on the timeline, with the edition card under it — the
+// one place Atlas installs an edition), the streamed overlays, the Show
+// switches (each with a line sample, so the list is also the map's legend)
+// and the overlays' opacity. The switches are layers.ts's signals; the engine
+// follows them. Sizes and install states come from the Atlas instance's disc
+// statuses (disc-status.ts); a state not known yet reads "…".
 
 import {
   Box,
   Button,
   Checkbox,
-  Radio,
+  Frame,
+  Segmented,
   Select,
   Slider,
   Text,
   foregroundColor,
   type Color,
+  type SegmentedOption,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import {
   computed,
+  effect,
   signal,
   untrack,
   type ReadSignal,
   type Signal,
 } from "../../../sdk/std/signal.ts";
+import { storage } from "../../../sdk/system/prefs/app-state.ts";
 import { BORDER, INKS, PIN_FLAG, SAMPLE_WIDTH } from "../map-inks.ts";
 import { install } from "../../../sdk/system/packages.ts";
 import type { AtlasContext } from "../context.ts";
+import { EDITIONS, MISSING_EDITIONS } from "../catalog.ts";
+import { OVERLAY_SOURCES, disableOverlay, overlayEnabled, setMapChoice } from "../data-source.ts";
 import {
-  OVERLAY_SOURCES,
-  ROAD_SOURCES,
-  disableOverlay,
-  overlayEnabled,
-  setMapChoice,
-} from "../data-source.ts";
-import { choiceFromEdition, choiceLabel } from "../map-choice.ts";
+  YEAR_MAX,
+  YEAR_MIN,
+  choiceLabel,
+  editionInEffect,
+  shownEdition,
+  type MapChoice,
+  type MapKind,
+} from "../map-choice.ts";
+import {
+  LAYERS_TRACK_PX,
+  createYearCursor,
+  editionCard,
+  timelineMarks,
+  timelineScale,
+  timelineSlots,
+} from "../timeline.ts";
 import { editionLine, type CityLabels, type DiscStatus } from "../layers.ts";
 
 interface SourceRow {
@@ -44,9 +59,6 @@ interface SourceRow {
   sub?: string;
   builtin?: boolean;
 }
-
-/** The edition radios' set (Atlas has one window and one Layers panel). */
-const EDITION_GROUP = "atlas-edition";
 
 export function buildLayersPanel(ctx: AtlasContext): Widget {
   // The Atlas instance's disc statuses (disc-status.ts): the catalog's
@@ -62,87 +74,11 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     st !== null && (st.state === "current" || st.state === "stale");
 
   // ── Edition ──────────────────────────────────────────────────────
-  // A user's pick may install the disc; once it is on the map it is the
-  // trip's map (one "Map" or "Year" edit) and their default.
-  const pickEdition = async (id: string): Promise<void> => {
-    const prev = untrack(() => ctx.mapChoice.get());
-    const next = choiceFromEdition(id, prev.year);
-    // The pick may install the edition in effect (Setup); false when it was
-    // cancelled, failed or superseded.
-    if (!(await ctx.engine.showChoice(next, { install: true }))) return;
-    // A read-only trip keeps the map it was given (its radios are disabled).
-    if (!untrack(() => ctx.trip.editable.get())) return;
-    // The pick is the user's default either way.
-    setMapChoice(next);
-    if (next.map === prev.map && next.year === prev.year) {
-      // The trip's own map, now here (its disc was just installed): the
-      // trip is unchanged, only its note follows the map.
-      ctx.trip.mapShown();
-      return;
-    }
-    ctx.mapChoice.set(next);
-    ctx.trip.edited(choiceLabel(prev, next), "map");
-  };
-  const radios: { id: string; radio: Radio }[] = [];
-  const resyncRadios = (): void => {
-    const on = untrack(() => ctx.edition.get());
-    for (const r of radios) r.radio.checked(r.id === on);
-  };
-  const editionRows = (ROAD_SOURCES as SourceRow[]).map((s) => {
-    const status = statusOf(s.id);
-    const radio = new Radio()
-      .text(s.label)
-      .group(EDITION_GROUP)
-      .grow()
-      .minW(0)
-      .bindChecked(computed(() => ctx.edition.get() === s.id))
-      // An edition that is not installed is installed with its Install
-      // button, never by picking the radio.
-      // A read-only trip (a peer before its host) keeps the map it was given.
-      .bindEnabled(
-        computed(() => ctx.trip.editable.get() && (!!s.builtin || isInstalled(status.get()))),
-      )
-      .onChange((on) => {
-        if (!on) return;
-        void pickEdition(s.id).finally(resyncRadios);
-      });
-    radios.push({ id: s.id, radio });
-    const action = computed(() => {
-      const st = status.get();
-      if (s.builtin || !st) return null;
-      if (st.state === "missing") return "Install";
-      if (st.state === "stale") return "Update";
-      return null;
-    });
-    const button = new Button()
-      .look("ghost")
-      // Install and Update put the edition on the map: not on a read-only trip.
-      .bindEnabled(ctx.trip.editable)
-      .bindText(computed(() => action.get() ?? ""))
-      .bindVisible(computed(() => action.get() !== null))
-      .onClick(() => {
-        const kind = untrack(() => action.get());
-        // Install runs the Setup wizard and then shows the edition; Update
-        // reinstalls and shows it.
-        const run =
-          kind === "Update"
-            ? install(s.id).then((ok) => (ok ? pickEdition(s.id) : undefined))
-            : pickEdition(s.id);
-        void run
-          .catch((err: unknown) => {
-            console.warn(`atlas: ${s.id} install failed`, err);
-          })
-          .finally(() => {
-            resyncRadios();
-            settled();
-          });
-      });
-    return sourceRow(
-      radio,
-      button,
-      computed(() => editionLine(s, status.get())),
-    );
-  });
+  // One place to pick the map: Built-in, Detailed or a year. The timeline's
+  // cursor and the card follow the thumb live; the map, the trip (one "Year"
+  // or "Map" edit) and the user's default change when it settles. Nothing
+  // installs except the card's Install/Update (plan: Global Constraints).
+  const edition = buildEditionSection(ctx, settled);
 
   // ── Overlays ─────────────────────────────────────────────────────
   const overlayRows = (OVERLAY_SOURCES as SourceRow[]).map((s) => {
@@ -242,11 +178,194 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     .minH(0)
     .scrollY()
     .children([
-      section("Edition", editionRows),
+      section("Edition", edition),
       section("Overlays", overlayRows),
       section("Show", show),
       section("Opacity", [opacity]),
     ]);
+}
+
+/** The three maps the Edition section picks between. */
+const MAP_KINDS: readonly SegmentedOption<MapKind>[] = [
+  { value: "base", label: "Built-in highways" },
+  { value: "detailed", label: "Detailed" },
+  { value: "year", label: "By year" },
+];
+
+/** The timeline's axis (phase 0 catalog): fixed for the life of the panel. */
+const SLOTS = timelineSlots(EDITIONS, MISSING_EDITIONS);
+
+/**
+ * The Edition section: the map kind, and under "By year" the cursor year,
+ * the timeline and the card. `settled` reads the disc statuses again after
+ * the card installs or updates a disc.
+ */
+function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
+  const discs = ctx.discs;
+  const editable = ctx.trip.editable;
+  const debug = storage.getBool("yore.atlas.timelineDebug");
+  const tdbg = (...a: unknown[]): void => {
+    if (debug) console.debug("[atlas-timeline]", ...a);
+  };
+
+  /** Puts a choice on the map: it is the trip's (one labelled edit) and the
+   *  user's default; the map follows without installing anything. */
+  const commit = (next: MapChoice): void => {
+    const prev = untrack(() => ctx.mapChoice.get());
+    if (prev.map === next.map && prev.year === next.year) return;
+    // A read-only trip keeps the map it was given (its controls are disabled).
+    if (!untrack(() => editable.get())) return;
+    ctx.mapChoice.set(next);
+    setMapChoice(next);
+    ctx.trip.edited(choiceLabel(prev, next), "map");
+    if (debug && next.map === "year") {
+      const status = (id: string) => untrack(() => discs.status(id));
+      tdbg(
+        "settle",
+        next.year,
+        "in effect",
+        editionInEffect(next, discs.published),
+        "shown",
+        shownEdition(next, (id) => status(id)?.state === "current", discs.published),
+      );
+    }
+    void ctx.engine.showChoice(next, { install: false }).finally(() => {
+      // The note follows what the map now shows (an older edition, or none).
+      ctx.trip.mapShown();
+    });
+  };
+
+  const cursor = createYearCursor({
+    start: untrack(() => ctx.mapChoice.get()).year,
+    commit,
+  });
+  // Undo, a peer or a trip opening moves the choice: the cursor follows.
+  effect(() => {
+    const year = ctx.mapChoice.get().year;
+    untrack(() => {
+      cursor.reset(year);
+    });
+  });
+  const kind = computed(() => ctx.mapChoice.get().map);
+  const byYear = computed(() => kind.get() === "year");
+
+  const kinds = new Segmented<MapKind>(MAP_KINDS, { variant: "pill" })
+    .ariaLabel("Map")
+    .bindValue(kind)
+    .bindEnabled(editable)
+    .onChange((map) => {
+      commit({ map, year: untrack(() => ctx.mapChoice.get()).year });
+    });
+
+  const yearLabel = new Text()
+    .style("heading3")
+    .tabularNums()
+    .grow()
+    .minW(0)
+    .bindText(computed(() => String(cursor.year.get())));
+  // Play (Task 8) goes at the end of this row.
+  const yearRow = new Box().flexRow().items("center").gap(6).bindVisible(byYear).child(yearLabel);
+
+  const marks = computed(() =>
+    timelineMarks((id) => {
+      const st = discs.status(id);
+      return st !== null && (st.state === "current" || st.state === "stale");
+    }),
+  );
+  const slider = new Slider(
+    untrack(() => cursor.year.get()),
+    YEAR_MIN,
+    YEAR_MAX,
+    1,
+  )
+    // min and max are set by the constructor, before the scale (Slider).
+    .valueScale(timelineScale(SLOTS))
+    .ariaLabel("Year")
+    // The labels were measured on this width (timeline.test.ts).
+    .w(LAYERS_TRACK_PX)
+    .flexNone()
+    .bindMarks(marks)
+    .bindValue(cursor.year)
+    .bindVisible(byYear)
+    .bindEnabled(editable)
+    .onInput((y) => {
+      cursor.input(y);
+    })
+    .onChange((y) => {
+      cursor.settle(y);
+    });
+
+  // ── The card: what the cursor's year means ──
+  const shown = computed((): MapChoice => {
+    const c = ctx.mapChoice.get();
+    return c.map === "year" ? { map: "year", year: cursor.year.get() } : c;
+  });
+  const card = computed(() => editionCard(shown.get(), (id) => discs.status(id)));
+  /** The disc the card's Install or Update acts on. */
+  const cardDisc = computed((): string | null => {
+    const c = shown.get();
+    return c.map === "base" ? null : editionInEffect(c, discs.published);
+  });
+  const line = (text: ReadSignal<string | null>, dim = 0.6): Text =>
+    new Text()
+      .size(13)
+      .foreground(foregroundColor(dim))
+      .bindText(computed(() => text.get() ?? ""))
+      .bindVisible(computed(() => text.get() !== null));
+  const detailLine = computed(() => {
+    const c = card.get();
+    const parts = [c.supports, c.size].filter((p): p is string => p !== null);
+    return parts.length > 0 ? parts.join(" · ") : null;
+  });
+  const installButton = new Button()
+    .look("ghost")
+    .bindText(computed(() => card.get().action ?? ""))
+    .bindVisible(computed(() => card.get().action !== null))
+    .bindEnabled(editable)
+    .onClick(() => {
+      const action = untrack(() => card.get().action);
+      const id = untrack(() => cardDisc.get());
+      const c = untrack(() => shown.get());
+      if (action === null || id === null) return;
+      void runInstall(action, id, c);
+    });
+  /** Installs (or updates) the card's disc, then puts its choice on the
+   *  map: the one place in Atlas that installs an edition. */
+  const runInstall = async (action: "Install" | "Update", id: string, c: MapChoice) => {
+    try {
+      tdbg(action.toLowerCase(), id, JSON.stringify(c));
+      if (action === "Update" && !(await install(id))) return;
+      if (!(await ctx.engine.showChoice(c, { install: true }))) return;
+      const prev = untrack(() => ctx.mapChoice.get());
+      if (prev.map === c.map && prev.year === c.year) ctx.trip.mapShown();
+      else {
+        if (c.map === "year") cursor.reset(c.year);
+        commit(c);
+      }
+    } catch (err: unknown) {
+      console.warn(`atlas: ${id} install failed`, err);
+    } finally {
+      settled();
+    }
+  };
+  const cardFrame = new Frame()
+    .look("panel")
+    .gap(2)
+    .children([
+      new Text().style("bold").bindText(computed(() => card.get().heading)),
+      line(computed(() => card.get().cursor)),
+      line(detailLine),
+      new Box()
+        .flexRow()
+        .items("center")
+        .bindVisible(computed(() => card.get().action !== null))
+        .child(installButton),
+      line(computed(() => card.get().unavailable)),
+      line(computed(() => card.get().onMap)),
+      line(computed(() => card.get().note)),
+    ]);
+
+  return [kinds, yearRow, slider, cardFrame];
 }
 
 function section(title: string, rows: Widget[]): Box {

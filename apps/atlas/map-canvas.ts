@@ -319,8 +319,9 @@ export interface AtlasEngine {
    *  road-less map ("none"). With `install` the edition in effect is
    *  installed or updated first when it is not here (the Setup wizard);
    *  without it nothing is installed. The view stays where it is. Sets the
-   *  `edition` signal to what is shown; false when cancelled, failed or
-   *  superseded by a later show. Remembers nothing. */
+   *  `edition` signal to what is shown; false when cancelled, failed (a
+   *  year whose disc cannot be read is then road-less) or superseded by a
+   *  later show. Remembers nothing. */
   showChoice(c: MapChoice, opts: { install: boolean }): Promise<boolean>;
   /** Shows an edition only when its disc is installed and current (or it is
    *  "base" or the road-less "none"), never installing and never
@@ -1767,6 +1768,17 @@ export function mountAtlasEngine(
         return false;
       }
       console.warn("atlas: edition load failed", err);
+      // A year whose disc cannot be read is road-less, never the map shown
+      // before (it may be a newer edition's, or the built-in highways).
+      if (c.map === "year" && (data.edition || "base") !== NO_ROADS) {
+        try {
+          const none = (await loadInstalledEdition(NO_ROADS)) as AtlasData;
+          if (superseded()) return false;
+          adoptShown(none);
+        } catch (e) {
+          console.warn("atlas: the road-less map failed to load", e);
+        }
+      }
       state.message.set("Could not load that edition.");
       return false;
     }

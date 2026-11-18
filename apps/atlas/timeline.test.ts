@@ -11,12 +11,13 @@ import {
 import { sliderIntrinsicSize } from "../../sdk/platform/renderer/slider-defaults.ts";
 import { EDITIONS, MISSING_EDITIONS } from "./catalog.ts";
 import { discPublished, type DiscStatus } from "./layers.ts";
-import { editionInEffect } from "./map-choice.ts";
+import { editionInEffect, type MapChoice } from "./map-choice.ts";
 import { encodeMap } from "./trip-file.ts";
 import {
   AXIS_MAX,
   AXIS_MIN,
   LABEL_YEARS,
+  createYearCursor,
   LAYERS_TRACK_PX,
   editionCard,
   slotWidthPx,
@@ -280,4 +281,40 @@ test("1980 is drawn on the Layers track (phase 0 and the full catalog)", () => {
     "2010",
   ]);
   expect(drawnLabels(PLANNED_SLOTS)).toEqual(["1790", "1980", "2000", "2010", "2020"]);
+});
+
+test("a settle commits one labelled edit; input does not", () => {
+  const commits: MapChoice[] = [];
+  const cursor = createYearCursor({ start: 1992, commit: (c) => commits.push(c) });
+  cursor.input(1993);
+  cursor.input(1994);
+  cursor.input(2000);
+  expect(cursor.year.get()).toBe(2000);
+  expect(commits).toEqual([]);
+  cursor.settle(2000);
+  expect(commits).toEqual([{ map: "year", year: 2000 }]);
+  // A second settle on the same year writes nothing.
+  cursor.settle(2000);
+  expect(commits).toHaveLength(1);
+});
+
+test("a cursor reset from outside (Undo, a peer) is the new baseline", () => {
+  const commits: MapChoice[] = [];
+  const cursor = createYearCursor({ start: 1992, commit: (c) => commits.push(c) });
+  cursor.settle(1993);
+  // Undo puts the trip back on 1992: the cursor follows, and settling on
+  // 1993 again is a new edit.
+  cursor.reset(1992);
+  expect(cursor.year.get()).toBe(1992);
+  cursor.settle(1993);
+  expect(commits).toEqual([
+    { map: "year", year: 1993 },
+    { map: "year", year: 1993 },
+  ]);
+  // Settling back where the cursor was reset to writes nothing.
+  cursor.reset(1993);
+  cursor.input(2000);
+  cursor.settle(1993);
+  expect(commits).toHaveLength(2);
+  expect(cursor.year.get()).toBe(1993);
 });

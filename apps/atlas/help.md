@@ -327,9 +327,27 @@ pushpins), `READ_ONLY` (a trip shared with you read-only) and `CANCELLED`
 
 ## Layers
 
-- **Edition**: which roads the map draws (see below), each with its source
-  and size or install state, and **Install** or **Update** beside it.
-- **Overlays**: detailed terrain and US hydrography, installed the same way.
+- **Edition**: which map the roads come from. Pick **Built-in highways**,
+  **Detailed** or **By year**.
+  - **By year** shows the year in large type and a timeline from 1790 to
+    2025 under it. Drag the cursor, or use the keys: Left and Right move one
+    year, PageUp and PageDown jump to the next or previous edition, and Home
+    and End go to 1790 and 2025. The years before 1980 share a short stretch
+    at the left, since no road map comes from them.
+  - Each edition is a tick on the timeline: **solid** when its disc is
+    installed, **hollow** when it is not. A **hatched** tick is a year Atlas
+    does not have (see below).
+  - The **card** under the timeline says what the year means: the edition
+    in effect (the latest edition at or before the year), what it can do,
+    its size, and a note. A year with no edition of its own says which
+    edition stands in for it. The card's **Install** or **Update** button is
+    the one place Atlas installs an edition.
+  - The map changes when you let go of the cursor (or press a key), not
+    while you drag. Each change is one step you can undo.
+  - In a trip someone shares with you, the year is the host's to change: the
+    Edition controls are greyed out.
+- **Overlays**: detailed terrain and US hydrography, installed with their
+  **Install** buttons.
 - **Show**: switch map layers on and off. Each has a sample of its line, so
   the list is also the map's legend: Interstates, Highways, Ferries, State
   lines, Lakes & rivers, City labels (Major or All), Pushpins, Route and the
@@ -338,12 +356,20 @@ pushpins), `READ_ONLY` (a trip shared with you read-only) and `CANCELLED`
 
 ## Map editions (optional)
 
-Beyond the built-in map you can install edition discs from **Layers**:
+Beyond the built-in map you can install edition discs from the card in
+**Layers**:
 
 - **Detailed** (Natural Earth): every US state and territory, far more
   lakes, finer road shapes and many more towns.
 - **1992, 2000 and 2006 Editions** (TIGER/Line): a throwback to the annual
   road-atlas CD-ROMs, built from that year's US Census road data.
+
+On **By year**, the map shows the edition in effect when its disc is
+installed. When it is not, the map shows the newest installed edition
+before it, and the card offers Install; Atlas never draws roads newer than
+the year. A year with no installed edition at or before it, and every year
+before the first edition, shows no roads: land, water and state lines only.
+Find still finds the built-in places there, but Directions cannot plan.
 
 Directions and street addresses work on the TIGER editions (see Directions
 and Find). Every edition is drawn on the NAD83 datum. The 1992 Census files

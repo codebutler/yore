@@ -5,7 +5,6 @@ import { atIndex, must } from "./must.ts";
 import { type ReadSignal, computed, signal, untrack } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { addressNote, type AddressAnswer } from "./address-answer.ts";
-import { NO_ROADS } from "./catalog.ts";
 import { tigerEditionYear } from "./editions.ts";
 import { looksLikeAddress } from "./tiger/address.ts";
 import type { TripStop } from "./trip-file.ts";
@@ -179,12 +178,12 @@ const asResolved = (c: Candidate): ResolvedStop => ({ lon: c.lon, lat: c.lat, la
 /** Places a row offers to choose from, at most. */
 export const ROW_CHOICES = 8;
 
-/** An edition as "the … map" names it: its year, "built-in", "Detailed",
- *  or "road-less" for the map with no roads (NO_ROADS). */
+/** An edition as "the … map" names it: its year, "built-in" or "Detailed".
+ *  The map with no roads (NO_ROADS) looks places up in the built-in ones
+ *  (route-client.ts), so a place missing there is "not in the built-in map". */
 export function editionMapName(edition: string): string {
   const year = tigerEditionYear(edition);
   if (year !== null) return String(year);
-  if (edition === NO_ROADS) return "road-less";
   return edition === "atlas-data" ? "Detailed" : "built-in";
 }
 

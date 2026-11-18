@@ -226,6 +226,10 @@ class Slider is Widget {
 
   // The user moved the thumb: the new value.
   onInput(fn as Fn(SliderInputEvent))
+
+  // The user settled the thumb (let go of it, or pressed a key): the value.
+  // `onInput` reports every move on the way.
+  onChange(fn as Fn(SliderChangeEvent))
 }
 
 // The trigger: a swatch button that opens a `ColorPickerPanel` beneath
@@ -373,6 +377,16 @@ class ColorChange(of T as Widget) {
 // What a Slider's Input event carries.
 class SliderInputEvent(of T as Slider) {
   // The user moved the thumb: the new value.
+  value as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Slider's Change event carries.
+class SliderChangeEvent(of T as Slider) {
+  // The user settled the thumb (let go of it, or pressed a key): the value.
+  // `onInput` reports every move on the way.
   value as Num
 
   // The object the event happened to: the one whose handler or block it is.

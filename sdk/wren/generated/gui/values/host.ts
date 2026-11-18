@@ -94,6 +94,11 @@ export const membersSlider = (o: M.Slider): ClassImpl<typeof D.Slider> => {
           fire({ e: { value: p0 } });
         });
       },
+      Change: (fire) => {
+        o.onChange((p0) => {
+          fire({ e: { value: p0 } });
+        });
+      },
     },
   };
 };

@@ -292,3 +292,45 @@ test("marks and scale reach the renderer as control state", () => {
     mounted.dispose();
   }
 });
+
+test("onChange reports a settled value as a number; value() reports none", () => {
+  const renderer = new RecordingRenderer();
+  const slider = new Slider(1992, 1790, 2025, 1);
+  const settled: number[] = [];
+  const moved: number[] = [];
+  slider
+    .onChange((v) => {
+      settled.push(v);
+    })
+    .onInput((v) => {
+      moved.push(v);
+    });
+  const mounted = widgetKernel(slider).mount(renderer, null);
+  const inputs = requiredFixtureValue(
+    renderer.mounts.at(-1),
+    "onChange requires renderer.mounts.at(-1)",
+  ).inputs;
+  slider.value(2000);
+  mounted.flush();
+  expect(settled).toEqual([]);
+  inputs.observeFocus({ id: slider.id, focused: true });
+  for (const kind of ["down", "up"] as const)
+    inputs.key({
+      kind,
+      key: "ArrowRight",
+      code: "ArrowRight",
+      keyCode: 0,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+  expect(settled).toEqual([2001]);
+  mounted.dispose();
+});

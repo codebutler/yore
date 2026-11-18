@@ -253,4 +253,22 @@ export class Slider extends Widget {
       handler(Number(event.value));
     });
   }
+
+  /**
+   * The user settled the thumb (let go of it, or pressed a key): the value.
+   * `onInput` reports every move on the way.
+   *
+   * @example
+   * ```ts
+   * import { Slider } from "../../sdk/gui/toolkit.ts";
+   * const volume = new Slider(50).onChange((value) => {
+   *   console.log(`volume ${String(value)}`);
+   * });
+   * ```
+   */
+  onChange(handler: (value: number) => void): this {
+    return this.onChangeEvent((event) => {
+      handler(Number(event.value));
+    });
+  }
 }

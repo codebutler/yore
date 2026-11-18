@@ -5,6 +5,7 @@ import { signal } from "../../sdk/std/signal.ts";
 import { createStops } from "./stops.ts";
 import {
   bindTrip,
+  editionNoteText,
   legacyItems,
   TRIP_KIND,
   withLegacyItems,
@@ -612,8 +613,9 @@ describe("bindTrip", () => {
     await settle();
     expect(f.calls.shown).toEqual(["atlas-1992", "none"]);
     expect(f.models.edition.get()).toBe("none");
+    // The disc is installed: the note says it could not be read.
     expect(binding.editionNote.get()).toBe(
-      "Planned on the 1992 map — that disc is not installed here.",
+      "Planned on the 1992 map — that disc could not be read.",
     );
     expect(sets.length).toBe(0);
   });
@@ -1173,4 +1175,19 @@ test("a bad value right after a good one: the good one still lands, the note say
   doc.remote(tripValue({ map: on("atlas-data") }));
   await settle();
   expect(binding.editionNote.get()).toBeNull();
+});
+
+test("the edition note tells an unreadable disc from a missing one", () => {
+  expect(editionNoteText("atlas-1992", "none")).toBe(
+    "Planned on the 1992 map — that disc is not installed here.",
+  );
+  expect(editionNoteText("atlas-1992", "none", "atlas-1992")).toBe(
+    "Planned on the 1992 map — that disc could not be read.",
+  );
+  expect(editionNoteText("atlas-2000", "none", "atlas-1992")).toBe(
+    "Planned on the 2000 map — the 1992 disc could not be read.",
+  );
+  expect(editionNoteText("atlas-2000", "atlas-1992")).toBe(
+    "Planned on the 2000 map — shown on the 1992 map.",
+  );
 });

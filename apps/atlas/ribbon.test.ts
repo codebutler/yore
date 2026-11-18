@@ -179,6 +179,33 @@ describe("layoutRibbon", () => {
     ).toBe(2);
   });
 
+  test("a ferry has its own item, and the road after it its shield", () => {
+    const it: Itinerary = {
+      ...fixture(),
+      steps: [
+        step("depart", 0, { road: I80, near: "Alpha", legMeters: 400 * MI }),
+        step("ferry", 400, {
+          road: { kind: "S", name: "Bay Ferry" },
+          legMeters: 10 * MI,
+          heading: "N",
+          toward: "Gamma, CA",
+        }),
+        step("continue", 410, { road: I80, legMeters: 590 * MI }),
+        step("arrive", 1000, { near: "Beta" }),
+      ],
+      passes: [],
+    };
+    const items = layoutRibbon(it, 400);
+    expect(items.map((i) => [i.kind, i.label])).toEqual([
+      ["stop", "Alpha"],
+      ["shield", "80"],
+      ["junction", "→ Ferry N Gamma"],
+      ["shield", "80"],
+      ["stop", "Beta"],
+    ]);
+    expect(requiredFixtureValue(items[2], "expected items[2]").step).toBe(1);
+  });
+
   test("a short trip fills the panel; the drawn height is at least the panel", () => {
     const it = fixture();
     const items = layoutRibbon(it, 3000);

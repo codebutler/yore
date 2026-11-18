@@ -6,12 +6,16 @@ import type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
 import {
   REPLAN_DEBOUNCE_MS,
   buildPlanRequest,
+  rowNote,
   DATA_LIMITS_NE,
   createDirections,
   dataLimitsLine,
   routingChanged,
   departureDate,
   hasTollData,
+  hasFerryData,
+  failureText,
+  approximateText,
   routingEdition,
   failedLegText,
   optimizedIds,
@@ -108,6 +112,79 @@ describe("plan request", () => {
       rows: [place("a", "X"), ambiguous("b"), place("c", "Y")],
     });
     expect(r).toEqual({ kind: "blocked", rows: ["b"] });
+  });
+
+  const missing = (id: string, label: string): Stop => ({
+    id,
+    source: { kind: "place", query: label },
+    resolved: null,
+    candidates: [],
+    missingOn: "1992",
+  });
+  const pending = (id: string): Stop => ({
+    id,
+    source: { kind: "place", query: "199 Cow Hill Rd, Clinton, CT" },
+    resolved: null,
+    candidates: [],
+    pending: true,
+  });
+
+  test("missing blocks the request", () => {
+    // Nothing before the missing row to route between.
+    expect(
+      buildPlanRequest({
+        ...base,
+        rows: [missing("a", "Haddam"), place("b", "B"), place("c", "C")],
+      }),
+    ).toEqual({ kind: "blocked", rows: ["a"] });
+    expect(
+      buildPlanRequest({
+        ...base,
+        rows: [place("a", "A"), missing("b", "Haddam"), place("c", "C")],
+      }),
+    ).toEqual({ kind: "blocked", rows: ["b"] });
+    // An address still being looked up blocks too.
+    expect(buildPlanRequest({ ...base, rows: [place("a", "A"), pending("b")] })).toEqual({
+      kind: "blocked",
+      rows: ["b"],
+    });
+    const m = missing("b", "Haddam");
+    expect(rowState(m)).toBe("missing");
+    expect(rowNote(m)).toBe("Not in the 1992 map");
+    expect(
+      rowNote({ ...m, note: "Street addresses need a TIGER edition — choose one in Layers." }),
+    ).toBe("Street addresses need a TIGER edition — choose one in Layers.");
+    expect(rowState(pending("p"))).toBe("pending");
+    expect(rowNote(pending("p"))).toBe("Looking up the address…");
+    expect(
+      rowNote({ ...empty("e"), source: { kind: "place", query: "Haddam" }, pending: true }),
+    ).toBe("Loading places…");
+    expect(
+      rowNote({
+        ...empty("e"),
+        source: { kind: "place", query: "9 Elm St, Clinton" },
+        note: "Not found in the 1992 map",
+      }),
+    ).toBe("Not found in the 1992 map");
+  });
+
+  test("route stops at previous stop", () => {
+    const r = buildPlanRequest({
+      ...base,
+      roundTrip: true,
+      rows: [
+        place("a", "A", 1),
+        place("b", "B", 2),
+        missing("c", "Haddam"),
+        place("d", "D", 4),
+        ambiguous("e"),
+      ],
+    });
+    if (r.kind !== "ready") throw new Error(`not ready: ${JSON.stringify(r)}`);
+    expect(r.req.stops.map((s) => s.label)).toEqual(["A", "B"]);
+    expect(r.letters).toEqual(["A", "B"]);
+    // Stopping short of the trip's end, it does not close the round trip.
+    expect(r.req.roundTrip).toBe(false);
   });
 
   test("a round trip sends each stop once and says so; letters close back to A", () => {
@@ -275,12 +352,14 @@ describe("createDirections", () => {
     const timers: { fn: () => void; ms: number; live: boolean }[] = [];
     const optimizeOrder: number[][] = [];
     const optimizeEditions: (string | undefined)[] = [];
+    const optimizeAvoid: unknown[] = [];
     const edition = signal("base");
     const client = {
       plan: (req: PlanRequest) =>
         new Promise<PlanResult | Superseded>((resolve) => sent.push({ req, resolve })),
-      optimize: (pts: { lon: number; lat: number }[], e?: string) => {
+      optimize: (pts: { lon: number; lat: number }[], e?: string, avoid?: unknown) => {
         optimizeEditions.push(e);
+        optimizeAvoid.push(avoid);
         return Promise.resolve(optimizeOrder.shift() ?? pts.map((_, i) => i));
       },
     };
@@ -317,6 +396,7 @@ describe("createDirections", () => {
       point,
       optimizeOrder,
       optimizeEditions,
+      optimizeAvoid,
       edition,
       saved: () => saved,
     };
@@ -477,6 +557,12 @@ describe("createDirections", () => {
     ).toEqual(["P0", "P10", "P20", "P30"]);
     // Timed on the roads plans use: the edition on the map.
     expect(h.optimizeEditions).toEqual(["atlas-data"]);
+    // And avoiding what the plan avoids.
+    expect(h.optimizeAvoid).toEqual([{ avoidTolls: false, avoidFerries: false }]);
+    h.d.avoidFerries.set(true);
+    h.optimizeOrder.push([0, 1, 2, 3]);
+    await h.d.optimize();
+    expect(h.optimizeAvoid[1]).toEqual({ avoidTolls: false, avoidFerries: true });
   });
 
   test("setTrip saves and re-plans", () => {
@@ -575,13 +661,19 @@ describe("the edition's data-limits line", () => {
       "Detailed map shown; directions use the built-in highways until the Detailed disc is updated.",
     );
   });
-  test("a TIGER edition says its routes use the built-in highways", () => {
-    expect(dataLimitsLine("atlas-1992", null)).toBe(
-      "1992 map shown; directions use the built-in highways.",
+  test("TIGER line", () => {
+    expect(dataLimitsLine("atlas-1992", true)).toBe(
+      "1992 map: no one-way or turn data; times are estimates.",
     );
-    expect(dataLimitsLine("atlas-2006", null)).toBe(
+    expect(dataLimitsLine("atlas-2000", null)).toBe(
+      "2000 map: no one-way or turn data; times are estimates.",
+    );
+  });
+  test("old TIGER disc", () => {
+    expect(dataLimitsLine("atlas-2006", false)).toBe(
       "2006 map shown; directions use the built-in highways.",
     );
+    expect(routingEdition("atlas-2006", false)).toBe("base");
   });
 });
 
@@ -590,12 +682,39 @@ describe("the routing edition and its toll data", () => {
     expect(routingEdition("atlas-data", true)).toBe("atlas-data");
     expect(routingEdition("atlas-data", null)).toBe("atlas-data");
     expect(routingEdition("atlas-data", false)).toBe("base");
-    expect(routingEdition("atlas-2000", null)).toBe("base");
+    expect(routingEdition("atlas-2000", null)).toBe("atlas-2000");
+    expect(routingEdition("atlas-1992", true)).toBe("atlas-1992");
     expect(routingEdition("base", null)).toBe("base");
   });
   test("the Natural Earth editions have toll data; others do not", () => {
     expect(hasTollData("base")).toBe(true);
     expect(hasTollData("atlas-data")).toBe(true);
     expect(hasTollData("atlas-1992")).toBe(false);
+  });
+  test("tolls hidden on TIGER", () => {
+    expect(hasTollData("atlas-2000")).toBe(false);
+    for (const e of ["base", "atlas-data", "atlas-1992", "atlas-2000", "atlas-2006"])
+      expect(hasFerryData(e)).toBe(true);
+  });
+  test("failure and approximate-leg text", () => {
+    const base = { itinerary: {} as never, editionUsed: "atlas-1992" };
+    expect(
+      failureText({ ...base, failedLeg: 1, failure: { reason: "budget", miles: 250 } }, [
+        "A",
+        "B",
+        "C",
+      ]),
+    ).toBe("No route found within 250 mi");
+    expect(
+      failureText({ ...base, failedLeg: 1, failure: { reason: "unroutable" } }, ["A", "B", "C"]),
+    ).toBe("No route between B and C");
+    expect(failureText(base, ["A", "B"])).toBeNull();
+    expect(approximateText({ ...base, approximateLegs: [0] }, "quickest")).toBe(
+      "Quickest by main roads (long trip)",
+    );
+    expect(approximateText({ ...base, approximateLegs: [0] }, "shortest")).toBe(
+      "Shortest by main roads (long trip)",
+    );
+    expect(approximateText(base, "quickest")).toBeNull();
   });
 });

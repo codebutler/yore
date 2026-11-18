@@ -2,7 +2,11 @@
 // typed coordinates), one list with a header row per group, and Go To. The
 // field keeps the focus while the arrows move the list's selection, like a
 // combobox; Enter and double-click go to the place, so does the button.
+// An address-shaped query is also sent to the routing worker
+// (RouteClient.address, the shown edition); its Addresses group, or the dim
+// row saying why there is none, joins the list when the answer lands.
 
+import { must } from "../must.ts";
 import {
   Box,
   Button,
@@ -14,10 +18,20 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, untrack } from "../../../sdk/std/signal.ts";
 import type { AtlasContext } from "../context.ts";
-import { countLine, findRows, firstHit, goToTarget, moveSelection } from "../find-model.ts";
+import { addressNote, type AddressAnswer } from "../address-answer.ts";
+import {
+  countLine,
+  findRows,
+  findTotal,
+  firstHit,
+  goToTarget,
+  moveSelection,
+} from "../find-model.ts";
+import { isSuperseded } from "../route-client.ts";
 import { search, type Hit } from "../search-index.ts";
+import { looksLikeAddress } from "../tiger/address.ts";
 
-const HINT = "Type a city, a highway, or lat, lon.";
+const HINT = "Type a city, a highway, an address, or lat, lon.";
 
 export function buildFindPanel(ctx: AtlasContext): Widget {
   const query = signal("");
@@ -31,15 +45,56 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     if (!idx) return { loading: true, found: null };
     return { loading: false, found: search(idx, q) };
   });
+  // The worker's answer for the query and edition it was asked about; a
+  // stale one (the query or the edition moved on) is not shown.
+  // `answer` null: the lookup failed (the worker died or threw).
+  const answer = signal<{ query: string; edition: string; answer: AddressAnswer | null } | null>(
+    null,
+  );
+  effect(() => {
+    const q = query.get().trim();
+    const edition = ctx.edition.get();
+    if (!looksLikeAddress(q)) return;
+    untrack(() => {
+      ctx.routeClient
+        .address(edition, q)
+        .then((a) => {
+          if (!isSuperseded(a)) answer.set({ query: q, edition, answer: a });
+        })
+        .catch((err: unknown) => {
+          console.warn("atlas: address lookup failed", err);
+          answer.set({ query: q, edition, answer: null });
+        });
+    });
+  });
+  /** The answer for the query and edition on screen, if it has come. */
+  const current = computed(() => {
+    const a = answer.get();
+    const q = query.get().trim();
+    return a && a.query === q && a.edition === ctx.edition.get() ? a : null;
+  });
+  const address = computed((): AddressAnswer | null => current.get()?.answer ?? null);
+  const addressFailed = computed(
+    () => current.get() !== null && must(current.get(), "current.get()").answer === null,
+  );
   const rows = computed(() => {
     const found = result.get().found;
-    return found ? findRows(found) : [];
+    return found ? findRows(found, address.get()) : [];
   });
 
-  // A new list starts with its first hit chosen, so Enter always has a target.
+  // A new list starts with its first hit chosen, so Enter always has a
+  // target; a row the user chose for this query stays chosen when a late
+  // answer (the Addresses group) adds rows.
+  let userChose = false;
+  effect(() => {
+    query.get();
+    userChose = false;
+  });
   effect(() => {
     const r = rows.get();
     untrack(() => {
+      const current = selected.get();
+      if (userChose && r.some((x) => !x.header && x.id === current)) return;
       selected.set(firstHit(r));
     });
   });
@@ -55,7 +110,16 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     const r = result.get();
     if (!query.get().trim()) return HINT;
     if (r.loading) return "Loading places…";
-    return countLine(r.found?.total ?? 0);
+    const total = r.found ? findTotal(r.found, address.get()) : 0;
+    if (looksLikeAddress(query.get().trim())) {
+      if (addressFailed.get())
+        return total ? countLine(total) : "The address could not be looked up.";
+      if (!address.get()) return "Looking up the address…";
+    }
+    // The dim row may be cut short in a narrow panel; this line wraps.
+    const note = address.get();
+    if (total === 0 && note) return addressNote(note) ?? countLine(0);
+    return countLine(total);
   });
 
   /** The one place Go To happens: the map goes there and shows the place's callout. */
@@ -68,7 +132,10 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     if (hit) goTo(hit);
   };
 
-  const field = new SearchField({ placeholder: "City, highway or lat, lon", magnifier: false })
+  const field = new SearchField({
+    placeholder: "City, highway, address or lat, lon",
+    magnifier: false,
+  })
     .bindValue(query)
     .onInput((v) => {
       query.set(v);
@@ -81,6 +148,7 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
       const dir = k.key === "ArrowDown" ? 1 : k.key === "ArrowUp" ? -1 : 0;
       if (!dir) return;
       k.preventDefault();
+      userChose = true;
       selected.set(
         moveSelection(
           rows.get(),
@@ -107,7 +175,8 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     )
     .bindValue(selected)
     .onChange((id) => {
-      if (id.startsWith("hdr:")) return;
+      if (rows.get().find((r) => r.id === id)?.header !== false) return;
+      userChose = true;
       selected.set(id);
     })
     .onItemDoubleClick((id) => {

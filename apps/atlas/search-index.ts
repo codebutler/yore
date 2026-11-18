@@ -12,11 +12,15 @@
 // - **Ranking** uses `fuzzyMatch` (sdk/std/fuzzy.ts), but only to say HOW a
 //   query matched (a whole name, the start of one, a word start, a run, or
 //   scattered letters); inside a class the bigger place comes first, so
-//   "spring" offers Colorado Springs before Hot Springs.
+//   "spring" offers Colorado Springs before Hot Springs. A TIGER edition has
+//   no populations: its towns rank by `weight` (their road chains), so
+//   "Boston" offers Boston, MA before the Boston townships of Arkansas.
 
 import { atIndex } from "./must.ts";
 import { fuzzyMatch } from "../../sdk/std/fuzzy.ts";
 import type { NetRoad } from "./network.ts";
+import type { HighwayRow } from "./tiger/format.ts";
+import { STATE_ABBR } from "./states.ts";
 import type { Candidate } from "./stops.ts";
 
 export interface SearchTown {
@@ -26,6 +30,16 @@ export interface SearchTown {
   lon: number;
   lat: number;
   pop?: number;
+  /** The town's county as shown ("Middlesex County"), on a TIGER edition: its
+   *  detail reads "CT · Middlesex County", and two towns of one name in one
+   *  state stay apart. */
+  county?: string;
+  /**
+   * How big the town is where there is no population (a TIGER edition: its
+   * road chains, `Locality.roads`). Towns of one population (none) rank by
+   * it, largest first.
+   */
+  weight?: number;
 }
 
 export interface SearchPin {
@@ -40,9 +54,12 @@ export interface SearchSource {
   pins: SearchPin[];
   /** State outlines (us.json `states`): give highways their states. */
   states?: { name: string; rings: [number, number][][] }[];
+  /** Highway rows built with the disc (a TIGER edition's find/highways.json):
+   *  they replace the rows `roads` would give, in their own order. */
+  highways?: HighwayRow[];
 }
 
-export type HitKind = "cities" | "highways" | "pins" | "coordinates";
+export type HitKind = "cities" | "highways" | "addresses" | "pins" | "coordinates";
 
 export interface Hit {
   id: string;
@@ -65,67 +82,13 @@ export interface SearchResult {
 /** The map's box: coordinates outside it give no row. */
 export const US_BBOX: readonly [number, number, number, number] = [-125, 24, -66.5, 49.5];
 
-export const STATE_ABBR: Readonly<Record<string, string>> = {
-  Alabama: "AL",
-  Alaska: "AK",
-  Arizona: "AZ",
-  Arkansas: "AR",
-  California: "CA",
-  Colorado: "CO",
-  Connecticut: "CT",
-  Delaware: "DE",
-  "District of Columbia": "DC",
-  Florida: "FL",
-  Georgia: "GA",
-  Hawaii: "HI",
-  Idaho: "ID",
-  Illinois: "IL",
-  Indiana: "IN",
-  Iowa: "IA",
-  Kansas: "KS",
-  Kentucky: "KY",
-  Louisiana: "LA",
-  Maine: "ME",
-  Maryland: "MD",
-  Massachusetts: "MA",
-  Michigan: "MI",
-  Minnesota: "MN",
-  Mississippi: "MS",
-  Missouri: "MO",
-  Montana: "MT",
-  Nebraska: "NE",
-  Nevada: "NV",
-  "New Hampshire": "NH",
-  "New Jersey": "NJ",
-  "New Mexico": "NM",
-  "New York": "NY",
-  "North Carolina": "NC",
-  "North Dakota": "ND",
-  Ohio: "OH",
-  Oklahoma: "OK",
-  Oregon: "OR",
-  Pennsylvania: "PA",
-  "Rhode Island": "RI",
-  "South Carolina": "SC",
-  "South Dakota": "SD",
-  Tennessee: "TN",
-  Texas: "TX",
-  Utah: "UT",
-  Vermont: "VT",
-  Virginia: "VA",
-  Washington: "WA",
-  "West Virginia": "WV",
-  Wisconsin: "WI",
-  Wyoming: "WY",
-  "Puerto Rico": "PR",
-};
-
 interface TownEntry {
   id: string;
   name: string;
   abbr: string;
   detail: string;
   pop: number;
+  weight: number;
   lon: number;
   lat: number;
 }
@@ -322,6 +285,20 @@ function buildHighways(roads: NetRoad[], stateAt: (lon: number, lat: number) => 
   return out;
 }
 
+/** A disc's highway row as an index entry: its miles read off its detail ("CT · 47 mi"). */
+function prebuiltHighway(r: HighwayRow): HighwayEntry {
+  const miles = Number(/(\d+(?:\.\d+)?) mi$/.exec(r.detail)?.[1] ?? 0);
+  return {
+    id: `hwy:${r.id}`,
+    label: r.label,
+    detail: r.detail,
+    miles,
+    lon: r.lon,
+    lat: r.lat,
+    extent: [...r.extent],
+  };
+}
+
 // ---------------------------------------------------------------- build
 
 export function buildSearchIndex(src: SearchSource): SearchIndex {
@@ -330,16 +307,18 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
     const pop = c.pop ?? 0;
     const p = formatPopulation(pop);
     return {
-      id: `city:${c.name}|${abbr}`,
+      id: c.county ? `city:${c.name}|${abbr}|${c.county}` : `city:${c.name}|${abbr}`,
       name: c.name,
       abbr,
-      detail: [abbr, p].filter(Boolean).join(" · "),
+      detail: [abbr, c.county, p].filter(Boolean).join(" · "),
       pop,
+      weight: c.weight ?? 0,
       lon: c.lon,
       lat: c.lat,
     };
   });
-  towns.sort((a, b) => b.pop - a.pop);
+  // Largest first; then by weight; then in the source's order (a stable sort).
+  towns.sort((a, b) => b.pop - a.pop || b.weight - a.weight);
   const stateAt = stateLookup(boxStates(src.states ?? []));
   const bbox: [number, number, number, number] = [...US_BBOX];
   for (const r of src.roads)
@@ -349,7 +328,10 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
       if (lon > bbox[2]) bbox[2] = lon;
       if (lat > bbox[3]) bbox[3] = lat;
     }
-  return { towns, highways: buildHighways(src.roads, stateAt), pins: src.pins.slice(), bbox };
+  const highways = src.highways
+    ? src.highways.map(prebuiltHighway)
+    : buildHighways(src.roads, stateAt);
+  return { towns, highways, pins: src.pins.slice(), bbox };
 }
 
 // ---------------------------------------------------------------- query

@@ -8,6 +8,9 @@ import {
   type City,
   type Itinerary,
   type ItineraryContext,
+  NE_SCALE,
+  roadRef,
+  TIGER_SCALE,
   type StateRing,
   type Step,
   VERB_DEGREES,
@@ -386,6 +389,32 @@ describe("itinerary", () => {
     });
   });
 
+  test("toward is in front of the row, never beside it", () => {
+    const end = dest(O, 90, 200_000);
+    const roads = [road([O, end], "10")];
+    const pts: [number, number][] = [dest(O, 90, 500), dest(O, 90, 199_500)];
+    const at = (name: string, along: number, off: number): City => {
+      const [lon, lat] = dest(dest(O, 90, along), 0, off);
+      return { name, state: "Kansas", lon, lat };
+    };
+    // Its closest approach is ahead (5 km on) but its centre is 15 km to the
+    // north of the road: 71° off the road's bearing from the start.
+    const beside = at("Beside", 5_000, 15_000);
+    const ahead = at("Ahead", 60_000, 10_000);
+    expect(
+      requiredFixtureValue(
+        plan(roads, pts, { cities: [beside, ahead] }).it.steps[0],
+        "expected plan(roads, pts, { cities: [beside, ahead] }).it.steps[0]",
+      ).toward,
+    ).toBe("Ahead");
+    expect(
+      requiredFixtureValue(
+        plan(roads, pts, { cities: [beside] }).it.steps[0],
+        "expected plan(roads, pts, { cities: [beside] }).it.steps[0]",
+      ).toward,
+    ).toBe("B");
+  });
+
   test("passes: towns within 10 km, at the closest approach, in route order", () => {
     const end = dest(O, 90, 200_000);
     const roads = [road([O, end], "10")];
@@ -634,6 +663,22 @@ describe("itinerary", () => {
     ]);
   });
 
+  test("a short ferry on Natural Earth is a step, not a hop", () => {
+    const f0 = dest(O, 90, 20_000);
+    const f1 = dest(f0, 90, 1_000);
+    const { it } = plan(
+      [
+        road([O, f0], "10"),
+        road([f0, f1], "", { type: "Ferry Route", lvl: "F" }),
+        road([f1, dest(f1, 90, 20_000)], "10"),
+      ],
+      [dest(O, 90, 1_000), dest(f1, 90, 19_000)],
+    );
+    const driving = it.steps.filter((s) => s.legMeters > 0);
+    expect(driving.map((s) => s.kind)).toEqual(["depart", "ferry", "continue"]);
+    expect(requiredFixtureValue(driving[1], "expected driving[1]").road).toBeUndefined();
+  });
+
   test("fuel = miles / mpg × price", () => {
     const { roads, pts } = zigzag();
     const trip = { ...DEFAULT_TRIP, mpg: 30, fuelPrice: 3.5 };
@@ -757,5 +802,190 @@ describe("SF→Denver→Chicago", () => {
         requiredFixtureValue(it.steps[k - 1], "expected it.steps[k - 1]").clock,
       );
     }
+  });
+});
+
+describe("itinerary on TIGER data", () => {
+  const TIGER: Partial<ItineraryContext> = { scale: TIGER_SCALE, stateSource: "roads" };
+  const freeway = (pts: [number, number][], name: string) =>
+    road(pts, name, { lvl: "I", cls: "A1", type: "Major Highway" });
+  const street = (pts: [number, number][], name: string) =>
+    road(pts, name, { lvl: "S", cls: "A3" });
+  const ramp = (pts: [number, number][]) => road(pts, "", { lvl: "S", cls: "ramp", ramp: true });
+  const p10 = dest(O, 90, 10_000);
+  const q = dest(p10, 90, 500);
+
+  test("exit via ramp", () => {
+    const { it } = plan(
+      [freeway([O, p10], "95"), ramp([p10, q]), street([q, dest(q, 0, 10_000)], "Boston Post Rd")],
+      [dest(O, 90, 500), dest(q, 0, 9_500)],
+      TIGER,
+    );
+    const ins = instructions(it);
+    expect(ins.map((s) => s.kind)).toEqual(["depart", "exit"]);
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(ins[1], "expected ins[1]").road,
+        'expected requiredFixtureValue(ins[1], "expected ins[1]").road',
+      ).name,
+    ).toBe("Boston Post Rd");
+    expect(it.steps.some((s) => s.road && s.road.name === "")).toBe(false);
+  });
+
+  test("merge via ramp", () => {
+    const { it } = plan(
+      [street([O, p10], "Main St"), ramp([p10, q]), freeway([q, dest(q, 90, 10_000)], "95")],
+      [dest(O, 90, 500), dest(q, 90, 9_500)],
+      TIGER,
+    );
+    const ins = instructions(it);
+    expect(ins.map((s) => s.kind)).toEqual(["depart", "merge"]);
+    expect(requiredFixtureValue(ins[1], "expected ins[1]").road).toEqual({
+      kind: "I",
+      number: "95",
+      name: "95",
+    });
+  });
+
+  test("freeway to freeway", () => {
+    const { it } = plan(
+      [freeway([O, p10], "91"), ramp([p10, q]), freeway([q, dest(q, 45, 10_000)], "95")],
+      [dest(O, 90, 500), dest(q, 45, 9_500)],
+      TIGER,
+    );
+    expect(instructions(it).map((s) => s.kind)).toEqual(["depart", "exit"]);
+  });
+
+  test("short jog kept", () => {
+    const j = dest(p10, 0, 300);
+    const roads = [
+      street([O, p10], "Main St"),
+      street([p10, j], "Elm St"),
+      street([j, dest(j, 90, 10_000)], "Main St"),
+    ];
+    const stops: [number, number][] = [dest(O, 90, 500), dest(j, 90, 9_500)];
+    expect(
+      instructions(plan(roads, stops, TIGER).it).map(
+        (s) => requiredFixtureValue(s.road, "expected s.road").name,
+      ),
+    ).toEqual(["Main St", "Elm St", "Main St"]);
+    expect(
+      instructions(plan(roads, stops, { scale: NE_SCALE }).it).map(
+        (s) => requiredFixtureValue(s.road, "expected s.road").name,
+      ),
+    ).toEqual(["Main St"]);
+  });
+
+  test("state from roads", () => {
+    const a = dest(O, 90, 10_000);
+    const b = dest(a, 90, 10_000);
+    const c = dest(b, 90, 10_000);
+    const st = (pts: [number, number][], state?: string) => ({
+      ...street(pts, "Main St"),
+      ...(state ? { state } : {}),
+    });
+    const { it } = plan(
+      [st([O, a], "Connecticut"), st([a, b]), st([b, c], "Rhode Island")],
+      [dest(O, 90, 500), dest(b, 90, 9_500)],
+      TIGER,
+    );
+    const rows = it.steps.filter((s) => s.kind === "state");
+    expect(rows).toHaveLength(1);
+    expect(requiredFixtureValue(rows[0], "expected rows[0]").state).toBe("Rhode Island");
+    expect(it.states).toEqual(["Connecticut", "Rhode Island"]);
+  });
+
+  test("one stretch across names", () => {
+    const a = dest(O, 90, 10_000);
+    const { it } = plan(
+      [
+        { ...street([O, a], "9"), identity: "CT 9" },
+        { ...street([a, dest(a, 90, 10_000)], "Chester Bowles Hwy"), alt: "9", identity: "CT 9" },
+      ],
+      [dest(O, 90, 500), dest(a, 90, 9_500)],
+      TIGER,
+    );
+    expect(instructions(it).map((s) => s.kind)).toEqual(["depart"]);
+  });
+
+  test("a ferry is its own step, never the route it carries", () => {
+    // The Glastonbury–Rocky Hill ferry: TIGER files it A65 with the route it
+    // carries (CT 160), between two stretches of CT 160.
+    const f0 = dest(O, 90, 5_000);
+    const f1 = dest(f0, 90, 800);
+    const ct160 = (pts: [number, number][]) => ({ ...street(pts, "160"), identity: "S160" });
+    const { it } = plan(
+      [
+        ct160([O, f0]),
+        {
+          ...road([f0, f1], "Glastonbury-Rocky Hill Ferry", { lvl: "S", cls: "ferry" }),
+          alt: "160",
+          identity: "S160",
+        },
+        ct160([f1, dest(f1, 90, 5_000)]),
+      ],
+      [dest(O, 90, 500), dest(f1, 90, 4_500)],
+      TIGER,
+    );
+    const driving = it.steps.filter((s) => s.legMeters > 0);
+    expect(driving.map((s) => s.kind)).toEqual(["depart", "ferry", "continue"]);
+    expect(requiredFixtureValue(driving[1], "expected driving[1]").road).toEqual({
+      kind: "S",
+      name: "Glastonbury-Rocky Hill Ferry",
+    });
+    expect(requiredFixtureValue(driving[1], "expected driving[1]").legMeters).toBeCloseTo(800, -1);
+  });
+
+  test("9A shield", () => {
+    const net = buildNetwork([road([O, p10], "9A", { lvl: "S" })], { joinMeters: 50 });
+    expect(roadRef(net, 0)).toEqual({ kind: "S", number: "9A", name: "9A" });
+  });
+
+  test("given snaps", () => {
+    const roads = [
+      road([O, p10], "First", { lvl: "S", cls: "A3" }),
+      road([O, p10], "Second", { lvl: "I", cls: "A1" }),
+    ];
+    const net = buildNetwork(roads, { joinMeters: 50 });
+    const stops: ResolvedStop[] = [
+      { lon: dest(O, 90, 1_000)[0], lat: dest(O, 90, 1_000)[1], label: "A" },
+      { lon: dest(O, 90, 9_000)[0], lat: dest(O, 90, 9_000)[1], label: "B" },
+    ];
+    const onSecond = (lon: number, lat: number): ReturnType<typeof snap> => {
+      const s0 = requiredFixtureValue(snap(net, lon, lat), "expected snap(net, lon, lat)");
+      const here = requiredFixtureValue(net.edges[s0.edge], "expected net.edges[s0.edge]");
+      const e = net.edges.findIndex(
+        (x, i) => x.road === 1 && x.from === here.from && x.to === here.to && i >= 0,
+      );
+      return { ...s0, edge: e };
+    };
+    const a = requiredFixtureValue(
+      onSecond(
+        requiredFixtureValue(stops[0], "expected stops[0]").lon,
+        requiredFixtureValue(stops[0], "expected stops[0]").lat,
+      ),
+      'expected onSecond(requiredFixtureValue(stops[0], "expected stops[0]").lon, requ',
+    );
+    const b = requiredFixtureValue(
+      onSecond(
+        requiredFixtureValue(stops[1], "expected stops[1]").lon,
+        requiredFixtureValue(stops[1], "expected stops[1]").lat,
+      ),
+      'expected onSecond(requiredFixtureValue(stops[1], "expected stops[1]").lon, requ',
+    );
+    const r = requiredFixtureValue(route(net, a, b, QUICK), "expected route(net, a, b, QUICK)");
+    const it = buildItinerary(
+      net,
+      [r],
+      stops,
+      { states: [], cities: [], trip: DEFAULT_TRIP, departDate: DEPART_DATE },
+      [[a, b]],
+    );
+    expect(
+      requiredFixtureValue(
+        requiredFixtureValue(it.steps[0], "expected it.steps[0]").road,
+        'expected requiredFixtureValue(it.steps[0], "expected it.steps[0]").road',
+      ).name,
+    ).toBe("Second");
   });
 });

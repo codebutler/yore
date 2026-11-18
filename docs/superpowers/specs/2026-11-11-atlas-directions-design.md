@@ -449,6 +449,196 @@ One table in code, cited in Help.
   national estimate. Publishing rebuilt discs to R2 changes every user's
   install and needs Eric's explicit go-ahead at that time.
 
+#### Measured (project 2)
+
+A one-off measuring tool for the Task 9 layout decision (since deleted: a
+built disc's real part sizes, counts and timings are its `<iso>.json`,
+written by `scripts/atlas/build-tiger-edition.mjs`) on 2026-11-12. Environment: Apple M1
+Pro (10 cores), macOS arm64, Bun 1.4.2, on a shared, loaded host. Window
+radius 2 (5×5 tiles, grown to 8), Shortest tile budget 600, both counted in
+tiles. Every county of each state is merged by TLID. Address, places and
+highways are stand-ins (the real builders are Tasks 10 and 11): one entry per
+kept range side under its primary name, the counties' localities and ZIPs,
+and one row per graph route. "Nat." scales the state's bytes by 29.5 M
+national road chains (the 1992 build note) ÷ the state's road chains:
+CT 1992 ×156, CT 2006 ×149, WY ×82.
+
+| Edition | Tile | Tiles | graph.bin | geom | local.bin | Address | Places | Highways | 3×3 mean | Window mean | Window grew | Largest r reached | Unreached: island + cut |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| CT 1992 | 0.025° | 2,371 | 1.46 MB | 0.51 MB | 7.93 MB | 5.67 MB | 7.7 kB | 9.5 kB | 46 kB | 116 kB | 0.4% | 2 | 7 + 0 |
+| CT 1992 | 0.05° | 621 | 1.46 MB | 0.51 MB | 7.05 MB | 5.63 MB | 7.7 kB | 9.5 kB | 141 kB | 346 kB | 0.4% | 2 | 7 + 0 |
+| CT 1992 | 0.1° | 177 | 1.46 MB | 0.51 MB | 6.77 MB | 5.58 MB | 7.7 kB | 9.5 kB | 443 kB | 1.07 MB | 0.4% | 2 | 7 + 0 |
+| CT 2006 | 0.025° | 2,370 | 0.74 MB | 0.28 MB | 8.11 MB | 6.67 MB | 7.8 kB | 12 kB | 49 kB | 120 kB | 0.4% | 2 | 7 + 0 |
+| CT 2006 | 0.05° | 621 | 0.74 MB | 0.28 MB | 7.27 MB | 6.61 MB | 7.8 kB | 12 kB | 148 kB | 356 kB | 0.4% | 2 | 7 + 0 |
+| CT 2006 | 0.1° | 177 | 0.74 MB | 0.28 MB | 7.03 MB | 6.56 MB | 7.8 kB | 12 kB | 464 kB | 1.12 MB | 0.4% | 2 | 7 + 0 |
+| WY 1992 | 0.025° | 39,543 | 1.44 MB | 0.93 MB | 41.2 MB | 1.29 MB | 5.8 kB | 7.4 kB | 15 kB | 44 kB | 15.3% | 8 | 8 + 2 |
+| WY 1992 | 0.05° | 10,437 | 1.44 MB | 0.93 MB | 28.2 MB | 1.28 MB | 5.8 kB | 7.4 kB | 36 kB | 88 kB | 3.1% | 5 | 8 + 0 |
+| WY 1992 | 0.1° | 2,767 | 1.44 MB | 0.93 MB | 23.4 MB | 1.28 MB | 5.8 kB | 7.4 kB | 99 kB | 248 kB | 0.4% | 2 | 8 + 0 |
+| WY 2006 | 0.025° | 36,830 | 0.39 MB | 0.29 MB | 36.9 MB | 2.46 MB | 8.3 kB | 8.6 kB | 16 kB | 101 kB | 52.9% | 8 | 68 + 200 |
+| WY 2006 | 0.05° | 10,219 | 0.39 MB | 0.29 MB | 25.3 MB | 2.44 MB | 8.3 kB | 8.6 kB | 36 kB | 140 kB | 31.3% | 8 | 68 + 4 |
+| WY 2006 | 0.1° | 2,755 | 0.39 MB | 0.29 MB | 20.9 MB | 2.43 MB | 8.3 kB | 8.6 kB | 95 kB | 289 kB | 8.8% | 5 | 68 + 0 |
+
+"Window grew" is the share of 2,000 random stops whose window grew past
+radius 2; "largest r reached" is the largest radius at which a stop reached
+the graph. Unreached stops end at radius 8 without reaching it: an "island"
+stop's piece of the state holds no graph node at all (at most 227 nodes;
+harmless), while a "cut" stop's piece does, so its window was too small and
+the composite router finds no route where the exact one does. WY 2006, whose
+graph is a fifth of 1992's, has cut stops at 0.05° (4 of 2,000) and 0.025°
+(200); 0.1° has none.
+
+National estimates. graph.bin: 228 MB (from CT 1992), 111 MB (CT 2006),
+119 MB (WY 1992), 32 MB (WY 2006), all under the 400 MB ceiling.
+graph-geom.bin: 23–79 MB. Decoding graph.bin (`decodeGraph`, Bun, median of
+7) scaled the same way: at most 0.6 s, under the 10 s ceiling. local.bin at
+0.05°: 1.09–1.10 GB (CT-scaled) to 2.1–2.3 GB (WY-scaled). Address stand-in:
+0.88–0.99 GB (CT-scaled).
+
+2000 (0.05°, no oracle): CT graph.bin 0.75 MB, local.bin 7.32 MB (national
+110 MB and 1.08 GB); WY graph.bin 0.38 MB, local.bin 24.0 MB. Its files
+carry impute flag 2, which the 2000 doc does not define (9 sides in CT, 29 in
+WY); such sides are kept and counted.
+
+Statewide oracle on CT (150 near pairs within one tile, 150 far pairs more
+than 30 km apart; the same far pairs at each tile size). First run, with the
+composite route as Quickest's answer:
+
+| Edition | Tile | Quickest far misses (max) | Shortest approximate | Ellipse tiles max / mean | Near |
+|---|---|---|---|---|---|
+| CT 1992 | 0.025° | 6 (5.21%) | 73 / 150 | 592 / 122.7 | identical |
+| CT 1992 | 0.05° | 1 (1.23%) | 0 / 150 | 577 / 99.1 | identical |
+| CT 1992 | 0.1° | 0 | 0 / 150 | 161 / 31.0 | identical |
+| CT 2006 | 0.025° | 10 (8.58%) | 71 / 150 | 594 / 118.6 | identical |
+| CT 2006 | 0.05° | 6 (4.10%) | 3 / 150 | 562 / 87.5 | identical |
+| CT 2006 | 0.1° | 3 (2.14%) | 0 / 150 | 222 / 29.7 | identical (1 tie) |
+
+The Quickest misses ran through streets the graph does not hold (three
+chains, TLIDs 3513346, 3513226, 3513248, between US 6 and an I-84 ramp, are
+in two of 2006's three 0.1° misses), so by ruling Quickest is now exact the
+way Shortest is: the composite's time T bounds the best route's length by
+T at 60 mph, and the exact search runs over the tiles meeting that ellipse
+(`routeLeg`; budget `ROUTE_TILE_BUDGET` = 600 tiles for both objectives;
+over it the leg is approximate, "by main roads (long trip)"). When the
+windows find no route, rings of tiles grow around the stops that do not
+reach the graph, up to the budget, and the leg ends "unroutable" (a stop's
+piece of the map is complete and reaches neither the graph nor the other
+stop) or "no route within budget".
+
+Second run, at the fixed tile size 0.05° (`TILE_DEG`; `MAX_WINDOW_RADIUS`
+8). The bar: every leg whose ellipse fits is identical to exact.
+
+| Edition | Misses | Approximate, Quickest | Approximate, Shortest | Worst approximate excess over exact, Quickest / Shortest | Ellipse tiles, Quickest max / mean | Shortest max / mean | Over-budget Quickest needs, max / mean | Time |
+|---|---|---|---|---|---|---|---|---|
+| CT 1992 | 0 | 57 / 300 legs (all far) | 0 / 300 | 0.00% / — | 595 / 169.5 | 577 / 99.1 | 1,622 / 901 | 95 s |
+| CT 2006 | 0 | 45 / 300 | 3 / 300 | 4.10% / 4.46% | 599 / 177.0 | 562 / 87.5 | 1,836 / 946 | 90 s |
+| Middlesex 1992 (test) | 0 | 0 | 0 | — | 483 / 107.1 | 79 / 18.6 | — | 25 s (both years) |
+| Middlesex 2006 (test) | 0 | 0 | 0 | — | 490 / 115.3 | 76 / 20.6 | — | |
+
+Every unreached stop was also routed (both objectives) to a stop that
+reached the graph: WY 2006's 4 cut stops now route (8 legs, all approximate
+— the partner is far — worst excess Quickest 4.98%, Shortest 17.42%), its 68 island stops are "unroutable" (136 legs), and
+CT's and WY 1992's unreached stops are all islands, "unroutable" — no leg
+disagrees with the exhaustive search. "No route within budget" never
+occurred where a route exists. Where no route exists, a stop whose piece
+holds a graph node is never proven cut off, so such pairs end "budget"
+rather than "unroutable" (on the one-county Middlesex fixture, 4 of 6 such
+pairs in 1992 and 2 of 7 in 2006; none on statewide CT). An approximate leg is never cheaper than exact; CT 1992's 57 approximate
+Quickest legs all equal it, CT 2006's average 0.23% over (worst 4.10%), and
+its three Shortest ones 2.99% (worst 4.46%). The worst seen anywhere is
+Wyoming's 17.4% Shortest, which is what "by main roads (long trip)" stands
+for. About a third of CT's far Quickest legs are approximate at 600
+tiles; covering every CT pair would take about 1,850 tiles, but most of an
+ellipse's tiles lie outside the state or over water and are empty, so a
+budget counted in loaded bytes would serve better than one in tiles.
+CT's far pairs top out near 130 km, so national trips will be approximate
+more often.
+
+`TILE_DEG` is fixed at 0.05°: it passes the bar with the smallest windows
+that keep Shortest's ellipses within budget (0.025° put half the far
+Shortest legs over it) and a third of 0.1°'s window bytes.
+
+#### National builds (Task 18)
+
+`build-tiger-edition.mjs --states all --source dir:~/Library/Caches/pc/tiger-sources`
+(the local source mirror; every county archive checked against its sha256
+manifest), run locally on 2026-11-12/13: Apple M1 Pro (10 cores, 32 GB),
+macOS arm64, Bun 1.4.2, tippecanoe (Homebrew) and xorriso on PATH,
+`ATLAS_POOL=8`, `BUCKET_DEG` 0.5, max zoom 14, publish off. Every county of
+every state and DC (3,141 a year); none skipped. CI's lima runner built 1992
+too (run 43335368399, same ISO size and parts, peak RSS 3,740 MB in Bun on
+Linux, 65 min); its sha256 differs only by the Rock Ridge owner fields,
+which the ISO builder pins since.
+
+| | 1992 | 2000 | 2006 |
+|---|---|---|---|
+| ISO bytes | 4,354,932,736 | 4,488,953,856 | 5,920,587,776 |
+| sha256 | `c048cd80…06d4` | `bdacd442…c5c7` | `395b5f40…35eb` |
+| roads.pmtiles | 2,355,675,720 | 2,334,943,296 | 2,941,077,462 |
+| graph.bin / graph-geom.bin | 243,082,306 / 105,137,729 | 76,143,426 / 35,624,038 | 86,742,373 / 62,565,967 |
+| local.bin | 1,271,188,918 | 1,319,225,054 | 2,026,147,960 |
+| address (51 shards) | 377,056,860 | 720,121,259 | 801,051,094 |
+| places.json.gz / highways.json.gz | 1,476,116 / 798,879 | 1,560,130 / 826,151 | 1,624,546 / 841,249 |
+| road chains (A/P) | 29,544,698 | 31,973,658 | 39,192,282 |
+| by class A0 / A1 / A2 / A3 / A4 | 4,083,857 / 261,045 / 2,151,561 / 5,771,969 / 16,947,948 | — / 242,765 / 897,839 / 1,487,707 / 27,025,677 | — / 328,215 / 997,897 / 1,883,180 / 32,035,756 |
+| A5 / A6 / A7 / P (all) | 123,897 / 186,204 / 18,217 / — | 459,202 / 189,512 / 1,649,271 / 21,686 | 621,646 / 311,262 / 2,721,292 / 293,034 |
+| routable chains (merged) | 29,400,073 | 29,862,676 | 35,632,106 |
+| graph nodes / edges | 2,177,416 / 2,977,140 | 531,111 / 670,569 | 631,579 / 786,183 |
+| local tiles | 327,516 | 321,485 | 321,891 |
+| address entries | 18,903,554 | 37,097,426 | 42,904,577 |
+| a0xRouted | 59,517 | — | — |
+| skipped ranges / excluded sides | 71,183 / 0 | 430,264 / 0 | 755,767 / 71,195 |
+| boundary copies merged / resolved | 2,524 / 0 | 79 / 0 | 201,973 / 300 (91 P/A, 89 name case, 21 names, 47 ranges, 52 states) |
+| left out or renamed | 5 codes named twice (PA place 69336 in 67 counties) | 1 unknown CFCC (P83, MO) | — |
+| peak RSS: Bun / tippecanoe | 9,377 MB / 1,866 MB | 5,757 MB / 2,015 MB | 6,359 MB / 2,652 MB |
+| wall time | 2,386 s | 2,369 s | 3,112 s |
+
+Where the time goes (2006; 1992 and 2000 are alike in shape):
+tippecanoe 1,621 s (2.8 cores), the bucket passes 852 s (1.45 cores), the
+county pass 468 s (assembly 293 s, drawing and bucket filing 70 s; unzip
+overlapped), address shards 100 s, graph build 9 s, xorriso 7 s. A CPU
+profile of New Jersey's build puts half of the bucket pass in the forced
+full GC before every bucket (`collectGarbage`, 4,005 buckets nationally),
+then JSON parse/stringify of the bucket records and the spool writes.
+
+The route-like names the parser leaves unparsed (top patterns, all years):
+county and township highways ("County Hwy N", "Township Highway N"), bare
+"Highway N"/"Route N", forest and Indian routes, and some real state and US
+spellings, listed as follow-ups: "Illinois Route N", "Vt Rte N", South
+Carolina's secondary "State Hwy S-N-N", and the business, bypass and scenic
+forms ("US Hwy N (Bus)", "United States Highway N Byp", "US Hwy N Business",
+"State Highway N (Scenic)").
+
+#### National follow-ups (Task 18b)
+
+A 2006 rebuild with Task 18b's changes (same machine and mirror, tippecanoe
+2.79.0 pinned, xorriso 1.5.8.pl02; 2026-11-13): 5,927,141,376 bytes,
+sha256 `b4cad2f6…bdc8`, wall 2,940 s. The bucket passes took 614 s (852 s
+before; CPU 632 s instead of 1,231 s): they force a full collection only
+once Bun's heap has grown 512 MB, not before every bucket. The new route
+spellings give 823,053 graph edges (786,183), 34,038 highway rows (21,636)
+and 859,948 unparsed route-like names (1,001,770); places.json.gz carries
+each town's `roads` (1,796,448 bytes), which Find ranks by.
+
+The routing worker, measured in the app's own route worker driven through
+the page (Task 18b fix round): peak V8 heap / peak typed-array buffers
+(graph buffer, cost tables, search state) / total, for one plan.
+
+| Trip | 2006 | 1992 |
+|---|---|---|
+| Hartford → Boston (by main roads) | 193 / 135 / 318 MB | 167 / 306 / 473 MB |
+| Seattle → Miami (by main roads) | 189 / 145 / 330 MB | 200 / 554 / 747 MB |
+| Baltimore centre → east (exact, 4.0 MB ellipse) | 219 / 155 / 374 MB | 176 / 305 / 480 MB |
+| Boston City Hall point (an island piece in 2006) | 151 / 140 / 286 MB | 172 / 311 / 483 MB |
+
+Before Task 18b (2006, same trips): 380–390 MB of heap on the long trips
+and 1.1 GB for the island stop. Resident after a plan: 2006 75–87 MB heap
++ 105 MB buffers, 1992 96 MB + 285 MB. A plan started while another runs
+peaks at 208–287 MB of heap (2006) before the first's garbage is collected.
+`ROUTE_BYTE_BUDGET` is 4 MB (was 5 MB). Follow-up for the total footprint:
+stream graph.bin from its Blob into only the arrays the router reads, instead
+of keeping the whole decoded buffer (87 MB in 2006, 243 MB in 1992); 1992's
+Seattle → Miami search state reached ~270 MB of typed buffers.
+
 ### Connectivity on the Natural Earth editions (decided 2026-11-11, revised 2026-11-12)
 
 Natural Earth lines are only partly noded (in the full file 17,634 of 55,511

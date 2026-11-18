@@ -1,0 +1,9 @@
+{
+  "//": "Strict typecheck for the Atlas TIGER disc build (scripts/atlas/tiger), which runs under Bun: Bun's own types (@types/bun) describe its node: and Bun APIs. Tests are excluded as in tsconfig.json.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["bun"]
+  },
+  "include": ["scripts/atlas/tiger/**/*.ts"],
+  "exclude": ["**/*.test.ts", "node_modules", "vendor"]
+}

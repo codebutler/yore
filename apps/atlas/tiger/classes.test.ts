@@ -1,0 +1,136 @@
+import { describe, expect, test } from "bun:test";
+import {
+  drawClass,
+  effectiveClass,
+  inGraph,
+  TIGER_MAX_MPH,
+  TIGER_MPH,
+  UnknownCfccError,
+} from "./classes.ts";
+
+describe("effectiveClass", () => {
+  test("numbered ranges", () => {
+    expect(effectiveClass("A11", null)).toBe("A1");
+    expect(effectiveClass("A18", null)).toBe("A1");
+    expect(effectiveClass("A21", null)).toBe("A2");
+    expect(effectiveClass("A38", null)).toBe("A3");
+    expect(effectiveClass("A41", null)).toBe("A4");
+    expect(effectiveClass("A48", null)).toBe("A4");
+  });
+
+  test("A0x by route", () => {
+    expect(effectiveClass("A01", { kind: "US", number: "1" })).toBe("A2");
+    expect(effectiveClass("A01", { kind: "S", number: "154" })).toBe("A3");
+    expect(effectiveClass("A01", null)).toBe("A4");
+    expect(effectiveClass("A05", { kind: "I", number: "95" })).toBe("A2");
+    expect(effectiveClass("A00", null)).toBe("A4");
+    expect(effectiveClass("A08", { kind: "S", number: "9A" })).toBe("A3");
+  });
+
+  test("A0x is never limited-access", () => {
+    expect(effectiveClass("A05", { kind: "I", number: "95" })).not.toBe("A1");
+  });
+
+  test("route names do not change numbered classes", () => {
+    expect(effectiveClass("A41", { kind: "I", number: "95" })).toBe("A4");
+    expect(effectiveClass("A11", null)).toBe("A1");
+  });
+
+  test("P by numeric part", () => {
+    expect(effectiveClass("P41", null)).toBe("A4");
+    expect(effectiveClass("P11", null)).toBe("A1");
+    expect(effectiveClass("P01", { kind: "S", number: "9" })).toBe("A3");
+    expect(effectiveClass("P63", null)).toBe("ramp");
+  });
+
+  test("special roads", () => {
+    for (const c of ["A60", "A61", "A62", "A64", "A67"]) expect(effectiveClass(c, null)).toBe("A6");
+    expect(effectiveClass("A63", null)).toBe("ramp");
+    expect(effectiveClass("A65", null)).toBe("ferry");
+  });
+
+  test("not routable", () => {
+    for (const c of [
+      "A50",
+      "A51",
+      "A52",
+      "A53",
+      "A70",
+      "A71",
+      "A72",
+      "A73",
+      "A74",
+      "B11",
+      "H00",
+      "D10",
+      "F10",
+    ])
+      expect(effectiveClass(c, null)).toBeNull();
+  });
+
+  test("2006 additions", () => {
+    expect(effectiveClass("A19", null)).toBe("A1");
+    expect(effectiveClass("A29", null)).toBe("A2");
+    expect(effectiveClass("A39", null)).toBe("A3");
+    expect(effectiveClass("A49", null)).toBe("A4");
+    expect(effectiveClass("A67", null)).toBe("A6");
+    expect(effectiveClass("A66", null)).toBeNull();
+    expect(effectiveClass("A75", null)).toBeNull();
+  });
+
+  test("unknown throws", () => {
+    for (const c of [
+      "A09",
+      "A68",
+      "A54",
+      "A76",
+      "A80",
+      "P09",
+      "P68",
+      "A",
+      "A1",
+      "A1X",
+      "",
+      "a41",
+      "p41",
+      "b11",
+      "Z99",
+      "I10",
+      " 41",
+    ]) {
+      expect(() => effectiveClass(c, null)).toThrow(UnknownCfccError);
+    }
+    try {
+      effectiveClass("A09", null);
+    } catch (e) {
+      expect((e as UnknownCfccError).cfcc).toBe("A09");
+    }
+  });
+});
+
+test("speeds", () => {
+  expect(TIGER_MPH).toEqual({ A1: 60, A2: 50, A3: 40, A4: 25, A6: 15, ramp: 30, ferry: 10 });
+  expect(TIGER_MAX_MPH).toBe(60);
+  expect(Math.max(...Object.values(TIGER_MPH))).toBe(TIGER_MAX_MPH);
+});
+
+test("graph membership", () => {
+  expect(inGraph("A1")).toBe(true);
+  expect(inGraph("A2")).toBe(true);
+  expect(inGraph("A3")).toBe(true);
+  expect(inGraph("ramp")).toBe(true);
+  expect(inGraph("ferry")).toBe(true);
+  expect(inGraph("A4")).toBe(false);
+  expect(inGraph("A6")).toBe(false);
+});
+
+test("drawClass keeps the tile LOD and classes A0x by effect", () => {
+  expect(drawClass("A1", "A11")).toBe("P");
+  expect(drawClass("A2", "A21")).toBe("S");
+  expect(drawClass("A3", "A31")).toBe("A");
+  expect(drawClass("A4", "A41")).toBe("L");
+  expect(drawClass(effectiveClass("A01", { kind: "US", number: "1" }), "A01")).toBe("S");
+  expect(drawClass(effectiveClass("A01", { kind: "S", number: "154" }), "A01")).toBe("A");
+  expect(drawClass(effectiveClass("A01", null), "A01")).toBe("L");
+  for (const c of ["A6", "ramp", "ferry", null] as const) expect(drawClass(c, "A51")).toBe("O");
+});

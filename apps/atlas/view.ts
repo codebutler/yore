@@ -30,15 +30,16 @@ import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { createAtlasState, formatCoords, formatScale } from "./store.ts";
 import { mountAtlasEngine } from "./map-canvas.ts";
-import { createRouteClient, type WorkerLike } from "./route-client.ts";
+import { createRouteClient, isSuperseded, type WorkerLike } from "./route-client.ts";
 import type { PlanResult } from "./route-plan.ts";
 import { candidates, type SearchIndex } from "./search-index.ts";
 import { createStops, type TripStore } from "./stops.ts";
 import { describePlace } from "./nearest.ts";
-import { ROAD_SOURCES, discMeta, editionRoutingRoads } from "./data-source.ts";
+import { ROAD_SOURCES, discMeta, editionData } from "./data-source.ts";
 import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
 import {
+  asksDirections,
   createLayerVisibility,
   hasDirectionsData,
   layerValues,
@@ -46,6 +47,7 @@ import {
   type LayerStore,
 } from "./layers.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
+import { tigerMeta } from "./editions.ts";
 import { buildFindPanel } from "./panels/find.ts";
 import { createVoice } from "../../sdk/system/speech.ts";
 import { createReader } from "./speak.ts";
@@ -156,27 +158,37 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
 
   // The routing worker plans routes and builds Find's index; the index comes
   // back once as plain data and every query is answered here, synchronously.
-  // Detailed routes on its disc's own roads (read here, parsed in the worker).
+  // Detailed and the TIGER editions route on their discs' own data (read here,
+  // parsed in the worker).
   const routeClient = createRouteClient(
     deps.spawnRouteWorker ?? spawnRouteWorker,
     storage.getBool("yore.atlas.routeDebug"),
-    editionRoutingRoads,
+    editionData,
+    storage.getBool("yore.atlas.addressDebug"),
   );
-  // Whether the Detailed disc on the map has routing roads (null: not read,
-  // or another edition). Read again after Layers installs or updates a disc.
+  // Whether the Detailed or TIGER disc on the map has routing roads (null:
+  // not read, or another edition). Read again after Layers installs or updates a disc.
   const editionRouting = signal<boolean | null>(null);
   let routingTicket = 0;
   const recheckEditionRouting = (): void => {
     const ticket = ++routingTicket;
     const edition = untrack(() => state.edition.get());
-    if (edition !== "atlas-data") {
+    if (!asksDirections(edition)) {
       editionRouting.set(null);
       return;
     }
     discMeta(edition)
       .then((meta) => {
         if (ticket !== routingTicket) return;
-        const has = hasDirectionsData(meta as JsonValue);
+        let has = hasDirectionsData(meta as JsonValue);
+        try {
+          tigerMeta(meta as JsonValue);
+        } catch (err) {
+          // A TIGER disc this Atlas cannot route on (another tile size, a
+          // malformed member): say so, and route on the built-in highways.
+          console.warn(`atlas: ${edition}'s routing data cannot be used`, err);
+          has = false;
+        }
         // A disc updated in the session: the worker reads its roads again.
         // From null (first read after a switch) the switch already forgot them.
         if (
@@ -189,7 +201,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
         editionRouting.set(has);
       })
       .catch((err: unknown) => {
-        console.warn("atlas: the Detailed disc's meta could not be read", err);
+        console.warn(`atlas: ${edition}'s meta could not be read`, err);
       });
   };
   let quitting = false;
@@ -200,16 +212,29 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   // Find and the stop fields search the shown edition's places: Detailed's
   // own (Anchorage, Honolulu, San Juan) once its roads are in the worker.
   // The last index stays until the new edition's lands.
+  let editionShown = false;
+  /** The edition `workerIndex` is for. */
+  let indexEdition: string | null = null;
   const requestIndex = (): void => {
     const ticket = ++indexTicket;
+    const edition = untrack(() => state.edition.get());
     routeClient
-      .index(untrack(() => state.edition.get()))
+      .index(edition)
       .then((idx) => {
-        if (!quitting && ticket === indexTicket) workerIndex.set(idx);
+        if (quitting || ticket !== indexTicket) return;
+        indexEdition = edition;
+        workerIndex.set(idx);
+        // The stop rows waiting for this edition's index are looked up on it
+        // (address rows were looked up at the switch).
+        stops.indexLanded(edition);
       })
       .catch((err: unknown) => {
+        if (quitting || ticket !== indexTicket) return;
         indexFailed = true;
-        if (!quitting) console.warn("atlas: the Find index could not be built", err);
+        console.warn("atlas: the Find index could not be built", err);
+        // Rows waiting for it ask once more; after that they settle.
+        if (indexRetried) stops.indexUnavailable();
+        else if (stops.waitingForIndex()) ensureIndex();
       });
   };
   effect(() => {
@@ -219,12 +244,22 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       // switch runs must not use roads read off a disc since replaced.
       if (edition !== "base") routeClient.forgetEdition(edition);
       recheckEditionRouting();
+      // A new edition's index gets its own retry.
+      indexFailed = false;
+      indexRetried = false;
       requestIndex();
+      // On a switch, addresses are looked up again at once; places wait for
+      // the index. (The first run, at build, has no stops yet.)
+      if (editionShown) stops.reresolve(edition);
+      editionShown = true;
     });
   });
-  // Find asks again, once, when the first request died with the worker.
+  // Find and the stop rows ask again, once, when the shown edition's index
+  // request died (with the worker, or reading the disc).
   const ensureIndex = (): void => {
-    if (!indexFailed || indexRetried || untrack(() => workerIndex.get())) return;
+    const have =
+      untrack(() => workerIndex.get()) && indexEdition === untrack(() => state.edition.get());
+    if (!indexFailed || indexRetried || have) return;
     indexRetried = true;
     indexFailed = false;
     requestIndex();
@@ -243,10 +278,32 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       setAppValue("atlas", "trip", v);
     },
   };
+  /** Matches a stop row's lookup sees (the index's own search is capped at 1000). */
+  const STOP_LOOKUP_LIMIT = 1000;
   const stops = createStops({
     lookup: (q) => {
       const idx = untrack(() => index.get());
-      return idx ? candidates(idx, q) : [];
+      // The shown edition's index is on its way: the row waits for it.
+      if (indexEdition !== untrack(() => state.edition.get())) return null;
+      // Every match: a row finds the place it had among all of them.
+      return idx ? candidates(idx, q, STOP_LOOKUP_LIMIT) : [];
+    },
+    lookupAddress: (q, lane) =>
+      routeClient
+        .address(
+          untrack(() => state.edition.get()),
+          q,
+          lane,
+        )
+        .then((a) => (isSuperseded(a) ? null : a)),
+    // A row found the index missing: ask again, or settle when that failed too.
+    onIndexNeeded: () => {
+      if (!indexFailed) return;
+      if (indexRetried)
+        queueMicrotask(() => {
+          stops.indexUnavailable();
+        });
+      else ensureIndex();
     },
   });
   const plan = signal<PlanResult | null>(null);
@@ -384,13 +441,19 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     if (p) dock.panelContent(id, p.build(context));
   });
   // The Itinerary opens with the first plan that has steps; after that it
-  // stays as the user leaves it.
+  // stays as the user leaves it. It opens in a task of its own: building the
+  // panel (table, ribbon canvas) in the task that applies the plan made one
+  // main-thread task of 57–90 ms on the first route (profiled in TIGER Task 16:
+  // the plan's own application is about 15 ms, the panel's first build about 30).
   let itineraryShown = false;
   effect(() => {
     const steps = plan.get()?.itinerary.steps.length ?? 0;
     if (itineraryShown || !steps) return;
     itineraryShown = true;
-    untrack(() => dock.show("itinerary"));
+    // A quit before the task runs leaves the disposed dock alone.
+    setTimeout(() => {
+      if (!quitting) dock.show("itinerary");
+    }, 0);
   });
 
   // ── Commands ─────────────────────────────────────────────────────

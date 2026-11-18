@@ -321,6 +321,20 @@ async function main() {
     process.exit(1);
   }
   const work = resolve(arg("--work", "") || mkdtempSync(join(tmpdir(), `tiger-${String(year)}-`)));
+  // A failed build leaves no work directory behind (or says where it kept
+  // it) and no partial disc: see the guard at the bottom of this file.
+  // The disc and its records are removed only once this run has begun
+  // writing them: an earlier failure leaves a previous build's disc alone.
+  let writingOut = false;
+  cleanUpFailure = () => {
+    if (writingOut)
+      for (const p of [out, `${out}.json`, `${out}.sources.json`]) rmSync(p, { force: true });
+    if (keepWork) console.error(`[${String(year)}] build failed; kept ${work}`);
+    else {
+      rmSync(work, { recursive: true, force: true });
+      console.error(`[${String(year)}] build failed; removed ${work}`);
+    }
+  };
   /** @param {string} st */
   const zipDir = (st) => (cache ? join(cache, String(year), st) : join(work, "zips", st));
   const sourceName = source.kind === "dir" ? `dir:${source.path}` : source.kind;
@@ -446,6 +460,7 @@ async function main() {
   writeFileSync(join(disc, "meta.json"), gzip(new TextEncoder().encode(JSON.stringify(meta))));
 
   mkdirSync(dirname(out), { recursive: true });
+  writingOut = true;
   // xorriso runs synchronously: its CPU is not this process's, so only wall time.
   clock.time("xorriso (ISO)", () => {
     buildIsoFromDir({ volumeLabel, dir: disc, out });
@@ -513,8 +528,27 @@ async function main() {
   logp(
     `[${String(year)}] WROTE ${out} ${mb(bytes)} sha256 ${sha256}; peak rss ${String(record.peakRssMb)} MB`,
   );
+  writingOut = false; // finished: the disc stands whatever happens next
   if (keepWork) logp(`[${String(year)}] kept ${work}`);
   else rmSync(work, { recursive: true, force: true });
 }
 
-if (import.meta.main) await main();
+/** What a failed build undoes; set once main() has made its work directory. */
+let cleanUpFailure = () => {};
+
+// Any failure exits 1 at once, after cleaning up. Exiting here, rather than
+// letting the rejection end the process, also stops the pool's other
+// counties, which would otherwise keep reading until they finished.
+if (import.meta.main) {
+  try {
+    await main();
+  } catch (e) {
+    console.error(e);
+    try {
+      cleanUpFailure();
+    } catch (c) {
+      console.error(`cleaning up after the failure failed too: ${String(c)}`);
+    }
+    process.exit(1);
+  }
+}

@@ -43,6 +43,13 @@
 10. **Phase 1's catalog rows wait for publishing.** Once the rows land, a cursor on 2002–2005 has an unpublished edition in effect, which shows `Not published yet` and no roads where 2000 used to show. Task 17 adds the rows in the branch's last code commit. The PR is opened, but it merges only after the owner publishes those four discs, or the owner says to merge anyway.
 11. **The existing years keep their constructed archive paths** (`ARCHIVES` for 1992, 2000 and 2006), so their builds and manifests stay byte-identical. Only the new years use listing-derived paths.
 12. **`Atlas.edition()` (Wren) can now answer `"none"`.** No new Wren members are added in these phases.
+13. **The NAS mirror root is `/Volumes/mediaz/Data/GIS/tiger-sources`**, beside the existing `Data/GIS/TIGER2007FE` and `TIGER2009`. The spec names only the volume. The 1992/2000/2006 mirror stays in `~/Library/Caches/pc/tiger-sources`.
+14. **Trips gain a `mapEdition` key** so that an older Atlas's `edition` rewrite can be detected. `version` stays 1.
+15. **A stale installed disc shows no roads until updated**, with Update in the card, the same as the trip-open rule before this project (a stale disc would open the Setup wizard on mount).
+16. **Every DOM slider gains a wrapper element** (`element` wrapper, `controlElement` input), so marks can be added later without re-realizing. Task 5 proves existing sliders are pixel-identical. Otherwise it falls back to `Timeline`.
+17. **The vintage workflow's `source` defaults to `uchicago`, and `year: all` means all seven years**, run one at a time.
+18. **One trip edit per settle, with a constant label.** A year change is labelled `Year`, not `Year → 1993`, so a held arrow key or a run of presses within `DOCUMENT_STEP_MS` merges into one Undo step. A map-kind change is labelled `Map`.
+19. **Two PRs.** Tasks 1–9 (phase 0) are one PR that merges on its own. Tasks 10–18 (phase 1) are the second, which waits on ruling 10.
 
 ## Review Focus
 
@@ -71,7 +78,7 @@
 
 **Phase 1 — new:**
 - `scripts/atlas/tiger/dictionaries/{1999,2002,2003,2005}.json` and `dictionaries.test.ts`.
-- `scripts/atlas/tiger/uchicago.ts` (+ `.test.ts`) and `testdata/uchicago-listing.json`.
+- `scripts/atlas/tiger/uchicago.ts` (+ `.test.ts`), `testdata/uchicago-root.json` and `testdata/uchicago-listing.json`.
 - `scripts/atlas/tiger/compare-pin.ts`, `oracle-iso.ts` and `sanity-report.ts`.
 - `test-fixtures/tiger/pins/atlas-{1992,2000,2006}-ct.json`.
 - `test-fixtures/tiger/09007/{1999,2002,2003,2005}/TGR09007.RT{1,2,4,5,6,7,C}.gz` (member names as filed).
@@ -187,7 +194,7 @@ test("the derived lists keep their old values", () => {
     // year: the edition in effect if current(id), else NO_ROADS; detailed: "atlas-data" if current, else "base"; base: "base"
   export function choiceFromEdition(id: string, fallbackYear: number): MapChoice; // "base", "atlas-data", "atlas-<y>" (catalog) → map/year; anything else → base
   export function parseChoice(v: unknown): MapChoice | null;      // integer year clamped to [YEAR_MIN, YEAR_MAX]; bad map → null
-  export function choiceLabel(c: MapChoice): string;              // "Map → Built-in highways" | "Map → Detailed" | "Year → 1992"
+  export function choiceLabel(prev: MapChoice, next: MapChoice): string; // "Year" when only the year changed, else "Map" (ruling 18)
   export function statusText(c: MapChoice, shown: string): string;
     // "Edition: Built-in" | "Edition: Detailed" | "Edition: 2000 Edition" | "Edition: 2000 Edition (not installed)" | "Edition: no road map (1985)"
   ```
@@ -208,6 +215,8 @@ expect(choiceFromEdition("atlas-1992", 2006)).toEqual({ map: "year", year: 1992 
 expect(choiceFromEdition("atlas-2049", 2006)).toEqual({ map: "base", year: 2006 });
 expect(parseChoice({ map: "year", year: 1700 })).toEqual({ map: "year", year: 1790 });
 expect(statusText({ map: "year", year: 1985 }, "none")).toBe("Edition: no road map (1985)");
+expect(choiceLabel({ map: "year", year: 1992 }, { map: "year", year: 1993 })).toBe("Year");
+expect(choiceLabel({ map: "year", year: 1992 }, { map: "base", year: 1992 })).toBe("Map");
 // trip-file.test.ts
 test("an older Atlas's edition rewrite wins over a stale year", () => {
   const t = decodeTrip({ format: TRIP_FORMAT, version: 1, map: "year", year: 2006, mapEdition: "atlas-2006", edition: "atlas-1992" }, d);
@@ -228,7 +237,7 @@ test("a trip with only edition reads as its year", () => { /* { edition: "atlas-
 ### Task 3: The road-less map and the non-routable rule
 
 **Files:**
-- Modify: `apps/atlas/data-source.ts` (`loadEdition`/`loadInstalledEdition`/`loadActive` accept `NO_ROADS`), `apps/atlas/map-canvas.ts` (`showChoice`), `apps/atlas/context.ts`, `apps/atlas/view.ts` (status bar via `statusText`, releasing editions, blocking plans), `apps/atlas/directions-model.ts` (+ test), `apps/atlas/route-client.ts` (+ test), `apps/atlas/route-worker.ts`, `apps/atlas/stops.ts` (`editionMapName("none")`), `apps/atlas/script-service.ts`, `apps/atlas/wren.ts` (doc text), plus a regenerated `sdk/wren/generated/apps/atlas/**`
+- Modify: `apps/atlas/trip-doc.ts` (`showTripEdition` → `showTripMap`: shows `shownEdition(trip.map, env.installed)`, never the user's edition or the built-in for a year; ruling 1), `apps/atlas/trip-open.test.ts`, `apps/atlas/data-source.ts` (`loadEdition`/`loadInstalledEdition`/`loadActive` accept `NO_ROADS`), `apps/atlas/map-canvas.ts` (`showChoice`), `apps/atlas/context.ts`, `apps/atlas/view.ts` (status bar via `statusText`, releasing editions, blocking plans), `apps/atlas/directions-model.ts` (+ test), `apps/atlas/route-client.ts` (+ test), `apps/atlas/route-worker.ts`, `apps/atlas/stops.ts` (`editionMapName("none")`), `apps/atlas/script-service.ts`, `apps/atlas/wren.ts` (doc text), plus a regenerated `sdk/wren/generated/apps/atlas/**`
 
 **Interfaces:**
 - Consumes: `MapChoice`, `shownEdition`, `editionInEffect` and `statusText` (Task 2).
@@ -250,6 +259,11 @@ expect(dataLimitsLine("atlas-1992", false, { map: "year", year: 1992 })).toBe("1
 // route-client.test.ts
 test("releaseEdition posts a release, and a later plan re-sends the edition's data", ...);
 test("index and address on the road-less map ask the built-in edition", ...);
+// trip-open.test.ts (supersedes the Trips plan's fallback case)
+test("a 1992 trip on a desktop without the 1992 disc shows no roads, unedited", async () => {
+  // env.installed: only "base" and "atlas-2006"; open { map: "year", year: 1992, edition: "atlas-1992", mapEdition: "atlas-1992" }
+  // expect the engine asked to show "none", editionNote "Planned on the 1992 map — that disc is not installed here.", no document.set call
+});
 ```
 
 - [ ] **Step 2: Run** `bun test apps/atlas/directions-model.test.ts apps/atlas/route-client.test.ts`. Expected: FAIL.
@@ -324,9 +338,9 @@ test("a scaled slider's thumb sits at the scaled fraction and each mark paints a
   - Marks and labels are positioned from `sliderMarkGeometry`. Labels are measured by the DOM and placed with `placeLabels`.
 - **Fallback criterion (decided in this task, recorded in its commit message):** the step fails if, after Step 3, an existing unmarked slider differs by any pixel or in its accessibility snapshot, or the thumb does not sit on its snapped year after a drag, and the cause cannot be fixed within the task. Then revert Tasks 4 and 5's public `Slider` additions and build `Timeline` (`sdk/gui/internal/widgets/timeline.ts`, exported by the toolkit), a widget composed only of existing primitives: a `Box` track, mark boxes, a thumb `Box` and label `Text`s. It has the same `marks`/`scale`/`value`/`bindValue`/`onInput`/`onChangeEvent` API, `semantics({ role: "slider", valueNow, valueMin, valueMax })` and `focusStop()`, takes keys through the Task 4 `valueForKey` rules and the pointer through pointer capture, uses `slider-scale.ts` for its geometry, and adds no renderer kind. Its tests are the Task 4 tests retargeted, plus a `RecordingRenderer` test.
 
-- [ ] **Step 1: Take reference renders** from `origin/main` (`git worktree add $TMPDIR/pc-ref origin/main`, `python3 dev-server.py <port>` in each tree) of Atlas › Layers › Terrain opacity and one other existing slider (`grep -rn "new Slider(" apps | head` picks one). Save both PNGs and their accessibility snapshots.
+- [ ] **Step 1: Take reference renders** from `origin/main` (`git worktree add $TMPDIR/pc-ref origin/main`, `python3 dev-server.py <port>` in each tree) of Atlas › Layers › Terrain opacity, a vertical slider (Wrench's VSlider on a form) and a disabled slider (Wrench's Enabled = False). A wrapper is likeliest to break the last two. Save both PNGs and their accessibility snapshots.
 - [ ] **Step 2: Implement** the wrapper, position domain and marks layer.
-- [ ] **Step 3: Verify.** Run `bun run visual:shell:compare` (or a pixel diff with `scripts/visual/png-diff.mjs`) on both reference sliders: 0 differing pixels and identical snapshots. Then mount a test page slider with Task 4's three-segment scale and marks, via `agentOpen` on a Wrench sample or a scratch toolkit window. ArrowRight from 1992 gives 1993. A drag released over the 2000 mark gives 2000 with the thumb on the tick. PageUp skips hatched marks.
+- [ ] **Step 3: Verify.** Run `bun run visual:shell:compare` (or a pixel diff with `scripts/visual/png-diff.mjs`) on all three reference sliders: 0 differing pixels and identical snapshots. Then mount a test page slider with Task 4's three-segment scale and marks, via `agentOpen` on a Wrench sample or a scratch toolkit window. ArrowRight from 1992 gives 1993. A drag released over the 2000 mark gives 2000 with the thumb on the tick. PageUp skips hatched marks.
 - [ ] **Step 4: Run** `bun run lint && bun run format:check && bun run typecheck`. Expected: all pass.
 - [ ] **Step 5: Commit** — `feat(toolkit): DOM slider realizes marks and a piecewise scale`.
 
@@ -407,7 +421,7 @@ test("marks: installed solid, not installed hollow, gaps hatched, labels none", 
   4. The card: a `Frame` in `look("panel")` holding heading, cursor line, supports and size, an Install/Update ghost button, the unavailable line and the note.
 - Behavior:
   - `onInput` sets a local `cursor` signal, which drives the year label and the card.
-  - `onChangeEvent` (settle) commits: `ctx.mapChoice.set`, `setMapChoice`, `ctx.trip.edited(choiceLabel(c), "map")`, then `showChoice(c, { install: false })`.
+  - `onChangeEvent` (settle) commits: `ctx.mapChoice.set`, `setMapChoice`, `ctx.trip.edited(choiceLabel(prev, c), "map")`, then `showChoice(c, { install: false })`.
   - Install/Update runs `showChoice(c, { install: true })` (Update first runs `install(id)`), then refreshes the statuses.
   - The segmented control, slider, Play and Install are bound to `ctx.trip.editable`.
   - With `map !== "year"`, the slider row and year label are hidden, and the card describes Built-in or Detailed.
@@ -475,6 +489,7 @@ test("steps run in order, one at a time, each waiting the beat", ...); // fake t
 - [ ] **Step 2: Edit.** Each workflow keeps its other paths. Add a comment above `paths`: `# Not scripts/lib/iso-builder.ts: a shared ISO-tool change must never republish a disc on merge (owner, 2026-11-18).`
 - [ ] **Step 3: Run** `bun scripts/check-workflow-paths.mjs` and `bun run lint`. Expected: pass. Running `grep -rn "files/internal/iso-builder" CLAUDE.md .claude` prints nothing.
 - [ ] **Step 4: Commit** — `ci: shared ISO-tool changes no longer republish Omnia or Atlas Terrain`.
+- [ ] **Step 5: Close phase 0.** Write the session blog post (`session-blog-post` skill) on this branch, run all four gates (`bun run lint && bun run format:check && bun run typecheck && bun run test`), and open the phase 0 PR with before and after Layers screenshots (`gh pr create --attach`). It merges on its own (ruling 19). Phase 1 continues on a new branch from the merged `main`.
 
 ---
 
@@ -534,7 +549,9 @@ test("steps run in order, one at a time, each waiting the beat", ...); // fake t
 
   It refuses a root whose `volumeOf` names a volume that is not mounted (`statSync("/Volumes/<v>").dev === statSync("/").dev`, or a missing directory). The oracle fetches each `oracleSample` path from Census, sequentially, waiting 30 s × 2ⁿ between failed tries and at most 5 tries, with the existing polite user agent and the ZIP sniff. A sha256 equal to the manifest's sets `censusChecked`. A difference prints `STOP: <path> differs from Census (uchicago <sha>, census <sha>); <year> is unchecked until a human looks.` and exits 1, keeping the manifest's UChicago entry as fetched.
 
-- [ ] **Step 1: Capture a real listing.** Run `curl -s "https://datamirror.lib.uchicago.edu/api/files?prefix=tiger/TIGER2002/09_ct/"` (sequentially, once), trim it to its first 30 entries keeping its exact shape, and save it as `testdata/uchicago-listing.json`.
+- [ ] **Step 1: Capture two real listings**, one request at a time.
+  - The release root, `…/api/files?prefix=tiger/TIGER2002/`, saved as `testdata/uchicago-root.json`. It shows whether the API lists directories or recurses into every key. If it recurses, state directories are read from the first path segment of each key, and the root is listed per state prefix (`tiger/TIGER2002/0`, `tiger/TIGER2002/1`, …) so no single listing reaches `LISTING_CAP`. Write `stateDirs`'s input rule from what the response shows, and note it in `uchicago.ts`'s header.
+  - The CT state directory that listing names, saved as `testdata/uchicago-listing.json`, trimmed to its first 30 entries in their exact shape.
 - [ ] **Step 2: Write the failing tests.**
 
 ```ts
@@ -552,7 +569,7 @@ expect(() => parseManifest(manifestWith({ source: "uchicago" }), 2002)).not.toTh
 
 - [ ] **Step 3: Run** `bun test scripts/atlas/tiger/uchicago.test.ts scripts/atlas/tiger/sources.test.ts`. Expected: FAIL.
 - [ ] **Step 4: Implement.**
-- [ ] **Step 5: Run** the tests. Expected: PASS. Then do a live check: `bun scripts/atlas/tiger/mirror.mjs --year 2002 --states 09 --mirror /Volumes/mediaz/Data/GIS/tiger-sources`. Its manifest lists CT's counties with `source: "uchicago"`, and the oracle sets `censusChecked` on its samples. Repeat with the volume unmounted, or with `--mirror /Volumes/nope/x`: it is refused, and nothing is created.
+- [ ] **Step 5: Run** the tests. Expected: PASS. Then do a live check: `bun scripts/atlas/tiger/mirror.mjs --year <y> --states 09 --mirror /Volumes/mediaz/Data/GIS/tiger-sources` for each of 1999, 2002, 2003 and 2005 (Tasks 12, 14 and 15 need all four Middlesex zips). Each manifest lists CT's counties with `source: "uchicago"`, and the oracle sets `censusChecked` on its samples. Repeat with the volume unmounted, or with `--mirror /Volumes/nope/x`: it is refused, and nothing is created.
 - [ ] **Step 6: Run** the Task 10 pins (`compare-pin` after rebuilding CT 1992). Expected: `identical`, since the existing years' paths are untouched.
 - [ ] **Step 7: Commit** — `feat(atlas-build): mirror TIGER from UChicago R2 with a Census sha256 oracle`.
 
@@ -646,7 +663,7 @@ test("every 1999 layout field is in the 1999 dictionary, same columns", () => {
     const L = layoutFor(t, 1999), D = dictionary(1999).records[t]!;
     expect(L.length).toBe(D.length);
     for (const [name, f] of Object.entries(L.fields)) {
-      const d = D.fields.find((x) => x.name === DICTIONARY_NAME[name] ?? name); // DICTIONARY_NAME: reader name → dictionary name where they differ (e.g. COUSUBL ↔ the 1999 name)
+      const d = D.fields.find((x) => x.name === (DICTIONARY_NAME[name] ?? name)); // DICTIONARY_NAME: reader name → dictionary name where they differ (e.g. COUSUBL ↔ the 1999 name)
       expect(d, `${t}.${name} is not in the dictionary`).toBeDefined();
       expect([d!.begin, d!.end]).toEqual([f.begin, f.end]);
     }
@@ -730,6 +747,7 @@ The controller runs this by hand. It is not a subagent task.
 - [ ] **Step 2: Build nationally.** For each year, run `ATLAS_PROGRESS=$TMPDIR/atlas-<y>.log bun scripts/atlas/build-tiger-edition.mjs --year <y> --states all --mirror …`. Record the ISO size, sha256, wall time and peak RSS from `<iso>.json`.
 - [ ] **Step 3: Run** `sanity-report` over all seven national `<iso>.json` files (fetch the existing three from their channel `latest.json` digests, or from earlier local builds). Explain every `CHECK`.
 - [ ] **Step 4: Record and stop.** Put the sizes and checks in the PR body and the blog post. **Stop: publishing waits for the owner's go-ahead, edition by edition** (the subset rule). After a go-ahead, the publish is the workflow with `year=<y> source=uchicago publish=true`, or rclone from the local build per `disc-packages.md`, each first publish with `--no-check-dest`.
+- [ ] **Step 5: Open the phase 1 PR** with the blog post, the four gates green and timeline screenshots. It merges only after the owner publishes the four discs, or says to merge anyway (ruling 10).
 
 ---
 

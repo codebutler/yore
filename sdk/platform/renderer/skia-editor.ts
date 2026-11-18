@@ -5,7 +5,7 @@ import { EditorInputPending, EditorInputQueue } from "./editor-input-queue.ts";
 import { EditingNavigationCancelled } from "./editing-contract.ts";
 import type { EditingPointerRun } from "./editing-contract.ts";
 import { editorPointerHit } from "./editor-pointer-hit.ts";
-import { editorKey, type EditorKeyboardPlatform } from "./editor-key.ts";
+import { editorAltGr, editorKey, type EditorKeyboardPlatform } from "./editor-key.ts";
 import { EditorOffsetMap } from "./editor-offset-map.ts";
 import {
   SkiaEditorParagraphs,
@@ -61,13 +61,18 @@ const graphemes = new Intl.Segmenter();
 /** Whether a key types its character: one character (a key name such as
  *  "Enter" is longer), with no Ctrl or Meta (a command chord), and Alt only
  *  on a Mac (Option types a character there; elsewhere Alt+letter types
- *  nothing). */
+ *  nothing) — except AltGr, Ctrl+Alt off a Mac, which types `{ } [ ] \ @ |`
+ *  on many European layouts. */
 function typesText(
   key: string,
   modifiers: EventModifiers,
   platform: EditorKeyboardPlatform | undefined,
 ): boolean {
-  if (!key || modifiers.ctrl || modifiers.meta || (modifiers.alt && platform !== "mac"))
+  if (!key) return false;
+  if (
+    !editorAltGr(modifiers, platform) &&
+    (modifiers.ctrl || modifiers.meta || (modifiers.alt && platform !== "mac"))
+  )
     return false;
   const first = graphemes.segment(key)[Symbol.iterator]().next();
   return !first.done && first.value.segment === key;

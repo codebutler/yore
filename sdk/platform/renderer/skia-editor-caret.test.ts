@@ -112,6 +112,12 @@ test("a character typed while earlier input waits is left to the host's text, wh
   const none = { shift: false, alt: false, ctrl: false, meta: false };
   expect(editor.key("c", none).handled).toBe(false);
   editor.apply({ type: "text", text: "c" });
+  // AltGr (Ctrl+Alt off a Mac) types a character: "{" on a German or
+  // Hungarian keyboard is left to the host's text too.
+  expect(editor.key("{", { ...none, ctrl: true, alt: true }).handled).toBe(false);
+  editor.apply({ type: "text", text: "{" });
+  // Its arrow, a key name, is not typing: a Ctrl+Alt arrow stays claimed.
+  expect(editor.key("ArrowLeft", { ...none, ctrl: true, alt: true }).handled).toBe(true);
   expect(editor.key("a", { ...none, ctrl: true }).handled).toBe(true);
   expect(editor.key("q", { ...none, alt: true }).handled).toBe(true);
   expect(session.apply({ input: { type: "read" } }).document).toBe("ab");
@@ -119,5 +125,40 @@ test("a character typed while earlier input waits is left to the host's text, wh
   open();
   await gate;
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(session.apply({ input: { type: "read" } }).document).toBe("abc");
+  expect(session.apply({ input: { type: "read" } }).document).toBe("abc{");
+});
+
+test("a Mac's Ctrl+Alt is a chord while earlier input waits, not AltGr", async () => {
+  const text = new SkiaText(kit, { ui: face });
+  const session = new TextEditingSession("ab");
+  const editor = new SkiaEditorSurface(
+    kit,
+    text,
+    (request) => session.apply(request),
+    () => {},
+  );
+  editor.style = { family: "ui", size: 16, lineHeight: 1.4 };
+  editor.inset = { x: 0, y: 0 };
+  editor.keyboardPlatform = "mac";
+  editor.apply({ type: "select", anchor: 2, focus: 2 });
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  let held = true;
+  editor.dispatchInput(() => {
+    // oxlint-disable-next-line typescript/only-throw-error -- the queue's own suspension token
+    if (held) throw new EditorInputPending(gate);
+  });
+  const none = { shift: false, alt: false, ctrl: false, meta: false };
+  // "∑" is ⌃⌥W's key on a Mac: a chord, claimed (and edits nothing when its
+  // turn comes). Option alone still types.
+  expect(editor.key("∑", { ...none, ctrl: true, alt: true }).handled).toBe(true);
+  expect(editor.key("å", { ...none, alt: true }).handled).toBe(false);
+  editor.apply({ type: "text", text: "å" });
+  held = false;
+  open();
+  await gate;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(session.apply({ input: { type: "read" } }).document).toBe("abå");
 });

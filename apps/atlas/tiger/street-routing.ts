@@ -32,7 +32,7 @@ import {
   type TileChain,
   type TileReader,
 } from "./format.ts";
-import { STREET_BLOCK_SCALE } from "./graph-router.ts";
+import { streetTileCost } from "./graph-router.ts";
 import type { Feature } from "./names.ts";
 import { streetCm } from "./street-length.ts";
 import { type NamesBucket, type StreetStore, type TileGeometry } from "./streets.ts";
@@ -45,7 +45,7 @@ const BYTES_MEMO = 262_144;
 export const STREET_HOME_CACHE = 64;
 
 /**
- * And at most this many of their bytes (geometry block × STREET_BLOCK_SCALE),
+ * And at most this many of their bytes (`streetTileCost`),
  * as plan.ts's `TILE_CACHE_BYTES` bounds the (tx, ty) cache: 64 city tiles
  * held ~100 MB of decoded chains on the national disc (Task 18b).
  */
@@ -100,9 +100,13 @@ function chainPoints(g: TileGeometry, i: number): [number, number][] {
 }
 
 /** The routable chains homed in tile `index`, with each one's tile bbox. */
-async function homeChains(store: StreetStore, index: number): Promise<HomeChains> {
+async function homeChains(
+  store: StreetStore,
+  index: number,
+  geometry: (index: number) => Promise<TileGeometry>,
+): Promise<HomeChains> {
   const e = store.entry(index);
-  const [g, names] = await Promise.all([store.geometry(index), store.names(index)]);
+  const [g, names] = await Promise.all([geometry(index), store.names(index)]);
   const naming = bucketNamings(names.bucket);
   const list: TileChain[] = [];
   const slot: (TileChain | undefined)[] = [];
@@ -161,24 +165,24 @@ async function homeChains(store: StreetStore, index: number): Promise<HomeChains
 
 /** The routable chains homed in tile `index` (directory order), as `TileChain`s. */
 export async function routingChains(store: StreetStore, index: number): Promise<TileChain[]> {
-  return (await homeChains(store, index)).list;
+  return (await homeChains(store, index, (i) => store.geometry(i))).list;
 }
 
-/** A home tile's cost: its geometry block × STREET_BLOCK_SCALE (0 with no chain). */
+/** A home tile's cost: `streetTileCost` of its block and chains (0 with no chain). */
 function homeBytes(store: StreetStore, index: number): number {
   const e = store.entry(index);
-  return e.chains > 0 ? Math.round(e.length * STREET_BLOCK_SCALE) : 0;
+  return streetTileCost(e.length, e.chains);
 }
 
 /** One average chain of a home tile, by the same measure. */
 function chainBytes(store: StreetStore, index: number): number {
   const e = store.entry(index);
-  return e.chains > 0 ? Math.round((e.length * STREET_BLOCK_SCALE) / e.chains) : 0;
+  return e.chains > 0 ? Math.round(streetTileCost(e.length, e.chains) / e.chains) : 0;
 }
 
 /**
  * A street tile's cost against the budget and the tile cache: its geometry
- * block × `STREET_BLOCK_SCALE`, so a tile costs what its chains weigh (a
+ * block and chain count (`streetTileCost`), so a tile costs what its chains weigh (a
  * rural chain's many points cost more, as in local.bin).
  */
 export function streetTileBytes(store: StreetStore, tx: number, ty: number): number {
@@ -206,15 +210,19 @@ export function streetTileBytes(store: StreetStore, tx: number, ty: number): num
  * A `TileReader` over the store: `tile(tx, ty)` is every routable chain
  * whose bbox touches the tile (its own, its W/S/SW neighbours' that reach
  * it, its visitors), each once; `bytes(tx, ty)` is its home chain count ×
- * its geometry block × `STREET_BLOCK_SCALE`, or, for a tile with none, an estimate of the chains
+ * `streetTileCost` of its block and chains, or, for a tile with none, an estimate of the chains
  * reaching in (`streetTileBytes`), never 0 when some neighbour reaches it.
  * Home tiles' decoded chains are kept in an LRU of `cacheTiles` tiles and
  * `cacheBytes` of their bytes, so the tiles around a corner share one decode.
+ * Home geometry is read through `geometry`: pass the source's
+ * `geometryCache` so the stitching of a route's edge lines finds the tiles
+ * the search already decoded instead of inflating them again.
  */
 export function streetTileReader(
   store: StreetStore,
   cacheTiles: number = STREET_HOME_CACHE,
   cacheBytes: number = STREET_HOME_CACHE_BYTES,
+  geometry: (index: number) => Promise<TileGeometry> = (i) => store.geometry(i),
 ): TileReader {
   const cache = new Map<number, Promise<HomeChains>>();
   let held = 0;
@@ -229,7 +237,7 @@ export function streetTileReader(
       cache.set(index, have);
       return have;
     }
-    const p = homeChains(store, index);
+    const p = homeChains(store, index, geometry);
     cache.set(index, p);
     held += cost(index);
     // A failed read is forgotten, unless a newer read replaced it.
@@ -304,8 +312,9 @@ export function streetTileReader(
 
 /**
  * Home tiles' geometry, most recently used last (`size` of them): what
- * `stitchEdge` reads. Separate from the tile cache, which keeps (tx, ty)
- * results of routable chains.
+ * `stitchEdge` reads, and what `streetTileReader` decodes its home tiles
+ * from when given it, so stitching reuses the search's decodes. Separate
+ * from the tile cache, which keeps (tx, ty) results of routable chains.
  */
 export function geometryCache(
   store: StreetStore,

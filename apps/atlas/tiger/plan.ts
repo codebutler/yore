@@ -16,7 +16,7 @@
 // from its member chains; a pmtiles disc reads local.bin and graph-geom.bin.
 //
 // The budget is compressed local.bin bytes (`ROUTE_BYTE_BUDGET`; a street
-// tile counts its geometry block × `STREET_BLOCK_SCALE`): a leg
+// tile counts `streetTileCost` of its geometry block and chains): a leg
 // whose ellipse would read more is routed by main roads and listed in
 // `approximateLegs`; a leg the rings could not join within it fails with
 // `failure.reason` "budget" and the miles searched, while a stop whose piece
@@ -204,7 +204,13 @@ async function openStreetSource(
     format: "street",
     year: files.year,
     graph,
-    tiles: cachedTiles(streetTileReader(store), TILE_CACHE, counters),
+    // One geometry cache: the search decodes home tiles through it, and
+    // stitching a route's lines then finds them there.
+    tiles: cachedTiles(
+      streetTileReader(store, undefined, undefined, geometry),
+      TILE_CACHE,
+      counters,
+    ),
     line: (edge) => stitchEdge(store, graph, edge, geometry),
     homeTile: (id) => store.homeTile(id),
     places: JSON.parse(placesText) as PlacesFile,

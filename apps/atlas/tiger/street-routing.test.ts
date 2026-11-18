@@ -11,7 +11,7 @@ import { streetRoutingFixture } from "../../../scripts/atlas/tiger/street-fixtur
 import { atIndex, must } from "../must.ts";
 import { chainId, hilbertIndex } from "./codec.ts";
 import { tileKey, TILE_DEG, tileOfMicro, type TigerGraph, type TileChain } from "./format.ts";
-import { STREET_BLOCK_SCALE } from "./graph-router.ts";
+import { STREET_BLOCK_COST, STREET_CHAIN_COST, streetTileCost } from "./graph-router.ts";
 import type { Feature } from "./names.ts";
 import { cellMicro, streetCm } from "./street-length.ts";
 import {
@@ -97,16 +97,16 @@ describe("street tiles against local.bin, Middlesex", () => {
         expect(line).toEqual(must(street.builtLines.get(e), "line"));
     }, 120_000);
 
-  test("bytes is the geometry block × STREET_BLOCK_SCALE", async () => {
+  test("bytes is 3.58 × the geometry block + 16.4 × its chains", async () => {
     const { store, blockBytes } = await streetRoutingFixture(1992);
-    expect(STREET_BLOCK_SCALE).toBe(6.4);
+    expect([STREET_BLOCK_COST, STREET_CHAIN_COST]).toEqual([3.58, 16.4]);
     const r = streetTileReader(store);
     let present = 0;
     for (let k = 0; k < store.tiles; k++) {
       const e = store.entry(k);
       if (e.chains === 0) continue;
       present++;
-      const want = Math.round(e.length * STREET_BLOCK_SCALE);
+      const want = Math.round(e.length * 3.58 + e.chains * 16.4);
       expect(r.bytes(e.tx, e.ty)).toBe(want);
       expect(blockBytes.get(tileKey(e.tx, e.ty))).toBe(want);
     }
@@ -239,9 +239,9 @@ describe("streetTileReader on a hand-made store", () => {
     const { store } = await make();
     const r = streetTileReader(store);
     const home = store.entry(store.find(TX, TY));
-    expect(r.bytes(TX, TY)).toBe(Math.round(home.length * STREET_BLOCK_SCALE));
+    expect(r.bytes(TX, TY)).toBe(streetTileCost(home.length, home.chains));
     // One of the home tile's average chains.
-    const one = Math.round((home.length * STREET_BLOCK_SCALE) / home.chains);
+    const one = Math.round(streetTileCost(home.length, home.chains) / home.chains);
     expect(one).toBeGreaterThan(0);
     // Absent, reached through W's reach.
     expect(r.bytes(TX + 1, TY)).toBe(one);
@@ -382,6 +382,42 @@ describe("stitchEdge on a hand-made store", () => {
     // The loop walked backwards.
     const back = await stitchEdge(store, graph([[3, 1]], [c, c], idOf), 0, geo);
     expect(back).toEqual([...loop.pts].reverse());
+  });
+
+  test("stitching reuses the geometry the tile reader decoded through the same cache", async () => {
+    const { store, idOf } = await handStore([{ tx: TX, ty: TY, chains: [one, two, loop] }]);
+    let reads = 0;
+    const counted: StreetStore = {
+      ...store,
+      entry: (i) => store.entry(i),
+      find: (x, y) => store.find(x, y),
+      visitors: (i) => store.visitors(i),
+      homeTile: (id) => store.homeTile(id),
+      names: (i) => store.names(i),
+      geometryRun: (x, y) => store.geometryRun(x, y),
+      geometry: (i) => {
+        reads++;
+        return store.geometry(i);
+      },
+    };
+    const geo = geometryCache(counted);
+    const r = streetTileReader(counted, undefined, undefined, geo);
+    expect((await r.tile(TX, TY)).length).toBe(3);
+    expect(reads).toBe(1);
+    await stitchEdge(
+      counted,
+      graph(
+        [
+          [1, 0],
+          [2, 1],
+        ],
+        [a, c],
+        idOf,
+      ),
+      0,
+      geo,
+    );
+    expect(reads).toBe(1);
   });
 
   test("throws when members do not meet or the line misses its nodes", async () => {

@@ -4,7 +4,7 @@
 // `streetTileReader` and every graph edge's line through `stitchEdge`, so
 // tests and the oracle route on exactly what the app would. The budget is
 // the app's: `blockBytes` is the reader's `bytes(tx, ty)` (the tile's
-// geometry block × STREET_BLOCK_SCALE), never local.bin's measure.
+// `streetTileCost` of its geometry block and chains), never local.bin's.
 //
 // `streetRoutingFixture` is Middlesex County, CT built in memory through the
 // street pass (`memoryStreetDisc`); `decodeStreetRouting` serves any

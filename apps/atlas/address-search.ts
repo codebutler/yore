@@ -21,6 +21,7 @@
 
 import { atIndex, must } from "./must.ts";
 import type { AddressAnswer } from "./address-answer.ts";
+import { tigerEditionYear } from "./editions.ts";
 import { haversineMeters } from "./network.ts";
 import type { Hit } from "./search-index.ts";
 import { STATE_ABBR, STATE_FIPS } from "./states.ts";
@@ -46,9 +47,6 @@ const ADDRESS_EXTENT_DEG = 0.006;
 /** Hits this close with one label, town and ZIP are one address, metres. In
  *  Clinton, CT 1992, "100 Route 81" is filed on two adjacent chains 82 m apart. */
 export const SAME_PLACE_METERS = 150;
-
-/** The TIGER editions, by their year. */
-const TIGER_YEAR = /^atlas-(1992|2000|2006)$/;
 
 const FIPS_BY_ABBR: ReadonlyMap<string, string> = new Map(
   Object.entries(STATE_FIPS).flatMap(([fips, name]) => {
@@ -151,12 +149,12 @@ export async function searchAddress(
 ): Promise<AddressAnswer> {
   const t = (line: string): void => trace?.(line);
   if (!looksLikeAddress(query)) return { kind: "hits", hits: [] };
-  const yearText = TIGER_YEAR.exec(edition)?.[1];
-  if (!yearText) {
+  const editionYear = tigerEditionYear(edition);
+  if (editionYear === null) {
     t(`${edition}: not a TIGER edition`);
     return { kind: "needTiger" };
   }
-  const year = src?.year ?? Number(yearText);
+  const year = src?.year ?? editionYear;
   if (!src) {
     t(`${edition}: the disc has no address data`);
     return { kind: "noAddressData", year };

@@ -12,6 +12,7 @@ import {
 } from "./catalog.ts";
 import { ROAD_EDITIONS, TIGER_EDITIONS, tigerEditionYear } from "./editions.ts";
 import { manifest } from "./manifest.ts";
+import { searchAddress } from "./address-search.ts";
 
 describe("the edition catalog", () => {
   test("the catalog and the package registry agree, both ways", () => {
@@ -125,4 +126,21 @@ describe("the edition catalog", () => {
     ]);
     expect(tigerEditionYear("atlas-2000")).toBe(2000);
   });
+});
+
+test("every atlas-<year> package the manifest lists is a catalog edition", () => {
+  const years = manifest.packages.map((p) => p.id).filter((id) => /^atlas-\d{4}$/.test(id));
+  expect(years.sort()).toEqual(EDITIONS.map((e) => e.id).sort());
+});
+
+test("address search accepts every catalog TIGER edition and nothing else", async () => {
+  const noShard = (): Promise<never> => Promise.reject(new Error("no shard"));
+  const query = "100 Main St, Hartford, CT";
+  for (const id of TIGER_EDITIONS)
+    expect(await searchAddress(null, noShard, id, query)).toEqual({
+      kind: "noAddressData",
+      year: editionById(id)?.year ?? -1,
+    });
+  for (const id of ["base", "atlas-data", "atlas-1993"])
+    expect(await searchAddress(null, noShard, id, query)).toEqual({ kind: "needTiger" });
 });

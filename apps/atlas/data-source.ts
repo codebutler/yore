@@ -4,8 +4,8 @@
 //   • an optional "edition" disc (issue #288), when installed — a sharded,
 //     higher-resolution US map mounted read-only at /Discs/Atlas Data <name>.
 //     Editions are the throwback shelf: the Natural Earth "Detailed" disc plus
-//     the vintage TIGER/Line annual editions (1992 / 2000 / 2006). Each layer is
-//     a gzipped JSON shard (built by scripts/build-atlas-data-iso.mjs and
+//     the vintage TIGER/Line annual editions (the years are catalog.ts's
+//     EDITIONS). Each layer is a gzipped JSON shard (built by scripts/build-atlas-data-iso.mjs and
 //     scripts/atlas/build-tiger-edition.mjs); meta.json lists which layers exist.
 //
 // Every backing returns the SAME shape the renderer consumes, so the app is
@@ -67,20 +67,30 @@ export { CancelError };
 //     order is coarse→fine, and per layer type the renderer lets the finest
 //     loaded provider win (see draw() in index.js). `region` is descriptive
 //     metadata (labels), not a filter — geometry bounds itself.
-/** One Layers row: a road source (`group: "roads"`) or an overlay. */
-export interface LayerSource {
+/** A Layers road row: one of the mutually exclusive road sources. */
+export interface RoadSource {
   id: string;
+  group: "roads";
   label: string;
   sub: string;
-  group?: "roads";
   builtin?: true;
-  overlay?: boolean;
-  region?: string;
-  provides?: string[];
+  overlay?: never;
 }
+/** A Layers overlay row: a composable streamed layer. */
+export interface OverlaySource {
+  id: string;
+  overlay: true;
+  label: string;
+  sub: string;
+  region: string;
+  provides: string[];
+  group?: never;
+}
+/** One Layers row: a road source or an overlay. */
+export type LayerSource = RoadSource | OverlaySource;
 export const LAYER_SOURCES: LayerSource[] = [
   // The road rows come from the edition catalog (catalog.ts ROAD_ROWS).
-  ...ROAD_ROWS.map((r): LayerSource => ({ ...r, group: "roads" })),
+  ...ROAD_ROWS.map((r): RoadSource => ({ ...r, group: "roads" })),
   {
     id: "atlas-terrain",
     overlay: true,
@@ -98,8 +108,8 @@ export const LAYER_SOURCES: LayerSource[] = [
     provides: ["water", "rivers"],
   },
 ];
-export const ROAD_SOURCES = LAYER_SOURCES.filter((s) => s.group === "roads");
-export const OVERLAY_SOURCES = LAYER_SOURCES.filter((s) => s.overlay);
+export const ROAD_SOURCES = LAYER_SOURCES.filter((s): s is RoadSource => s.group === "roads");
+export const OVERLAY_SOURCES = LAYER_SOURCES.filter((s): s is OverlaySource => s.overlay === true);
 
 // Which edition is active, remembered across launches (restored only if the disc
 // is still installed). "base" = the vendored map.
@@ -346,7 +356,7 @@ async function attachOverlays(ds: AtlasDataset): Promise<AtlasDataset> {
     try {
       ds.overlays.push({
         id: o.id,
-        provides: o.provides ?? [],
+        provides: o.provides,
         src: await openOverlaySource(o.id),
       });
     } catch (err) {

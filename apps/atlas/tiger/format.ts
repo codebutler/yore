@@ -733,7 +733,7 @@ export async function tileReader(blob: Blob): Promise<TileReader> {
 const ADDRESS_HEADER = 16; // magic, version, count, directory bytes
 
 /** Fixed key order: an entry's JSON is deterministic. */
-function entryJson(e: AddressEntry): AddressEntry {
+export function entryJson(e: AddressEntry): AddressEntry {
   return {
     core: e.core,
     dirp: e.dirp,
@@ -751,7 +751,7 @@ function entryJson(e: AddressEntry): AddressEntry {
   };
 }
 
-function cmp(a: string, b: string): number {
+export function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
@@ -828,6 +828,12 @@ export function encodeAddressShard(entries: AddressEntry[], gzip: Gzip): Uint8Ar
 
 export interface AddressShard {
   lookup(core: string): Promise<AddressEntry[]>;
+  /**
+   * Every street core the shard indexes, sorted. The v1 shard keeps them in
+   * its directory; the v3 shard (address3.ts) does not, and its `cores()`
+   * throws rather than answer from a partial list.
+   */
+  cores(): string[];
 }
 
 /** Reads a shard's directory once; each core is one Blob slice. */
@@ -861,6 +867,7 @@ export async function addressShardReader(blob: Blob): Promise<AddressShard> {
   if (d !== dirBytes)
     throw new Error(`address shard: ${String(dirBytes - d)} bytes left in the directory`);
   return {
+    cores: () => [...cores],
     async lookup(core) {
       let lo = 0;
       let hi = count - 1;

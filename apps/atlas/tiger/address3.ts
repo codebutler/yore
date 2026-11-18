@@ -8,8 +8,10 @@
 //   directory   per block: uvarint core bytes, core UTF-8, uvarint block length
 //               (the block's FIRST core; a block's offset is the sum of the
 //               lengths before it, so the lengths must add up to the file's end)
-//   dictionary  three deflate-raw JSON arrays, each uvarint length + bytes:
-//               zips (strings), places ([place, cousub]), variants ([dirp, type, dirs])
+//   dictionary  deflate-raw sections, each uvarint length + bytes: three JSON arrays,
+//               zips (strings), places ([place, cousub]), variants ([dirp, type, dirs]),
+//               then EVERY core, sorted and prefix-compressed (count, then
+//               uvarint shared, uvarint suffix length, suffix) so cores() needs no block
 //   blocks      each deflate-raw; inflated: uvarint core groups, per group
 //               uvarint prefix bytes shared with the previous core of the block
 //               (0 for the first), uvarint suffix bytes + suffix, uvarint
@@ -84,9 +86,74 @@ function ranges(p: AddressPosting): PostingRange[] {
   return [...p.L, ...p.R];
 }
 
-/** Postings of one shard, filed one at a time; `finish` sorts, cuts and encodes. */
+/** A growable typed array: ranges and postings are kept as numbers, not objects. */
+class Column<T extends Float64Array | Uint32Array | Uint8Array> {
+  #make: (n: number) => T;
+  a: T;
+  constructor(make: (n: number) => T) {
+    this.#make = make;
+    this.a = make(1024);
+  }
+  set(i: number, v: number): void {
+    if (i >= this.a.length) {
+      const next = this.#make(Math.max(i + 1, this.a.length * 2));
+      next.set(this.a);
+      this.a = next;
+    }
+    this.a[i] = v;
+  }
+}
+
+/** Strings filed once, each given an id by first sight. */
+class Interner {
+  list: string[] = [];
+  #ids = new Map<string, number>();
+  id(key: string): number {
+    let v = this.#ids.get(key);
+    if (v === undefined) {
+      v = this.list.length;
+      this.list.push(key);
+      this.#ids.set(key, v);
+    }
+    return v;
+  }
+  /** Sorted by `cmp` of `order(key)`; rank[id] is the id's place. */
+  ranks(order: (key: string) => string): { sorted: string[]; rank: Uint32Array } {
+    const keyed = this.list.map((k, id) => ({ k, id, o: order(k) }));
+    keyed.sort((a, b) => cmp(a.o, b.o));
+    const rank = new Uint32Array(keyed.length);
+    keyed.forEach((x, r) => (rank[x.id] = r));
+    return { sorted: keyed.map((x) => x.k), rank };
+  }
+}
+
+const SEP = "\u0000";
+
+/**
+ * Postings of one shard, filed one at a time; `finish` sorts, cuts and
+ * encodes. A shard is a whole state (California ~4 M ranges), so nothing is
+ * held per posting but numbers: names are interned in `add`, a posting is a
+ * row of typed columns and its ranges are rows of others.
+ */
 export class AddressShard3Builder {
-  #postings: AddressPosting[] = [];
+  #cores = new Interner();
+  #zips = new Interner();
+  #places = new Interner(); // place SEP cousub
+  #variants = new Interner(); // dirp SEP type SEP dirs
+  // One row per posting.
+  #pCore = new Column((n) => new Uint32Array(n));
+  #pChain = new Column((n) => new Float64Array(n));
+  #pVariant = new Column((n) => new Uint32Array(n));
+  #pFirst = new Column((n) => new Float64Array(n)); // first range row
+  #pL = new Column((n) => new Uint32Array(n));
+  #pR = new Column((n) => new Uint32Array(n));
+  // One row per range.
+  #rFrom = new Column((n) => new Float64Array(n));
+  #rTo = new Column((n) => new Float64Array(n));
+  #rZip = new Column((n) => new Uint32Array(n));
+  #rPlace = new Column((n) => new Uint32Array(n));
+  #rImputed = new Column((n) => new Uint8Array(n));
+  #postings = 0;
   #count = 0;
 
   add(p: AddressPosting): void {
@@ -96,8 +163,21 @@ export class AddressShard3Builder {
       checkInt(r.from, "range from");
       checkInt(r.to, "range to");
     }
-    this.#postings.push({ ...p, L: p.L.map((r) => ({ ...r })), R: p.R.map((r) => ({ ...r })) });
-    this.#count += p.L.length + p.R.length;
+    const n = this.#postings++;
+    this.#pCore.set(n, this.#cores.id(p.core));
+    this.#pChain.set(n, p.chainId);
+    this.#pVariant.set(n, this.#variants.id([p.dirp, p.type, p.dirs].join(SEP)));
+    this.#pFirst.set(n, this.#count);
+    this.#pL.set(n, p.L.length);
+    this.#pR.set(n, p.R.length);
+    for (const r of ranges(p)) {
+      const k = this.#count++;
+      this.#rFrom.set(k, r.from);
+      this.#rTo.set(k, r.to);
+      this.#rZip.set(k, this.#zips.id(r.zip));
+      this.#rPlace.set(k, this.#places.id(r.place + SEP + r.cousub));
+      this.#rImputed.set(k, r.imputed ? 1 : 0);
+    }
   }
 
   /** Entries added (one per range). */
@@ -107,72 +187,87 @@ export class AddressShard3Builder {
 
   /** The shard's bytes; the builder is empty afterwards. */
   finish(deflate: Deflate): Uint8Array {
-    const postings = this.#postings;
-    this.#postings = [];
-    this.#count = 0;
+    const total = this.#postings;
+    const pCore = this.#pCore.a;
+    const pChain = this.#pChain.a;
+    const pVariant = this.#pVariant.a;
+    const pFirst = this.#pFirst.a;
+    const pL = this.#pL.a;
+    const pR = this.#pR.a;
+    const rFrom = this.#rFrom.a;
+    const rTo = this.#rTo.a;
+    const rZip = this.#rZip.a;
+    const rPlace = this.#rPlace.a;
+    const rImputed = this.#rImputed.a;
+    const coreIds = this.#cores;
+    const zipIds = this.#zips;
+    const placeIds = this.#places;
+    const variantIds = this.#variants;
+    const pair = (k: string): string[] => k.split(SEP);
+    const cores = coreIds.ranks((k) => k);
+    const zips = zipIds.ranks((k) => k);
+    // Sorted as v3's first encoder did: by the JSON text of each row.
+    const places = placeIds.ranks((k) => JSON.stringify(pair(k)));
+    const variants = variantIds.ranks((k) => JSON.stringify(pair(k)));
 
-    const dict = (keys: Set<string>): { list: string[]; id: Map<string, number> } => {
-      const list = [...keys].sort(cmp);
-      return { list, id: new Map(list.map((k, i) => [k, i])) };
+    const order = new Uint32Array(total);
+    for (let i = 0; i < total; i++) order[i] = i;
+    const tie = (a: number, b: number): number => {
+      const text = (i: number): string => {
+        const first = atIndex(pFirst, i);
+        const side = (from: number, n: number): unknown[] =>
+          Array.from({ length: n }, (_, k) => {
+            const r = first + from + k;
+            const place = pair(atIndex(placeIds.list, atIndex(rPlace, r)));
+            return {
+              from: atIndex(rFrom, r),
+              to: atIndex(rTo, r),
+              imputed: atIndex(rImputed, r) === 1,
+              zip: atIndex(zipIds.list, atIndex(rZip, r)),
+              place: place[0],
+              cousub: place[1],
+            };
+          });
+        return JSON.stringify([side(0, atIndex(pL, i)), side(atIndex(pL, i), atIndex(pR, i))]);
+      };
+      return cmp(text(a), text(b));
     };
-    const zipKeys = new Set<string>();
-    const placeKeys = new Set<string>();
-    const variantKeys = new Set<string>();
-    const placeKey = (r: PostingRange): string => JSON.stringify([r.place, r.cousub]);
-    const variantKey = (p: AddressPosting): string => JSON.stringify([p.dirp, p.type, p.dirs]);
-    for (const p of postings) {
-      variantKeys.add(variantKey(p));
-      for (const r of ranges(p)) {
-        zipKeys.add(r.zip);
-        placeKeys.add(placeKey(r));
-      }
-    }
-    const zips = dict(zipKeys);
-    const places = dict(placeKeys);
-    const variants = dict(variantKeys);
-    const idOf = (d: { id: Map<string, number> }, k: string): number => {
-      const v = d.id.get(k);
-      if (v === undefined) throw new Error(`${WHAT}: dictionary lacks ${k}`);
-      return v;
-    };
-
-    const keyed = postings.map((p) => ({
-      p,
-      variant: idOf(variants, variantKey(p)),
-      tie: JSON.stringify([p.L, p.R]),
-    }));
-    keyed.sort(
+    order.sort(
       (a, b) =>
-        cmp(a.p.core, b.p.core) ||
-        a.p.chainId - b.p.chainId ||
-        a.variant - b.variant ||
-        cmp(a.tie, b.tie),
+        atIndex(cores.rank, atIndex(pCore, a)) - atIndex(cores.rank, atIndex(pCore, b)) ||
+        atIndex(pChain, a) - atIndex(pChain, b) ||
+        atIndex(variants.rank, atIndex(pVariant, a)) -
+          atIndex(variants.rank, atIndex(pVariant, b)) ||
+        tie(a, b),
     );
 
-    const encodePosting = (p: AddressPosting, variant: number, prevChain: number): Uint8Array => {
+    const encodePosting = (i: number, prevChain: number): Uint8Array => {
       const w = new ByteWriter();
-      w.uvarint(p.chainId - prevChain);
-      w.u8(
-        (p.L.length > 0 ? 1 : 0) |
-          (p.R.length > 0 ? 2 : 0) |
-          (p.L.length > 1 ? 4 : 0) |
-          (p.R.length > 1 ? 8 : 0),
-      );
-      w.uvarint(variant);
-      if (p.L.length > 1) w.uvarint(p.L.length - 2);
-      if (p.R.length > 1) w.uvarint(p.R.length - 2);
+      const nl = atIndex(pL, i);
+      const nr = atIndex(pR, i);
+      w.uvarint(atIndex(pChain, i) - prevChain);
+      w.u8((nl > 0 ? 1 : 0) | (nr > 0 ? 2 : 0) | (nl > 1 ? 4 : 0) | (nr > 1 ? 8 : 0));
+      w.uvarint(atIndex(variants.rank, atIndex(pVariant, i)));
+      if (nl > 1) w.uvarint(nl - 2);
+      if (nr > 1) w.uvarint(nr - 2);
       let prevFrom = 0;
       let prevZip = 0;
       let prevPlace = 0;
-      for (const r of ranges(p)) {
-        w.svarint(r.from - prevFrom);
-        w.svarint(r.to - r.from);
-        const zip = idOf(zips, r.zip);
-        const place = idOf(places, placeKey(r));
-        w.u8((r.imputed ? 1 : 0) | (zip !== prevZip ? 2 : 0) | (place !== prevPlace ? 4 : 0));
+      for (let k = 0; k < nl + nr; k++) {
+        const r = atIndex(pFirst, i) + k;
+        const from = atIndex(rFrom, r);
+        w.svarint(from - prevFrom);
+        w.svarint(atIndex(rTo, r) - from);
+        const zip = atIndex(zips.rank, atIndex(rZip, r));
+        const place = atIndex(places.rank, atIndex(rPlace, r));
+        w.u8(
+          (atIndex(rImputed, r) === 1 ? 1 : 0) |
+            (zip !== prevZip ? 2 : 0) |
+            (place !== prevPlace ? 4 : 0),
+        );
         if (zip !== prevZip) w.uvarint(zip);
         if (place !== prevPlace) w.uvarint(place);
-        prevFrom = r.from;
+        prevFrom = from;
         prevZip = zip;
         prevPlace = place;
       }
@@ -195,12 +290,9 @@ export class AddressShard3Builder {
       let prev: Uint8Array = new Uint8Array(0);
       for (const g of groups) {
         const name = utf8.encode(g.core);
-        let shared = 0;
-        const max = Math.min(prev.length, name.length);
-        while (shared < max && prev[shared] === name[shared]) shared++;
-        w.uvarint(shared)
-          .uvarint(name.length - shared)
-          .bytes(name.subarray(shared));
+        w.uvarint(sharedPrefix(prev, name))
+          .uvarint(name.length - sharedPrefix(prev, name))
+          .bytes(name.subarray(sharedPrefix(prev, name)));
         w.uvarint(g.chunks.length);
         for (const c of g.chunks) w.bytes(c);
         prev = name;
@@ -209,19 +301,21 @@ export class AddressShard3Builder {
       groups = [];
       size = 0;
     };
-    for (const k of keyed) {
+    for (const i of order) {
+      const core = atIndex(coreIds.list, atIndex(pCore, i));
       let g = groups.at(-1);
-      if (g?.core !== k.p.core) {
-        g = { core: k.p.core, chunks: [], prevChain: 0 };
+      if (g?.core !== core) {
+        g = { core, chunks: [], prevChain: 0 };
         groups.push(g);
       }
-      const bytes = encodePosting(k.p, k.variant, g.prevChain);
+      const bytes = encodePosting(i, g.prevChain);
       g.chunks.push(bytes);
-      g.prevChain = k.p.chainId;
+      g.prevChain = atIndex(pChain, i);
       size += bytes.length;
       if (size > ADDRESS_BLOCK_BYTES) seal();
     }
     seal();
+    this.#reset();
 
     const dir = new ByteWriter();
     for (const b of blocks) {
@@ -230,15 +324,25 @@ export class AddressShard3Builder {
     }
     const dirBytes = dir.finish();
     const dictW = new ByteWriter();
-    const rows: unknown[][] = [
-      zips.list,
-      places.list.map((k) => JSON.parse(k) as unknown),
-      variants.list.map((k) => JSON.parse(k) as unknown),
-    ];
+    const rows: unknown[][] = [zips.sorted, places.sorted.map(pair), variants.sorted.map(pair)];
     for (const rowsOf of rows) {
       const packed = deflate(utf8.encode(JSON.stringify(rowsOf)));
       dictW.uvarint(packed.length).bytes(packed);
     }
+    // Every core, prefix-compressed: a v3 shard lists its cores without a block read.
+    const coreW = new ByteWriter().uvarint(cores.sorted.length);
+    let prevCore: Uint8Array = new Uint8Array(0);
+    for (const c of cores.sorted) {
+      const name = utf8.encode(c);
+      const shared = sharedPrefix(prevCore, name);
+      coreW
+        .uvarint(shared)
+        .uvarint(name.length - shared)
+        .bytes(name.subarray(shared));
+      prevCore = name;
+    }
+    const packedCores = deflate(coreW.finish());
+    dictW.uvarint(packedCores.length).bytes(packedCores);
     const dictBytes = dictW.finish();
 
     const head = new Uint8Array(FIXED);
@@ -251,12 +355,41 @@ export class AddressShard3Builder {
     for (const b of blocks) out.bytes(b.bytes);
     return out.finish();
   }
+
+  #reset(): void {
+    const fresh = new AddressShard3Builder();
+    this.#cores = fresh.#cores;
+    this.#zips = fresh.#zips;
+    this.#places = fresh.#places;
+    this.#variants = fresh.#variants;
+    this.#pCore = fresh.#pCore;
+    this.#pChain = fresh.#pChain;
+    this.#pVariant = fresh.#pVariant;
+    this.#pFirst = fresh.#pFirst;
+    this.#pL = fresh.#pL;
+    this.#pR = fresh.#pR;
+    this.#rFrom = fresh.#rFrom;
+    this.#rTo = fresh.#rTo;
+    this.#rZip = fresh.#rZip;
+    this.#rPlace = fresh.#rPlace;
+    this.#rImputed = fresh.#rImputed;
+    this.#postings = 0;
+    this.#count = 0;
+  }
+}
+
+function sharedPrefix(a: Uint8Array, b: Uint8Array): number {
+  let n = 0;
+  const max = Math.min(a.length, b.length);
+  while (n < max && a[n] === b[n]) n++;
+  return n;
 }
 
 interface Dictionaries {
   zips: string[];
   places: [string, string][];
   variants: [string, string, string][];
+  cores: string[];
 }
 
 function strings(v: unknown, arity: number, what: string): string[][] {
@@ -285,12 +418,43 @@ async function readDictionaries(section: Uint8Array): Promise<Dictionaries> {
       throw new Error(`${what}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
     }
   }
+  const cores = readCoreList(await inflateNamed(r.bytes(r.uvarint()), `${WHAT}: core list`));
   if (!r.done) throw new Error(`${WHAT}: bytes left after the dictionaries`);
   return {
     zips: strings(parts[0], 0, `${WHAT}: zip dictionary`).map((x) => atIndex(x, 0)),
     places: strings(parts[1], 2, `${WHAT}: place dictionary`) as [string, string][],
     variants: strings(parts[2], 3, `${WHAT}: variant dictionary`) as [string, string, string][],
+    cores,
   };
+}
+
+function readCoreList(bytes: Uint8Array): string[] {
+  const what = `${WHAT}: core list`;
+  const r = new ByteReader(bytes, what);
+  const n = r.uvarint();
+  if (n > bytes.length) throw new Error(`${what}: bad count ${String(n)}`);
+  const out: string[] = [];
+  let prev: Uint8Array = new Uint8Array(0);
+  for (let i = 0; i < n; i++) {
+    const shared = r.uvarint();
+    if (shared > prev.length) throw new Error(`${what}: bad shared prefix ${String(shared)}`);
+    const suffix = r.bytes(r.uvarint());
+    const name = new Uint8Array(shared + suffix.length);
+    name.set(prev.subarray(0, shared));
+    name.set(suffix, shared);
+    let text: string;
+    try {
+      text = fromUtf8.decode(name);
+    } catch (e) {
+      throw new Error(`${what}: a core is not UTF-8`, { cause: e });
+    }
+    if (i > 0 && cmp(atIndex(out, i - 1), text) >= 0)
+      throw new Error(`${what}: cores are out of order at ${text}`);
+    out.push(text);
+    prev = name;
+  }
+  if (!r.done) throw new Error(`${what}: bytes left`);
+  return out;
 }
 
 /** A block's postings for `core`, as entries before ordering. */
@@ -397,6 +561,17 @@ function decodeBlock(
   return out;
 }
 
+function hasCore(cores: string[], core: string): boolean {
+  let lo = 0;
+  let hi = cores.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cmp(atIndex(cores, mid), core) < 0) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < cores.length && cores[lo] === core;
+}
+
 async function readV3(
   blob: Blob,
   homeTile: (chainId: number) => [number, number],
@@ -440,10 +615,9 @@ async function readV3(
   const dicts = await readDictionaries(section.subarray(dirLen));
 
   return {
-    cores() {
-      throw new Error(`${WHAT}: a v3 shard lists no cores (only each block's first)`);
-    },
+    cores: () => [...dicts.cores],
     async lookup(core) {
+      if (!hasCore(dicts.cores, core)) return [];
       // Blocks that may hold `core`: from the last one starting before it
       // (or the first starting at it) through the last starting at or before it.
       let lo = 0;

@@ -164,6 +164,20 @@ describe("address shard v3", () => {
     expect(await shard.lookup("ZZZ")).toEqual([]);
   });
 
+  test("cores() lists every core, sorted, synchronously, including cores spread over blocks", async () => {
+    const ps = Array.from({ length: 3000 }, (_, i) =>
+      posting({ core: `S${String(i % 700).padStart(4, "0")}`, chainId: i }),
+    );
+    const bytes = build(ps);
+    expect(new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true)).toBeGreaterThan(2);
+    const shard = await openAddressShard(blobOf(bytes), home);
+    const want = [...new Set(ps.map((p) => p.core))].sort();
+    expect(shard.cores()).toEqual(want);
+    for (const c of want.filter((_, i) => i % 50 === 0))
+      expect((await shard.lookup(c)).length).toBe(ps.filter((p) => p.core === c).length);
+    expect((await openAddressShard(blobOf(build([])), home)).cores()).toEqual([]);
+  });
+
   test("an empty shard opens and answers []", async () => {
     const shard = await openAddressShard(blobOf(build([])), home);
     expect(await shard.lookup("MAIN")).toEqual([]);
@@ -235,9 +249,10 @@ describe("address shard v3", () => {
     });
 
     test("a truncated block throws naming the core", async () => {
-      // Blocks (not the JSON dictionaries, which start with "[") lose their last bytes.
+      // The builder deflates its one block first; that call loses its last bytes.
+      let calls = 0;
       const clipped = (b: Uint8Array): Uint8Array =>
-        deflate(b[0] === 0x5b ? b : b.subarray(0, b.length - 2));
+        deflate(calls++ === 0 ? b.subarray(0, b.length - 2) : b);
       const b = new AddressShard3Builder();
       b.add(posting());
       const shard = await openAddressShard(blobOf(b.finish(clipped)), home);
@@ -251,9 +266,13 @@ describe("address shard v3", () => {
       await rejects(shard.lookup("OAK"), /address shard: OAK block/);
     });
 
-    test("a v3 shard has no cores() list", async () => {
-      const shard = await openAddressShard(blobOf(good), home);
-      expect(() => shard.cores()).toThrow(/address shard/);
+    test("a corrupt core list is refused at open, naming it", async () => {
+      // Deflate calls: the block, three dictionaries, then the core list (last).
+      let calls = 0;
+      const b = new AddressShard3Builder();
+      b.add(posting());
+      const bad = b.finish((x) => deflate(++calls === 5 ? x.subarray(0, x.length - 1) : x));
+      await rejects(openAddressShard(blobOf(bad), home), /address shard: core list/);
     });
   });
 });

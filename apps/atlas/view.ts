@@ -55,7 +55,8 @@ import { loadAppModule } from "../../sdk/system/apps.ts";
 import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import type { RouteOptions } from "./router.ts";
 import { describePlace } from "./nearest.ts";
-import { ROAD_SOURCES, discMeta, editionData, getActiveEditionId } from "./data-source.ts";
+import { ROAD_SOURCES, discMeta, editionData, getMapChoice } from "./data-source.ts";
+import type { MapChoice } from "./map-choice.ts";
 import { batch, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
@@ -520,6 +521,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     },
   };
   const installed = deps.installed ?? new Set(["base"]);
+  /** The map the trip is planned on (the trip's `map`/`year`); a new trip
+   *  starts on the user's own choice. */
+  const mapChoice: Signal<MapChoice> = signal(getMapChoice());
   const tripDebug = storage.getBool("yore.atlas.tripDebug");
   const trip: TripBinding = (tripRef = bindTrip(
     deps.document ?? memoryTrip(),
@@ -530,12 +534,12 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       options,
       settings: directions.trip,
       edition: state.edition,
+      mapChoice,
     },
     {
       // What is on the map now is installed too (a disc Layers installed).
       installed: (id) => installed.has(id) || id === untrack(() => state.edition.get()),
-      activeEdition: getActiveEditionId,
-      defaults: () => ({ settings: loadTrip(tripStore), edition: getActiveEditionId() }),
+      defaults: () => ({ settings: loadTrip(tripStore), map: getMapChoice() }),
       stopsApplied: () => {
         showStopsRoute();
       },
@@ -599,6 +603,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     index,
     ensureIndex,
     edition: state.edition,
+    mapChoice,
     editionRouting,
     recheckEditionRouting,
     layers,

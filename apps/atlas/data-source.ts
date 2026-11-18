@@ -28,6 +28,13 @@ import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { hasDirectionsData } from "./layers.ts";
 import { tigerMeta, type TigerMeta } from "./editions.ts";
 import { ROAD_ROWS } from "./catalog.ts";
+import {
+  choiceFromEdition,
+  defaultChoice,
+  editionInEffect,
+  parseChoice,
+  type MapChoice,
+} from "./map-choice.ts";
 import type { EditionData } from "./route-client.ts";
 import { parse } from "../../sdk/std/json.ts";
 import {
@@ -111,14 +118,31 @@ export const LAYER_SOURCES: LayerSource[] = [
 export const ROAD_SOURCES = LAYER_SOURCES.filter((s): s is RoadSource => s.group === "roads");
 export const OVERLAY_SOURCES = LAYER_SOURCES.filter((s): s is OverlaySource => s.overlay === true);
 
-// Which edition is active, remembered across launches (restored only if the disc
-// is still installed). "base" = the vendored map.
-const ACTIVE_KEY = "yore.atlas.edition";
-export function getActiveEditionId() {
-  return readSetting(ACTIVE_KEY) || "base";
+// The user's map choice, remembered across launches as JSON. The legacy
+// `yore.atlas.edition` (an edition id) is read as a fallback and never written.
+const MAP_KEY = "yore.atlas.map";
+const LEGACY_EDITION_KEY = "yore.atlas.edition";
+
+/** The user's map choice: the pref, else the legacy edition pref read as a
+ *  choice, else the default. */
+export function getMapChoice(): MapChoice {
+  const raw = readSetting(MAP_KEY);
+  if (raw) {
+    try {
+      const choice = parseChoice(JSON.parse(raw));
+      if (choice) return choice;
+    } catch {
+      /* a damaged pref: fall through */
+    }
+  }
+  const legacy = readSetting(LEGACY_EDITION_KEY);
+  if (legacy) return choiceFromEdition(legacy, defaultChoice().year);
+  return defaultChoice();
 }
-function setActiveEditionId(id: string) {
-  writeSetting(ACTIVE_KEY, id);
+
+/** Remembers the user's map choice (their pick in Layers). */
+export function setMapChoice(c: MapChoice): void {
+  writeSetting(MAP_KEY, JSON.stringify({ map: c.map, year: c.year }));
 }
 
 const isoPathOf = (id: string) => `/Home/Library/Discs/${id}.iso`;
@@ -384,12 +408,12 @@ export function disableOverlay(id: string) {
 
 /**
  * Load the dataset for the active edition on launch, WITHOUT triggering any
- * install: the remembered edition if its disc is still installed (instant,
+ * install: the remembered choice's edition if its disc is still installed (instant,
  * offline mount), else the base map. A corrupt/unreadable disc also falls back.
  * The terrain overlay is attached if the user previously enabled it.
  */
 export async function loadActive() {
-  const id = getActiveEditionId();
+  const id = editionInEffect(getMapChoice()) ?? "base";
   let ds;
   if (id !== "base" && (await editionInstalled(id))) {
     try {
@@ -440,16 +464,12 @@ export async function loadInstalledEdition(id: string) {
 
 /**
  * Switch to an edition from the Layers panel: "base" loads the vendored map; any other
- * id installs the disc on demand (Setup wizard) if needed, mounts it, loads it,
- * and remembers the choice. Rejects with CancelError if the user cancels.
+ * id installs the disc on demand (Setup wizard) if needed, mounts it and loads it.
+ * Remembers nothing (the caller saves the map choice). Rejects with CancelError
+ * if the user cancels.
  */
 export async function loadEdition(id: string) {
-  if (id === "base") {
-    setActiveEditionId("base");
-    return attachOverlays(await loadBase());
-  }
+  if (id === "base") return attachOverlays(await loadBase());
   const base = await ensureDisc(id);
-  const ds = await loadFromDisc(base, id);
-  setActiveEditionId(id); // only persisted once the install/mount succeeded
-  return attachOverlays(ds);
+  return attachOverlays(await loadFromDisc(base, id));
 }

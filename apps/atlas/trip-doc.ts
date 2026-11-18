@@ -1,7 +1,7 @@
 // The binding between one trip document and one Atlas window's models.
 //
 // A user edit (a stop, a pin, an annotation, a measurement, a saved view, the route options,
-// Trip Settings, the edition) is one labelled `set` that replaces only the
+// Trip Settings, the map) is one labelled `set` that replaces only the
 // keys it owns (plus `view`); everything else goes out as it came in. A value
 // that comes from elsewhere — the file as it opens, Undo, Revert, a peer — is
 // applied to the models with no `set` at all: pan and zoom, re-resolving
@@ -12,6 +12,9 @@ import type { JsonValue } from "../../sdk/std/json-value.ts";
 import type { DocumentKindSpec } from "../../sdk/lib/documents.ts";
 import { computed, signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { copyAnnotation } from "./annotations.ts";
+import { NO_ROADS } from "./catalog.ts";
+import { isRoadEdition } from "./editions.ts";
+import { defaultChoice, editionInEffect, shownEdition, type MapChoice } from "./map-choice.ts";
 import type { AtlasEngine } from "./map-canvas.ts";
 import type { RouteOptions } from "./router.ts";
 import { editionMapName, type StopSource, type StopsModel } from "./stops.ts";
@@ -74,16 +77,17 @@ export interface TripModels {
   >;
   options: Signal<RouteOptions>;
   settings: Signal<TripSettings>;
+  /** The road edition on the map (what is shown). */
   edition: Signal<string>;
+  /** The map the trip is planned on: the trip's `map` and `year`. */
+  mapChoice: Signal<MapChoice>;
 }
 
 export interface TripEnv {
   /** Whether an edition's disc is installed and current ("base" always is). */
   installed(edition: string): boolean;
-  /** The user's own edition (their last pick in Layers). */
-  activeEdition(): string;
   /** What a key the trip lacks reads as. */
-  defaults(): { settings: TripSettings; edition: string };
+  defaults(): { settings: TripSettings; map: MapChoice };
   /** An incoming value (Undo, Redo, Revert, a peer — not the open)
    *  replaced the stops: the window shows their route, or none. */
   stopsApplied?(): void;
@@ -97,8 +101,9 @@ export interface TripBinding {
   /** "Planned on the 1992 map — shown on the built-in map.", or null. */
   editionNote: ReadSignal<string | null>;
   /** A user edit the models do not report themselves (route options, Trip
-   *  Settings, the edition): writes its part of the trip as one step. */
-  edited(label: string, part: "options" | "settings" | "edition"): void;
+   *  Settings, the map choice in `mapChoice`): writes its part of the trip
+   *  as one step. */
+  edited(label: string, part: "options" | "settings" | "map"): void;
   /** Replaces the stops with a link's (round trip off) as ONE "Route from
    *  Link" edit, then looks the places up; false when the trip is read only.
    *  The window plans the route (a plan never writes). */
@@ -116,8 +121,18 @@ export function incomingRefusal(err: unknown): string {
   return `${why} This window shows the trip as it was before.`;
 }
 
-/** The note when the trip's edition is not the one shown. */
-export function editionNoteText(planned: string, shown: string): string {
+/**
+ * The note when the map shown is not the trip's edition, or null when it is.
+ * `planned` is the trip's edition in effect ("base" when a year has none);
+ * `shown` is what the map draws (NO_ROADS for no roads).
+ */
+export function editionNoteText(planned: string, shown: string): string | null {
+  if (planned === shown) return null;
+  if (shown === NO_ROADS) {
+    // A year with no edition in effect has nothing to be planned on.
+    if (planned === "base" || !isRoadEdition(planned)) return null;
+    return `Planned on the ${editionMapName(planned)} map — that disc is not installed here.`;
+  }
   return `Planned on the ${editionMapName(planned)} map — shown on the ${editionMapName(shown)} map.`;
 }
 
@@ -144,7 +159,7 @@ export type TripPart =
   | "stops"
   | "options"
   | "settings"
-  | "edition"
+  | "map"
   | "views"
   | "pins"
   | "annotations"
@@ -154,7 +169,7 @@ const PART_KEYS: Record<TripPart, readonly string[] | { prefix: string }> = {
   stops: ["stops", "roundTrip"],
   options: ["options"],
   settings: ["settings"],
-  edition: ["edition"],
+  map: ["map", "year", "edition", "mapEdition"],
   views: ["views"],
   pins: { prefix: "pin:" },
   annotations: { prefix: "note:" },
@@ -189,8 +204,10 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
   let pins: TripPin[] = [];
   let annotations: Annotation[] = [];
   let measures: Measure[] = [];
-  /** The edition the trip names (kept when another is shown). */
-  let tripEdition = env.defaults().edition;
+  /** The map the trip names (kept when another is shown). */
+  let tripMap: MapChoice = env.defaults().map;
+  /** The edition the trip is planned on: its map's edition in effect. */
+  const plannedEdition = (): string => editionInEffect(tripMap) ?? "base";
   let ticket = 0;
   let first = true;
   /** An incoming value replaced the stops and the window has not heard it
@@ -209,7 +226,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
       return;
     }
     const encoded = encodeTrip({
-      edition: tripEdition,
+      map: tripMap,
       stops: stops.snapshot(),
       roundTrip: untrack(() => stops.roundTrip.get()),
       options: { ...untrack(() => models.options.get()) },
@@ -225,7 +242,8 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     if (!("format" in next)) {
       next.format = encodedField(encoded, "format");
       next.version = encodedField(encoded, "version");
-      if (!("edition" in next)) next.edition = encodedField(encoded, "edition");
+      if (!("edition" in next) && !("map" in next))
+        for (const k of PART_KEYS.map as readonly string[]) next[k] = encodedField(encoded, k);
     }
     const keys = PART_KEYS[part];
     if ("prefix" in keys) {
@@ -300,7 +318,8 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     // read as pending (the window plans once they settle). It is owed until
     // then, even past a newer edition change that supersedes this one.
     if (stopsLoaded && !opening) owedStops = true;
-    if (opening || has("edition")) showTripEdition(trip, restore);
+    const mapChanged = has("map") || has("year") || has("edition") || has("mapEdition");
+    if (opening || mapChanged) showTripEdition(trip, restore);
     else {
       if (stopsLoaded) reresolveStale(untrack(() => models.edition.get()));
       payStops();
@@ -320,16 +339,18 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     stops.reresolve(onMap);
   };
 
-  /** Shows the trip's edition when its disc is here, else the fallback
-   *  (never installing), then re-resolves the stops planned on another. */
+  /** Shows the trip's map: its edition in effect when that disc is here,
+   *  else the latest older one installed (never installing), then
+   *  re-resolves the stops planned on another. */
   const showTripEdition = (trip: Trip, restore: Trip["view"]): void => {
-    tripEdition = trip.edition;
-    const active = env.activeEdition();
-    const shown = env.installed(trip.edition)
-      ? trip.edition
-      : env.installed(active)
-        ? active
-        : "base";
+    tripMap = trip.map;
+    if (JSON.stringify(untrack(() => models.mapChoice.get())) !== JSON.stringify(trip.map))
+      models.mapChoice.set({ ...trip.map });
+    const planned = plannedEdition();
+    // The road-less map is not drawn yet: until it is, a year with nothing
+    // installed at or before it shows the built-in map (and says so).
+    const choice = shownEdition(trip.map, (id) => env.installed(id));
+    const shown = choice === NO_ROADS ? "base" : choice;
     const mine = ++ticket;
     void engine
       .showEdition(shown)
@@ -338,8 +359,8 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         if (disposed || mine !== ticket) return;
         if (ok && untrack(() => models.edition.get()) !== shown) models.edition.set(shown);
         const onMap = untrack(() => models.edition.get());
-        editionNote.set(onMap === tripEdition ? null : editionNoteText(tripEdition, onMap));
-        if (onMap !== trip.edition) dbg("edition", trip.edition, "→", onMap);
+        editionNote.set(editionNoteText(planned, onMap));
+        if (onMap !== planned) dbg("edition", planned, "→", onMap);
         if (restore) engine.restoreView(restore);
         reresolveStale(onMap);
         payStops();
@@ -408,16 +429,21 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
     edited(label, part) {
       if (applying || disposed) return;
       // Read only (a peer before its host): nothing is written, and the
-      // trip's own edition and note stay what the document says.
+      // trip's own map and note stay what the document says.
       if (!canEdit()) {
         dbg("skipped write (read only)", label);
         return;
       }
-      if (part === "edition") {
-        // The user put another edition on the map (Layers): it is the trip's.
+      if (part === "map") {
+        // The user chose another map (Layers): it is the trip's.
         ticket++;
-        tripEdition = untrack(() => models.edition.get());
-        editionNote.set(null);
+        tripMap = { ...untrack(() => models.mapChoice.get()) };
+        editionNote.set(
+          editionNoteText(
+            plannedEdition(),
+            untrack(() => models.edition.get()),
+          ),
+        );
         // A superseded incoming value's stops are still owed to the window.
         payStops();
       }
@@ -495,7 +521,7 @@ export function withLegacyItems(
 ): JsonValue {
   const next = asObject(value);
   const encoded = encodeTrip({
-    ...emptyTrip(DEFAULT_TRIP, ""),
+    ...emptyTrip(DEFAULT_TRIP, defaultChoice()),
     pins: legacy.pins,
     views: legacy.views,
     view,

@@ -6,6 +6,7 @@ import type { DockLayout, Signal, Window } from "../../sdk/gui/toolkit.ts";
 import type { ReadSignal } from "../../sdk/std/signal.ts";
 import type { Directions } from "./directions-model.ts";
 import type { LayerVisibility } from "./layers.ts";
+import type { MapChoice } from "./map-choice.ts";
 import type { AtlasEngine } from "./map-canvas.ts";
 import type { RouteClient } from "./route-client.ts";
 import type { Reader } from "./speak.ts";
@@ -37,6 +38,8 @@ export interface AtlasContext {
   ensureIndex(): void;
   /** The road edition on the map (a `ROAD_SOURCES` id). */
   edition: Signal<string>;
+  /** The map the trip is planned on (built-in, Detailed or a year). */
+  mapChoice: Signal<MapChoice>;
   /** Whether the Detailed disc on the map carries routing roads (meta.routing);
    *  null before it is read, and on every other edition. */
   editionRouting: ReadSignal<boolean | null>;
@@ -60,6 +63,6 @@ export interface AtlasContext {
   findQuery: Signal<string>;
   /** The window's trip document: `edited(label, part)` writes a user edit the
    *  models do not report themselves (route options, Trip Settings, the
-   *  edition); `editionNote` says when the map is not the trip's own. */
+   *  map choice); `editionNote` says when the map is not the trip's own. */
   trip: TripBinding;
 }

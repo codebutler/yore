@@ -24,6 +24,10 @@ import {
   type TripPin,
 } from "./trip-file.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
+import { choiceFromEdition } from "./map-choice.ts";
+
+/** The map choice an edition id stands for. */
+const on = (edition: string) => choiceFromEdition(edition, 2006);
 import type { RouteOptions } from "./router.ts";
 import { createViews } from "./views.ts";
 import { openDocumentFile } from "../../sdk/lib/documents/internal/value-document.ts";
@@ -131,6 +135,7 @@ function fakeModels(
     }),
     settings: signal({ ...DEFAULT_TRIP }),
     edition,
+    mapChoice: signal(on(start)),
   };
   return {
     models,
@@ -150,14 +155,13 @@ function fakeModels(
   };
 }
 
-const env = (installed: string[] = ["base"], active = "base") => ({
+const env = (installed: string[] = ["base"]) => ({
   installed: (e: string) => installed.includes(e),
-  activeEdition: () => active,
-  defaults: () => ({ settings: { ...DEFAULT_TRIP }, edition: "base" }),
+  defaults: () => ({ settings: { ...DEFAULT_TRIP }, map: on("base") }),
 });
 
 function tripValue(patch: Partial<Trip> = {}): JsonValue {
-  const t = emptyTrip(DEFAULT_TRIP, "base");
+  const t = emptyTrip(DEFAULT_TRIP, on("base"));
   t.stops = [
     {
       id: "a",
@@ -175,6 +179,16 @@ function tripValue(patch: Partial<Trip> = {}): JsonValue {
   t.view = { cx: 10, cy: 20, scale: 30 };
   return encodeTrip({ ...t, ...patch });
 }
+
+const asKeys = (v: JsonValue) => v as Record<string, JsonValue>;
+/** The keys whose values differ between two trip values. */
+const keyDiff = (a: JsonValue, b: JsonValue) => {
+  const ao = asKeys(a);
+  const bo = asKeys(b);
+  return [...new Set([...Object.keys(ao), ...Object.keys(bo)])]
+    .filter((k) => JSON.stringify(ao[k]) !== JSON.stringify(bo[k]))
+    .sort();
+};
 
 const pin = (id: string, n: number): TripPin => ({ id, lon: -90, lat: 40, label: id, n });
 const line = (id: string, n: number): Annotation => ({
@@ -208,7 +222,7 @@ describe("bindTrip", () => {
   test("opening on a missing edition falls back and notes it", async () => {
     const { doc, sets } = fakeDoc(
       tripValue({
-        edition: "atlas-1992",
+        map: on("atlas-1992"),
         stops: [
           {
             id: "a",
@@ -226,7 +240,7 @@ describe("bindTrip", () => {
       }),
     );
     const f = fakeModels("atlas-2000");
-    const binding = bindTrip(doc, f.models, env(["base"], "base"));
+    const binding = bindTrip(doc, f.models, env(["base"]));
     await settle();
     expect(f.models.edition.get()).toBe("base");
     expect(binding.editionNote.get()).toBe("Planned on the 1992 map — shown on the built-in map.");
@@ -298,7 +312,7 @@ describe("bindTrip", () => {
   });
 
   test("a link's route is one Route from Link edit that touches only stops", async () => {
-    const { doc, sets } = fakeDoc(tripValue({ edition: "base" }));
+    const { doc, sets } = fakeDoc(tripValue({ map: on("base") }));
     const f = fakeModels();
     const binding = bindTrip(doc, f.models, env());
     await settle();
@@ -337,7 +351,7 @@ describe("bindTrip", () => {
     const f = fakeModels();
     bindTrip(doc, f.models, env());
     await settle();
-    const t = emptyTrip(DEFAULT_TRIP, "base");
+    const t = emptyTrip(DEFAULT_TRIP, on("base"));
     t.stops = [
       ...t.stops,
       {
@@ -418,16 +432,87 @@ describe("bindTrip", () => {
     expect(binding.editable.get()).toBe(true);
   });
 
-  test("a user's edition pick becomes the trip's", async () => {
-    const { doc, sets } = fakeDoc(tripValue());
+  test("a user's map pick becomes the trip's, all four map keys in one edit", async () => {
+    const opened = tripValue();
+    const { doc, sets } = fakeDoc(opened);
     const f = fakeModels();
     const binding = bindTrip(doc, f.models, env(["base", "atlas-data"]));
     await settle();
     f.models.edition.set("atlas-data");
-    binding.edited("Edition → Detailed", "edition");
-    expect((requiredFixtureValue(sets[0], "sets[0]").value as { edition: string }).edition).toBe(
-      "atlas-data",
-    );
+    f.models.mapChoice.set(on("atlas-data"));
+    binding.edited("Map", "map");
+    expect(sets.length).toBe(1);
+    const set = requiredFixtureValue(sets[0], "sets[0]");
+    expect(set.label).toBe("Map");
+    expect(set.value).toMatchObject({
+      map: "detailed",
+      year: 2006,
+      edition: "atlas-data",
+      mapEdition: "atlas-data",
+    });
+    expect(keyDiff(opened, set.value)).toEqual(["edition", "map", "mapEdition", "view"]);
+    expect(binding.editionNote.get()).toBeNull();
+  });
+
+  test("a year with an older edition on the map writes the year's edition, noted", async () => {
+    const { doc, sets } = fakeDoc(tripValue());
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992"]));
+    await settle();
+    f.models.edition.set("atlas-1992");
+    f.models.mapChoice.set({ map: "year", year: 2003 });
+    binding.edited("Year", "map");
+    expect(requiredFixtureValue(sets[0], "sets[0]").value).toMatchObject({
+      map: "year",
+      year: 2003,
+      edition: "atlas-2000",
+      mapEdition: "atlas-2000",
+    });
+    expect(binding.editionNote.get()).toBe("Planned on the 2000 map — shown on the 1992 map.");
+  });
+
+  test("an older Atlas's remote write of only edition moves the shown map", async () => {
+    const opened = tripValue({ map: on("atlas-2006") });
+    const { doc, sets } = fakeDoc(opened);
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992", "atlas-2006"]));
+    await settle();
+    expect(f.calls.shown).toEqual(["atlas-2006"]);
+    // An older Atlas rewrites `edition` and leaves map, year and mapEdition.
+    doc.remote({ ...asKeys(opened), edition: "atlas-1992" });
+    await settle();
+    expect(f.calls.shown).toEqual(["atlas-2006", "atlas-1992"]);
+    expect(f.models.edition.get()).toBe("atlas-1992");
+    expect(f.models.mapChoice.get()).toEqual({ map: "year", year: 1992 });
+    expect(binding.editionNote.get()).toBeNull();
+    expect(sets.length).toBe(0);
+    // An unrelated edit writes only its own keys: the four keys are left as found.
+    f.dropPin([pin("p1", 1)]);
+    expect(requiredFixtureValue(sets[0], "sets[0]").value).toMatchObject({
+      year: 2006,
+      edition: "atlas-1992",
+      mapEdition: "atlas-2006",
+    });
+    // A map edit makes all four agree.
+    f.models.mapChoice.set({ map: "year", year: 1993 });
+    binding.edited("Year", "map");
+    expect(requiredFixtureValue(sets[1], "sets[1]").value).toMatchObject({
+      map: "year",
+      year: 1993,
+      edition: "atlas-1992",
+      mapEdition: "atlas-1992",
+    });
+  });
+
+  test("a trip on a year shows the latest installed edition at or before it", async () => {
+    const { doc, sets } = fakeDoc(tripValue({ map: { map: "year", year: 2003 } }));
+    const f = fakeModels();
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992", "atlas-2006"]));
+    await settle();
+    expect(f.calls.shown).toEqual(["atlas-1992"]);
+    expect(binding.editionNote.get()).toBe("Planned on the 2000 map — shown on the 1992 map.");
+    expect(f.models.mapChoice.get()).toEqual({ map: "year", year: 2003 });
+    expect(sets.length).toBe(0);
   });
 });
 
@@ -473,7 +558,7 @@ describe("edits write only their own keys", () => {
   };
   const fallbackTrip = (): JsonValue => {
     // As a hand-written trip: no settings, planned on 1992, a place row.
-    const v = { ...keysOf(tripValue({ edition: "atlas-1992" })) };
+    const v = { ...keysOf(tripValue({ map: on("atlas-1992") })) };
     delete v.settings;
     v.stops = [
       {
@@ -534,7 +619,17 @@ describe("edits write only their own keys", () => {
     await settle();
     f.models.stops.add();
     expect(Object.keys(keysOf(requiredFixtureValue(sets[0], "sets[0]").value)).sort()).toEqual(
-      ["edition", "format", "roundTrip", "stops", "version", "view"].sort(),
+      [
+        "edition",
+        "format",
+        "map",
+        "mapEdition",
+        "roundTrip",
+        "stops",
+        "version",
+        "view",
+        "year",
+      ].sort(),
     );
   });
 
@@ -607,7 +702,7 @@ describe("incoming values apply only what changed", () => {
     bindTrip(doc, f.models, { ...env(), debug: (...l: unknown[]) => void lines.push(l) });
     await settle();
     f.models.stops.setSource("a", { kind: "place", query: ADDR });
-    const t = emptyTrip(DEFAULT_TRIP, "base");
+    const t = emptyTrip(DEFAULT_TRIP, on("base"));
     doc.remote(encodeTrip(t));
     expect(f.models.stops.pendingEdits()).toBe(false);
     requiredFixtureValue(a.calls[0], "a.calls[0]").answer({ kind: "hits", hits: [cow] } as never);
@@ -681,14 +776,15 @@ describe("fix round 1", () => {
   });
 
   test("an edition pick on a read-only trip changes nothing", async () => {
-    const { doc, sets } = fakeDoc(tripValue({ edition: "atlas-1992" }), false);
+    const { doc, sets } = fakeDoc(tripValue({ map: on("atlas-1992") }), false);
     const f = fakeModels();
     const binding = bindTrip(doc, f.models, env());
     await settle();
     const note = binding.editionNote.get();
     expect(note).not.toBeNull();
     f.models.edition.set("atlas-data");
-    binding.edited("Edition → Detailed", "edition");
+    f.models.mapChoice.set(on("atlas-data"));
+    binding.edited("Map", "map");
     expect(binding.editionNote.get()).toBe(note);
     doc.share(true);
     f.dropPin([pin("p1", 1)]);
@@ -896,7 +992,7 @@ test("a bad value right after a good one: the good one still lands, the note say
   const f = fakeModels();
   const binding = bindTrip(doc, f.models, env(["base", "atlas-data"]));
   await settle();
-  const t = tripValue({ edition: "atlas-data" }) as Record<string, JsonValue>;
+  const t = tripValue({ map: on("atlas-data") }) as Record<string, JsonValue>;
   const stops = t.stops as JsonValue[];
   doc.remote({
     ...t,
@@ -917,7 +1013,7 @@ test("a bad value right after a good one: the good one still lands, the note say
   expect(f.models.stops.stops.get().length).toBe(3);
   expect(binding.editionNote.get()).toContain("newer Atlas (version 2)");
   // A value that applies again clears it.
-  doc.remote(tripValue({ edition: "atlas-data" }));
+  doc.remote(tripValue({ map: on("atlas-data") }));
   await settle();
   expect(binding.editionNote.get()).toBeNull();
 });

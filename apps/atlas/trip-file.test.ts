@@ -14,11 +14,12 @@ import {
 } from "./trip-file.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
 
-const d = { settings: DEFAULT_TRIP, edition: "built-in" };
+const d = { settings: DEFAULT_TRIP, map: { map: "base", year: 2006 } as const };
+const X = { map: "base", year: 2006 } as const;
 
 function full(): Trip {
   return {
-    edition: "atlas-1992",
+    map: { map: "year", year: 1992 },
     stops: [
       {
         id: "a",
@@ -78,16 +79,104 @@ describe("trip file", () => {
     expect(decodeTrip(written, d)).toEqual(t);
   });
 
-  test("only a known edition id is kept; anything else is the default", () => {
-    for (const edition of ["base", "atlas-data", "atlas-1992", "atlas-2000", "atlas-2006"])
-      expect(decodeTrip({ format: TRIP_FORMAT, version: 1, edition }, d).edition).toBe(edition);
-    for (const edition of ["atlas-2049", "", "x".repeat(100_000), 7, null])
-      expect(decodeTrip({ format: TRIP_FORMAT, version: 1, edition }, d).edition).toBe(d.edition);
+  test("only a known edition id is read; anything else is the default map", () => {
+    expect(decodeTrip({ format: TRIP_FORMAT, version: 1, edition: "base" }, d).map).toEqual({
+      map: "base",
+      year: 2006,
+    });
+    expect(decodeTrip({ format: TRIP_FORMAT, version: 1, edition: "atlas-data" }, d).map).toEqual({
+      map: "detailed",
+      year: 2006,
+    });
+    for (const y of [1992, 2000, 2006])
+      expect(
+        decodeTrip({ format: TRIP_FORMAT, version: 1, edition: `atlas-${String(y)}` }, d).map,
+      ).toEqual({ map: "year", year: y });
+    const other = { settings: DEFAULT_TRIP, map: { map: "year", year: 1850 } as const };
+    for (const edition of ["atlas-2049", "", "none", "x".repeat(100_000), 7, null])
+      expect(decodeTrip({ format: TRIP_FORMAT, version: 1, edition }, other).map).toEqual(
+        other.map,
+      );
+  });
+
+  test("a trip with only edition reads as its year", () => {
+    const t = decodeTrip({ format: TRIP_FORMAT, version: 1, edition: "atlas-2000" }, d);
+    expect(t.map).toEqual({ map: "year", year: 2000 });
+  });
+
+  test("an older Atlas's edition rewrite wins over a stale year", () => {
+    const t = decodeTrip(
+      {
+        format: TRIP_FORMAT,
+        version: 1,
+        map: "year",
+        year: 2006,
+        mapEdition: "atlas-2006",
+        edition: "atlas-1992",
+      },
+      d,
+    );
+    expect(t.map).toEqual({ map: "year", year: 1992 });
+    expect(encodeTrip(t)).toMatchObject({
+      map: "year",
+      year: 1992,
+      edition: "atlas-1992",
+      mapEdition: "atlas-1992",
+    });
+  });
+
+  test("an older Atlas's rewrite to the built-in map keeps the year", () => {
+    const t = decodeTrip(
+      {
+        format: TRIP_FORMAT,
+        version: 1,
+        map: "year",
+        year: 2003,
+        mapEdition: "atlas-2000",
+        edition: "base",
+      },
+      d,
+    );
+    expect(t.map).toEqual({ map: "base", year: 2003 });
+  });
+
+  test("a year with no edition in effect is kept, and edition base is written", () => {
+    const t = decodeTrip(
+      {
+        format: TRIP_FORMAT,
+        version: 1,
+        map: "year",
+        year: 1850,
+        mapEdition: "base",
+        edition: "base",
+      },
+      d,
+    );
+    expect(t.map).toEqual({ map: "year", year: 1850 });
+    expect(encodeTrip(emptyTrip(DEFAULT_TRIP, { map: "year", year: 1850 }))).toMatchObject({
+      year: 1850,
+      edition: "base",
+      mapEdition: "base",
+    });
+  });
+
+  test("a damaged map or year falls back to the edition, then the default", () => {
+    const one = (patch: Record<string, JsonValue>) =>
+      decodeTrip({ format: TRIP_FORMAT, version: 1, ...patch }, d).map;
+    expect(one({ map: "year", year: 1700, edition: "base", mapEdition: "base" })).toEqual({
+      map: "year",
+      year: 1790,
+    });
+    expect(
+      one({ map: "zigzag", year: 1992, edition: "atlas-2000", mapEdition: "atlas-2000" }),
+    ).toEqual({ map: "year", year: 2000 });
+    expect(one({ map: "year", year: "1992", edition: 5, mapEdition: 5 })).toEqual(d.map);
+    expect(one({ map: "year", year: 1993.5 })).toEqual(d.map);
   });
 
   test("an empty value is an empty trip", () => {
     const t = decodeTrip({}, d);
-    expect(t).toEqual(emptyTrip(d.settings, d.edition));
+    expect(t).toEqual(emptyTrip(d.settings, d.map));
     expect(t.stops.length).toBe(2);
     expect(t.options).toEqual({ objective: "quickest", avoidTolls: false, avoidFerries: false });
   });
@@ -125,7 +214,7 @@ describe("trip file", () => {
   });
 
   test("order follows n then id", () => {
-    const e = encodeTrip(emptyTrip(DEFAULT_TRIP, "x"));
+    const e = encodeTrip(emptyTrip(DEFAULT_TRIP, X));
     e["pin:b"] = { lon: 1, lat: 1, label: "", n: 2 };
     e["pin:z"] = { lon: 1, lat: 1, label: "", n: 1 };
     e["pin:a"] = { lon: 1, lat: 1, label: "", n: 2 };
@@ -151,14 +240,14 @@ describe("trip file", () => {
 
   test("only an empty value is a new draft", () => {
     expect(() => decodeTrip({ name: "x" }, d)).toThrow("This file is not an Atlas trip.");
-    const empty = emptyTrip(d.settings, d.edition);
+    const empty = emptyTrip(d.settings, d.map);
     expect(decodeTrip({}, d)).toEqual(empty);
     expect(decodeTrip(null, d)).toEqual(empty);
     expect(decodeTrip("", d)).toEqual(empty);
   });
 
   test("caps drop the excess and truncate strings", () => {
-    const e = encodeTrip(emptyTrip(DEFAULT_TRIP, "x"));
+    const e = encodeTrip(emptyTrip(DEFAULT_TRIP, X));
     for (let i = 0; i < MAX_PINS + 10; i++) {
       e[`pin:${String(i).padStart(6, "0")}`] = { lon: 1, lat: 1, label: "L".repeat(5000), n: i };
     }

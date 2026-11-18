@@ -10,6 +10,7 @@
 
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { isRoadEdition } from "./editions.ts";
+import { choiceFromEdition, editionInEffect, parseChoice, type MapChoice } from "./map-choice.ts";
 import type { RouteOptions } from "./router.ts";
 import type { StopSource } from "./stops.ts";
 import { TRIP_RANGES, type ResolvedStop, type TripSettings } from "./trip.ts";
@@ -46,7 +47,8 @@ export type Measure =
   | { id: string; kind: "radius"; centre: LonLat; miles: number; n: number };
 
 export interface Trip {
-  edition: string;
+  /** The map the trip is planned on (its `map` and `year` keys). */
+  map: MapChoice;
   stops: TripStop[];
   roundTrip: boolean;
   options: RouteOptions;
@@ -81,9 +83,9 @@ const DEFAULT_OPTIONS: RouteOptions = {
   avoidFerries: false,
 };
 
-export function emptyTrip(settings: TripSettings, edition: string): Trip {
+export function emptyTrip(settings: TripSettings, map: MapChoice): Trip {
   return {
-    edition,
+    map: { ...map },
     stops: [
       { id: "s1", source: { kind: "place", query: "" }, resolved: null, resolvedOn: null },
       { id: "s2", source: { kind: "place", query: "" }, resolved: null, resolvedOn: null },
@@ -239,26 +241,43 @@ const byOrder = (a: { n: number; id: string }, b: { n: number; id: string }): nu
   a.n - b.n || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
+ * The trip's map. `map` and `year` are this Atlas's; `edition` is what an
+ * older Atlas reads and writes, and `mapEdition` is the `edition` this Atlas
+ * last wrote beside them. When the two disagree an older Atlas changed the
+ * map, and `edition` wins. Only an edition Atlas knows counts: anything else
+ * (a newer Atlas's, a damaged file's) is the default, never a stranger's
+ * string in the note line.
+ */
+function decodeMap(value: Obj, fallback: MapChoice): MapChoice {
+  const { edition, mapEdition } = value;
+  const choice = parseChoice({ map: value.map, year: value.year });
+  if (choice && mapEdition === edition) return choice;
+  if (typeof edition === "string" && isRoadEdition(edition))
+    return choiceFromEdition(edition, choice?.year ?? fallback.year);
+  return choice ?? { ...fallback };
+}
+
+/**
  * Reads a trip from a value off disk or from a peer. Refuses another format
  * or a newer version (TripFormatError); anything else damaged falls back to
  * defaults for that key, and a damaged item is dropped.
  */
 export function decodeTrip(
   value: JsonValue,
-  defaults: { settings: TripSettings; edition: string },
+  defaults: { settings: TripSettings; map: MapChoice },
 ): Trip {
   // A zero-byte new file reads as null or "": an empty trip.
-  if (value === null || value === "") return emptyTrip(defaults.settings, defaults.edition);
+  if (value === null || value === "") return emptyTrip(defaults.settings, defaults.map);
   if (!isObj(value)) throw new TripFormatError("This file is not an Atlas trip.");
   const keys = Object.keys(value);
-  if (keys.length === 0) return emptyTrip(defaults.settings, defaults.edition);
+  if (keys.length === 0) return emptyTrip(defaults.settings, defaults.map);
   if (value.format !== TRIP_FORMAT) throw new TripFormatError("This file is not an Atlas trip.");
   if (finite(value.version) && value.version > TRIP_VERSION) {
     throw new TripFormatError(
       `This trip was saved by a newer Atlas (version ${String(value.version)}).`,
     );
   }
-  const base = emptyTrip(defaults.settings, defaults.edition);
+  const base = emptyTrip(defaults.settings, defaults.map);
   const pins: TripPin[] = [];
   const annotations: Annotation[] = [];
   const measures: Measure[] = [];
@@ -280,12 +299,7 @@ export function decodeTrip(
     }
   }
   return {
-    // Only an edition Atlas knows: anything else (a newer Atlas's, a damaged
-    // file's) is the default, never a stranger's string in the note line.
-    edition:
-      typeof value.edition === "string" && isRoadEdition(value.edition)
-        ? value.edition
-        : defaults.edition,
+    map: decodeMap(value, defaults.map),
     stops: decodeStops(value.stops, base.stops),
     roundTrip: value.roundTrip === true,
     options: decodeOptions(value.options),
@@ -304,12 +318,25 @@ function withoutId(item: { readonly id: string }): JsonValue {
   return rest as unknown as JsonValue;
 }
 
+/** A map choice as a trip's four map keys: `map` and `year`, plus `edition`
+ *  (the edition in effect, "base" when none) for older Atlases, and
+ *  `mapEdition`, the same id, so an older Atlas's rewrite of `edition` shows. */
+export function encodeMap(map: MapChoice): {
+  map: string;
+  year: number;
+  edition: string;
+  mapEdition: string;
+} {
+  const edition = editionInEffect(map) ?? "base";
+  return { map: map.map, year: map.year, edition, mapEdition: edition };
+}
+
 /** The trip as the flat object that is written to disk. */
 export function encodeTrip(trip: Trip): { [key: string]: JsonValue } {
   const out: { [key: string]: JsonValue } = {
     format: TRIP_FORMAT,
     version: TRIP_VERSION,
-    edition: trip.edition,
+    ...encodeMap(trip.map),
     stops: trip.stops.map((s) => ({ ...s })) as unknown as JsonValue,
     roundTrip: trip.roundTrip,
     options: { ...trip.options },

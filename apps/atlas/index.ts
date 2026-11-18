@@ -21,7 +21,7 @@ import { readBlob } from "../../sdk/system/files.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { parseSchemeUrl } from "../../sdk/system/urls.ts";
 import { buildAtlasView, type AtlasViewHandle } from "./view.ts";
-import { currentEditions, getActiveEditionId } from "./data-source.ts";
+import { currentEditions, getMapChoice } from "./data-source.ts";
 import { loadTrip } from "./stops.ts";
 import { parseAtlasLink } from "./links.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
@@ -46,7 +46,7 @@ const tripDefaults = () => ({
       setAppValue("atlas", "trip", v);
     },
   }),
-  edition: getActiveEditionId(),
+  map: getMapChoice(),
 });
 
 export interface TripOpenDeps {

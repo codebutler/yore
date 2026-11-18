@@ -14,6 +14,10 @@ import { rowState } from "./directions-model.ts";
 import { bindTrip, editionNoteText, type TripDoc, type TripModels } from "./trip-doc.ts";
 import { emptyTrip, encodeTrip, type Trip, type TripPin } from "./trip-file.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
+import { choiceFromEdition } from "./map-choice.ts";
+
+/** The map choice an edition id stands for. */
+const on = (edition: string) => choiceFromEdition(edition, 2006);
 import type { RouteOptions } from "./router.ts";
 import { createViews, type ViewPlace } from "./views.ts";
 
@@ -154,6 +158,7 @@ function fakeModels(start = "base", lookups = { count: 0 }, held?: (() => void)[
     }),
     settings: signal({ ...DEFAULT_TRIP }),
     edition: signal(start),
+    mapChoice: signal(on(start)),
   };
   return {
     models,
@@ -169,12 +174,11 @@ function fakeModels(start = "base", lookups = { count: 0 }, held?: (() => void)[
 
 const env = (installed: string[] = ["base"]) => ({
   installed: (e: string) => installed.includes(e),
-  activeEdition: () => "base",
-  defaults: () => ({ settings: { ...DEFAULT_TRIP }, edition: "base" }),
+  defaults: () => ({ settings: { ...DEFAULT_TRIP }, map: on("base") }),
 });
 
 function tripValue(patch: Partial<Trip> = {}): JsonValue {
-  const t = emptyTrip(DEFAULT_TRIP, "base");
+  const t = emptyTrip(DEFAULT_TRIP, on("base"));
   t.stops = [
     {
       id: "a",
@@ -245,7 +249,7 @@ describe("a shared trip", () => {
   test("a peer's re-resolve sends nothing", async () => {
     const s = await shared(
       tripValue({
-        edition: "atlas-1992",
+        map: on("atlas-1992"),
         stops: [
           {
             id: "a",
@@ -301,7 +305,7 @@ describe("a shared trip", () => {
   });
 
   test("an edition the peer lacks keeps its own map and notes it", async () => {
-    const s = await shared(tripValue({ edition: "atlas-1992" }));
+    const s = await shared(tripValue({ map: on("atlas-1992") }));
     expect(s.peerModels.models.edition.get()).toBe("base");
     expect(s.peerModels.calls.shown.at(-1)).toBe("base");
     expect(s.peerBinding.editionNote.get()).toBe(editionNoteText("atlas-1992", "base"));
@@ -324,7 +328,7 @@ describe("a shared trip", () => {
       const host = r.member(true);
       host.doc.host(
         tripValue({
-          edition,
+          map: on(edition),
           stops: [
             {
               id: "a",
@@ -390,9 +394,9 @@ describe("a shared trip", () => {
     const host = r.member(true);
     // The trip arrives (stops, on 1992), then the edition changes again
     // before the map has switched for the first.
-    host.doc.host(tripValue({ edition: "atlas-1992" }));
+    host.doc.host(tripValue({ map: on("atlas-1992") }));
     await settle();
-    host.doc.host(tripValue({ edition: "atlas-2000" }));
+    host.doc.host(tripValue({ map: on("atlas-2000") }));
     await settle();
     expect(held).toHaveLength(2);
     for (const release of held.splice(0)) release();

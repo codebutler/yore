@@ -34,7 +34,9 @@ import {
   disableOverlay,
   discMeta,
   overlayEnabled,
+  setMapChoice,
 } from "../data-source.ts";
+import { choiceFromEdition, choiceLabel } from "../map-choice.ts";
 import {
   asksDirections,
   editionLine,
@@ -43,7 +45,6 @@ import {
   type DiscStatus,
 } from "../layers.ts";
 import type { JsonValue } from "../../../sdk/std/json-value.ts";
-import { editionMapName } from "../stops.ts";
 
 interface SourceRow {
   id: string;
@@ -102,13 +103,19 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
 
   // ── Edition ──────────────────────────────────────────────────────
   // A user's pick may install the disc; once it is on the map it is the
-  // trip's edition (one "Edition → 1992" edit) and their default.
+  // trip's map (one "Map" or "Year" edit) and their default.
   const pickEdition = async (id: string): Promise<void> => {
-    const before = untrack(() => ctx.edition.get());
+    const prev = untrack(() => ctx.mapChoice.get());
     await ctx.engine.selectEdition(id);
     const after = untrack(() => ctx.edition.get());
-    if (after === id && after !== before)
-      ctx.trip.edited(`Edition → ${editionMapName(id)}`, "edition");
+    if (after !== id) return;
+    const next = choiceFromEdition(id, prev.year);
+    if (next.map === prev.map && next.year === prev.year) return;
+    // A read-only trip keeps the map it was given (its radios are disabled).
+    if (!untrack(() => ctx.trip.editable.get())) return;
+    ctx.mapChoice.set(next);
+    setMapChoice(next);
+    ctx.trip.edited(choiceLabel(prev, next), "map");
   };
   const radios: { id: string; radio: Radio }[] = [];
   const resyncRadios = (): void => {

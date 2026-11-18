@@ -391,3 +391,108 @@ test("a held key moves the value live and settles once, on release", () => {
   expect(settled).toEqual([1993, 1998, 2025]);
   mounted.dispose();
 });
+
+const NATIVE_SLIDER_KEYS = {
+  keyboardDelivery: "direct",
+  tabExecutor: "shared",
+  pressFocusExecutor: "shared",
+  buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
+  checkExecutor: {
+    checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
+    radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
+  },
+  sliderExecutor: { pointer: "shared", key: "native-peer" },
+  editingExecutor: "shared",
+  scrollExecutor: { wheel: "shared", key: "shared", reveal: "shared" },
+} as const;
+
+/** A focused year slider on a recording renderer, with its changes. */
+function heldKeyFixture(renderer = new RecordingRenderer()) {
+  const slider = new Slider(1992, 1790, 2025, 1);
+  const settled: number[] = [];
+  slider.onChange((v) => {
+    settled.push(v);
+  });
+  const mounted = widgetKernel(slider).mount(renderer, null);
+  const inputs = requiredFixtureValue(renderer.mounts.at(-1), "held-key fixture mount").inputs;
+  inputs.observeFocus({ id: slider.id, focused: true });
+  const key = (kind: "down" | "up", repeat: boolean, name = "ArrowRight") =>
+    inputs.key({
+      kind,
+      key: name,
+      code: name,
+      keyCode: 0,
+      location: 0,
+      repeat,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+  return { slider, settled, mounted, inputs, key, renderer };
+}
+
+test("a hold cut off by focus loss settles once, with the held value", () => {
+  const { slider, settled, mounted, inputs, key } = heldKeyFixture();
+  key("down", false);
+  for (let i = 0; i < 4; i++) key("down", true);
+  expect(settled).toEqual([1993]);
+  inputs.observeFocus({ id: slider.id, focused: false });
+  expect(settled).toEqual([1993, 1997]);
+  // The key-up that follows elsewhere settles nothing more.
+  key("up", false);
+  expect(settled).toEqual([1993, 1997]);
+  expect(widgetKernel(slider).state.control.value).toBe("1997");
+  mounted.dispose();
+});
+
+test("a hold cut off by disabling settles once, with the held value", () => {
+  const { slider, settled, mounted, key } = heldKeyFixture();
+  key("down", false);
+  key("down", true);
+  key("down", true);
+  slider.enabled(false);
+  mounted.flush();
+  expect(settled).toEqual([1993, 1995]);
+  mounted.dispose();
+});
+
+test("a hold whose key-up was lost settles before the next press", () => {
+  const { settled, mounted, key } = heldKeyFixture();
+  key("down", false);
+  key("down", true);
+  key("down", true);
+  // No key-up (a window blur ate it). The next press settles the hold first.
+  key("down", false);
+  expect(settled).toEqual([1993, 1995, 1996]);
+  key("up", false);
+  expect(settled).toEqual([1993, 1995, 1996]);
+  mounted.dispose();
+});
+
+test("on a native-peer slider a hold ends the first press's correlation and a later tap gets its own", () => {
+  const renderer = new RecordingRenderer(NATIVE_SLIDER_KEYS);
+  const { settled, mounted, key } = heldKeyFixture(renderer);
+  const phases = () => renderer.preparedSliderKeys.map((k) => `${k.phase}:${String(k.operation)}`);
+  key("down", false);
+  const [first] = renderer.preparedSliderKeys;
+  const firstOp = requiredFixtureValue(first, "first press correlation").operation;
+  // The hold takes over: the first press's native correlation is ended.
+  key("down", true);
+  key("down", true);
+  expect(phases()).toEqual([`down:${String(firstOp)}`, `up:${String(firstOp)}`]);
+  // (The recording renderer's native peer moves nothing; the repeats do.)
+  expect(settled).toEqual([]);
+  // Its key-up is lost; a tap settles the hold, then runs natively.
+  key("down", false);
+  expect(settled).toEqual([1994]);
+  const tap = requiredFixtureValue(renderer.preparedSliderKeys.at(-1), "tap correlation");
+  expect(tap.phase).toBe("down");
+  key("up", false);
+  expect(phases().at(-1)).toBe(`up:${String(tap.operation)}`);
+  mounted.dispose();
+});

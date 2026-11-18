@@ -79,6 +79,43 @@ test("slider keyboard changes are stepped, bounded and ordered after widget key 
   }
 });
 
+test("a held slider key moves live and settles once: on release, or when the focus leaves", () => {
+  const host = fixture();
+  const slider = host.sliders[0];
+  const changes: string[] = [];
+  slider.onChangeEvent((event) => {
+    changes.push(event.value);
+  });
+  const press = (kind: "down" | "up", repeat: boolean) =>
+    host.renderer.keySample(host.tree, {
+      kind,
+      key: "ArrowRight",
+      code: "ArrowRight",
+      repeat,
+      composing: false,
+      modifiers: { shift: false, ctrl: false, alt: false, meta: false },
+    });
+  try {
+    slider.focus();
+    press("down", false);
+    for (let i = 0; i < 4; i++) press("down", true);
+    expect(changes).toEqual(["1"]);
+    expect(slider.state.control.value).toBe("5");
+    press("up", false);
+    expect(changes).toEqual(["1", "5"]);
+    // A second hold cut off by the focus moving away settles at once.
+    press("down", false);
+    press("down", true);
+    press("down", true);
+    host.sliders[2].focus();
+    expect(changes).toEqual(["1", "5", "6", "8"]);
+    press("up", false);
+    expect(changes).toEqual(["1", "5", "6", "8"]);
+  } finally {
+    host.dispose();
+  }
+});
+
 test("slider disposal from input prevents a trailing change callback", () => {
   const host = fixture();
   let changes = 0;

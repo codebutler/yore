@@ -351,18 +351,22 @@ export class MountedSliderInputCoordinator {
     const controller = hooks.target(id)?.controller;
     const route = keyId(id, input.key);
     const repeating = input.kind === "down" && input.repeat;
-    const policy =
-      repeating ||
+    const keyPolicy =
       controller?.ownsKeys() === true ||
       ((input.key === "PageUp" || input.key === "PageDown") &&
         controller?.pagesThroughPolicy() === true);
+    const policy = repeating || keyPolicy;
     const native = hooks.keyExecutor() === "native-peer" && !policy;
     if (input.kind === "up") {
       const held = this.#held.get(route);
       if (held !== undefined) {
         this.#held.delete(route);
-        this.endKey(id, input.key);
-        return this.#settleHeld(id, held, response, shortcutConsumed, hooks);
+        // A live hold settles here. A hold whose operation already ended (a
+        // focus loss settled it) leaves this key-up to the ordinary path.
+        if (controller?.hasOperation(held.operation) === true) {
+          this.endKey(id, input.key);
+          return this.#settleHeld(id, held, response, shortcutConsumed, hooks);
+        }
       }
       const operation = this.endKey(id, input.key);
       if (operation !== undefined && native) {
@@ -379,10 +383,22 @@ export class MountedSliderInputCoordinator {
       }
       return sliderResult(response, true, native ? "allow" : "suppress");
     }
-    const held = repeating ? this.#held.get(route) : undefined;
-    if (held !== undefined && controller?.hasOperation(held.operation) === true)
-      return this.#repeatHeld(id, input.key, held, response, shortcutConsumed, hooks);
-    if (held !== undefined) this.#held.delete(route);
+    const held = this.#held.get(route);
+    if (held !== undefined) {
+      if (repeating && controller?.hasOperation(held.operation) === true)
+        return this.#repeatHeld(id, input.key, held, response, shortcutConsumed, hooks);
+      // A fresh press (or a repeat after its hold ended) while a hold is
+      // still recorded: its key-up was lost (a window blur). Settle it
+      // first, so its value is reported before the new operation starts.
+      this.#held.delete(route);
+      this.#settleHeld(id, held, response, shortcutConsumed, hooks);
+    }
+    if (repeating && hooks.keyExecutor() === "native-peer" && !keyPolicy) {
+      // The hold takes over from the native peer's first press: end that
+      // press's native correlation, as its key-up would have.
+      const first = this.#keys.get(route);
+      if (first !== undefined) hooks.prepareKey(id, first, input.key, "up");
+    }
     const operation = this.beginKey(id, input.key);
     try {
       const started = this.receive(
@@ -452,6 +468,22 @@ export class MountedSliderInputCoordinator {
       }
       throw error;
     }
+  }
+
+  /** Settles every hold on a control before it is cut off (focus lost,
+   *  disabled, hidden or suspended): its moved value is reported once, as
+   *  the key's release would have. */
+  settleHeldKeys(
+    id: WidgetId,
+    hooks: MountedSliderInputHooks,
+    response: WidgetEventResponse = { type: "ignored" },
+  ): void {
+    const prefix = `${String(id)}:`;
+    for (const [route, held] of this.#held)
+      if (route.startsWith(prefix)) {
+        this.#held.delete(route);
+        this.#settleHeld(id, held, response, false, hooks);
+      }
   }
 
   /** A later repeat of a held key: moves the value on the hold's operation. */

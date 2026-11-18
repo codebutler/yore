@@ -269,6 +269,8 @@ test("a held key's repeats run through shared policy on a native peer and settle
   expect(control.value).toBe("54");
   expect(changes.count).toBe(0);
   expect(input.heldKeyCount).toBe(1);
+  // The hold ended the first press's native correlation.
+  expect(prepared).toEqual(["ArrowRight:down", "ArrowRight:up"]);
   // Release: one change, and no native key-up for the hold.
   const up = input.key(1, key("up", false), { type: "ignored" }, false, hooks);
   expect(up?.nativeDefault).toBe("suppress");
@@ -276,5 +278,27 @@ test("a held key's repeats run through shared policy on a native peer and settle
   expect(input.heldKeyCount).toBe(0);
   expect(input.pendingKeyCount).toBe(0);
   expect(controller.pendingRouteCount).toBe(0);
-  expect(prepared).toEqual(["ArrowRight:down"]);
+  expect(prepared).toEqual(["ArrowRight:down", "ArrowRight:up"]);
+});
+
+test("a key-up after its hold already ended takes the ordinary path", () => {
+  const { input, hooks, controller } = fixture();
+  hooks.keyExecutor = () => "native-peer";
+  const prepared: string[] = [];
+  hooks.prepareKey = (_id, operation, key, phase) =>
+    void prepared.push(`${key}:${phase}:${String(operation)}`);
+  const key = (kind: "down" | "up", repeat: boolean) => ({ ...arrow(), kind, repeat });
+  input.key(1, key("down", false), { type: "ignored" }, false, hooks);
+  input.key(1, key("down", true), { type: "ignored" }, false, hooks);
+  // Something else ended the hold's operation (it is no longer live).
+  for (const operation of controller.liveOperations()) controller.cancelOperation(operation);
+  const held = input.heldKeyCount;
+  expect(held).toBe(1);
+  const before = prepared.length;
+  input.key(1, key("up", false), { type: "ignored" }, false, hooks);
+  expect(input.heldKeyCount).toBe(0);
+  expect(input.pendingKeyCount).toBe(0);
+  // The ordinary up path ran: the native peer hears the key-up.
+  expect(prepared.length).toBe(before + 1);
+  expect(prepared.at(-1)).toMatch(/^ArrowRight:up:/);
 });

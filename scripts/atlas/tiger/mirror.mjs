@@ -1,7 +1,9 @@
 // scripts/atlas/tiger/mirror.mjs
-// Fills (or refreshes) a local TIGER source mirror from the Census archive,
-// once, so later builds read `--source dir:<root>` instead of the throttled
-// Census FTP. Layout (sources.ts):
+// Fills (or refreshes) a local TIGER source mirror, once, so later builds
+// read `--source dir:<root>` instead of the throttled Census FTP. Files come
+// from the UChicago mirror's R2 copy of the Census archive by default
+// (`--from uchicago`; uchicago.ts), or from Census itself (`--from census`).
+// Layout (sources.ts):
 //
 //   <root>/<year>/<path as on the Census archive>   e.g. 2006/tiger2006se/CT/TGR09007.ZIP
 //   <root>/<year>/manifest.json                     every file: path, bytes, sha256, source, fetched
@@ -19,8 +21,23 @@
 // sha256 no longer matches fails the run: the mirror is never silently
 // rewritten.
 //
-//   bun scripts/atlas/tiger/mirror.mjs --year 1992|2000|2006 [--states all|09,44] \
-//     [--root ~/Library/Caches/pc/tiger-sources] [--seed <build --cache dir>]
+//   bun scripts/atlas/tiger/mirror.mjs --year 1992|1999|2000|2002|2003|2005|2006 \
+//     [--states all|09,44] [--from uchicago|census] [--oracle] \
+//     [--mirror|--root <dir>] [--seed <build --cache dir>]
+//
+// The root defaults to ~/Library/Caches/pc/tiger-sources for 1992, 2000 and
+// 2006 and to the NAS (`NAS_MIRROR`) for the listed years. A root under
+// /Volumes/<v>/ is refused, before anything is written, when /Volumes/<v> is
+// not a mounted volume.
+//
+// UChicago files are fetched at most 4 at a time; its 17-byte throttle body
+// is retried with backoff, and an HTML page where a ZIP belongs fails the
+// file (uchicago.ts). After a run that fetched anything from UChicago (or
+// with --oracle) the Census oracle fetches a sample of the year's UChicago
+// files from Census, one at a time, and compares sha256: a match sets the
+// entry's `censusChecked`; a difference prints STOP and exits 1, and the
+// year stays unchecked until a human looks; samples Census never served
+// leave the run exiting 3 (unchecked, not different).
 //
 // --seed copies files from a build's `--cache` layout
 // (<cache>/<year>/<ss>/<ssccc>.zip, OtherFiles.zip) before fetching.
@@ -33,6 +50,7 @@
 import {
   copyFileSync,
   existsSync,
+  mkdtempSync,
   mkdirSync,
   readFileSync,
   renameSync,
@@ -41,15 +59,18 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { member, openArchive, run, semaphore, sha256File } from "./archive.mjs";
+import { curlTo, member, openArchive, run, semaphore, sha256File } from "./archive.mjs";
 import { recordFileName } from "./reader.ts";
+import { retryUrl } from "./retry.ts";
 import {
-  ARCHIVES,
+  NAS_MIRROR,
   censusUrl,
   checkAgainst,
+  checkMirrorRoot,
   fetchWithFallback,
+  isConstructedYear,
   isSourceYear,
   manifestKey,
   mergeManifest,
@@ -58,6 +79,7 @@ import {
   parseManifest,
 } from "./sources.ts";
 import { ALL_STATES, stateName } from "./states.ts";
+import { UCHICAGO_FILES, USER_AGENT, censusOracle, stopLine } from "./uchicago.ts";
 
 const POLITE = [
   "-fsSL",
@@ -68,7 +90,7 @@ const POLITE = [
   "--retry-delay",
   "15",
   "-A",
-  "pc-tiger-mirror/1 (one-time mirror of public Census TIGER/Line files)",
+  USER_AGENT,
 ];
 
 export const DEFAULT_ROOT = join(homedir(), "Library", "Caches", "pc", "tiger-sources");
@@ -82,16 +104,24 @@ async function main() {
     return argv[i + 1] && i !== -1 ? argv[i + 1] : d;
   };
   const year = Number(arg("--year", ""));
-  if (!isSourceYear(year)) {
+  const from = arg("--from", "uchicago");
+  if (!isSourceYear(year) || (from !== "uchicago" && from !== "census")) {
     console.error(
-      "usage: bun scripts/atlas/tiger/mirror.mjs --year 1992|2000|2006 [--states all|<fips,…>] [--root <dir>] [--seed <cache dir>]",
+      "usage: bun scripts/atlas/tiger/mirror.mjs --year 1992|1999|2000|2002|2003|2005|2006 [--states all|<fips,…>] [--from uchicago|census] [--oracle] [--mirror|--root <dir>] [--seed <cache dir>]",
     );
     process.exit(2);
   }
+  const constructed = isConstructedYear(year);
   const statesArg = arg("--states", "all");
   const states = statesArg === "all" ? [...ALL_STATES] : statesArg.split(",");
   for (const st of states) stateName(st);
-  const root = arg("--root", DEFAULT_ROOT).replace(/^~(?=\/)/, homedir());
+  const root = arg("--mirror", arg("--root", constructed ? DEFAULT_ROOT : NAS_MIRROR)).replace(
+    /^~(?=\/)/,
+    homedir(),
+  );
+  // Before anything is written or fetched: an unmounted share leaves an
+  // empty local /Volumes/<v> (or none), and a mirror written there is lost.
+  checkMirrorRoot(root, (p) => (existsSync(p) ? statSync(p).dev : null));
   const seed = arg("--seed", "");
   /** @param {string} m */
   const log = (m) => {
@@ -99,6 +129,8 @@ async function main() {
   };
   const net = semaphore(Number(process.env.ATLAS_NET || 3));
   const census = openArchive({ source: { kind: "census" }, year, net, log });
+  const uchicago = openArchive({ source: { kind: "uchicago" }, year, net, log });
+  const lister = from === "uchicago" ? uchicago : census;
   /** @param {string} path */
   const at = (path) => join(root, mirrorKey(year, path));
 
@@ -124,10 +156,12 @@ async function main() {
         need: `TGR92S${st}.NAM`,
         seed: join(st, "OtherFiles.zip"),
       });
-    for (const c of await census.counties(st))
+    for (const c of await lister.counties(st))
       files.push({
-        path: ARCHIVES[year].county(st, c),
-        need: recordFileName("1", year, st, c.slice(2)),
+        path: lister.path(st, c),
+        // A listed year has no layout yet (layouts.ts), so its RT1 is named
+        // here; `member` matches it in any case.
+        need: constructed ? recordFileName("1", year, st, c.slice(2)) : `TGR${c}.RT1`,
         seed: join(st, `${c}.zip`),
       });
     log(`[${String(year)}] ${st}: listed`);
@@ -136,6 +170,7 @@ async function main() {
 
   let verified = 0;
   let fromWayback = 0;
+  let fromUchicago = 0;
   // archive.org: at most two requests at a time; curl's --retry backs off on
   // 429 and 503 (and other transient answers).
   const wayback = semaphore(2);
@@ -161,13 +196,15 @@ async function main() {
         verified++;
         continue;
       }
+      let seeded = false;
       if (!existsSync(file) && seed) {
-        const from = join(seed, String(year), f.seed);
-        if (existsSync(from)) {
+        const src = join(seed, String(year), f.seed);
+        if (existsSync(src)) {
+          seeded = true;
           mkdirSync(dirname(file), { recursive: true });
-          copyFileSync(from, file);
+          copyFileSync(src, file);
           // Keep the fetch date: the seed's mtime is when Census served it.
-          const { atime, mtime } = statSync(from);
+          const { atime, mtime } = statSync(src);
           utimesSync(file, atime, mtime);
         }
       }
@@ -175,15 +212,29 @@ async function main() {
         log(`[${String(year)}] ${f.path}: no ${f.need}; fetching again`);
         rmSync(file, { force: true });
       }
-      /** @type {{source: "census", url: string} | {source: "wayback", url: string, capture: string}} */
-      let from = { source: "census", url: censusUrl(f.path) };
+      /** @type {{source: "census" | "uchicago", url: string} | {source: "wayback", url: string, capture: string}} */
+      // A file present but unlisted (an interrupted run) came from where
+      // this run reads; a seeded one came from Census.
+      let origin =
+        from === "uchicago" && !seeded
+          ? { source: "uchicago", url: UCHICAGO_FILES + f.path }
+          : { source: "census", url: censusUrl(f.path) };
+      /** @param {string} z */
+      const holdsNeed = async (z) => {
+        if ((await member(z, f.need)) === undefined) throw new Error(`zip has no ${f.need}`);
+      };
+      if (!existsSync(file) && from === "uchicago") {
+        // UChicago only: a file it fails (after its throttle retries) fails
+        // the run, loudly; nothing is recorded for it.
+        await uchicago.get(f.path, file, holdsNeed);
+        origin = { source: "uchicago", url: UCHICAGO_FILES + f.path };
+        fetched++;
+        fromUchicago++;
+      }
       if (!existsSync(file)) {
         const has = async () => existsSync(file) && (await member(file, f.need)) !== undefined;
-        from = await fetchWithFallback(censusUrl(f.path), {
-          census: () =>
-            census.get(f.path, file, async (z) => {
-              if ((await member(z, f.need)) === undefined) throw new Error(`zip has no ${f.need}`);
-            }),
+        origin = await fetchWithFallback(censusUrl(f.path), {
+          census: () => census.get(f.path, file, holdsNeed),
           text: async (u) => (await wayback(() => run("wayback", "curl", [...POLITE, u]))).stdout,
           file: async (u) => {
             mkdirSync(dirname(file), { recursive: true });
@@ -196,13 +247,13 @@ async function main() {
           log,
         });
         fetched++;
-        if (from.source === "wayback") fromWayback++;
+        if (origin.source === "wayback") fromWayback++;
       }
       pending.push({
         path: f.path,
         bytes: statSync(file).size,
         sha256: sha256File(file),
-        ...from,
+        ...origin,
         fetched: statSync(file).mtime.toISOString().slice(0, 10),
       });
       added++;
@@ -219,8 +270,44 @@ async function main() {
     flush();
   }
   log(
-    `[${String(year)}] mirror ${root}/${String(year)}: ${String(verified)} verified, ${String(added)} added (${String(fetched)} fetched: ${String(fetched - fromWayback)} from Census, ${String(fromWayback)} from the Wayback Machine); manifest lists ${String(manifest.files.length)} files`,
+    `[${String(year)}] mirror ${root}/${String(year)}: ${String(verified)} verified, ${String(added)} added (${String(fetched)} fetched: ${String(fromUchicago)} from UChicago, ${String(fetched - fromUchicago - fromWayback)} from Census, ${String(fromWayback)} from the Wayback Machine); manifest lists ${String(manifest.files.length)} files`,
   );
+
+  if (fromUchicago === 0 && !argv.includes("--oracle")) return;
+  // The Census oracle: a sample of the UChicago files, fetched from Census
+  // one at a time into a scratch directory (never the mirror).
+  const scratch = mkdtempSync(join(tmpdir(), "tiger-oracle-"));
+  let result;
+  try {
+    result = await censusOracle(manifest, {
+      census: async (path, attempt) => {
+        const tmp = join(scratch, "sample.zip");
+        const got = await curlTo(retryUrl(censusUrl(path), attempt), tmp);
+        const sha256 = got.size ? sha256File(tmp) : "";
+        rmSync(tmp, { force: true });
+        return { ...got, sha256 };
+      },
+      today: new Date().toISOString().slice(0, 10),
+      log,
+    });
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+  manifest = result.manifest;
+  save();
+  log(
+    `[${String(year)}] oracle: ${String(result.checked)} matched Census; ${String(result.unchecked.length)} unchecked`,
+  );
+  if (result.differs) {
+    console.error(stopLine(year, result.differs));
+    process.exit(1);
+  }
+  if (result.unchecked.length) {
+    console.error(
+      `UNCHECKED: Census served no ZIP for ${result.unchecked.join(", ")}; run again with --oracle later.`,
+    );
+    process.exit(3);
+  }
 }
 
 if (import.meta.main) await main();

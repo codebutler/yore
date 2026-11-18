@@ -1,0 +1,265 @@
+// scripts/atlas/tiger/uchicago.ts
+// The UChicago Data Mirror of the Census archive's `geo/tiger/` (as it stood
+// in March 2025, byte for byte), served from a public Cloudflare R2 bucket,
+// and the Census oracle that checks what came from it. Headless and
+// dependency-free: the shell-outs (curl) live in archive.mjs and mirror.mjs,
+// which hand these functions their fetches.
+//
+// The listing API (`UCHICAGO_LIST` + a prefix) answers JSON
+// `{"files":[{"type":"directory"|"file","path":"tiger/…"}]}` for ONE level:
+// a release root lists its state directories (`tiger/TIGER2002/09_ct/`,
+// `tiger/TIGER1999/CT/`) and loose files, not the keys under them, and no
+// entry carries a size. It returns at most `LISTING_CAP` entries and has no
+// pagination, so a listing of exactly that many is refused as possibly
+// truncated (a state directory holds at most ~260). The files themselves
+// come from `UCHICAGO_FILES` + the Census path. r2.dev rate-limits: past a
+// few parallel requests it answers with a 17-byte body, which is retried
+// with backoff; an HTML page where a ZIP was expected fails the fetch.
+//
+// The Census oracle fetches a sample of each year's files from the Census
+// archive, one at a time with backoff, and compares sha256. A difference
+// stops the year until a human looks; a Census that never answers leaves
+// the sample unchecked, which is never read as a difference.
+
+import { oracleSample, type ManifestFile, type SourceManifest } from "./sources.ts";
+
+export const UCHICAGO_LIST = "https://datamirror.lib.uchicago.edu/api/files?prefix=tiger/";
+export const UCHICAGO_FILES = "https://pub-a835f667d17f4b6691fafec7e9ede33d.r2.dev/tiger/";
+/** The most entries the listing API returns. */
+export const LISTING_CAP = 1000;
+
+/** A plain user agent for every request (no personal details). */
+export const USER_AGENT = "pc-tiger-mirror/1 (one-time mirror of public Census TIGER/Line files)";
+
+export interface ListingEntry {
+  /** Relative to the listed prefix; a directory keeps its trailing slash. */
+  name: string;
+  /** The listing gives no sizes today; a `size` field is read if one appears. */
+  bytes: number | null;
+}
+
+/**
+ * The entries of one listing-API answer for `prefix` (which is relative to
+ * `tiger/`, as is every path it names, e.g. `tiger/TIGER2002/09_ct/`).
+ * Throws on anything that is not such an answer, and at `LISTING_CAP`
+ * entries ("may be truncated").
+ */
+export function parseListing(json: string, prefix: string): ListingEntry[] {
+  let data: unknown;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    throw new Error(`listing of ${prefix} is not JSON: ${JSON.stringify(json.slice(0, 120))}`);
+  }
+  const files = (data as { files?: unknown } | null)?.files;
+  if (!Array.isArray(files)) throw new Error(`listing of ${prefix} has no files array`);
+  if (files.length >= LISTING_CAP)
+    throw new Error(
+      `listing of ${prefix} may be truncated (${String(files.length)} entries, the API's cap)`,
+    );
+  return files.map((f: unknown) => {
+    const e = f as { type?: unknown; path?: unknown; size?: unknown };
+    if (typeof e.path !== "string" || !e.path.startsWith(prefix) || e.path === prefix)
+      throw new Error(`listing of ${prefix}: entry ${JSON.stringify(f)} is not under it`);
+    const name = e.path.slice(prefix.length);
+    const dir = e.type === "directory";
+    return {
+      name: dir && !name.endsWith("/") ? `${name}/` : name,
+      bytes: typeof e.size === "number" ? e.size : null,
+    };
+  });
+}
+
+/** The names a Census (Apache) directory page links to, below it; directories keep their slash. */
+export function parseHtmlListing(html: string): string[] {
+  const out = new Set<string>();
+  for (const m of html.matchAll(/href="([^"?#]+)"/gi)) {
+    const name = m[1] ?? "";
+    if (!name.startsWith("/") && !name.includes("://") && !name.startsWith("..")) out.add(name);
+  }
+  return [...out];
+}
+
+/** Whether a body starts like a ZIP archive ("PK\x03\x04"). */
+export function isZipHead(head: Uint8Array): boolean {
+  return head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04;
+}
+
+/** Whether a body is r2.dev's 17-byte rate-limit answer. */
+export function isThrottleBody(size: number): boolean {
+  return size === 17;
+}
+
+/** What one fetch of a ZIP left behind. `status` 0 is a transport failure. */
+export interface FetchedBody {
+  status: number;
+  size: number;
+  /** The first bytes (at least four, when there are that many). */
+  head: Uint8Array;
+}
+
+export interface ZipFetchOptions {
+  tries?: number;
+  baseMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+  log?: (line: string) => void;
+}
+
+const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Fetches a ZIP from the UChicago mirror (`get`, which writes it to a
+ * temporary file the caller keeps only when this resolves). A throttle — the
+ * 17-byte body, HTTP 429 or 5xx, or a transport failure — is dropped and
+ * retried after `baseMs` × 2ⁿ (15 s, 30 s, …), up to `tries` in all. Any
+ * other answer that is not a ZIP fails at once: an HTML challenge with HTTP
+ * 200 is not a file to keep or to retry into the mirror.
+ */
+export async function fetchZip(
+  path: string,
+  get: (attempt: number) => Promise<FetchedBody>,
+  drop: () => void,
+  opts: ZipFetchOptions = {},
+): Promise<void> {
+  const tries = opts.tries ?? 6;
+  const base = opts.baseMs ?? 15000;
+  const sleep = opts.sleep ?? defaultSleep;
+  for (let attempt = 1; ; attempt++) {
+    const r = await get(attempt);
+    if (r.status === 200 && !isThrottleBody(r.size) && isZipHead(r.head)) return;
+    drop();
+    const throttled =
+      isThrottleBody(r.size) || r.status === 0 || r.status === 429 || r.status >= 500;
+    if (!throttled) {
+      if (r.status === 200) throw new Error(`${path}: not a ZIP (HTML challenge?)`);
+      throw new Error(`${path}: HTTP ${String(r.status)}`);
+    }
+    if (attempt >= tries)
+      throw new Error(
+        `${path}: still throttled after ${String(tries)} tries (HTTP ${String(r.status)}, ${String(r.size)} bytes)`,
+      );
+    const wait = base * 2 ** (attempt - 1);
+    opts.log?.(
+      `retry: ${path} throttled (HTTP ${String(r.status)}, ${String(r.size)} bytes); waiting ${String(wait / 1000)}s`,
+    );
+    await sleep(wait);
+  }
+}
+
+/**
+ * One listing (`fetchText(url)` → the API's answer, or a throttle/transport
+ * error), parsed. An answer that does not parse is retried with backoff; a
+ * listing at the cap is not (asking again cannot make it whole).
+ */
+export async function listPrefix(
+  prefix: string,
+  fetchText: (url: string) => Promise<string>,
+  opts: ZipFetchOptions = {},
+): Promise<ListingEntry[]> {
+  const tries = opts.tries ?? 6;
+  const base = opts.baseMs ?? 15000;
+  const sleep = opts.sleep ?? defaultSleep;
+  const url = UCHICAGO_LIST + prefix;
+  for (let attempt = 1; ; attempt++) {
+    let error: Error;
+    try {
+      return parseListing(await fetchText(url), `tiger/${prefix}`);
+    } catch (e) {
+      error = e instanceof Error ? e : new Error(String(e));
+      if (/may be truncated/.test(error.message) || attempt >= tries) throw error;
+    }
+    const wait = base * 2 ** (attempt - 1);
+    opts.log?.(
+      `retry: listing ${prefix} (${error.message.slice(0, 160)}); waiting ${String(wait / 1000)}s`,
+    );
+    await sleep(wait);
+  }
+}
+
+// ----------------------------------------------------------- the Census oracle
+
+/** One Census fetch of a sample file: what came back, and its sha256 when it is a whole ZIP. */
+export interface CensusSample extends FetchedBody {
+  sha256: string;
+}
+
+export interface OracleOptions {
+  /** Fetches `path` from the Census archive (`attempt` busts its edge cache). */
+  census: (path: string, attempt: number) => Promise<CensusSample>;
+  /** Today's ISO date. */
+  today: string;
+  tries?: number;
+  baseMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+  log?: (line: string) => void;
+}
+
+export interface OracleResult {
+  /** The manifest with `censusChecked` set on every sample Census agreed with. */
+  manifest: SourceManifest;
+  /** The first sample Census disagreed with; the rest are not checked. */
+  differs: { path: string; uchicago: string; census: string } | null;
+  /** Samples Census never served a ZIP for (unchecked, not different). */
+  unchecked: string[];
+  checked: number;
+}
+
+/**
+ * Checks `oracleSample` of the manifest's UChicago files against the Census
+ * archive, sequentially. A sample already `censusChecked` is skipped. Each
+ * fetch is retried after `baseMs` × 2ⁿ (30 s, 60 s, …), up to `tries`, while
+ * Census answers anything but a ZIP (a throttle page, a challenge, an
+ * error). A ZIP whose sha256 differs ends the check: the manifest keeps the
+ * UChicago entry as fetched, unchecked.
+ */
+export async function censusOracle(m: SourceManifest, o: OracleOptions): Promise<OracleResult> {
+  const tries = o.tries ?? 5;
+  const base = o.baseMs ?? 30000;
+  const sleep = o.sleep ?? defaultSleep;
+  const byPath = new Map(m.files.map((f) => [f.path, f]));
+  const sample = oracleSample(m.files.filter((f) => f.source === "uchicago").map((f) => f.path));
+  const set = new Map<string, ManifestFile>();
+  const unchecked: string[] = [];
+  let differs: OracleResult["differs"] = null;
+  for (const path of sample) {
+    const f = byPath.get(path);
+    if (!f || f.censusChecked) continue;
+    let got: CensusSample | null = null;
+    for (let attempt = 1; attempt <= tries; attempt++) {
+      const r = await o.census(path, attempt);
+      if (r.status === 200 && isZipHead(r.head)) {
+        got = r;
+        break;
+      }
+      if (attempt < tries) {
+        const wait = base * 2 ** (attempt - 1);
+        o.log?.(
+          `oracle: ${path} from Census: HTTP ${String(r.status)}, ${String(r.size)} bytes, not a ZIP; waiting ${String(wait / 1000)}s`,
+        );
+        await sleep(wait);
+      }
+    }
+    if (!got) {
+      o.log?.(`oracle: ${path}: Census served no ZIP in ${String(tries)} tries; unchecked`);
+      unchecked.push(path);
+      continue;
+    }
+    if (got.sha256 !== f.sha256) {
+      differs = { path, uchicago: f.sha256, census: got.sha256 };
+      break;
+    }
+    set.set(path, { ...f, censusChecked: o.today });
+    o.log?.(`oracle: ${path} matches Census`);
+  }
+  return {
+    manifest: { year: m.year, files: m.files.map((f) => set.get(f.path) ?? f) },
+    differs,
+    unchecked,
+    checked: set.size,
+  };
+}
+
+/** The line a Census disagreement prints. */
+export function stopLine(year: number, d: NonNullable<OracleResult["differs"]>): string {
+  return `STOP: ${d.path} differs from Census (uchicago ${d.uchicago}, census ${d.census}); ${String(year)} is unchecked until a human looks.`;
+}

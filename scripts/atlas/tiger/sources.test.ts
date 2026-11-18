@@ -1,6 +1,20 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { ALL_STATES, stateAbbr, stateFips } from "./states.ts";
+import { parseListing } from "./uchicago.ts";
 import {
   ARCHIVES,
+  LISTED_YEARS,
+  NAS_MIRROR,
+  RELEASE_ROOT,
+  checkMirrorRoot,
+  countyOf,
+  isConstructedYear,
+  isSourceYear,
+  manifestCountyPaths,
+  oracleSample,
+  stateDirs,
+  volumeOf,
   captureUrl,
   cdxUrl,
   censusUrl,
@@ -171,5 +185,117 @@ describe("TIGER sources", () => {
 
     const none = make({ census: "fail", good: [] });
     expect(await rejectionOf(fetchWithFallback(url, none.f))).toMatch(/no Wayback capture of 3/);
+  });
+});
+
+describe("listed years (UChicago-first)", () => {
+  const sha = (c: string): string => c.repeat(64);
+  const ucFile = (path: string): ManifestFile => ({
+    path,
+    bytes: 10,
+    sha256: sha("a"),
+    source: "uchicago",
+    url: `https://example.invalid/${path}`,
+    fetched: "2026-11-18",
+  });
+
+  test("the releases and which of them are listed", () => {
+    expect(RELEASE_ROOT[1999]).toBe("TIGER1999/");
+    expect(RELEASE_ROOT[2005]).toBe("tiger2005se/");
+    expect(LISTED_YEARS).toEqual([1999, 2002, 2003, 2005]);
+    expect([1992, 1999, 2000, 2002, 2003, 2005, 2006].every(isSourceYear)).toBe(true);
+    expect(isSourceYear(2004)).toBe(false);
+    expect([1992, 2000, 2006].every(isConstructedYear)).toBe(true);
+    expect(LISTED_YEARS.some(isConstructedYear)).toBe(false);
+  });
+
+  test("state directories come from the release root's listing", () => {
+    const all = ALL_STATES.map((st) => `${st}_${stateAbbr(st).toLowerCase()}/`);
+    const names = ["readme.txt", "02_AK/", "60_AS/", "metadata/", ...all.slice(2), "01_al/"];
+    const dirs = stateDirs(names, 2002);
+    expect(dirs.get("02")).toBe("02_AK/");
+    expect(dirs.get("01")).toBe("01_al/");
+    expect(dirs.has("60")).toBe(false);
+    expect(dirs.size).toBe(ALL_STATES.length);
+    expect(() => stateDirs(["01_al/"], 2002)).toThrow(/no directory for 02/);
+    const real = (file: string, prefix: string) =>
+      parseListing(
+        readFileSync(new URL(`./testdata/${file}`, import.meta.url), "utf8"),
+        prefix,
+      ).map((e) => e.name);
+    expect(stateDirs(real("uchicago-root.json", "tiger/TIGER2002/"), 2002).get("09")).toBe(
+      "09_ct/",
+    );
+    const y1999 = stateDirs(real("uchicago-root-1999.json", "tiger/TIGER1999/"), 1999);
+    expect(y1999.get("09")).toBe("CT/");
+    expect(y1999.size).toBe(ALL_STATES.length); // PR, UM, AS… ignored
+    expect(stateFips("ct")).toBe("09");
+    expect(() => stateFips("PR")).toThrow();
+  });
+
+  test("county archives, the oracle's sample and the mirror's volume", () => {
+    expect(countyOf("TGR09007.ZIP")).toBe("09007");
+    expect(countyOf("tgr09007.zip")).toBe("09007");
+    expect(countyOf("counts09.txt")).toBeNull();
+    expect(countyOf("09007.zip")).toBeNull();
+
+    const paths = Array.from(
+      { length: 40 },
+      (_, i) =>
+        `TIGER2002/${String(i).padStart(2, "0")}_xx/tgr${String(i).padStart(2, "0")}001.zip`,
+    ).concat(["TIGER2002/09_ct/tgr09007.zip"]);
+    const s = oracleSample(paths);
+    expect(s[0]).toMatch(/09007/);
+    expect(s).toHaveLength(10);
+    expect(new Set(s).size).toBe(10);
+    expect(s.slice(1)).toEqual(s.slice(1).sort());
+    expect(oracleSample(paths)).toEqual(s); // deterministic
+    expect(oracleSample(paths.slice(0, 3))).toHaveLength(3);
+    expect(oracleSample([])).toEqual([]);
+
+    expect(volumeOf(NAS_MIRROR)).toBe("mediaz");
+    expect(volumeOf("/Volumes/mediaz")).toBe("mediaz");
+    expect(volumeOf("/Users/x")).toBeNull();
+  });
+
+  test("a mirror root on an unmounted volume is refused", () => {
+    const devs: Record<string, number> = { "/": 1, "/Volumes/mediaz": 7 };
+    const dev = (p: string): number | null => devs[p] ?? null;
+    expect(() => {
+      checkMirrorRoot(NAS_MIRROR, dev);
+    }).not.toThrow();
+    expect(() => {
+      checkMirrorRoot("/Users/x/m", dev);
+    }).not.toThrow();
+    expect(() => {
+      checkMirrorRoot("/Volumes/nope/x", dev);
+    }).toThrow(/\/Volumes\/nope is not a mounted volume/);
+    // An unmounted share leaves an empty directory on the boot volume.
+    expect(() => {
+      checkMirrorRoot(NAS_MIRROR, (p) => (p === "/" || p === "/Volumes/mediaz" ? 1 : null));
+    }).toThrow(/not a mounted volume/);
+  });
+
+  test("manifests take UChicago files and the oracle's date; counties come from listed paths", () => {
+    const m = mergeManifest(2002, null, [
+      ucFile("TIGER2002/09_ct/tgr09007.zip"),
+      { ...ucFile("TIGER2002/09_ct/tgr09001.zip"), censusChecked: "2026-11-18" },
+      ucFile("TIGER2002/09_ct/counts09.txt"),
+      ucFile("TIGER2002/44_ri/tgr44001.zip"),
+    ]);
+    expect(() => parseManifest(JSON.stringify(m), 2002)).not.toThrow();
+    expect(() =>
+      parseManifest(
+        JSON.stringify({ ...m, files: [{ ...ucFile("a"), censusChecked: "yesterday" }] }),
+        2002,
+      ),
+    ).toThrow(/malformed/);
+    expect(() =>
+      parseManifest(JSON.stringify({ ...m, files: [{ ...ucFile("a"), source: "r2" }] }), 2002),
+    ).toThrow(/malformed/);
+    expect(manifestCounties(m, "09")).toEqual(["09001", "09007"]);
+    expect(manifestCountyPaths(m, "09").get("09007")).toBe("TIGER2002/09_ct/tgr09007.zip");
+    expect(() => manifestCounties(m, "25")).toThrow(/no counties/);
+    expect(parseSource("uchicago")).toEqual({ kind: "uchicago" });
   });
 });

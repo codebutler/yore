@@ -24,3 +24,10 @@ export function stateAbbr(fips: string): string {
   if (a === undefined) throw new Error(`no postal abbreviation for ${fips}`);
   return a;
 }
+
+/** A state's FIPS code from its postal abbreviation, any case ("ct" → "09"); throws on one that is not a state's. */
+export function stateFips(abbr: string): string {
+  const up = abbr.toUpperCase();
+  for (const st of ALL_STATES) if (stateAbbr(st) === up) return st;
+  throw new Error(`not a state abbreviation: ${JSON.stringify(abbr)}`);
+}

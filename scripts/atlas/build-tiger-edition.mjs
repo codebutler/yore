@@ -32,9 +32,10 @@
 //
 //   --states all     every state and DC (≈3,200 counties; the CI path)
 //   --max-zoom N     the drawing tiles' deepest zoom (default 14)
-//   --source census|dir:<path>
+//   --source census|uchicago|dir:<path>
 //                    where the county archives come from: the Census archive
-//                    (default; CI) or a local source mirror filled by
+//                    (default; CI), its UChicago R2 mirror, or a local
+//                    source mirror filled by
 //                    tiger/mirror.mjs (on this Mac
 //                    dir:~/Library/Caches/pc/tiger-sources), every file
 //                    checked against its manifest
@@ -83,7 +84,7 @@ import {
   setStageClock,
   sha256File,
 } from "./tiger/archive.mjs";
-import { ARCHIVES, isSourceYear, namArchive, parseSource } from "./tiger/sources.ts";
+import { ARCHIVES, isConstructedYear, namArchive, parseSource } from "./tiger/sources.ts";
 
 // Counties in flight, and concurrent connections to the Census archive (it
 // throttles a single IP on sustained volume).
@@ -245,9 +246,9 @@ async function main() {
   }
   const year = Number(arg("--year"));
   const statesArg = arg("--states", "");
-  if (!isSourceYear(year) || !statesArg) {
+  if (!isConstructedYear(year) || !statesArg) {
     console.error(
-      "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|2000|2006 --states <fips,fips|all> [--source census|dir:<path>] [--out <path>] [--max-zoom 14] [--keep-work] [--cache <dir>] [--work <dir>]",
+      "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|2000|2006 --states <fips,fips|all> [--source census|uchicago|dir:<path>] [--out <path>] [--max-zoom 14] [--keep-work] [--cache <dir>] [--work <dir>]",
     );
     process.exit(2);
   }

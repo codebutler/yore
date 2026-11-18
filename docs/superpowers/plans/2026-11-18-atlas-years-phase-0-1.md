@@ -289,7 +289,7 @@ test("a 1992 trip on a desktop without the 1992 disc shows no roads, unedited", 
   marks(marks: readonly SliderMark[]): this;   bindMarks(marks: ReadSignal<readonly SliderMark[]>): this;   getMarks(): readonly SliderMark[];
   valueScale(segments: readonly SliderSegment[]): this;   getValueScale(): readonly SliderSegment[]; // named valueScale: Widget.scale is the draw transform
   ```
-  `scale([])` is linear. A non-empty scale must start at `min`, end at `max` and be contiguous (`to === next.from`), with `from < to` and `share > 0`. Shares are normalized by their sum. Anything else throws `Slider.scale: <reason>` at the call.
+  `valueScale([])` is linear. A non-empty scale must start at `min`, end at `max` and be contiguous (`to === next.from`), with `from < to` and `share > 0`. Shares are normalized by their sum. Anything else throws `Slider.valueScale: <reason>` at the call.
 - Produces (`slider-scale.ts`, used by the GUI and both renderers):
   ```ts
   export function scaleFraction(value: number, min: number, max: number, scale: readonly SliderSegment[]): number; // 0..1

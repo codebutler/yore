@@ -556,10 +556,13 @@ export class TigerDiscBuild {
       writeFileSync(join(this.#work, "draw", `${fips}.roads.ndjson`), p.roads);
       writeFileSync(join(this.#work, "draw", `${fips}.places.ndjson`), p.places);
     }
-    // The same points as the "places" layer (buckets.ts `countyPass`).
-    for (const l of a.landmarks)
-      if (l.name && l.lon !== undefined && l.lat !== undefined)
-        this.#landmarks.push({ name: l.name, lon: l.lon / 1e6, lat: l.lat / 1e6 });
+    // The same points as the "places" layer (buckets.ts `countyPass`). Only
+    // a street build writes them (places.json.gz); a pmtiles disc draws them
+    // from its tiles, so collecting them there would only cost memory.
+    if (!this.#drawing)
+      for (const l of a.landmarks)
+        if (l.name && l.lon !== undefined && l.lat !== undefined)
+          this.#landmarks.push({ name: l.name, lon: l.lon / 1e6, lat: l.lat / 1e6 });
     for (const [k, text] of p.buckets)
       appendFileSync(join(this.#work, "buckets", `${k}.ndjson`), text);
     if (p.bbox) {
@@ -777,7 +780,9 @@ export class TigerDiscBuild {
    * routing/graph.bin (ATG3), routing/lines.bin, address/<ss>.bin (ATA3) for
    * each of `states` (an empty, valid shard where no side has a range; a
    * side in a state the disc does not cover is counted in `addressDropped`),
-   * places.json.gz with the landmarks and find/highways.json.gz. Address
+   * places.json.gz with the landmarks (collected only by a `drawing: false`
+   * build; a build made for both formats writes none) and
+   * find/highways.json.gz. Address
    * entries are counted in ranges, as the pmtiles build counts them.
    */
   buildStreets(

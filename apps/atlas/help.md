@@ -343,8 +343,15 @@ pushpins), `READ_ONLY` (a trip shared with you read-only) and `CANCELLED`
     edition stands in for it. The card's **Install** or **Update** button is
     the one place Atlas installs an edition.
   - The map changes when you let go of the cursor (or press a key, or let
-    go of a held key), not while you drag. Each change is one step you can
-    undo.
+    go of a held key), not while you drag. Each change can be undone (a held
+    key is two steps: the first press, and where you let go).
+  - **Drive the year** (the play button at the end of the timeline) steps
+    the route through every installed edition in order, planning it on each
+    map, then returns to the trip's own year. It changes nothing in the
+    trip. Any move of the timeline, an edit to the stops or options, or
+    switching to Built-in or Detailed stops it; a drag that stops it keeps
+    the year you dragged to. It is greyed out until there is a route and at
+    least two installed editions.
   - In a trip shared with you read-only, or before its host has been
     reached, the Edition controls are greyed out.
 - **Overlays**: detailed terrain and US hydrography, installed with their

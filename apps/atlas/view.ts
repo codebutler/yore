@@ -1002,7 +1002,10 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   // What the map shows for the trip's choice (map-choice.ts statusText).
   const editionText = computed(() => {
     discs.statuses.get(); // follows the catalog
-    return statusText(mapChoice.get(), state.edition.get(), discs.published);
+    // While Play drives the map, the status describes Play's year, not the trip's.
+    const playing = playback.year.get();
+    const choice = playing === null ? mapChoice.get() : { map: "year" as const, year: playing };
+    return statusText(choice, state.edition.get(), discs.published);
   });
 
   const status = new StatusBar()

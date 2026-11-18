@@ -38,6 +38,9 @@ import { streetCm } from "./street-length.ts";
 import { bucketOf, NAMES_CACHE_BUCKETS, type StreetStore, type TileGeometry } from "./streets.ts";
 import { topoInput } from "./topology.ts";
 
+/** Tiles whose `bytes` a `streetTileReader` remembers (a number each). */
+const BYTES_MEMO = 262_144;
+
 /** Home tiles whose routable chains `streetTileReader` keeps decoded, most recently used last. */
 export const STREET_HOME_CACHE = 64;
 
@@ -226,8 +229,21 @@ export function streetTileReader(
       drop(must(cache.keys().next().value, "home cache key"));
     return p;
   };
+  // `bytes` is asked for every tile of every ring and ellipse (empty desert
+  // and sea included, each a few directory searches): it depends on the
+  // directory alone, so it is kept, up to BYTES_MEMO tiles, then started over.
+  const sized = new Map<number, number>();
   return {
-    bytes: (tx, ty) => streetTileBytes(store, tx, ty),
+    bytes(tx, ty) {
+      const key = (tx + 32768) * 65536 + (ty + 32768);
+      let b = sized.get(key);
+      if (b === undefined) {
+        b = streetTileBytes(store, tx, ty);
+        if (sized.size >= BYTES_MEMO) sized.clear();
+        sized.set(key, b);
+      }
+      return b;
+    },
     async tile(tx, ty) {
       const k = store.find(tx, ty);
       const homes: number[] = [];

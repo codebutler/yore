@@ -22,7 +22,12 @@ import type { TigerFiles } from "../../../apps/atlas/data-source.ts";
 import type { JsonValue } from "../../../sdk/std/json-value.ts";
 import type { PlanRequest } from "../../../apps/atlas/route-plan.ts";
 import { DEFAULT_TRIP } from "../../../apps/atlas/trip.ts";
-import { openTigerSource, planTiger, type TigerSource } from "../../../apps/atlas/tiger/plan.ts";
+import {
+  openTigerSource,
+  planTiger,
+  type TigerSource,
+  type TigerTrace,
+} from "../../../apps/atlas/tiger/plan.ts";
 import { parseIso, type IsoNode } from "../../../sdk/system/files/internal/iso9660.ts";
 
 /** A built disc's TIGER files as Blobs, either format (as data-source.ts's `tigerFilesAt`). */
@@ -110,20 +115,36 @@ export function parseTimingArgs(argv: readonly string[]): {
 async function timePlan(
   src: TigerSource,
   stops: { lon: number; lat: number }[],
-): Promise<{ total: number; lines: number; tiles: number; edges: number; failed: boolean }> {
+): Promise<{
+  total: number;
+  lines: number;
+  tiles: number;
+  bytes: number;
+  search: number;
+  edges: number;
+  failed: boolean;
+}> {
   const line = src.line.bind(src);
   let lines = 0;
   let edges = 0;
   // Tile reads overlap (a window asks for its ring at once): count the wall
   // time some read is outstanding, not the sum.
   let tiles = 0;
+  let bytes = 0;
   let open = 0;
   let since = 0;
   const reader = src.tiles;
   const timed: TigerSource = {
     ...src,
     tiles: {
-      bytes: (tx, ty) => reader.bytes(tx, ty),
+      bytes(tx, ty) {
+        const t = performance.now();
+        try {
+          return reader.bytes(tx, ty);
+        } finally {
+          bytes += performance.now() - t;
+        }
+      },
       async tile(tx, ty) {
         if (open++ === 0) since = performance.now();
         try {
@@ -152,8 +173,26 @@ async function timePlan(
     departDate: 0,
   };
   const t0 = performance.now();
-  const r = await planTiger(timed, { states: [], cities: [] }, req);
-  return { total: performance.now() - t0, lines, tiles, edges, failed: r.failedLeg !== undefined };
+  const trace: TigerTrace = {
+    windows: 0,
+    tilesRead: 0,
+    bytesRead: 0,
+    searchMs: 0,
+    settled: 0,
+    legs: 0,
+    approximate: 0,
+    ellipseBytes: 0,
+  };
+  const r = await planTiger(timed, { states: [], cities: [] }, req, { trace });
+  return {
+    total: performance.now() - t0,
+    lines,
+    tiles,
+    bytes,
+    search: trace.searchMs,
+    edges,
+    failed: r.failedLeg !== undefined,
+  };
 }
 
 const q = (xs: number[], f: number): number => {
@@ -197,6 +236,8 @@ if (import.meta.main) {
     total: [] as number[],
     lines: [] as number[],
     tiles: [] as number[],
+    bytes: [] as number[],
+    search: [] as number[],
     edges: 0,
     failed: 0,
   });
@@ -210,6 +251,8 @@ if (import.meta.main) {
       acc.total.push(r.total);
       acc.lines.push(r.lines);
       acc.tiles.push(r.tiles);
+      acc.bytes.push(r.bytes);
+      acc.search.push(r.search);
       acc.edges += r.edges;
       if (r.failed) acc.failed++;
     }
@@ -220,7 +263,13 @@ if (import.meta.main) {
     console.log(
       `${which}: total p50 ${q(a.total, 0.5).toFixed(0)} ms p95 ${q(a.total, 0.95).toFixed(0)} ms; ` +
         `lines p50 ${q(a.lines, 0.5).toFixed(1)} ms p95 ${q(a.lines, 0.95).toFixed(1)} ms; ` +
-        `tile reads p50 ${q(a.tiles, 0.5).toFixed(0)} ms p95 ${q(a.tiles, 0.95).toFixed(0)} ms ` +
+        `tile reads p50 ${q(a.tiles, 0.5).toFixed(0)} ms p95 ${q(a.tiles, 0.95).toFixed(0)} ms; ` +
+        `search (planTiger trace) p50 ${q(a.search, 0.5).toFixed(0)} ms p95 ${q(a.search, 0.95).toFixed(0)} ms; ` +
+        `tile bytes() p50 ${q(a.bytes, 0.5).toFixed(1)} ms p95 ${q(a.bytes, 0.95).toFixed(1)} ms; ` +
+        `after the search, less lines p50 ${q(
+          a.total.map((t, i) => t - (a.search[i] ?? 0) - (a.lines[i] ?? 0)),
+          0.5,
+        ).toFixed(1)} ms ` +
         `(${String(a.edges)} edge lines, ${String(a.failed)} plans failed)  [${label}]`,
     );
   }

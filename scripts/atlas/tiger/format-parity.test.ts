@@ -41,29 +41,44 @@ const TOLERANCE = 0.0005;
 const budgetOf = (fx: RoutingFixture) =>
   byteBudget((tx, ty) => fx.blockBytes.get(tileKey(tx, ty)) ?? 0);
 
+type Objective = "quickest" | "shortest";
+const perObjective = <T>(f: () => T): Record<Objective, T> => ({ quickest: f(), shortest: f() });
+
 interface Parity {
   same: number;
   close: number;
   neither: number;
   approximate: number;
-  /** Pairs that miss the bar, each with its cross-costed sequences. */
-  failures: string[];
-  /** Per pair that misses: legacy full-chain cm of the street sequence over the legacy sequence's, − 1. */
-  crossLegacy: number[];
-  /** Per pair that misses: street full-chain cm of the legacy sequence over the street sequence's, − 1. */
-  crossStreet: number[];
+  /** Pairs one format routes and the other does not. */
+  oneFormat: string[];
+  /** Pairs that miss the bar (different chains, length off by more than 0.05%). */
+  misses: string[];
+  /** Per miss: legacy full-chain cm of the street sequence over the legacy sequence's, − 1. */
+  crossLegacy: Record<Objective, number[]>;
+  /** Per miss: street full-chain cm of the legacy sequence over the street sequence's, − 1. */
+  crossStreet: Record<Objective, number[]>;
+  /** Street metres over legacy metres, − 1, for pairs driving the same chains. */
+  sameDrift: Record<Objective, number[]>;
   /** Shortest pairs whose street route is longer, in street cm, than the legacy sequence. */
   streetWorse: string[];
 }
 
+const parityRuns = new Map<number, Promise<Parity>>();
+
 /**
- * Routes `samplePairs(legacy, { pairs: 150, seed: 7 })` on both fixtures.
- * `own`: each fixture's stop is the midpoint of its own copy of the pair's
- * chain (matched by TLID), so both snap to the same chain; else both take
- * legacy's midpoint (the street's DP 4 m line may then put another chain
- * nearer).
+ * Routes `samplePairs(legacy, { pairs: 150, seed: 7 })` on both fixtures,
+ * each stop at the midpoint of its own fixture's copy of the pair's chain
+ * (matched by TLID), so both snap to the same chain: a stop at legacy's
+ * point can lie nearer another chain once the street's line is DP 4 m.
+ * Memoised per year (the invariants and the bar read one run).
  */
-async function parity(v: 1992 | 2006, own: boolean): Promise<Parity> {
+function parity(v: 1992 | 2006): Promise<Parity> {
+  let r = parityRuns.get(v);
+  if (!r) parityRuns.set(v, (r = runParity(v)));
+  return r;
+}
+
+async function runParity(v: 1992 | 2006): Promise<Parity> {
   const legacy = await routingFixture(v);
   const street = await streetRoutingFixture(v);
   const idOf = new Map([...street.tlidOf].map(([id, t]) => [t, id]));
@@ -76,25 +91,25 @@ async function parity(v: 1992 | 2006, own: boolean): Promise<Parity> {
     ts.reduce((n, t) => n + must(cm.get(t), "chain cm"), 0);
   const pairs = samplePairs(legacy, { pairs: 150, seed: 7 });
   expect(pairs.length).toBe(300);
-  const stopOf = (tlid: number, legacyAt: [number, number]): [number, number] =>
-    own
-      ? midpoint(must(streetChain.get(must(idOf.get(tlid), "chain id")), "street chain"))
-      : legacyAt;
+  const stopOf = (tlid: number): [number, number] =>
+    midpoint(must(streetChain.get(must(idOf.get(tlid), "chain id")), "street chain"));
   const out: Parity = {
     same: 0,
     close: 0,
     neither: 0,
     approximate: 0,
-    failures: [],
-    crossLegacy: [],
-    crossStreet: [],
+    oneFormat: [],
+    misses: [],
+    crossLegacy: perObjective(() => []),
+    crossStreet: perObjective(() => []),
+    sameDrift: perObjective(() => []),
     streetWorse: [],
   };
   const lb = budgetOf(legacy);
   const sb = budgetOf(street);
   for (const [n, p] of pairs.entries()) {
-    const sa = stopOf(p.tlids[0], p.a);
-    const sbp = stopOf(p.tlids[1], p.b);
+    const sa = stopOf(p.tlids[0]);
+    const sbp = stopOf(p.tlids[1]);
     const [wla, wlb, wsa, wsb] = await Promise.all([
       stopWindow(legacy.graph, p.a[0], p.a[1], legacy.load, TILE_DEG),
       stopWindow(legacy.graph, p.b[0], p.b[1], legacy.load, TILE_DEG),
@@ -102,12 +117,13 @@ async function parity(v: 1992 | 2006, own: boolean): Promise<Parity> {
       stopWindow(street.graph, sbp[0], sbp[1], street.load, TILE_DEG),
     ]);
     for (const o of [QUICK, SHORT]) {
-      const tag = `pair ${String(n)} (${p.near ? "near" : "far"}, ${o.objective})`;
+      const obj = o.objective;
+      const tag = `pair ${String(n)} (${p.near ? "near" : "far"}, ${obj})`;
       const x = await routeLeg(legacy.graph, wla, wlb, o, legacy.load, lb, TILE_DEG);
       const y = await routeLeg(street.graph, wsa, wsb, o, street.load, sb, TILE_DEG);
       if (!isRoute(x) || !isRoute(y)) {
         if (!isRoute(x) && !isRoute(y)) out.neither++;
-        else out.failures.push(`${tag}: routes on one format only`);
+        else out.oneFormat.push(`${tag}: routes on one format only`);
         continue;
       }
       if (x.approximate || y.approximate) out.approximate++;
@@ -117,20 +133,21 @@ async function parity(v: 1992 | 2006, own: boolean): Promise<Parity> {
       );
       if (xs.length === ys.length && xs.every((t, k) => t === ys[k])) {
         out.same++;
+        out.sameDrift[obj].push(y.path.meters / x.path.meters - 1);
         continue;
       }
       const excess = Math.abs(y.path.meters - x.path.meters) / Math.max(x.path.meters, 1e-9);
+      const cs = sum(streetCm, xs) / sum(streetCm, ys) - 1;
+      if (obj === "shortest" && cs < -1e-9) out.streetWorse.push(`${tag}: ${String(cs)}`);
       if (excess <= TOLERANCE) {
         out.close++;
         continue;
       }
       const cl = sum(legacyCm, ys) / sum(legacyCm, xs) - 1;
-      const cs = sum(streetCm, xs) / sum(streetCm, ys) - 1;
-      out.crossLegacy.push(cl);
-      out.crossStreet.push(cs);
-      if (o.objective === "shortest" && cs < -1e-9) out.streetWorse.push(`${tag}: ${String(cs)}`);
+      out.crossLegacy[obj].push(cl);
+      out.crossStreet[obj].push(cs);
       const pc = (f: number) => `${f < 0 ? "" : "+"}${(100 * f).toFixed(4)}%`;
-      out.failures.push(
+      out.misses.push(
         `${tag}: ${x.path.meters.toFixed(2)} m → ${y.path.meters.toFixed(2)} m (${pc(excess)}), ` +
           `${x.path.seconds.toFixed(1)} s → ${y.path.seconds.toFixed(1)} s; full chains: ` +
           `legacy cm street/legacy route ${pc(cl)}, street cm legacy/street route ${pc(cs)}`,
@@ -144,45 +161,49 @@ const stat = (xs: number[]): string => {
   if (!xs.length) return "none";
   const s = [...xs].sort((a, b) => a - b);
   const pc = (f: number) => `${(100 * f).toFixed(4)}%`;
-  return `min ${pc(atIndex(s, 0))} p50 ${pc(atIndex(s, s.length >> 1))} max ${pc(atIndex(s, s.length - 1))}`;
+  return `n ${String(s.length)} min ${pc(atIndex(s, 0))} p50 ${pc(atIndex(s, s.length >> 1))} max ${pc(atIndex(s, s.length - 1))}`;
 };
 
 function report(label: string, r: Parity): void {
+  const by = (x: Record<Objective, number[]>) =>
+    `quickest ${stat(x.quickest)}; shortest ${stat(x.shortest)}`;
   console.log(
-    `format parity ${label}: same ${String(r.same)}, within 0.05% ${String(r.close)}, neither routes ${String(r.neither)}, approximate ${String(r.approximate)}, miss the bar ${String(r.failures.length)}; ` +
-      `misses cross-costed: legacy cm ${stat(r.crossLegacy)}, street cm ${stat(r.crossStreet)}`,
+    `format parity ${label}: same ${String(r.same)}, within 0.05% ${String(r.close)}, neither routes ${String(r.neither)}, one format only ${String(r.oneFormat.length)}, approximate ${String(r.approximate)}, miss the bar ${String(r.misses.length)}`,
   );
-  for (const f of r.failures) console.log(`  MISS ${f}`);
+  console.log(`  same chains, street m / legacy m − 1: ${by(r.sameDrift)}`);
+  console.log(`  misses, legacy cm street route / legacy route − 1: ${by(r.crossLegacy)}`);
+  console.log(`  misses, street cm legacy route / street route − 1: ${by(r.crossStreet)}`);
+  for (const f of r.misses) console.log(`  MISS ${f}`);
 }
 
-// KNOWN GAP (reported to the controller; the bar is not loosened): a few
-// pairs in ten drive different chains, and their lengths differ by more
-// than 0.05%. The street disc's points are Douglas–Peucker 4 m and q = 20,
-// and lengths come from streetCm rather than haversine: a chain's length
-// moves by up to about ±2% (the county's total by −0.065%), so near-ties
-// between routes flip. These run as `test.failing` so the gap stays visible
-// and CI green; when they start to pass, bun fails them, and they become
-// plain tests.
 describe("street format against today's, Middlesex", () => {
+  for (const v of [1992, 2006] as const)
+    test(`${String(v)}: both formats route the same pairs, and the street route is never longer in its own lengths`, async () => {
+      const r = await parity(v);
+      report(String(v), r);
+      expect(r.oneFormat).toEqual([]);
+      // The street router is exact on its own data: for Shortest, its route
+      // is never longer, in its own lengths, than the legacy route's chains.
+      expect(r.streetWorse).toEqual([]);
+      expect(r.same + r.close).toBeGreaterThan(500);
+    }, 300_000);
+
+  // KNOWN GAP (reported to the controller; the bar is not loosened): some
+  // pairs drive different chains, and their lengths differ by more than
+  // 0.05%. The street disc's points are Douglas–Peucker 4 m and q = 20, and
+  // lengths come from streetCm rather than haversine: a chain's length moves
+  // by up to about ±2% (the county's total by −0.065%), so near-ties between
+  // routes flip. These run as `test.failing` so the gap stays visible and CI
+  // green; when they start to pass, bun fails them, and they become plain
+  // tests. Only the bar is asserted here; the invariants are the test above.
   for (const v of [1992, 2006] as const)
     test.failing(
       `${String(v)}: same chains, or a length within 0.05%`,
       async () => {
-        const r = await parity(v, true);
-        report(`${String(v)} (each stop on its own copy of the chain)`, r);
-        // The street router is exact on its own data: for Shortest, its route
-        // is never longer, in its own lengths, than the legacy route's chains.
-        expect(r.streetWorse).toEqual([]);
-        expect(r.same + r.close).toBeGreaterThan(500);
-        expect(r.failures).toEqual([]);
+        expect((await parity(v)).misses).toEqual([]);
       },
       300_000,
     );
-
-  test("diagnostic: both formats stopping at legacy's points", async () => {
-    for (const v of [1992, 2006] as const)
-      report(`${String(v)} (legacy's points)`, await parity(v, false));
-  }, 300_000);
 });
 
 /** A file off a built disc. */

@@ -27,8 +27,10 @@ export function playNote(year: number): string {
 export type Playable = (id: string) => boolean;
 
 /** The view's Playable over the disc statuses (disc-status.ts): installed
- *  and current, published (an unpublished row never takes part, even when a
- *  disc for it sits on this desktop), and not a disc built before routing. */
+ *  and current, published, and not a disc built before routing. An
+ *  unpublished row has nothing to install, so it never plays; a disc for it
+ *  that is already on this desktop (state "current") counts as published
+ *  (layers.ts `discPublished`) and plays. */
 export function discPlayable(discs: {
   status(id: string): DiscStatus | null;
   readonly published: PublishedLookup;

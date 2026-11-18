@@ -134,6 +134,43 @@ test("unpublished phase 1 editions never take effect, are never written, and nev
   expect(playYears(playable, "streets", 1992)).toEqual([2000, 2006]);
 });
 
+test("published but not installed before it: the card is that edition's, with its Install", async () => {
+  // Today's host on a fresh desktop: 1992, 2000 and 2006 are published,
+  // nothing is installed. The 2002 slot shows the 2000 Edition's card, and
+  // its Install is for the 2000 Edition (the edition in effect); the 2002
+  // row itself offers nothing, and the map has no roads.
+  const rows = await catalog({});
+  const discs = createDiscStatuses({
+    ids: EDITIONS.map((e) => e.id),
+    list: () => Promise.resolve(rows),
+  });
+  await discs.loaded;
+  expect(editionCard({ map: "year", year: 2002 }, (id) => discs.status(id))).toEqual({
+    heading: "2000 Edition — TIGER/Line 2000 (Census)",
+    cursor: "2002 Edition — not published yet; showing the 2000 Edition",
+    supports: "Streets, addresses and directions",
+    size: "2.2 GB",
+    action: "Install",
+    unavailable: null,
+    note: null,
+    onMap: null,
+  });
+  expect(
+    shownEdition({ map: "year", year: 2002 }, (id) => discs.current(id), discs.published),
+  ).toBe("none");
+  // A disc for an unpublished row that is already here counts as published.
+  const sideloaded = await catalog({ "atlas-2002": 1 });
+  const withDisc = createDiscStatuses({
+    ids: EDITIONS.map((e) => e.id),
+    list: () => Promise.resolve(sideloaded),
+  });
+  await withDisc.loaded;
+  expect(withDisc.status("atlas-2002")).toMatchObject({ state: "current", bytes: 0 });
+  expect(withDisc.published("atlas-2002")).toBe(true);
+  expect(editionInEffect({ map: "year", year: 2003 }, withDisc.published)).toBe("atlas-2002");
+  expect(playableYears(discPlayable(withDisc), "streets")).toEqual([2002]);
+});
+
 test("nothing published and nothing installed: the slot reads Not published yet, no Install", async () => {
   const offline = (() => Promise.reject(new Error("offline"))) as typeof fetch;
   const rows = await Promise.all(

@@ -153,9 +153,14 @@ function fakeModels(
   };
 }
 
-const env = (installed: string[] = ["base"], published: (e: string) => boolean = ALL) => ({
+const env = (
+  installed: string[] = ["base"],
+  publishedForWrite: (e: string) => boolean = ALL,
+  published: (e: string) => boolean = ALL,
+) => ({
   installed: (e: string) => installed.includes(e),
   published,
+  publishedForWrite,
   defaults: () => ({ settings: { ...DEFAULT_TRIP }, map: on("base") }),
 });
 
@@ -477,11 +482,8 @@ describe("bindTrip", () => {
   test("an unpublished edition is never written as the trip's edition", async () => {
     const { doc, sets } = fakeDoc(tripValue());
     const f = fakeModels();
-    const binding = bindTrip(
-      doc,
-      f.models,
-      env(["base", "atlas-1992"], (e) => e !== "atlas-2006"),
-    );
+    const not2006 = (e: string): boolean => e !== "atlas-2006";
+    const binding = bindTrip(doc, f.models, env(["base", "atlas-1992"], not2006, not2006));
     await settle();
     f.models.edition.set("atlas-1992");
     f.models.mapChoice.set({ map: "year", year: 2010 });
@@ -493,6 +495,29 @@ describe("bindTrip", () => {
       mapEdition: "atlas-2000",
     });
     expect(binding.editionNote.get()).toBe("Planned on the 2000 map — shown on the 1992 map.");
+  });
+
+  test("after a failed catalog read the trip still shows its installed roads; writes record base", async () => {
+    const { doc, sets } = fakeDoc(tripValue({ map: { map: "year", year: 2003 } }));
+    const f = fakeModels();
+    // The read failed: display counts the unknown as published, writes do not.
+    const binding = bindTrip(
+      doc,
+      f.models,
+      env(["base", "atlas-2000"], () => false, ALL),
+    );
+    await settle();
+    expect(f.calls.shown).toEqual(["atlas-2000"]);
+    expect(binding.editionNote.get()).toBeNull();
+    f.models.edition.set("atlas-2000");
+    f.models.mapChoice.set({ map: "year", year: 2004 });
+    binding.edited("Year", "map");
+    expect(requiredFixtureValue(sets[0], "sets[0]").value).toMatchObject({
+      map: "year",
+      year: 2004,
+      edition: "base",
+      mapEdition: "base",
+    });
   });
 
   test("before the catalog is read, writes fail closed (no disc edition published)", async () => {

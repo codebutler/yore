@@ -163,7 +163,7 @@ export function create(context: AppFactoryContext) {
     show: (w) => {
       context.windows.show(w);
     },
-    ready: () => discs.loaded,
+    ready: () => discs.whenLoaded(),
     build: (win, document) => {
       const view = buildAtlasView(win, { document, discs });
       views.set(win, view);

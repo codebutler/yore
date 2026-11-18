@@ -35,8 +35,12 @@ export interface DiscStatuses {
   readonly statuses: ReadSignal<ReadonlyMap<string, DiscStatus> | null>;
   /** A disc's status (tracked); null while not known. */
   status(id: string): DiscStatus | null;
-  /** Settles once the first read has finished, read or failed. */
+  /** Settles once the catalog has first answered (read or failed); the
+   *  routing markers read after it do not hold it up. */
   readonly loaded: Promise<void>;
+  /** `loaded`, or `ms` later, whichever is first: a window is never held
+   *  up for long by a catalog that does not answer (writes stay closed). */
+  whenLoaded(ms?: number): Promise<void>;
   /** Reads the catalog again (after an install, update or remove). */
   refresh(): Promise<void>;
   /** Whether a disc is installed at the catalog's current version. */
@@ -50,6 +54,9 @@ export interface DiscStatuses {
   readonly publishedForWrite: PublishedLookup;
 }
 
+/** How long a new window waits for the catalog's first answer (ms). */
+export const LOAD_WAIT_MS = 3000;
+
 export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
   const statuses = signal<ReadonlyMap<string, DiscStatus> | null>(null);
   const ids = new Set(seams.ids);
@@ -57,6 +64,10 @@ export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
   let warned = false;
   /** The last read succeeded (a failed read keeps what came before). */
   let known = false;
+  let markLoaded: () => void = () => {};
+  const loaded = new Promise<void>((resolve) => {
+    markLoaded = resolve;
+  });
 
   const read = async (): Promise<void> => {
     const mine = ++ticket;
@@ -64,6 +75,7 @@ export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
     try {
       rows = await seams.list();
     } catch (err) {
+      markLoaded();
       if (mine !== ticket) return;
       known = false;
       if (!warned) {
@@ -74,13 +86,17 @@ export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
       }
       return;
     }
-    if (mine !== ticket) return;
+    if (mine !== ticket) {
+      markLoaded();
+      return;
+    }
     const next = new Map<string, DiscStatus>();
     for (const p of rows)
       if (ids.has(p.id))
         next.set(p.id, { state: p.state, bytes: p.bytes, unavailableReason: p.unavailableReason });
     known = true;
     statuses.set(next);
+    markLoaded();
     if (!seams.meta) return;
     for (const [id, st] of next) {
       if (st.state !== "current" || !asksDirections(id)) continue;
@@ -96,13 +112,21 @@ export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
     }
   };
 
-  const loaded = read();
+  void read();
   const status = (id: string): DiscStatus | null => statuses.get()?.get(id) ?? null;
   const peek = (id: string): DiscStatus | null => untrack(() => status(id));
   return {
     statuses,
     status,
     loaded,
+    whenLoaded: (ms = LOAD_WAIT_MS) =>
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, ms);
+        void loaded.then(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      }),
     refresh: read,
     current: (id) => peek(id)?.state === "current",
     published: (id) => discPublished(peek(id)),

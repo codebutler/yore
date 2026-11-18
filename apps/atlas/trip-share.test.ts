@@ -175,9 +175,14 @@ function fakeModels(start = "base", lookups = { count: 0 }, held?: (() => void)[
   };
 }
 
-const env = (installed: string[] = ["base"], published: (e: string) => boolean = ALL) => ({
+const env = (
+  installed: string[] = ["base"],
+  publishedForWrite: (e: string) => boolean = ALL,
+  published: (e: string) => boolean = ALL,
+) => ({
   installed: (e: string) => installed.includes(e),
   published,
+  publishedForWrite,
   defaults: () => ({ settings: { ...DEFAULT_TRIP }, map: on("base") }),
 });
 

@@ -86,11 +86,14 @@ export interface TripModels {
 export interface TripEnv {
   /** Whether an edition's disc is installed and current ("base" always is). */
   installed(edition: string): boolean;
-  /** Whether a catalog edition is published, for what the trip WRITES and
-   *  the edition it is planned on (disc-status.ts `publishedForWrite`: fails
-   *  closed until the catalog has been read). An unpublished edition never
-   *  takes effect, so it is never written as a trip's `edition`. */
+  /** Whether a catalog edition is published, for what the trip SHOWS: the
+   *  map and its note (disc-status.ts `published`: a status not known yet
+   *  counts as published). */
   published: (edition: string) => boolean;
+  /** The same for what the trip WRITES (`publishedForWrite`): fails closed
+   *  until the catalog has been read, and when it cannot be, so an edition
+   *  that may be unpublished is never written as a trip's `edition`. */
+  publishedForWrite: (edition: string) => boolean;
   /** What a key the trip lacks reads as. */
   defaults(): { settings: TripSettings; map: MapChoice };
   /** An incoming value (Undo, Redo, Revert, a peer — not the open)
@@ -255,7 +258,7 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         annotations,
         measures,
       },
-      env.published,
+      env.publishedForWrite,
     );
     let next: TripObject = { ...base };
     // A new trip says what it is, and which map it is planned on, once.

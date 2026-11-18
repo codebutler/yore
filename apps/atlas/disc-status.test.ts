@@ -89,3 +89,28 @@ test("a current disc's meta says whether it has routing data; other ids are igno
   expect(discs.status("atlas-2000")?.directions).toBe(true);
   expect(discs.status("omnia")).toBeNull();
 });
+
+test("whenLoaded settles on the first answer, before the routing markers are read", async () => {
+  let metaAsked = 0;
+  const discs = createDiscStatuses({
+    ids: IDS,
+    list: () => Promise.resolve([row("atlas-2000", "current")]),
+    meta: () => {
+      metaAsked++;
+      return new Promise(() => {}); // never answers
+    },
+  });
+  await discs.whenLoaded(10_000);
+  expect(discs.current("atlas-2000")).toBe(true);
+  expect(metaAsked).toBe(1);
+});
+
+test("a catalog that never answers: whenLoaded gives way after its timeout, writes still closed", async () => {
+  const discs = createDiscStatuses({ ids: IDS, list: () => new Promise(() => {}) });
+  const t0 = Date.now();
+  await discs.whenLoaded(30);
+  expect(Date.now() - t0).toBeGreaterThanOrEqual(25);
+  expect(discs.statuses.get()).toBeNull();
+  expect(discs.publishedForWrite("atlas-2000")).toBe(false);
+  expect(discs.published("atlas-2000")).toBe(true);
+});

@@ -557,9 +557,10 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       // What is on the map now is installed too (a disc Layers installed).
       installed: (id) =>
         id === "base" || discs.current(id) || id === untrack(() => state.edition.get()),
-      // Writes fail closed: an edition counts as published only once the
-      // catalog says so.
-      published: discs.publishedForWrite,
+      // What is shown counts an unknown status as published; writes fail
+      // closed until the catalog says so.
+      published: discs.published,
+      publishedForWrite: discs.publishedForWrite,
       defaults: () => ({ settings: loadTrip(tripStore), map: getMapChoice() }),
       stopsApplied: () => {
         showStopsRoute();

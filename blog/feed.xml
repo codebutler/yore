@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-18T05:30:00Z</updated>
+  <updated>2026-11-18T08:15:27Z</updated>
+  <entry>
+    <title>Atlas gets a timeline</title>
+    <id>2026-11-18-atlas-gets-a-timeline</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-18-atlas-gets-a-timeline.md"/>
+    <published>2026-11-18T08:15:27Z</published>
+    <updated>2026-11-18T08:15:27Z</updated>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="timeline"/>
+    <category term="slider"/>
+    <category term="toolkit"/>
+    <category term="history"/>
+    <summary>Before adding twenty-odd more map years, Atlas needed a place to pick a year. The Layers panel&#39;s edition radios became a timeline from 1790 to 2025 with an edition card, a Play button that drives a route through the years, and a rule the reviews kept tightening: the map never shows roads newer than the year.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-18-atlas-gets-a-timeline.md"/>
+  </entry>
   <entry>
     <title>The runtime that knew too many names</title>
     <id>2026-11-18-one-list-engine-no-special-cases</id>

@@ -59,66 +59,105 @@ function storedZip(files: [name: string, bytes: Uint8Array][]): Uint8Array {
   return Buffer.concat([...parts, ...central, new Uint8Array(end.buffer)]);
 }
 
-test("a build that fails on a malformed record exits 1 and leaves no work directory", () => {
+/**
+ * Runs the real build on a CT 1999 mirror whose eight counties are each the
+ * 09007 fixture, `edit` changing a county's files first.
+ */
+function failedBuild(edit: (county: string, name: string, bytes: Buffer) => Buffer): {
+  exitCode: number | null;
+  stderr: string;
+  work: string;
+  out: string;
+  cleanup: () => void;
+} {
   const root = mkdtempSync(join(tmpdir(), "tiger-fail-test-"));
-  try {
-    const mirror = join(root, "mirror");
-    const dir = join(mirror, "1999/TIGER1999/CT");
-    mkdirSync(dir, { recursive: true });
-    const files = [];
-    for (const c of CT_1999) {
-      const members: [string, Uint8Array][] = [];
-      for (const name of readdirSync(FIXTURE)) {
-        let bytes: Uint8Array = gunzipSync(readFileSync(join(FIXTURE, name)));
-        if (name.endsWith(".RT1.gz")) {
-          // The real failure: COUSUBR (columns 146–150) of 0xFF bytes.
-          bytes = Buffer.from(bytes);
-          bytes.fill(0xff, 145, 150);
-        }
-        members.push([name.replace("09007", c.slice(0, 5)).replace(/\.gz$/, ""), bytes]);
-      }
-      const zip = storedZip(members);
-      const path = `TIGER1999/CT/tgr${c}.zip`;
-      writeFileSync(join(mirror, "1999", path), zip);
-      files.push({
-        path,
-        bytes: zip.length,
-        sha256: createHash("sha256").update(zip).digest("hex"),
-        source: "census",
-      });
+  const mirror = join(root, "mirror");
+  mkdirSync(join(mirror, "1999/TIGER1999/CT"), { recursive: true });
+  const files = [];
+  for (const c of CT_1999) {
+    const members: [string, Uint8Array][] = [];
+    for (const name of readdirSync(FIXTURE)) {
+      const bytes = edit(c, name, gunzipSync(readFileSync(join(FIXTURE, name))));
+      members.push([name.replace("09007", c).replace(/\.gz$/, ""), bytes]);
     }
-    writeFileSync(join(mirror, "1999/manifest.json"), JSON.stringify({ year: 1999, files }));
-    const out = join(root, "out/atlas-1999.iso");
-    const work = join(root, "work");
-    // A previous build's disc at --out: a failure before this run writes
-    // its own leaves it alone.
-    mkdirSync(join(root, "out"));
-    writeFileSync(out, "previous disc");
-    const r = Bun.spawnSync(
-      [
-        process.execPath,
-        join(import.meta.dir, "build-tiger-edition.mjs"),
-        "--year",
-        "1999",
-        "--states",
-        "09",
-        "--source",
-        `dir:${mirror}`,
-        "--any-tippecanoe",
-        "--out",
-        out,
-        "--work",
-        work,
-      ],
-      { env: { ...process.env, ATLAS_POOL: "2" } },
-    );
-    const stderr = r.stderr.toString();
-    expect(stderr).toContain("COUSUBR is not numeric");
-    expect(stderr).toContain(`build failed; removed ${work}`);
-    expect(r.exitCode).toBe(1);
-    expect(existsSync(work)).toBe(false);
-    expect(readFileSync(out, "utf8")).toBe("previous disc");
+    const zip = storedZip(members);
+    const path = `TIGER1999/CT/tgr${c}.zip`;
+    writeFileSync(join(mirror, "1999", path), zip);
+    files.push({
+      path,
+      bytes: zip.length,
+      sha256: createHash("sha256").update(zip).digest("hex"),
+      source: "census",
+    });
+  }
+  writeFileSync(join(mirror, "1999/manifest.json"), JSON.stringify({ year: 1999, files }));
+  const out = join(root, "out/atlas-1999.iso");
+  const work = join(root, "work");
+  // A previous build's disc at --out: a failure before this run writes its
+  // own leaves it alone.
+  mkdirSync(join(root, "out"));
+  writeFileSync(out, "previous disc");
+  const r = Bun.spawnSync(
+    [
+      process.execPath,
+      join(import.meta.dir, "build-tiger-edition.mjs"),
+      "--year",
+      "1999",
+      "--states",
+      "09",
+      "--source",
+      `dir:${mirror}`,
+      "--any-tippecanoe",
+      "--out",
+      out,
+      "--work",
+      work,
+    ],
+    { env: { ...process.env, ATLAS_POOL: "2" } },
+  );
+  return {
+    exitCode: r.exitCode,
+    stderr: r.stderr.toString(),
+    work,
+    out,
+    cleanup: () => {
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+test("a build that fails on a malformed record exits 1 and leaves no work directory", () => {
+  // The real failure: COUSUBR (columns 146–150) of 0xFF bytes in every RT1.
+  const b = failedBuild((_c, name, bytes) =>
+    name.endsWith(".RT1.gz") ? bytes.fill(0xff, 145, 150) : bytes,
+  );
+  try {
+    expect(b.stderr).toContain("COUSUBR is not numeric");
+    expect(b.stderr).toContain(`build failed; removed ${b.work}`);
+    expect(b.exitCode).toBe(1);
+    expect(existsSync(b.work)).toBe(false);
+    expect(readFileSync(b.out, "utf8")).toBe("previous disc");
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    b.cleanup();
+  }
+}, 60_000);
+
+test("a build whose boundary copies disagree fails in the routing stage with exit 1", () => {
+  // National 2002's failure: one county files a chain A21 that another
+  // files A41. Line 2 of the fixture's RT1 is an A41 (CFCC at columns 56–58).
+  const b = failedBuild((c, name, bytes) => {
+    if (c !== "09003" || !name.endsWith(".RT1.gz")) return bytes;
+    const line2 = bytes.indexOf(10) + 1;
+    expect(bytes.subarray(line2 + 55, line2 + 58).toString()).toBe("A41");
+    bytes.write("A21", line2 + 55, "latin1");
+    return bytes;
+  });
+  try {
+    expect(b.stderr).toContain("copies disagree");
+    expect(b.stderr).toContain('duplicate copies differ in cfcc: "A41" vs "A21"');
+    expect(b.exitCode).toBe(1);
+    expect(existsSync(b.work)).toBe(false);
+  } finally {
+    b.cleanup();
   }
 }, 60_000);

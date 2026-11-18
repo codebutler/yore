@@ -42,12 +42,19 @@ import {
   type TileGeometry,
 } from "./tiger/streets.ts";
 
+// Both caches hold one whole view's tiles, or every 1/8-screen pan
+// re-decodes most of the view: a z10 view of a 2560×1440 map, grown by the
+// engine's margin, is ~10,900 tiles (4,096 thrashed on a 1920×1080 Wyoming
+// view, Task 11). Measured per tile: decoded 8.7 KB / simplified at z10
+// 11.4 KB mean in CT 1992, 1.9 / 1.3 KB in WY 2006. So 96 MB each holds a
+// 1920×1080 view at CT density and a 2560×1440 one in rural country; the
+// worker's worst case is 192 MB.
 /** Decoded tiles kept, and their bytes. */
-export const GEOMETRY_CACHE_TILES = 4096;
-export const GEOMETRY_CACHE_BYTES = 64_000_000;
+export const GEOMETRY_CACHE_TILES = 12_288;
+export const GEOMETRY_CACHE_BYTES = 96_000_000;
 /** Simplified (tile, zoom) entries kept, and their bytes. */
-export const SIMPLIFIED_CACHE_TILES = 4096;
-export const SIMPLIFIED_CACHE_BYTES = 64_000_000;
+export const SIMPLIFIED_CACHE_TILES = 12_288;
+export const SIMPLIFIED_CACHE_BYTES = 96_000_000;
 /** Missing tiles `coalesceRuns` may join a run across. */
 export const RUN_GAP_TILES = 8;
 

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { atIndex } from "./must.ts";
 import { MAX_RESPAWNS, openStreetSource, type StreetWorkerLike } from "./street-source.ts";
+import { GEOMETRY_CACHE_TILES, SIMPLIFIED_CACHE_TILES } from "./street-worker.ts";
 import type { LineBatch } from "./tiger/lines.ts";
+import { STREET_TILE_MICRO } from "./tiger/street-grid.ts";
 
 class FakeWorker implements StreetWorkerLike {
   posted: { type: string; seq?: number; box?: number[]; z?: number }[] = [];
@@ -218,6 +220,26 @@ describe("StreetSource", () => {
       expect(inner - outer).toBeLessThan(granule);
     }
     expect(z).toBe(Math.round(Math.log2(360 / (256 * deg))));
+  });
+
+  test("the worker's tile caches hold one whole z10 view of a 2560×1440 map", async () => {
+    // A view's tiles (the posted box and one ring west and south) must all
+    // stay cached, or every 1/8-screen pan re-decodes most of them: at 4,096
+    // a 1920×1080 Wyoming 2006 z10 view (6,605 tiles) did (Task 11).
+    const f = fleet();
+    const src = await openStreetSource(files, "atlas-2006", f.spawn, f.options);
+    const w = atIndex(f.workers, 0);
+    const k = Math.cos((38 * Math.PI) / 180);
+    const deg = 360 / (256 * 2 ** 10); // longitude per px at z10
+    src.refresh(2560, 1440, (sx, sy) => [-108 + sx * deg, 44 - sy * deg * k], 0.5);
+    const v = must(w.views()[0]);
+    expect(v.z).toBe(10);
+    const [bw, bs, be, bn] = must(v.box) as [number, number, number, number];
+    const T = STREET_TILE_MICRO / 1e6;
+    const across = Math.floor(be / T) - Math.floor(bw / T) + 2;
+    const down = Math.floor(bn / T) - Math.floor(bs / T) + 2;
+    expect(across * down).toBeLessThanOrEqual(GEOMETRY_CACHE_TILES);
+    expect(across * down).toBeLessThanOrEqual(SIMPLIFIED_CACHE_TILES);
   });
 
   test("ten dataset swaps (Play) leave exactly one live fake worker; dispose twice is a no-op", async () => {

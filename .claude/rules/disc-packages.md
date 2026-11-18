@@ -223,7 +223,7 @@ local disk and local builds read the mirror:
 ## Adding a new package
 
 1. **Build a deterministic `.iso`.** Write `scripts/build-<pkg>-iso-package.mjs`
-   using `buildIso` from `sdk/system/files/internal/iso-builder.ts` (a thin deterministic wrapper
+   using `buildIso` from `scripts/lib/iso-builder.ts` (a thin deterministic wrapper
    around the `xorriso` CLI — issue #293; requires `apt-get install xorriso`
    locally and in CI; pattern: `scripts/build-sample-iso-package.mjs`). Add a
    determinism test (build twice → identical sha256). Run it; it prints the byte

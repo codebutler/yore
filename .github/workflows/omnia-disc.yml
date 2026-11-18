@@ -45,10 +45,10 @@ on:
   # is an R2 write to latest.json, which doesn't touch the repo or re-trigger).
   push:
     branches: [main]
+    # Not scripts/lib/iso-builder.ts: a shared ISO-tool change must never republish a disc on merge (owner, 2026-11-18).
     paths:
       - "scripts/build-omnia-iso-package.mjs"
       - "scripts/omnia/**"
-      - "scripts/lib/iso-builder.ts"
       - "data/omnia/_sources/**"
   # Just "Run workflow" — the version is ALWAYS auto-derived (live latest.json
   # + 1), so there is no version to get wrong (a pinned/blank version is what

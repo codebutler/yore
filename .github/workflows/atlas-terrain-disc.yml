@@ -27,9 +27,9 @@ name: Rebuild Atlas Terrain disc
 on:
   push:
     branches: [main]
+    # Not scripts/lib/iso-builder.ts: a shared ISO-tool change must never republish a disc on merge (owner, 2026-11-18).
     paths:
       - "scripts/atlas/build-terrain-disc.mjs"
-      - "scripts/lib/iso-builder.ts"
   workflow_dispatch:
 
 concurrency: atlas-terrain-disc

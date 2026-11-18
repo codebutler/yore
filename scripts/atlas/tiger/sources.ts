@@ -502,3 +502,41 @@ export function uchicagoFirstFetcher(breaker = new UchicagoBreaker()): ((
   };
   return Object.assign(fetchOne, { tally });
 }
+
+/** Where a UChicago-first run lists a state's counties from. */
+export interface UchicagoFirstListing {
+  /** The state's counties from the UChicago listing, with its own retries; throws when they run out. */
+  uchicago(): Promise<string[]>;
+  /** The same from the Census listing. */
+  census(): Promise<string[]>;
+  log?: (line: string) => void;
+}
+
+/**
+ * A state's counties for a UChicago-first run: the UChicago listing, and
+ * when it fails after its retries (or the run's breaker is open), the Census
+ * listing, under the same breaker as the run's files. Says which listing
+ * answered, so the run takes each county's archive path from it.
+ */
+export async function listUchicagoFirst(
+  st: string,
+  f: UchicagoFirstListing,
+  breaker: UchicagoBreaker,
+): Promise<{ counties: string[]; from: "uchicago" | "census" }> {
+  if (!breaker.open) {
+    try {
+      const counties = await f.uchicago();
+      breaker.success();
+      return { counties, from: "uchicago" };
+    } catch (e) {
+      f.log?.(
+        `${st}: the UChicago listing failed (${(e instanceof Error ? e.message : String(e)).slice(0, 200)}); listing from Census`,
+      );
+      if (breaker.failure())
+        f.log?.(
+          `UChicago failed ${String(breaker.limit)} times in a row; the rest of this run comes from Census`,
+        );
+    }
+  }
+  return { counties: await f.census(), from: "census" };
+}

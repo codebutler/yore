@@ -34,6 +34,7 @@ import {
   sourceFromArgs,
   UCHICAGO_BREAKER_LIMIT,
   UchicagoBreaker,
+  listUchicagoFirst,
   uchicagoFirstFetcher,
   type ManifestFile,
 } from "./sources.ts";
@@ -480,5 +481,87 @@ describe("UChicago-first builds count where each file came from", () => {
     }
     expect(ucCalls).toEqual(["a", "b", "c", "d"]); // e skipped UChicago: the breaker is open
     expect(fetchOne.tally).toEqual({ uchicago: 2, census: 2, wayback: 1 });
+  });
+});
+
+describe("UChicago-first listings fall back to Census", () => {
+  test("a failed UChicago listing lists from Census, under the run's breaker", async () => {
+    const breaker = new UchicagoBreaker(2);
+    const logs: string[] = [];
+    const calls: string[] = [];
+    const listing = (ucOk: boolean) => ({
+      uchicago: async () => {
+        await Promise.resolve();
+        calls.push("uc");
+        if (!ucOk) throw new Error("429 after retries");
+        return ["09001", "09003"];
+      },
+      census: async () => {
+        await Promise.resolve();
+        calls.push("census");
+        return ["09001", "09003", "09005"];
+      },
+      log: (l: string) => logs.push(l),
+    });
+    expect(await listUchicagoFirst("09", listing(true), breaker)).toEqual({
+      counties: ["09001", "09003"],
+      from: "uchicago",
+    });
+    expect(await listUchicagoFirst("25", listing(false), breaker)).toEqual({
+      counties: ["09001", "09003", "09005"],
+      from: "census",
+    });
+    expect(breaker.open).toBe(false);
+    // The second failure in a row opens the breaker; after that, Census only.
+    await listUchicagoFirst("44", listing(false), breaker);
+    expect(breaker.open).toBe(true);
+    calls.length = 0;
+    expect((await listUchicagoFirst("50", listing(true), breaker)).from).toBe("census");
+    expect(calls).toEqual(["census"]);
+    expect(logs.filter((l) => /listing failed/.test(l))).toHaveLength(2);
+    expect(logs.filter((l) => /in a row/.test(l))).toHaveLength(1);
+  });
+
+  test("a Census listing that fails too fails the build", async () => {
+    const breaker = new UchicagoBreaker();
+    let error: unknown = null;
+    try {
+      await listUchicagoFirst(
+        "09",
+        {
+          uchicago: () => Promise.reject(new Error("uc down")),
+          census: () => Promise.reject(new Error("census down")),
+        },
+        breaker,
+      );
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("census down");
+  });
+
+  test("a file failure and a listing failure count toward one breaker", async () => {
+    const breaker = new UchicagoBreaker(2);
+    const fetchOne = uchicagoFirstFetcher(breaker);
+    await listUchicagoFirst(
+      "09",
+      { uchicago: () => Promise.reject(new Error("x")), census: () => Promise.resolve(["09001"]) },
+      breaker,
+    );
+    let censusAsked = false;
+    await fetchOne("https://uc/a", "https://census/a", {
+      uchicago: () => Promise.reject(new Error("y")),
+      census: () => {
+        censusAsked = true;
+        return Promise.resolve();
+      },
+      text: () => Promise.resolve(""),
+      file: () => Promise.resolve(),
+      valid: () => Promise.resolve(true),
+      drop: () => {},
+    });
+    expect(censusAsked).toBe(true);
+    expect(breaker.open).toBe(true);
   });
 });

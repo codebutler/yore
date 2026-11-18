@@ -283,6 +283,19 @@ export async function censusOracle(m: SourceManifest, o: OracleOptions): Promise
   };
 }
 
+/**
+ * Why a UChicago-first build's archives must not be published, from the
+ * Census oracle over them (build-oracle.mjs), or null: Census disagreed with
+ * a sample, or no sample was checked at all (none came from UChicago, or
+ * Census served none of them) — a check that saw nothing proves nothing.
+ */
+export function publishRefusal(year: number, r: OracleResult): string | null {
+  if (r.differs) return stopLine(year, r.differs);
+  if (r.checked === 0)
+    return `${String(year)}: no UChicago file was checked against Census (${String(r.unchecked.length)} samples Census did not serve); not publishing — retry, or build with source census`;
+  return null;
+}
+
 /** The line a Census disagreement prints. */
 export function stopLine(year: number, d: OracleMismatch): string {
   return `STOP: ${d.path} differs from Census (uchicago ${d.uchicago}, census ${d.census}); ${String(year)} is unchecked until a human looks.`;

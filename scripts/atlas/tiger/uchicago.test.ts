@@ -13,6 +13,7 @@ import {
   parseHtmlListing,
   parseListing,
   mirrorExit,
+  publishRefusal,
   stopLine,
   type CensusSample,
   type FetchedBody,
@@ -386,5 +387,77 @@ describe("mirror.mjs exit codes", () => {
       code: 1,
       lines: ["/Volumes/mediaz/x: not mounted"],
     });
+  });
+});
+
+describe("the Census oracle over a build, before a publish", () => {
+  const sha = (c: string): string => c.repeat(64);
+  const file = (path: string, s: string, source: ManifestFile["source"]): ManifestFile => ({
+    path,
+    bytes: 10,
+    sha256: sha(s),
+    source,
+    url: "u",
+    fetched: "2026-11-18",
+  });
+  // A build's sources list: UChicago files across several states, one from Census.
+  const build: SourceManifest = {
+    year: 2002,
+    files: [
+      file("TIGER2002/01_al/tgr01001.zip", "a", "uchicago"),
+      file("TIGER2002/09_ct/tgr09007.zip", "b", "uchicago"),
+      file("TIGER2002/25_ma/tgr25001.zip", "c", "census"),
+      file("TIGER2002/56_wy/tgr56001.zip", "d", "uchicago"),
+    ],
+  };
+  const served =
+    (answers: Record<string, string | null>) =>
+    (path: string): Promise<CensusSample> => {
+      const a = answers[path];
+      return Promise.resolve(
+        a === null || a === undefined
+          ? { status: 503, size: 0, head: new Uint8Array(0), sha256: "" }
+          : { status: 200, size: 10, head: ZIP, sha256: sha(a) },
+      );
+    };
+  const run = (answers: Record<string, string | null>) =>
+    censusOracle(build, {
+      census: served(answers),
+      today: "2026-11-18",
+      tries: 1,
+      sleep: () => Promise.resolve(),
+    });
+
+  test("every sample Census served agrees: publish", async () => {
+    const r = await run({
+      "TIGER2002/01_al/tgr01001.zip": "a",
+      "TIGER2002/09_ct/tgr09007.zip": "b",
+      // Wyoming not served: unchecked, not different.
+      "TIGER2002/56_wy/tgr56001.zip": null,
+    });
+    expect(r.checked).toBe(2);
+    expect(publishRefusal(2002, r)).toBeNull();
+  });
+
+  test("a sample Census disagrees with: no publish", async () => {
+    const r = await run({
+      "TIGER2002/01_al/tgr01001.zip": "a",
+      "TIGER2002/09_ct/tgr09007.zip": "e",
+    });
+    expect(publishRefusal(2002, r)).toBe(
+      stopLine(2002, r.differs ?? { path: "", uchicago: "", census: "" }),
+    );
+    expect(publishRefusal(2002, r)).toMatch(/^STOP: TIGER2002\/09_ct\/tgr09007\.zip differs/);
+  });
+
+  test("nothing checked: no publish", async () => {
+    // Census served none of the samples.
+    expect(publishRefusal(2002, await run({}))).toMatch(/no UChicago file was checked/);
+    // A build with no UChicago files has nothing to check: refused too.
+    const census = await censusOracle(
+      { year: 2002, files: [file("TIGER2002/25_ma/tgr25001.zip", "c", "census")] },
+      { census: served({}), today: "2026-11-18" },
+    );
+    expect(publishRefusal(2002, census)).toMatch(/no UChicago file was checked/);
   });
 });

@@ -10,12 +10,14 @@
 // sources.ts and retry.ts.
 /** @import {StageClock} from "./disc.ts" */
 /** @import {Source, SourceManifest, SourceYear} from "./sources.ts" */
-/** @import {FetchedBody} from "./uchicago.ts" */
+/** @import {FetchedBody, OracleResult} from "./uchicago.ts" */
+/** @import {ManifestFile} from "./sources.ts" */
 import { createHash } from "node:crypto";
 import {
   closeSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   openSync,
   readFileSync,
   readSync,
@@ -23,6 +25,7 @@ import {
   rmSync,
   statSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fetchChecked, listCounties, parseCounties, retryUrl, withRetries } from "./retry.ts";
 import {
@@ -39,9 +42,18 @@ import {
   mirrorKey,
   parseManifest,
   stateDirs,
+  UchicagoBreaker,
+  listUchicagoFirst,
   uchicagoFirstFetcher,
 } from "./sources.ts";
-import { UCHICAGO_FILES, USER_AGENT, fetchZip, listPrefix, parseHtmlListing } from "./uchicago.ts";
+import {
+  UCHICAGO_FILES,
+  USER_AGENT,
+  censusOracle,
+  fetchZip,
+  listPrefix,
+  parseHtmlListing,
+} from "./uchicago.ts";
 
 /** curl to the Wayback Machine: patient, retrying its 429/503 answers. */
 export const POLITE = [
@@ -193,6 +205,34 @@ export async function curlTo(url, file) {
   const status = r.code === 0 ? Number(r.stdout.trim()) || 0 : 0;
   if (!existsSync(file)) return { status, size: 0, head: new Uint8Array(0) };
   return { status, size: statSync(file).size, head: headOf(file) };
+}
+
+/**
+ * The Census oracle (uchicago.ts `censusOracle`) over a manifest's UChicago
+ * files: each sample fetched from Census one at a time into a scratch
+ * directory that is removed afterwards. Shared by mirror.mjs and
+ * build-oracle.mjs.
+ * @param {SourceManifest} manifest
+ * @param {(line: string) => void} log
+ * @returns {Promise<OracleResult>}
+ */
+export async function runCensusOracle(manifest, log) {
+  const scratch = mkdtempSync(join(tmpdir(), "tiger-oracle-"));
+  try {
+    return await censusOracle(manifest, {
+      census: async (path, attempt) => {
+        const tmp = join(scratch, "sample.zip");
+        const got = await curlTo(retryUrl(censusUrl(path), attempt), tmp);
+        const sha256 = got.size ? sha256File(tmp) : "";
+        rmSync(tmp, { force: true });
+        return { ...got, sha256 };
+      },
+      today: new Date().toISOString().slice(0, 10),
+      log,
+    });
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 /** The message of a thrown value.
@@ -422,16 +462,33 @@ export function openArchive({ source, year, net, log }) {
 
 /**
  * A UChicago-first archive for a build (`--source uchicago`): counties and
- * paths from the UChicago listing; each file from UChicago, and a file it
- * fails after its retries from Census, then the Wayback Machine
- * (`fetchUchicagoFirst`), with one breaker for the run. `tally` counts each
- * file by where it really came from.
+ * paths from the UChicago listing, or from the Census listing when UChicago's
+ * fails after its retries (`listUchicagoFirst`); each file from UChicago, and
+ * a file it fails after its retries from Census, then the Wayback Machine
+ * (`fetchUchicagoFirst`), with one breaker for the run, listings included.
+ * `tally` counts each file by where it really came from.
  * @param {{year: SourceYear, net: ReturnType<typeof semaphore>, log: (line: string) => void}} opts
  */
 export function openUchicagoFirst({ year, net, log }) {
   const uc = openArchive({ source: { kind: "uchicago" }, year, net, log });
   const census = openArchive({ source: { kind: "census" }, year, net, log });
-  const fetchOne = uchicagoFirstFetcher();
+  const breaker = new UchicagoBreaker();
+  /** @type {ManifestFile[]} */
+  const files = [];
+  const fetchOne = uchicagoFirstFetcher(breaker);
+  /** The archive whose listing named each state's counties (and so their paths).
+   * @type {Map<string, typeof uc>} */
+  const listedBy = new Map();
+  /** @param {string} st */
+  async function counties(st) {
+    const got = await listUchicagoFirst(
+      st,
+      { uchicago: () => uc.counties(st), census: () => census.counties(st), log },
+      breaker,
+    );
+    listedBy.set(st, got.from === "uchicago" ? uc : census);
+    return got.counties;
+  }
   // archive.org: at most two requests at a time.
   const wayback = semaphore(2);
   /** @param {string} path
@@ -439,7 +496,7 @@ export function openUchicagoFirst({ year, net, log }) {
    * @param {(got: string) => Promise<void>} check
    * @returns {Promise<string>} */
   async function get(path, file, check) {
-    await fetchOne(UCHICAGO_FILES + path, censusUrl(path), {
+    const got = await fetchOne(UCHICAGO_FILES + path, censusUrl(path), {
       uchicago: () => uc.get(path, file, check).then(() => {}),
       census: () => census.get(path, file, check).then(() => {}),
       text: async (u) => (await wayback(() => run("wayback", "curl", [...POLITE, u]))).stdout,
@@ -458,14 +515,28 @@ export function openUchicagoFirst({ year, net, log }) {
       },
       log,
     });
+    files.push({
+      path,
+      bytes: statSync(file).size,
+      sha256: sha256File(file),
+      source: got.source,
+      url: got.url,
+      ...(got.source === "wayback" ? { capture: got.capture } : {}),
+      fetched: new Date().toISOString().slice(0, 10),
+    });
     return file;
   }
   return {
-    counties: uc.counties,
-    path: uc.path,
+    counties,
+    /** @param {string} st
+     * @param {string} c */
+    path: (st, c) => (listedBy.get(st) ?? uc).path(st, c),
     get,
     inPlace: false,
     manifest: () => null,
     tally: fetchOne.tally,
+    /** Every file the run read, as a source manifest's entries: what
+     * build-oracle.mjs checks against Census before a publish. */
+    files,
   };
 }

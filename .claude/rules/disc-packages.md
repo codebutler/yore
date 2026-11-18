@@ -236,9 +236,13 @@ builds read the mirror:
   checked (`oracleRefusal`). `--source census` (the build's default) reads
   the Census archive directly; `--source uchicago` (the vintage workflow's
   default, `source: uchicago`) reads the UChicago R2 copy first, with no
-  oracle: a file it fails comes from Census, then the Wayback Machine, with
-  the same breaker as the mirror, and `<iso>.json`'s `sources` counts where
-  each file came from.
+  oracle during the build: a state listing it fails comes from Census, a
+  file from Census then the Wayback Machine, with the same breaker as the
+  mirror, and `<iso>.json`'s `sources` counts where each file came from. It
+  also writes `<iso>.sources.json` (every archive read, with its sha256);
+  `tiger/build-oracle.mjs` runs the mirror's Census oracle over it, and the
+  workflow runs that before any upload when `publish` is set (exit 1 on a
+  disagreement or when no sample was checked).
 - **Planned follow-up:** the same layout in a private R2 bucket (not bound to
   the preview Worker — `pc-packages` is served publicly) so CI builds read a
   checked mirror.

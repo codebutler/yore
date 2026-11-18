@@ -59,7 +59,6 @@
 import {
   copyFileSync,
   existsSync,
-  mkdtempSync,
   mkdirSync,
   readFileSync,
   renameSync,
@@ -68,11 +67,18 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { POLITE, curlTo, member, openArchive, run, semaphore, sha256File } from "./archive.mjs";
+import {
+  POLITE,
+  member,
+  openArchive,
+  run,
+  runCensusOracle,
+  semaphore,
+  sha256File,
+} from "./archive.mjs";
 import { recordFileName } from "./reader.ts";
-import { retryUrl } from "./retry.ts";
 import {
   NAS_MIRROR,
   censusUrl,
@@ -90,7 +96,7 @@ import {
   parseManifest,
 } from "./sources.ts";
 import { ALL_STATES, stateName } from "./states.ts";
-import { UCHICAGO_FILES, censusOracle, mirrorExit } from "./uchicago.ts";
+import { UCHICAGO_FILES, mirrorExit } from "./uchicago.ts";
 
 export const DEFAULT_ROOT = join(homedir(), "Library", "Caches", "pc", "tiger-sources");
 
@@ -295,23 +301,7 @@ async function main() {
     // The Census oracle: a sample of the UChicago files, fetched from Census
     // one at a time into a scratch directory (never the mirror). Its verdict
     // is kept in the manifest (`oracle`).
-    const scratch = mkdtempSync(join(tmpdir(), "tiger-oracle-"));
-    let result;
-    try {
-      result = await censusOracle(manifest, {
-        census: async (path, attempt) => {
-          const tmp = join(scratch, "sample.zip");
-          const got = await curlTo(retryUrl(censusUrl(path), attempt), tmp);
-          const sha256 = got.size ? sha256File(tmp) : "";
-          rmSync(tmp, { force: true });
-          return { ...got, sha256 };
-        },
-        today: new Date().toISOString().slice(0, 10),
-        log,
-      });
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
+    const result = await runCensusOracle(manifest, log);
     manifest = result.manifest;
     save();
     log(

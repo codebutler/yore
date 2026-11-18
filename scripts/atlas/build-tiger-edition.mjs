@@ -25,7 +25,9 @@
 //
 // Beside the ISO, `<out>.json` records the year, where the archives came
 // from (`source`: census, uchicago or dir), size, sha256, each part's bytes,
-// the counties' stats totals and the peak resident memory.
+// the counties' stats totals and the peak resident memory. A `--source
+// uchicago` build also writes `<out>.sources.json`, every archive it read
+// (path, bytes, sha256, where it came from), for tiger/build-oracle.mjs.
 //
 //   bun scripts/atlas/build-tiger-edition.mjs \
 //     --year 1992|1999|2000|2002|2003|2005|2006 --states 09 \
@@ -37,11 +39,14 @@
 //   --source census|uchicago|dir:<path>
 //                    where the county archives come from: the Census archive
 //                    (the default), its UChicago R2 mirror (the vintage
-//                    workflow's default; no Census oracle; a file UChicago
-//                    fails after its retries comes from Census, then the
-//                    Wayback Machine, and after 3 such failures in a row the
-//                    rest come from Census; `<iso>.json` counts them in
-//                    `sources`), or a local source mirror filled by
+//                    workflow's default; a state listing or file UChicago
+//                    fails after its retries comes from Census, a file then
+//                    from the Wayback Machine, and after 3 such failures in
+//                    a row the rest come from Census; `<iso>.json` counts
+//                    the files in `sources`; no Census oracle during the
+//                    build — tiger/build-oracle.mjs runs one over
+//                    `<out>.sources.json` before a publish), or a local
+//                    source mirror filled by
 //                    tiger/mirror.mjs (on this Mac
 //                    dir:~/Library/Caches/pc/tiger-sources for 1992/2000/2006
 //                    and the NAS for the other years), every file checked
@@ -487,6 +492,13 @@ async function main() {
     pool: POOL,
   };
   writeFileSync(`${out}.json`, JSON.stringify(record, null, 2) + "\n");
+  // A UChicago-first build lists every archive it read, as a source
+  // manifest, so tiger/build-oracle.mjs can check a sample against Census
+  // before the disc is published.
+  if (ucFirst) {
+    const files = [...ucFirst.files].sort((a, b) => (a.path < b.path ? -1 : 1));
+    writeFileSync(`${out}.sources.json`, JSON.stringify({ year, files }, null, 2) + "\n");
+  }
   logp(
     `[${String(year)}] WROTE ${out} ${mb(bytes)} sha256 ${sha256}; peak rss ${String(record.peakRssMb)} MB`,
   );

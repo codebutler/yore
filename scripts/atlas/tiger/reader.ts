@@ -114,8 +114,9 @@ export interface RT7 {
  * `dataYear` is RTC's DATAYR (blank for current codes in 2006) and "" for NAM.
  * `quirk` says why an RTC row breaks its dictionary: a row of a year Atlas
  * does not name from with a blank ENTITY or NAME or codes that are not digits
- * (read for its year only), or a row Atlas would name from with a blank
- * ENTITY or NAME (never named from: `kind` null). Counted
+ * (read for its year only), or, in a release with a transcribed dictionary,
+ * a row Atlas would name from with a blank ENTITY or NAME (never named from:
+ * `kind` null). Counted
  * (`CountyStats.quirks`), never dropped silently.
  */
 export interface EntityName {
@@ -306,9 +307,13 @@ function parseLine(
         dataYear,
       };
       if (county !== "") rec.county = county;
-      // A row Atlas would name from, missing what naming needs: never named
-      // from (an entity is never called ""), and counted where the release's
-      // dictionary forbids the blank (BLANK_EXCEPTIONS).
+      // A row Atlas would name from, missing what naming needs, in a release
+      // read against its transcribed dictionary: never named from (an entity
+      // is never called ""), and counted where the dictionary forbids the
+      // blank (BLANK_EXCEPTIONS). 2000 and 2006 read as they always have, so
+      // their published discs cannot move (2006's 330,512 cached national
+      // RTC rows have no such row; 2000's are cached for CT only).
+      if (!(DICTIONARY_YEARS as readonly number[]).includes(vintage)) return rec;
       const why: string[] = [];
       if (entity === "") why.push("blank ENTITY");
       if (name === "" && rec.kind !== null) {
@@ -348,13 +353,15 @@ export function rtcNameMayBeBlank(vintage: Vintage): boolean {
 }
 
 /**
- * Why an unread RTC row would fail its dictionary, or null: a blank ENTITY,
- * NAME blank where the release forbids it, or STATE/COUNTY/FIPS holding
+ * Why an unread RTC row would fail its dictionary, or null: a blank ENTITY
+ * (a release read against its transcribed dictionary), NAME blank where the
+ * release forbids it, or STATE/COUNTY/FIPS holding
  * bytes other than digits and blanks.
  */
 function rtcQuirk(vintage: Vintage, dataYear: string, raw: Raw): string | null {
   const why: string[] = [];
-  if (raw("ENTITY").trim() === "") why.push("blank ENTITY");
+  const transcribed = (DICTIONARY_YEARS as readonly number[]).includes(vintage);
+  if (transcribed && raw("ENTITY").trim() === "") why.push("blank ENTITY");
   if (!rtcNameMayBeBlank(vintage) && raw("NAME").trim() === "") why.push("blank NAME");
   if (!/^[\d ]*$/.test(raw("STATE") + raw("COUNTY") + raw("FIPS"))) why.push("codes not digits");
   return why.length ? `RTC ${dataYear} row read for its year only: ${why.join(", ")}` : null;

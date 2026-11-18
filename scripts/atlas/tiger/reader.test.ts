@@ -617,6 +617,14 @@ describe("blank fields the dictionaries forbid", () => {
     const [c] = readRecords(`${r02.slice(0, 62)}${" ".repeat(60)}\r\n`, "C", 2002, "X.RTC");
     expect(c).toMatchObject({ kind: null, name: "" });
     expect(c?.quirk).toBeUndefined();
+    // A release with no transcribed dictionary reads such a row as before.
+    const r00 = ctRecords(2000, "C")
+      .split("\r\n")
+      .find((l) => l[24] === "P" && l.slice(10, 14) === "2000");
+    if (!r00) throw new Error("no 2000 place row");
+    const [d] = readRecords(`${r00.slice(0, 24)} ${r00.slice(25)}\r\n`, "C", 2000, "X.RTC");
+    expect(d).toMatchObject({ kind: null, entity: "" });
+    expect(d?.quirk).toBeUndefined();
     // An unread row's blank ENTITY is counted too.
     const y99 = "C0800     1999                    9100".padEnd(112);
     expect(readRecords(`${y99}\r\n`, "C", 1999, "X.RTC")[0]?.quirk).toBe(

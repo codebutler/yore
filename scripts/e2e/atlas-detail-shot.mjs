@@ -42,7 +42,7 @@ await page.evaluate(async () => {
   await reg.openApp("atlas");
 });
 const win = page.locator('.yore-window[app="atlas"]');
-const canvas = page.locator('.yore-window[app="atlas"] canvas');
+const canvas = win.getByLabel("Map", { exact: true });
 await canvas.waitFor({ state: "visible" });
 await page.waitForTimeout(1200);
 await win.screenshot({ path: `${OUT}/atlas-base.png` });
@@ -103,13 +103,20 @@ const installed = await page.evaluate(async (base) => {
   return { mountPath };
 }, BASE);
 
-// 3. Pick "Detailed" from the edition menu — the genuine user flow: the
-//    toolbar button opens the edition shelf (body-mounted .yore-context-menu);
-//    selecting an edition mounts the installed disc and reloads the dataset
-//    (apps/atlas/index.js selectEdition → "<label> loaded.").
-await win.locator("button:has(.px-database)").click();
-await page.locator(".yore-context-menu").waitFor({ state: "visible", timeout: 5000 });
-await page.locator(".yore-context-menu").getByText("Detailed — Natural Earth").click();
+// Layers reads the package catalog when it opens, so relaunch Atlas: the
+// fixture installed behind its back then shows as installed (radio enabled).
+await page.evaluate(async () => {
+  const reg = await import("/sdk/system/apps.ts");
+  await reg.quitApp("atlas");
+  await reg.openApp("atlas");
+});
+await canvas.waitFor({ state: "visible" });
+await page.waitForTimeout(900);
+
+// 3. Pick "Detailed" in the Layers panel — the genuine user flow: its radio
+//    mounts the installed disc and reloads the dataset
+//    (apps/atlas/map-canvas.ts selectEdition → "<label> loaded.").
+await win.getByRole("radio", { name: "Detailed", exact: true }).click({ timeout: 10000 });
 await win.getByText("Detailed loaded").waitFor({ timeout: 20000 });
 await page.waitForTimeout(400);
 const isDetailed = await page.evaluate(() =>

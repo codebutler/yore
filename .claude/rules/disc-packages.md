@@ -221,6 +221,12 @@ already dedicated, so the `/packages/<id>/…` URL maps to the bucket key `<id>/
   redeploy. The "Rebuild Omnia disc" workflow does this automatically (version
   auto-bumps from the live `latest.json`). Installed clients see "Update
   Available" on next `ensureDisc` once `latest.json` flips.
+- **Atlas discs** (`atlas-data`, `atlas-1992`/`2000`/`2006`): channel packages
+  too, but their workflows (`atlas-data-disc.yml`, `atlas-vintage-disc.yml`) are
+  `workflow_dispatch` only — no merge to `main` republishes them. Publishing a
+  rebuilt Atlas disc changes every user's install, so it needs Eric's explicit
+  go-ahead at the time. Build locally (`bun scripts/build-atlas-data-iso.mjs
+  --source <dir> --out test-fixtures/atlas-data.iso`) to test it first.
 - **Static package** (`sample`, in-repo fixtures): bump `version` + `sha256` in
   `registry.js`, upload the new versioned object, ship the registry change.
 

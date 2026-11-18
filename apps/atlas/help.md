@@ -1,36 +1,161 @@
 # Atlas
 
-A road atlas of the continental US with pushpins and a highway route
-planner.
+A road atlas of the United States: find places, plan a trip with any number
+of stops, read it as a strip map and a table of steps, and mark the map with
+pushpins, measurements and saved views.
 
-## Getting around
+## The window
 
-- **Pan & zoom** mode lets you drag the map and use the zoom buttons (or
-  zoom in and out) to change scale.
-- Type a city name into the **search** box to find and jump to a place.
+The map fills the middle. Around it are panels:
 
-## Pushpins
+- **Find**, **Directions** and **Pins** share a tab group at the top left.
+- **Layers** sits below them; **Overview** opens as its tab-mate.
+- **Itinerary** opens under the map with the first route.
 
-- Switch to **pushpin** mode and click the map to drop a pin.
+Drag a panel's header to move it, dock it beside another or tab it with one,
+pin it to an edge (the pushpin) so it slides out when you point at it, or
+float it in a window of its own. A panel's **⋯** button holds its own
+commands. **Panels▾** at the end of the status bar reopens a closed panel
+and resets the layout.
 
-## Routes
+The toolbar has **Zoom In**, **Zoom Out** and **Fit Route** (which frames the
+whole route). Click the window's title for every other command.
 
-- Switch to **route** mode to plan a trip between points on the map. Atlas
-  follows highways and reports the mileage.
+The status bar shows the point under the pointer, the nearest road and town
+("I-25 near Pueblo, CO"), the map scale and the edition on the map.
 
-## Clearing
+## Moving around the map
 
-- The **trash** button removes all pushpins and the current route.
+- Drag to pan; scroll, the toolbar or the **+** and **−** keys zoom.
+- Click the map, then use the **arrow keys** to pan. **Tab** moves on to the
+  panels.
+- The **Overview** panel shows the whole country with the view as a
+  rectangle: click or drag in it to move the map there.
+- A scale bar and north arrow sit in the map's lower-left corner (switch
+  them off in Layers).
+
+## Find
+
+Press **⌘F** (Ctrl+F) or open the **Find** tab and type. Results are grouped:
+**Cities**, **Highways** (going to one fits it in the map) and your **Pins**.
+Type a latitude and longitude ("41.3, -105.6") to go to a point. **Enter**,
+a double-click or **Go To** goes to the chosen result; the map centres it and
+shows a callout with its name, population, nearest highway and coordinates.
+**Escape** closes the callout.
+
+Find (and each stop field in Directions) searches the places and highways
+of the edition on the map: on **Detailed** that includes Alaska, Hawaii and
+Puerto Rico (Anchorage, Honolulu, San Juan); the 1992, 2000 and 2006
+editions search the built-in map's. Street addresses are not in any edition
+yet.
+
+## Directions
+
+1. **Stops.** Type a place in each lettered row (A is the start, the last
+   letter the destination) and pick from the list under the field, or fill a
+   row from the map (below). **Add Stop** adds one before the destination,
+   **Reverse** turns the trip around, and **Optimize** reorders the stops
+   between the start and the destination for the quickest trip. Drag a row
+   by its grip to reorder; **×** removes it.
+2. **Route.** **Quickest** or **Shortest**; **Avoid tolls**, **Avoid
+   ferries**, and **Round trip** (back to A at the end).
+3. **Get Directions.** After the first route, any change re-plans by itself.
+4. **Summary.** Miles and estimated drive time, arrival time and driving
+   days, gallons, fuel cost and states crossed. This is the one place route
+   totals appear.
+
+The **⋯** menu has **Trip Settings…** (departure time, miles per gallon, fuel
+price, driving hours per day), **Read Directions Aloud** and **Clear Route**.
+
+### What directions cannot know
+
+The line under the route options says what the roads behind the route
+cannot tell. No edition's data has one-way streets, turn restrictions,
+speed limits or ramps, so a route follows the roads as drawn, not the road
+signs. Drive times are estimates from each road's class:
+
+| Road | Speed (est.) |
+|---|---|
+| Interstate or expressway | 65 mph |
+| Other major highway, beltway | 55 mph |
+| Secondary highway | 45 mph |
+| Other road | 35 mph |
+| Ferry | 10 mph |
+
+A change of road adds about two minutes, so a route does not zig-zag between
+parallel highways.
+
+Directions use the edition on the map where it has directions data:
+
+- **Built-in highways** and **Detailed** route on Natural Earth's highways.
+  Detailed also reaches Alaska, Hawaii and Puerto Rico, though not between
+  them and the lower 48 (it has no roads through Canada).
+- A **Detailed disc installed before directions** draws as before, but
+  routes on the built-in highways until the disc is updated; Layers says
+  "Directions use the built-in highways" under it, and so does the
+  Directions panel.
+- The **1992, 2000 and 2006 editions** do not have directions data yet:
+  their maps show, and routes use the built-in highways.
+
+## Itinerary
+
+The **Itinerary** panel reads the route two ways, side by side:
+
+- The **strip map** straightens the route into a ribbon, top to bottom: the
+  lettered stops, towns passed, state lines, highway shields where the road
+  changes and junctions branching off, with miles down the left.
+- The **table** lists each step with its highway shields, compass heading,
+  leg and total miles and clock time, plus rows for stops, state lines and
+  each day's end ("Day 1 ends near Elko — 8 h driven").
+
+Pick a row to light that stretch on the map and the strip map; click the
+strip map to pick its row; **Enter** or a double-click zooms the map to it;
+point at the route on the map to pick its row.
+
+**Read Directions Aloud** (Directions ⋯) speaks each step in turn, picking
+its row as it goes; choose it again to stop.
+
+## The map's right-click menu
+
+Right-click the map for:
+
+- **Route From Here**, **Route To Here** (fill the start or the
+  destination) and **Add as Stop** (before the destination).
+- **Drop Pushpin…** and **What's Here?** (the callout for that spot).
+- **Measure From Here**: click to add points; each segment's distance and
+  bearing and the total show on the map. **Escape** or **Finish Measuring**
+  ends it, **Clear Measurements** removes it.
+- **Draw Radius…** draws a circle of the distance you give.
+- **Center Map Here.**
+
+Drag a stop's flag to move the stop; drag the route itself to add a stop
+where you let go.
+
+## Pins and saved views
+
+The **Pins** panel lists your pushpins and saved views. Click one to go
+there, **F2** renames it, **Delete** removes it. Its **⋯** menu has **Save
+Current View…** and **Clear Pushpins**.
+
+## Layers
+
+- **Edition**: which roads the map draws (see below), each with its source
+  and size or install state, and **Install** or **Update** beside it.
+- **Overlays**: detailed terrain and US hydrography, installed the same way.
+- **Show**: switch map layers on and off. Each has a sample of its line, so
+  the list is also the map's legend: Interstates, Highways, Ferries, State
+  lines, Lakes & rivers, City labels (Major or All), Pushpins, Route and the
+  scale bar.
+- **Terrain opacity** for the terrain overlay.
 
 ## Map editions (optional)
 
-- The **database** button opens the **edition** menu. Beyond the built-in
-  base map you can install optional edition discs:
-  - **Detailed** (Natural Earth) — every US state and territory, far more
-    lakes, a denser road network, and many more towns.
-  - **Vintage TIGER/Line years — 1992, 2000, 2006** — a throwback to the
-    annual road-atlas CD-ROMs, built from that year's US Census road data.
-    Pick a year to see the road network as it was mapped then.
-- Each edition downloads once and then works offline. Switch editions any
-  time from the menu; remove ones you don't want from Packages
-  in Settings.
+Beyond the built-in map you can install edition discs from **Layers**:
+
+- **Detailed** (Natural Earth): every US state and territory, far more
+  lakes, finer road shapes and many more towns.
+- **1992, 2000 and 2006 Editions** (TIGER/Line): a throwback to the annual
+  road-atlas CD-ROMs, built from that year's US Census road data.
+
+Each disc downloads once and then works offline. Remove ones you don't want
+from Packages in Settings.

@@ -34,6 +34,13 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import {
+  convertTowns,
+  readRoads,
+  roadAttributes,
+  routingRoads,
+  townCollection,
+} from "./build-mapdata.mjs";
 import { z } from "zod";
 
 const position = z.tuple([z.number(), z.number()]).rest(z.number());
@@ -50,6 +57,8 @@ const lineGeometry = z.discriminatedUnion("type", [
 const properties = z.object({
   iso_a2: z.string().nullish(),
   adm0_a3: z.string().nullish(),
+  sov_a3: z.string().nullish(),
+  postal: z.string().nullish(),
   name: z.string().nullish(),
   ISO_A2: z.string().nullish(),
   ADM0_A3: z.string().nullish(),
@@ -69,18 +78,26 @@ const collection = z.object({
     z.object({ properties, geometry: z.object({ type: z.string(), coordinates: z.unknown() }) }),
   ),
 });
+// us.json: the built-in map. Roads, states and towns keep every attribute
+// (the disc's roads and the routing states and towns are those records).
 const baseSchema = z.object({
   bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]),
-  states: z.array(z.object({ rings: polygon })),
+  states: z.array(z.looseObject({ rings: polygon })),
   lakes: z.array(z.object({ rings: polygon })),
-  roads: z.array(z.object({ pts: ring })),
+  roads: z.array(z.looseObject({ pts: ring })),
   cities: z.array(z.unknown()),
+  towns: z.array(z.unknown()).optional(),
 });
+const routingSchema = z.object({ roads: z.array(z.unknown()) });
 /** @typedef {[number, number, ...number[]]} Position */
-/** @typedef {{bbox: readonly number[], states?: unknown[], lakes?: unknown[], roads?: unknown[], cities?: unknown[], counties?: unknown[], secondaryRoads?: unknown[], builtFrom?: string}} Dataset */
+/** @typedef {{roads: unknown[], states: unknown[], towns?: unknown[]}} RoutingData */
+/** @typedef {{bbox: readonly number[], states?: unknown[], lakes?: unknown[], roads?: unknown[], cities?: unknown[], counties?: unknown[], secondaryRoads?: unknown[], routing?: RoutingData, builtFrom?: string}} Dataset */
 
 export const VOLUME_LABEL = "Atlas Data";
 export const DISC_VERSION = 1;
+/** meta.routing: the version of the routing roads this builder writes
+ *  (apps/atlas/layers.ts hasDirectionsData reads it). */
+export const ROUTING_VERSION = 1;
 
 // ── Geometry helpers (shared with the production ingest) ────────────────────
 /** @param {number} n */
@@ -150,7 +167,12 @@ function simplify(points, tol) {
 //   bbox:[minLon,minLat,maxLon,maxLat],
 //   states:[{ name?, rings:[[[lon,lat],…],…] }],
 //   lakes:[{ rings }],
-//   roads:[{ pts:[[lon,lat],…], cls? }],          // primary highways
+//   roads:[{ pts:[[lon,lat],…], cls?, name?, type?, lvl?, toll?, xw?, alt? }],
+//                                                   // primary highways (drawn)
+//   routing?:{ roads:[{ pts, name, type, lvl, toll?, xw?, alt? }],
+//              states:[{ name, abbr, rings }], towns:[{ name, state, lon, lat, pop, rank }] },
+//                                   // directions: Natural Earth's full road geometry,
+//                                   // and the states and towns its wording names
 //   cities:[{ lon,lat,name,state?,pop?,cap? }],
 //   counties?:[{ name?, state?, rings }],
 //   secondaryRoads?:[{ pts, cls? }],
@@ -181,6 +203,12 @@ export function buildAtlasDiscFiles(dataset) {
   if (dataset.secondaryRoads)
     put("/roads/secondary.json", "secondaryRoads", dataset.secondaryRoads);
   put("/places/cities.json", "cities", dataset.cities || []);
+  // The routing roads, in us-routing.json's shape (the route worker reads
+  // both the same way). Only a disc that has them says `routing`.
+  if (dataset.routing) {
+    files["/roads/routing.json"] = gz({ bbox: dataset.bbox, ...dataset.routing });
+    layers.routing = dataset.routing.roads.length;
+  }
 
   // meta.json is written LAST so its layer counts reflect everything above. It
   // is the manifest the app reads first (bbox + which layers to fetch).
@@ -190,6 +218,7 @@ export function buildAtlasDiscFiles(dataset) {
     tier: "first",
     bbox: dataset.bbox,
     builtFrom: dataset.builtFrom || "unknown",
+    ...(dataset.routing ? { routing: ROUTING_VERSION } : {}),
     layers,
   });
   return files;
@@ -199,14 +228,22 @@ export function buildAtlasDiscFiles(dataset) {
 function datasetFromBase() {
   const basePath = fileURLToPath(new URL("../apps/atlas/us.json", import.meta.url));
   const base = baseSchema.parse(JSON.parse(readFileSync(basePath, "utf8")));
-  return {
+  const routingPath = fileURLToPath(new URL("../apps/atlas/us-routing.json", import.meta.url));
+  /** @type {Dataset} */
+  const dataset = {
     bbox: base.bbox,
     states: base.states.map((s) => ({ rings: s.rings })),
     lakes: base.lakes.map((l) => ({ rings: l.rings })),
-    roads: base.roads.map((r) => ({ pts: r.pts })),
+    roads: base.roads,
     cities: base.cities,
+    routing: {
+      roads: routingSchema.parse(JSON.parse(readFileSync(routingPath, "utf8"))).roads,
+      states: base.states,
+      towns: base.towns,
+    },
     builtFrom: "us.json (base bootstrap)",
   };
+  return dataset;
 }
 
 // ── Mode: --source <dir> (production ingest from public-domain GeoJSON) ──────
@@ -221,9 +258,12 @@ function datasetFromBase() {
 //   tiger_places.json          (optional)   incorporated places / CDPs
 // Unlike the base map (lower-48 clip), this keeps every US state + territory.
 /** @param {string} dir */
-function datasetFromSource(dir) {
+export function datasetFromSource(dir) {
+  /** @param {string} f
+   * @returns {unknown} */
+  const json = (f) => JSON.parse(readFileSync(join(dir, f), "utf8"));
   /** @param {string} f */
-  const read = (f) => collection.parse(JSON.parse(readFileSync(join(dir, f), "utf8")));
+  const read = (f) => collection.parse(json(f));
   /** @param {string} f */
   const tryRead = (f) => {
     /** @type {unknown} */
@@ -237,8 +277,11 @@ function datasetFromSource(dir) {
   };
   // Finer tolerance than the base map (~0.003 there) so detail survives.
   const TOL = 0.0008;
+  // State lines for the itinerary's "into Wyoming" rows: ~1 km is plenty.
+  const ITINERARY_STATE_TOL = 0.01;
   // Initial framing stays on the lower-48 (the familiar road-atlas view); the
   // data, though, includes every US state + territory, revealed by panning.
+  /** @type {[number, number, number, number]} */
   const FRAME_BBOX = [-125, 24, -66.5, 49.5];
   // Wide clip box (continental US + Alaska + Hawaii) to drop Canada/Mexico
   // geometry that shares the Natural Earth North-America layers.
@@ -251,9 +294,13 @@ function datasetFromSource(dir) {
   const ptsTouch = (pts) => pts.some(([lon, lat]) => inClip(lon, lat));
 
   /** @param {unknown} value */
-  const ringsOf = (value) => {
+  const polygonsOf = (value) => {
     const geom = polygonGeometry.parse(value);
-    const polys = geom.type === "MultiPolygon" ? geom.coordinates : [geom.coordinates];
+    return geom.type === "MultiPolygon" ? geom.coordinates : [geom.coordinates];
+  };
+  /** @param {unknown} value */
+  const ringsOf = (value) => {
+    const polys = polygonsOf(value);
     /** @type {Position[][]} */
     const out = [];
     for (const poly of polys) for (const ring of poly) out.push(simplify(ring, TOL));
@@ -283,15 +330,19 @@ function datasetFromSource(dir) {
     if (rings.length) lakes.push({ rings });
   }
 
-  // Roads — same: no reliable country tag, clip each line to the US box.
-  const roadsRaw = read("ne_10m_roads.json");
+  // Roads — clipped to the US box, each with the attributes the built-in
+  // map's roads carry (name, kind, level, toll, expressway, alternate name),
+  // after the reviewed corrections (scripts/atlas/ne-road-fixes.json).
+  const roadFeatures = readRoads(json);
   const roads = [];
-  for (const f of roadsRaw.features) {
-    for (const pts of linesOf(f.geometry)) if (pts.length > 1 && ptsTouch(pts)) roads.push({ pts });
+  for (const f of roadFeatures) {
+    for (const pts of linesOf(f.geometry))
+      if (pts.length > 1 && ptsTouch(pts)) roads.push({ ...roadAttributes(f.properties), pts });
   }
 
   // Cities — Natural Earth populated_places uses UPPERCASE property names.
-  const citiesRaw = read("ne_10m_populated_places.json");
+  const citiesJson = json("ne_10m_populated_places.json");
+  const citiesRaw = collection.parse(citiesJson);
   const cities = [];
   for (const f of citiesRaw.features) {
     const p = f.properties;
@@ -307,8 +358,34 @@ function datasetFromSource(dir) {
     });
   }
 
-  /** @type {Dataset & {cities: unknown[]}} */
-  const dataset = { bbox: FRAME_BBOX, states, lakes, roads, cities, builtFrom: dir };
+  // Routing roads: Natural Earth's own geometry, as us-routing.json (every
+  // vertex at 5 decimals, MultiLineString parts apart), US roads only
+  // (`sov_a3`), over the disc's wider box — Alaska and Hawaii included —
+  // with the states and towns the itinerary names (the built-in map's stop
+  // at the lower 48: an Alaska route would end its day "near Bellingham").
+  const routing = {
+    roads: routingRoads(roadFeatures, CLIP),
+    // The states and the territories in the box (Puerto Rico: sov_a3 US1).
+    states: statesRaw.features
+      .filter(
+        (f) =>
+          (f.properties.iso_a2 === "US" ||
+            f.properties.adm0_a3 === "USA" ||
+            f.properties.sov_a3 === "US1") &&
+          ringsOf(f.geometry).some(ptsTouch),
+      )
+      .map((f) => ({
+        name: f.properties.name,
+        abbr: f.properties.postal ?? f.properties.iso_a2,
+        rings: polygonsOf(f.geometry).flatMap((poly) =>
+          poly.map((ring) => simplify(ring, ITINERARY_STATE_TOL)),
+        ),
+      })),
+    towns: convertTowns(townCollection.parse(citiesJson).features, CLIP),
+  };
+
+  /** @type {{bbox: readonly number[], states: unknown[], lakes: unknown[], roads: typeof roads, cities: unknown[], routing: typeof routing, builtFrom: string, counties?: unknown[], secondaryRoads?: unknown[]}} */
+  const dataset = { bbox: FRAME_BBOX, states, lakes, roads, cities, routing, builtFrom: dir };
 
   // Optional TIGER layers (only if present in the source dir).
   const counties = tryRead("tiger_counties.json");

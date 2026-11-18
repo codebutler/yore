@@ -1,0 +1,308 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
+import { beforeAll, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import {
+  buildItinerary,
+  type City,
+  type Itinerary,
+  type StateRing,
+  type Step,
+} from "./itinerary.ts";
+import { buildNetwork, NE_BRIDGE_METERS, NE_JOIN_METERS, NE_LINK_METERS } from "./network.ts";
+import {
+  layoutRibbon,
+  MAX_GAP,
+  MI,
+  milesToY,
+  MIN_GAP,
+  pixelRows,
+  ribbonHeight,
+  SHIELD_ART,
+  silhouetteRows,
+  stepAtY,
+  stepSpan,
+  yToMiles,
+  type RibbonItem,
+} from "./ribbon.ts";
+import { route, routingRoads, snap, type RouteOptions, type RoutingFile } from "./router.ts";
+import { DEFAULT_TRIP, type ResolvedStop } from "./trip.ts";
+
+const I80 = { kind: "I" as const, number: "80", name: "80" };
+const I25 = { kind: "I" as const, number: "25", name: "25" };
+
+function step(kind: Step["kind"], miles: number, over: Partial<Step> = {}): Step {
+  return {
+    kind,
+    heading: "E",
+    legMeters: 0,
+    totalMeters: miles * MI,
+    clock: 0,
+    path: [],
+    ...over,
+  };
+}
+
+/** A → 1,000 mi of I-80 with a state line at 400 and towns, a turn onto I-25 at 900 → B. */
+function fixture(): Itinerary {
+  const steps: Step[] = [
+    step("depart", 0, { road: I80, near: "Alpha", legMeters: 400 * MI }),
+    step("state", 400, { state: "Nevada" }),
+    step("continue", 400, { road: I80, legMeters: 500 * MI }),
+    step("turn", 900, { road: I25, legMeters: 100 * MI, heading: "S", toward: "Denver" }),
+    step("arrive", 1000, { near: "Beta" }),
+  ];
+  return {
+    steps,
+    passes: [
+      { name: "Alpha", state: "CA", meters: 1 * MI }, // at the start stop: the stop names it
+      { name: "Near1", state: "CA", meters: 100 * MI },
+      { name: "Near2", state: "CA", meters: 101 * MI }, // a mile on: no room, dropped
+      { name: "Pushed", state: "CA", meters: 121 * MI }, // 10.5 px on: kept, pushed to a full gap
+      { name: "Edge", state: "NV", meters: 399 * MI }, // a mile before the state line: dropped
+      { name: "Far", state: "NV", meters: 600 * MI },
+    ],
+    meters: 1000 * MI,
+    seconds: 0,
+    days: 1,
+    states: ["California", "Nevada"],
+    gallons: 0,
+    fuelCost: 0,
+  };
+}
+
+/** Labels beside the band (a shield's number is drawn inside it). */
+const labelled = (items: RibbonItem[]) => items.filter((i) => i.kind !== "shield");
+
+function expectMonotonic(items: RibbonItem[]): void {
+  for (let k = 1; k < items.length; k++) {
+    const a = requiredFixtureValue(items[k - 1], "expected items[k - 1]");
+    const b = requiredFixtureValue(items[k], "expected items[k]");
+    expect(b.miles).toBeGreaterThanOrEqual(a.miles);
+    expect(b.y).toBeGreaterThanOrEqual(a.y);
+    if (b.miles > a.miles) expect(b.y).toBeGreaterThan(a.y);
+  }
+}
+
+function expectNoOverlap(items: RibbonItem[]): void {
+  const ys = labelled(items).map((i) => i.y);
+  for (let k = 1; k < ys.length; k++)
+    expect(
+      requiredFixtureValue(ys[k], "expected ys[k]") -
+        requiredFixtureValue(ys[k - 1], "expected ys[k - 1]"),
+    ).toBeGreaterThanOrEqual(MIN_GAP);
+}
+
+describe("layoutRibbon", () => {
+  test("y is monotonic in miles", () => {
+    for (const h of [100, 400, 3000]) expectMonotonic(layoutRibbon(fixture(), h));
+    // The mapping between the items too.
+    const items = layoutRibbon(fixture(), 400);
+    let prev = -Infinity;
+    for (let m = 0; m <= 1000; m += 5) {
+      const y = milesToY(items, m);
+      expect(y).toBeGreaterThan(prev);
+      expect(yToMiles(items, y)).toBeCloseTo(m, 6);
+      prev = y;
+    }
+  });
+
+  test("no two labels overlap", () => {
+    for (const h of [100, 400, 3000]) expectNoOverlap(layoutRibbon(fixture(), h));
+  });
+
+  test("state rule at the crossing's mileage", () => {
+    const items = layoutRibbon(fixture(), 400);
+    const state = requiredFixtureValue(
+      items.find((i) => i.kind === "state"),
+      'expected items.find((i) => i.kind === "state")',
+    );
+    expect(state).toMatchObject({ label: "Nevada", miles: 400, step: 1 });
+    expect(milesToY(items, 400)).toBe(state.y);
+  });
+
+  test("long empty stretch compressed to 60 px", () => {
+    const items = layoutRibbon(fixture(), 400);
+    const far = requiredFixtureValue(
+      items.find((i) => i.label === "Far"),
+      'expected items.find((i) => i.label === "Far")',
+    );
+    const state = requiredFixtureValue(
+      items.find((i) => i.kind === "state"),
+      'expected items.find((i) => i.kind === "state")',
+    );
+    // 200 mi of nothing between the state line and Far: 100 px at 0.5 px/mi, drawn 60.
+    expect(far.y - state.y).toBe(MAX_GAP);
+    // A stretch shorter than 60 px keeps its scale: the base scale here is the
+    // panel's, (400 − 36) / 1000 px a mile — under the 0.5 px floor, so 0.5.
+    const near1 = requiredFixtureValue(
+      items.find((i) => i.label === "Near1"),
+      'expected items.find((i) => i.label === "Near1")',
+    );
+    // (From the start shield, which sits a label's height under stop A.)
+    const shield = requiredFixtureValue(items[1], "expected items[1]");
+    expect(shield).toMatchObject({ kind: "shield", miles: 0 });
+    expect(near1.y - shield.y).toBe(50);
+  });
+
+  test("stops, shields, junction and towns", () => {
+    const items = layoutRibbon(fixture(), 400);
+    expect(items.map((i) => [i.kind, i.label])).toEqual([
+      ["stop", "Alpha"],
+      ["shield", "80"],
+      ["town", "Near1"],
+      ["town", "Pushed"],
+      ["state", "Nevada"],
+      ["town", "Far"],
+      ["junction", "→ I-25 S Denver"],
+      ["shield", "25"],
+      ["stop", "Beta"],
+    ]);
+    expect(items[0]).toMatchObject({ letter: "A", tone: "start", step: 0 });
+    expect(items.at(-1)).toMatchObject({ letter: "B", tone: "end", step: 4 });
+    // The new road's shield rides the band beside the junction label.
+    expect(requiredFixtureValue(items[7], "expected items[7]").y).toBe(
+      requiredFixtureValue(items[6], "expected items[6]").y,
+    );
+    expect(items[7]).toMatchObject({ road: "I", step: 3 });
+    expect(
+      requiredFixtureValue(items[3], "expected items[3]").y -
+        requiredFixtureValue(items[2], "expected items[2]").y,
+    ).toBe(MIN_GAP);
+    // The continue onto the same road after the state line adds no shield.
+    expect(items.filter((i) => i.label === "80")).toHaveLength(1);
+    // A town belongs to the stretch it is on.
+    expect(
+      requiredFixtureValue(
+        items.find((i) => i.label === "Far"),
+        'expected items.find((i) => i.label === "Far")',
+      ).step,
+    ).toBe(2);
+  });
+
+  test("a short trip fills the panel; the drawn height is at least the panel", () => {
+    const it = fixture();
+    const items = layoutRibbon(it, 3000);
+    expect(ribbonHeight(items, 3000)).toBe(3000);
+    expect(ribbonHeight(layoutRibbon(it, 100), 100)).toBeGreaterThan(100);
+  });
+
+  test("clicks select the item's step, else the stretch's", () => {
+    const it = fixture();
+    const items = layoutRibbon(it, 400);
+    const state = requiredFixtureValue(
+      items.find((i) => i.kind === "state"),
+      'expected items.find((i) => i.kind === "state")',
+    );
+    expect(stepAtY(it, items, state.y + 3)).toBe(1);
+    const far = requiredFixtureValue(
+      items.find((i) => i.label === "Far"),
+      'expected items.find((i) => i.label === "Far")',
+    );
+    // Halfway between the state line and Far: on the continue stretch.
+    expect(stepAtY(it, items, (state.y + far.y) / 2)).toBe(2);
+    const span = requiredFixtureValue(stepSpan(it, items, 2), "expected stepSpan(it, items, 2)");
+    expect(span[0]).toBe(state.y);
+    expect(span[1]).toBe(
+      requiredFixtureValue(
+        items.find((i) => i.kind === "junction"),
+        'expected items.find((i) => i.kind === "junction")',
+      ).y,
+    );
+  });
+});
+
+describe("shield art", () => {
+  test("is the shield-*.svg glyphs' art", () => {
+    const files = { I: "interstate", US: "us", S: "state" } as const;
+    for (const [kind, name] of Object.entries(files)) {
+      const svg = readFileSync(
+        new URL(`../../img/icons/yore/shield-${name}.svg`, import.meta.url),
+        "utf8",
+      );
+      const d = requiredFixtureValue(
+        /<path d="([^"]+)"/.exec(svg),
+        'expected /<path d="([^"]+)"/.exec(svg)',
+      )[1];
+      expect(SHIELD_ART[kind as keyof typeof SHIELD_ART]).toBe(
+        requiredFixtureValue(d, "expected d"),
+      );
+      expect(pixelRows(requiredFixtureValue(d, "expected d")).length).toBe(
+        requiredFixtureValue(d, "expected d").split("z").length - 1,
+      );
+    }
+  });
+
+  test("silhouette spans each row edge to edge", () => {
+    const rows = silhouetteRows(SHIELD_ART.US);
+    expect(rows.find((r) => r[1] === 3)).toEqual([3, 3, 18]);
+    expect(rows.find((r) => r[1] === 21)).toEqual([10, 21, 4]);
+  });
+});
+
+describe("SF→Denver→Chicago", () => {
+  let it: Itinerary;
+  beforeAll(() => {
+    const dir = new URL("./", import.meta.url);
+    const net = buildNetwork(
+      routingRoads(
+        JSON.parse(readFileSync(new URL("us-routing.json", dir), "utf8")) as RoutingFile,
+      ),
+      { joinMeters: NE_JOIN_METERS, bridgeMeters: NE_BRIDGE_METERS, linkMeters: NE_LINK_METERS },
+    );
+    const us = JSON.parse(readFileSync(new URL("us.json", dir), "utf8")) as {
+      states: StateRing[];
+      cities: City[];
+      towns: City[];
+    };
+    const at = (n: string): ResolvedStop => {
+      const c = requiredFixtureValue(
+        us.cities.find((x) => x.name === n),
+        "expected us.cities.find((x) => x.name === n)",
+      );
+      return { lon: c.lon, lat: c.lat, label: n };
+    };
+    const stops = [at("San Francisco"), at("Denver"), at("Chicago")];
+    const quick: RouteOptions = { objective: "quickest", avoidTolls: false, avoidFerries: false };
+    const legs = [0, 1].map((i) =>
+      requiredFixtureValue(
+        route(
+          net,
+          requiredFixtureValue(
+            snap(
+              net,
+              requiredFixtureValue(stops[i], "expected stops[i]").lon,
+              requiredFixtureValue(stops[i], "expected stops[i]").lat,
+            ),
+            'expected snap(net, requiredFixtureValue(stops[i], "expected stops[i]").lon, req',
+          ),
+          requiredFixtureValue(
+            snap(
+              net,
+              requiredFixtureValue(stops[i + 1], "expected stops[i + 1]").lon,
+              requiredFixtureValue(stops[i + 1], "expected stops[i + 1]").lat,
+            ),
+            'expected snap(net, requiredFixtureValue(stops[i + 1], "expected stops[i + 1]").',
+          ),
+          quick,
+        ),
+        "expected route( net, requiredFixtureValue(snap(net, requiredFixtureValue(stops[",
+      ),
+    );
+    it = buildItinerary(net, legs, stops, {
+      states: us.states,
+      cities: us.towns,
+      trip: DEFAULT_TRIP,
+      departDate: new Date(2026, 10, 12).getTime(),
+    });
+  });
+
+  test("monotonic, no overlaps, every state line, A B C", () => {
+    const items = layoutRibbon(it, 300);
+    expectMonotonic(items);
+    expectNoOverlap(items);
+    expect(items.filter((i) => i.kind === "state").map((i) => i.label)).toEqual(it.states.slice(1));
+    expect(items.filter((i) => i.kind === "stop").map((i) => i.letter)).toEqual(["A", "B", "C"]);
+    expect(items.filter((i) => i.kind === "town").length).toBeGreaterThan(10);
+    expect(items.some((i) => i.kind === "junction" && i.label.startsWith("→ I-25"))).toBe(true);
+  });
+});

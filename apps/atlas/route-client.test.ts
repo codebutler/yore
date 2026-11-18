@@ -1,0 +1,412 @@
+import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { createRouteClient, isSuperseded, type WorkerLike } from "./route-client.ts";
+import type { City, StateRing } from "./itinerary.ts";
+import {
+  buildNetwork,
+  NE_BRIDGE_METERS,
+  NE_JOIN_METERS,
+  NE_LINK_METERS,
+  type Network,
+} from "./network.ts";
+import { editionFor, planRoute, timeMatrix, type PlanRequest } from "./route-plan.ts";
+import { stopLetters } from "./ribbon.ts";
+import { route, routingRoads, snap, snapLinear, type RoutingFile } from "./router.ts";
+import { DEFAULT_TRIP } from "./trip.ts";
+
+/** The message a promise is rejected with (fails if it resolves). */
+function rejectionOf(p: Promise<unknown>): Promise<string> {
+  return p.then(
+    () => {
+      throw new Error("expected a rejection");
+    },
+    (e: unknown) => (e instanceof Error ? e.message : String(e)),
+  );
+}
+
+class FakeWorker implements WorkerLike {
+  sent: { id: number; type: string }[] = [];
+  terminated = false;
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  onerror: ((e: unknown) => void) | null = null;
+  postMessage(m: unknown): void {
+    this.sent.push(m as { id: number; type: string });
+  }
+  terminate(): void {
+    this.terminated = true;
+  }
+  reply(id: number, result: unknown): void {
+    this.onmessage?.({ data: { id, result } });
+  }
+}
+
+const REQ: PlanRequest = {
+  edition: "base",
+  stops: [
+    { lon: 0, lat: 0 },
+    { lon: 1, lat: 1 },
+  ],
+  options: { objective: "quickest", avoidTolls: false, avoidFerries: false },
+  trip: DEFAULT_TRIP,
+  roundTrip: false,
+  departDate: 0,
+};
+
+describe("route client", () => {
+  test("an older plan resolves Superseded once a newer one is sent", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(() => w);
+    const first = c.plan(REQ);
+    const second = c.plan(REQ);
+    expect(isSuperseded(requiredFixtureValue(await first, "expected (await first)"))).toBe(true);
+    w.reply(requiredFixtureValue(w.sent[1], "expected w.sent[1]").id, {
+      itinerary: {},
+      editionUsed: "base",
+    });
+    const r = await second;
+    expect(isSuperseded(r)).toBe(false);
+    // a late answer for the superseded id is ignored
+    w.reply(requiredFixtureValue(w.sent[0], "expected w.sent[0]").id, {
+      itinerary: {},
+      editionUsed: "base",
+    });
+  });
+
+  test("optimize is not superseded by a plan", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(() => w);
+    const o = c.optimize([{ lon: 0, lat: 0 }]);
+    void c.plan(REQ);
+    w.reply(requiredFixtureValue(w.sent[0], "expected w.sent[0]").id, [0]);
+    expect(await o).toEqual([0]);
+  });
+
+  test("worker death rejects in-flight and respawns", async () => {
+    const workers: FakeWorker[] = [];
+    const c = createRouteClient(() => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    });
+    const p = c.plan(REQ);
+    const q = c.optimize([]);
+    requiredFixtureValue(workers[0], "expected workers[0]").onerror?.({ message: "boom" });
+    expect(await rejectionOf(p)).toContain("boom");
+    expect(await rejectionOf(q)).toContain("boom");
+    expect(requiredFixtureValue(workers[0], "expected workers[0]").terminated).toBe(true);
+    const again = c.plan(REQ);
+    expect(workers.length).toBe(2);
+    requiredFixtureValue(workers[1], "expected workers[1]").reply(
+      requiredFixtureValue(
+        requiredFixtureValue(workers[1], "expected workers[1]").sent[0],
+        'expected requiredFixtureValue(workers[1], "expected workers[1]").sent[0]',
+      ).id,
+      { itinerary: {}, editionUsed: "base" },
+    );
+    expect(isSuperseded(requiredFixtureValue(await again, "expected (await again)"))).toBe(false);
+  });
+
+  test("an error reply rejects only that request", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(() => w);
+    const p = c.plan(REQ);
+    w.onmessage?.({
+      data: { id: requiredFixtureValue(w.sent[0], "expected w.sent[0]").id, error: "no network" },
+    });
+    expect(await rejectionOf(p)).toContain("no network");
+  });
+});
+
+describe("route plan on the real network", () => {
+  const dir = new URL("./", import.meta.url);
+  const file = JSON.parse(readFileSync(new URL("us-routing.json", dir), "utf8")) as RoutingFile;
+  const us = JSON.parse(readFileSync(new URL("us.json", dir), "utf8")) as {
+    states: StateRing[];
+    cities: City[];
+    towns: City[];
+  };
+  const net: Network = buildNetwork(routingRoads(file), {
+    joinMeters: NE_JOIN_METERS,
+    bridgeMeters: NE_BRIDGE_METERS,
+    linkMeters: NE_LINK_METERS,
+  });
+  const data = { states: us.states, cities: us.towns };
+  const city = (n: string) => {
+    const c = requiredFixtureValue(
+      us.cities.find((x) => x.name === n),
+      "expected us.cities.find((x) => x.name === n)",
+    );
+    return { lon: c.lon, lat: c.lat, label: n };
+  };
+
+  test("grid snap equals linear snap on 200 random points", () => {
+    let seed = 12345;
+    const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    for (let i = 0; i < 200; i++) {
+      const lon = -125 + rnd() * 58.5;
+      const lat = 24 + rnd() * 25.5;
+      expect(snap(net, lon, lat)).toEqual(snapLinear(net, lon, lat));
+    }
+    // far outside the data still finds the nearest road
+    expect(snap(net, -140, 10)).toEqual(snapLinear(net, -140, 10));
+  });
+
+  test("plan builds an itinerary; roundTrip returns to the start", () => {
+    const stops = [city("Chicago"), city("Denver")];
+    const base = { ...REQ, stops, departDate: Date.UTC(2026, 5, 1) };
+    const one = planRoute(net, data, base);
+    expect(one.failedLeg).toBeUndefined();
+    expect(one.editionUsed).toBe("base");
+    expect(one.itinerary.steps.length).toBeGreaterThan(3);
+    const round = planRoute(net, data, { ...base, roundTrip: true });
+    expect(round.itinerary.meters).toBeGreaterThan(one.itinerary.meters * 1.8);
+    // The plan says so: the return is lettered A (ribbon.ts stopLetters).
+    expect(round.itinerary.roundTrip).toBe(true);
+    expect(one.itinerary.roundTrip).toBeUndefined();
+    expect([...stopLetters(round.itinerary).values()]).toEqual(["A", "B", "A"]);
+  });
+
+  test("an unknown edition falls back to base", () => {
+    const r = planRoute(net, data, {
+      ...REQ,
+      edition: "detailed",
+      stops: [city("Chicago"), city("Denver")],
+    });
+    expect(r.editionUsed).toBe("base");
+  });
+
+  test("the plan names the edition it was routed on", () => {
+    const r = planRoute(
+      net,
+      data,
+      { ...REQ, edition: "atlas-data", stops: [city("Chicago"), city("Denver")] },
+      "atlas-data",
+    );
+    expect(r.editionUsed).toBe("atlas-data");
+  });
+
+  test("a leg with no route reports failedLeg with the legs before it", () => {
+    // Two roads that never meet: the second leg has no route.
+    const road = (lon: number, lat: number, name: string) => ({
+      pts: [
+        [lon, lat],
+        [lon + 0.5, lat],
+        [lon + 1, lat],
+      ] as [number, number][],
+      name,
+      type: "Major Highway",
+      lvl: "Interstate" as const,
+      toll: false,
+      expressway: false,
+    });
+    const island = buildNetwork([road(-100, 40, "I 1"), road(-90, 30, "I 2")], {
+      joinMeters: NE_JOIN_METERS,
+    });
+    const stops = [
+      { lon: -99.9, lat: 40, label: "A" },
+      { lon: -99.1, lat: 40, label: "B" },
+      { lon: -89.5, lat: 30, label: "C" },
+    ];
+    const r = planRoute(island, { states: [], cities: [] }, { ...REQ, stops });
+    expect(r.failedLeg).toBe(1);
+    expect(r.itinerary.meters).toBeGreaterThan(50_000);
+    const first = planRoute(
+      island,
+      { states: [], cities: [] },
+      {
+        ...REQ,
+        stops: [
+          requiredFixtureValue(stops[2], "expected stops[2]"),
+          requiredFixtureValue(stops[0], "expected stops[0]"),
+        ],
+      },
+    );
+    expect(first.failedLeg).toBe(0);
+    expect(first.itinerary.steps).toEqual([]);
+  });
+
+  test("time matrix is quickest seconds", () => {
+    const stops = [city("Chicago"), city("Denver")];
+    const m = timeMatrix(net, stops);
+    const a = requiredFixtureValue(
+      snap(
+        net,
+        requiredFixtureValue(stops[0], "expected stops[0]").lon,
+        requiredFixtureValue(stops[0], "expected stops[0]").lat,
+      ),
+      'expected snap(net, requiredFixtureValue(stops[0], "expected stops[0]").lon, req',
+    );
+    const b = requiredFixtureValue(
+      snap(
+        net,
+        requiredFixtureValue(stops[1], "expected stops[1]").lon,
+        requiredFixtureValue(stops[1], "expected stops[1]").lat,
+      ),
+      'expected snap(net, requiredFixtureValue(stops[1], "expected stops[1]").lon, req',
+    );
+    const direct = requiredFixtureValue(
+      route(net, a, b, REQ.options),
+      "expected route(net, a, b, REQ.options)",
+    );
+    expect(m[1]).toBeCloseTo(direct.seconds, 3);
+    expect(m[0]).toBe(0);
+  });
+});
+
+describe("editionFor", () => {
+  test("Detailed routes on its own roads only once they are loaded", () => {
+    expect(editionFor("atlas-data", () => true)).toBe("atlas-data");
+    expect(editionFor("atlas-data", () => false)).toBe("base");
+  });
+  test("the TIGER editions route on the built-in highways", () => {
+    for (const e of ["atlas-1992", "atlas-2000", "atlas-2006", "base"])
+      expect(editionFor(e, () => true)).toBe("base");
+  });
+});
+
+describe("route client: an edition's roads", () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const blob = new Blob(["{}"]);
+  const DETAILED = { ...REQ, edition: "atlas-data" };
+
+  test("the roads go to the worker once, before the first plan that needs them", async () => {
+    const w = new FakeWorker();
+    const asked: string[] = [];
+    const c = createRouteClient(
+      () => w,
+      false,
+      (e) => {
+        asked.push(e);
+        return Promise.resolve(blob);
+      },
+    );
+    const p = c.plan(DETAILED);
+    await flush();
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan"]);
+    expect((w.sent[0] as unknown as { edition: string; roads: Blob }).roads).toBe(blob);
+    w.reply(requiredFixtureValue(w.sent[1], "expected w.sent[1]").id, {
+      itinerary: {},
+      editionUsed: "atlas-data",
+    });
+    expect(isSuperseded(await p)).toBe(false);
+    void c.plan(DETAILED);
+    await flush();
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan", "plan"]);
+    expect(asked).toEqual(["atlas-data"]);
+  });
+
+  test("the built-in map needs no roads and plans at once", () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(
+      () => w,
+      false,
+      () => Promise.resolve(blob),
+    );
+    void c.plan(REQ);
+    expect(w.sent.map((m) => m.type)).toEqual(["plan"]);
+  });
+
+  test("a disc without routing roads sends null (the worker routes on base)", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(
+      () => w,
+      false,
+      () => Promise.resolve(null),
+    );
+    void c.plan(DETAILED);
+    await flush();
+    expect(w.sent[0]).toMatchObject({ type: "roads", edition: "atlas-data", roads: null });
+  });
+
+  test("a plan replaced while its roads load is never sent", async () => {
+    const w = new FakeWorker();
+    let release: (b: Blob) => void = () => {};
+    const c = createRouteClient(
+      () => w,
+      false,
+      () => new Promise<Blob>((r) => (release = r)),
+    );
+    const first = c.plan(DETAILED);
+    const second = c.plan(DETAILED);
+    expect(isSuperseded(await first)).toBe(true);
+    release(blob);
+    await flush();
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan"]);
+    w.reply(requiredFixtureValue(w.sent[1], "expected w.sent[1]").id, {
+      itinerary: {},
+      editionUsed: "atlas-data",
+    });
+    expect(isSuperseded(await second)).toBe(false);
+  });
+
+  test("forgetEdition reads the roads again (a disc updated in the session)", async () => {
+    const w = new FakeWorker();
+    let n = 0;
+    const c = createRouteClient(
+      () => w,
+      false,
+      () => {
+        n++;
+        return Promise.resolve(blob);
+      },
+    );
+    void c.plan(DETAILED);
+    await flush();
+    c.forgetEdition("atlas-data");
+    void c.plan(DETAILED);
+    await flush();
+    expect(n).toBe(2);
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "plan", "roads", "plan"]);
+  });
+
+  test("Detailed's index and Optimize are sent after its roads, with the edition", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(
+      () => w,
+      false,
+      () => Promise.resolve(blob),
+    );
+    void c.index("atlas-data");
+    void c.optimize([{ lon: 0, lat: 0 }], "atlas-data");
+    await flush();
+    expect(w.sent.map((m) => m.type)).toEqual(["roads", "index", "optimize"]);
+    expect(w.sent[1]).toMatchObject({ edition: "atlas-data" });
+    expect(w.sent[2]).toMatchObject({ edition: "atlas-data" });
+  });
+
+  test("a respawned worker is sent the roads again", async () => {
+    const workers: FakeWorker[] = [];
+    const c = createRouteClient(
+      () => {
+        const w = new FakeWorker();
+        workers.push(w);
+        return w;
+      },
+      false,
+      () => Promise.resolve(blob),
+    );
+    const p = c.plan(DETAILED);
+    await flush();
+    requiredFixtureValue(workers[0], "expected workers[0]").onerror?.({ message: "boom" });
+    expect(await rejectionOf(p)).toContain("boom");
+    void c.plan(DETAILED);
+    await flush();
+    expect(requiredFixtureValue(workers[1], "expected workers[1]").sent.map((m) => m.type)).toEqual(
+      ["roads", "plan"],
+    );
+  });
+});
+
+describe("route client: the Find index", () => {
+  test("index is a plain request the worker answers once; a plan does not supersede it", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(() => w);
+    const idx = c.index();
+    void c.plan(REQ);
+    expect(w.sent.map((m) => m.type)).toEqual(["index", "plan"]);
+    const index = { towns: [], highways: [], pins: [] };
+    w.reply(requiredFixtureValue(w.sent[0], "expected w.sent[0]").id, index);
+    expect(await idx).toEqual(index);
+  });
+});

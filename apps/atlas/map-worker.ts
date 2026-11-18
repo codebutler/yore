@@ -6,24 +6,45 @@
 // Land, water, roads and ink are theme colours, so a dark-mode or accent
 // change repaints with no code here.
 
+import { atIndex } from "./must.ts";
 import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
-import { Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
+import { Dash, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { Font } from "../../sdk/std/font.ts";
-import { boxesOverlap, isMapFrame, type MapFrame, type MapInk } from "./map-frame.ts";
+import {
+  boxesOverlap,
+  FLAG,
+  isMapFrame,
+  isMapOverlay,
+  isMapShift,
+  type FlagTone,
+  type MapFrame,
+  type MapStep,
+} from "./map-frame.ts";
+import { BORDER, INKS, PIN_FLAG, STOP_INKS } from "./map-inks.ts";
 
 // This worker is one map's instance state: it starts with the canvas and
 // ends with it, so its module scope is the instance (not app-wide state).
 let frame: MapFrame | null = null;
+// The frame's paths, built on its first paint and kept while pans move them.
+let paths: (Path | null)[] = [];
+// A line step's paths, built with the frame: one path per CELL-pixel screen
+// cell its pieces start in. One path per piece paid a native build and a
+// draw for each of thousands of road and river pieces (overlays@2x record
+// p95 128 ms); one path per step was fast while strokes stayed hairline-thin
+// but, zoomed in, stroked a screen-sized outline whole (zoom@2x record p95
+// +13%). Cells keep each path small on screen and their count low.
+let linePaths: (Path[] | null)[] = [];
+const CELL = 128;
+// The latest draw the page sent (a frame or a pan of it), and the pan.
+let seq = 0;
+let offset: [number, number] = [0, 0];
+// A drag's preview, drawn over the frame (screen pixels).
+let overlay: MapStep[] = [];
 
-const INKS: Record<MapInk, Color> = {
-  land: Color.window,
-  water: Color.accent.withOpacity(0.2),
-  road: Color.accent.withOpacity(0.85),
-  ink: Color.foreground,
-  route: Color.rgb(43, 108, 212),
-};
-const BORDER = Color.foreground.withOpacity(0.35);
+/** A colour faded by `alpha` (withOpacity replaces, so multiply first). */
+const faded = (c: Color, alpha: number | undefined) =>
+  alpha === undefined || alpha >= 1 ? c : c.withOpacity(c.opacity * alpha);
 const LABEL = new Font("", 13);
 const LETTER = new Font("", 12);
 // Text set on its middle, as the map always has: the UI face's baseline sits
@@ -48,56 +69,197 @@ function polyline(path: Path, pts: readonly number[], close: boolean): void {
   if (close) path.close();
 }
 
-function cities(p: Painter, list: [number, number, boolean, string][], budget: number): void {
+/** A label: text on the label plate with its 1 px outline. */
+function plateText(p: Painter, text: string, lx: number, ly: number): void {
+  const tw = p.measureText(text, LABEL);
+  p.drawRect(lx - 2, ly - 7, tw + 4, 14, fill(INKS.plate));
+  p.drawRect(lx - 1.5, ly - 6.5, tw + 3, 13, new Paint().stroke(1).color(INKS.plateBorder));
+  p.drawText(text, lx, middle(ly, LABEL), fill(INKS.ink), LABEL);
+}
+
+function cities(
+  p: Painter,
+  list: [number, number, boolean, string][],
+  budget: number,
+  [ox, oy]: [number, number],
+): void {
   const ink = fill(INKS.ink);
   const occupied: [number, number, number, number][] = [];
   let labeled = 0;
-  for (const [x, y, cap, name] of list) {
+  for (const [cx, cy, cap, name] of list) {
+    // The list reaches past the edges for pans; only on-screen cities count.
+    const x = cx + ox;
+    const y = cy + oy;
+    if (x < 0 || x > p.width || y < 0 || y > p.height) continue;
     p.drawCircle(x, y, cap ? 3 : 2, ink);
     if (cap) p.drawCircle(x, y, 5, new Paint().stroke(1).color(INKS.ink));
     if (labeled >= budget) continue;
     const tw = p.measureText(name, LABEL);
-    const lx = x + 5;
-    const ly = y - 7;
-    const box: [number, number, number, number] = [lx, ly - 7, tw, 14];
+    const lx = x + 6;
+    const ly = y - 8;
+    const box: [number, number, number, number] = [lx - 2, ly - 7, tw + 4, 14];
     if (occupied.some((o) => boxesOverlap(o, box))) continue;
     occupied.push(box);
     labeled++;
-    p.drawRect(lx - 1, ly - 7, tw + 2, 14, fill(Color.rgb(255, 255, 255).withOpacity(0.72)));
-    p.drawText(name, lx, middle(ly, LABEL), ink, LABEL);
+    plateText(p, name, lx, ly);
   }
 }
 
-workerCanvas()
+/** Lettered flags on poles: (x, y) is the pole's foot, the stop's point. */
+function flags(p: Painter, list: readonly [number, number, string, FlagTone][]): void {
+  const pole = new Paint().stroke(1.5).color(INKS.casing);
+  const edge = new Paint().stroke(1).color(INKS.casing);
+  for (const [x, y, letter, tone] of list) {
+    const top = y - FLAG.pole;
+    const lw = p.measureText(letter, LETTER);
+    const w = Math.max(FLAG.width, lw + 6);
+    p.drawCircle(x, y, 2.5, fill(INKS.casing));
+    p.drawLine(x, y, x, top, pole);
+    p.drawRect(x, top, w, FLAG.height, fill(STOP_INKS[tone]));
+    p.drawRect(x + 0.5, top + 0.5, w - 1, FLAG.height - 1, edge);
+    p.drawText(
+      letter,
+      x + (w - lw) / 2,
+      middle(top + FLAG.height / 2, LETTER),
+      fill(Color.white),
+      LETTER,
+    );
+  }
+}
+
+/** A place's callout: a ring on the point and a box beside it. */
+function callout(p: Painter, x: number, y: number, title: string, detail: string): void {
+  p.drawCircle(x, y, 6, new Paint().stroke(2).color(INKS.road));
+  p.drawCircle(x, y, 2, fill(INKS.ink));
+  const tw = Math.max(p.measureText(title, LABEL), p.measureText(detail, LETTER));
+  const w = tw + 16;
+  const h = 38;
+  // Beside the point, to the right and above; flipped where it would leave
+  // the map.
+  let bx = x + 14;
+  let by = y - h - 6;
+  if (bx + w > p.width - 4) bx = x - 14 - w;
+  if (by < 4) by = y + 10;
+  p.drawRect(bx, by, w, h, fill(INKS.plate));
+  p.drawRect(bx + 0.5, by + 0.5, w - 1, h - 1, new Paint().stroke(1).color(INKS.plateBorder));
+  p.drawText(title, bx + 8, middle(by + 12, LABEL), fill(INKS.ink), LABEL);
+  p.drawText(detail, bx + 8, middle(by + 27, LETTER), fill(faded(INKS.ink, 0.75)), LETTER);
+}
+
+/** The scale bar and a north arrow on a plate, lower-left: the bar with end
+ *  ticks and its label above, the arrow to its right. */
+function scaleBar(p: Painter, px: number, label: string): void {
+  const margin = 10;
+  const arrow = 22;
+  const w = Math.max(px, p.measureText(label, LETTER)) + 16 + arrow;
+  const h = 36;
+  const x = margin;
+  const y = p.height - margin - h;
+  p.drawRect(x, y, w, h, fill(INKS.plate));
+  p.drawRect(x + 0.5, y + 0.5, w - 1, h - 1, new Paint().stroke(1).color(INKS.plateBorder));
+  const ink = new Paint().stroke(1.5).color(INKS.ink);
+  const bx = x + 8;
+  const by = y + h - 9;
+  p.drawLine(bx, by, bx + px, by, ink);
+  p.drawLine(bx, by - 4, bx, by + 4, ink);
+  p.drawLine(bx + px, by - 4, bx + px, by + 4, ink);
+  p.drawText(label, bx, middle(y + 11, LETTER), fill(INKS.ink), LETTER);
+  // North: a pointer over an "N".
+  const ax = x + w - arrow / 2 - 3;
+  const tip = new Path()
+    .moveTo(ax, y + 5)
+    .lineTo(ax + 5, y + 18)
+    .lineTo(ax, y + 15)
+    .lineTo(ax - 5, y + 18)
+    .close();
+  p.drawPath(tip, fill(INKS.ink));
+  const nw = p.measureText("N", LETTER);
+  p.drawText("N", ax - nw / 2, middle(y + h - 9, LETTER), fill(INKS.ink), LETTER);
+}
+
+/** A drag's preview: dashed lines and flags, built fresh (a few points). */
+function drawOverlay(p: Painter): void {
+  for (const step of overlay) {
+    if (step.op === "line") {
+      const path = new Path();
+      for (const line of step.lines) polyline(path, line, false);
+      let paint = stroke(faded(INKS[step.ink], step.alpha), step.width);
+      if (step.dash) paint = paint.pathEffect(new Dash(step.dash));
+      p.drawPath(path, paint);
+    } else if (step.op === "flags") flags(p, step.flags);
+  }
+}
+
+const canvas = workerCanvas();
+canvas
   .onMessage((data) => {
-    if (isMapFrame(data)) frame = data;
+    if (isMapFrame(data)) {
+      frame = data;
+      paths = [];
+      linePaths = [];
+      seq = data.seq;
+      offset = [0, 0];
+    } else if (isMapShift(data)) {
+      seq = data.seq;
+      offset = data.offset;
+    } else if (isMapOverlay(data)) {
+      overlay = data.overlay;
+    }
   })
   .onPaint(({ painter: p }) => {
+    const started = performance.now();
     p.clear();
     if (!frame) return;
-    for (const step of frame.steps) {
+    // Where the recording goes, per step kind (ms), for `[atlas-perf] paint`.
+    const ops: Record<string, number> = {};
+    p.save();
+    p.translate(offset[0], offset[1]);
+    frame.steps.forEach((step, i) => {
+      const opStarted = performance.now();
       switch (step.op) {
         case "fill":
           p.drawPaint(fill(INKS[step.ink]));
           break;
         case "rings": {
-          const path = new Path().fillRule("evenOdd");
-          for (const ring of step.rings) polyline(path, ring, true);
-          if (step.fill) p.drawPath(path, fill(INKS[step.fill]));
-          p.drawPath(path, new Paint().stroke(step.width).color(BORDER));
+          let path = paths[i];
+          if (!path) {
+            path = paths[i] = new Path().fillRule("evenOdd");
+            for (const ring of step.rings) polyline(path, ring, true);
+          }
+          if (step.fill) p.drawPath(path, fill(faded(INKS[step.fill], step.alpha)));
+          // Width 0 is no outline (state lines off), not a hairline.
+          if (step.width > 0)
+            p.drawPath(path, new Paint().stroke(step.width).color(faded(BORDER, step.alpha)));
           break;
         }
         case "line": {
-          const paint = stroke(INKS[step.ink], step.width);
-          for (const line of step.lines) {
-            const path = new Path();
-            polyline(path, line, false);
-            p.drawPath(path, paint);
+          // Pieces inside one path are inked once where they cross: a
+          // translucent river network no longer piles up into a solid blot
+          // where its streams meet.
+          let chunks = linePaths[i];
+          if (!chunks) {
+            const cells = new Map<number, Path>();
+            for (const line of step.lines) {
+              if (line.length < 2) continue;
+              const cx = Math.floor(atIndex(line, 0) / CELL);
+              const cy = Math.floor(atIndex(line, 1) / CELL);
+              const key = cx * 4096 + cy;
+              let path = cells.get(key);
+              if (!path) cells.set(key, (path = new Path()));
+              polyline(path, line, false);
+            }
+            chunks = linePaths[i] = [...cells.values()];
           }
+          let paint = stroke(faded(INKS[step.ink], step.alpha), step.width);
+          if (step.dash) paint = paint.pathEffect(new Dash(step.dash));
+          for (const path of chunks) p.drawPath(path, paint);
           break;
         }
         case "cities":
-          cities(p, step.cities, step.budget);
+          p.save();
+          p.translate(-offset[0], -offset[1]);
+          cities(p, step.cities, step.budget, offset);
+          p.restore();
           break;
         case "pins":
           for (const [x, y, label] of step.pins) {
@@ -107,23 +269,37 @@ workerCanvas()
               .lineTo(x + 11, y - 13)
               .lineTo(x, y - 10)
               .close();
-            p.drawPath(flag, fill(Color.rgb(210, 59, 59)));
-            if (label) {
-              const tw = p.measureText(label, LABEL);
-              p.drawRect(x + 3, y - 2, tw + 2, 14, fill(Color.rgb(255, 255, 255).withOpacity(0.8)));
-              p.drawText(label, x + 4, middle(y + 5, LABEL), fill(INKS.ink), LABEL);
-            }
+            p.drawPath(flag, fill(PIN_FLAG));
+            if (label) plateText(p, label, x + 5, y + 5);
           }
           break;
-        case "endpoints":
-          step.points.forEach(([x, y], i) => {
-            p.drawCircle(x, y, 6, fill(i === 0 ? Color.rgb(46, 158, 79) : Color.rgb(210, 59, 59)));
-            p.drawCircle(x, y, 6, new Paint().stroke(2).color(Color.rgb(255, 255, 255)));
-            const letter = i === 0 ? "A" : "B";
-            const w = p.measureText(letter, LETTER);
-            p.drawText(letter, x - w / 2, middle(y + 1, LETTER), fill(Color.white), LETTER);
-          });
+        case "flags":
+          flags(p, step.flags);
+          break;
+        case "dots":
+          for (const [x, y] of step.dots) {
+            p.drawCircle(x, y, step.radius + 1.5, fill(INKS.plate));
+            p.drawCircle(x, y, step.radius, fill(INKS[step.ink]));
+          }
+          break;
+        case "tags":
+          for (const [x, y, text] of step.tags) plateText(p, text, x, y);
+          break;
+        case "scale":
+          // Fixed to the corner: a pan's offset does not move it.
+          p.save();
+          p.translate(-offset[0], -offset[1]);
+          scaleBar(p, step.px, step.label);
+          p.restore();
+          break;
+        case "callout":
+          callout(p, step.x, step.y, step.title, step.detail);
           break;
       }
-    }
+      ops[step.op] = (ops[step.op] ?? 0) + performance.now() - opStarted;
+    });
+    p.restore();
+    drawOverlay(p);
+    // Recording the commands is what runs here; the flush follows the callback.
+    canvas.post({ paintMs: performance.now() - started, ops, seq });
   });

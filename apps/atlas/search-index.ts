@@ -1,0 +1,470 @@
+// Find's search index: places, highways, pins and typed coordinates, built
+// once from the edition's data and queried synchronously (the stop fields call
+// `candidates` as the user types). Pure and headless (bun-tested).
+//
+// - **Cities** are the denser `towns` list (state shown as its USPS code and
+//   population as "587k" / "1.2M").
+// - **Highways** are grouped by reference — "I-80", "US-30", "CO-470", or the
+//   name of an unnumbered road — one hit per highway per state, going to it
+//   fits that state's part of the road. The state of a road's vertices comes
+//   from the state outlines (memoised per 0.02° cell); a sliver of a highway
+//   that a coarse outline put across a border is dropped.
+// - **Ranking** uses `fuzzyMatch` (sdk/std/fuzzy.ts), but only to say HOW a
+//   query matched (a whole name, the start of one, a word start, a run, or
+//   scattered letters); inside a class the bigger place comes first, so
+//   "spring" offers Colorado Springs before Hot Springs.
+
+import { atIndex } from "./must.ts";
+import { fuzzyMatch } from "../../sdk/std/fuzzy.ts";
+import type { NetRoad } from "./network.ts";
+import type { Candidate } from "./stops.ts";
+
+export interface SearchTown {
+  name: string;
+  /** Full state name, as us.json has it. */
+  state: string;
+  lon: number;
+  lat: number;
+  pop?: number;
+}
+
+export interface SearchPin {
+  lon: number;
+  lat: number;
+  label: string;
+}
+
+export interface SearchSource {
+  cities: SearchTown[];
+  roads: NetRoad[];
+  pins: SearchPin[];
+  /** State outlines (us.json `states`): give highways their states. */
+  states?: { name: string; rings: [number, number][][] }[];
+}
+
+export type HitKind = "cities" | "highways" | "pins" | "coordinates";
+
+export interface Hit {
+  id: string;
+  label: string;
+  detail: string;
+  /** Indexes into `label` of the matched characters. */
+  marks: number[];
+  lon: number;
+  lat: number;
+  /** [west, south, east, north] to fit, for a highway. */
+  extent?: [number, number, number, number];
+}
+
+export interface SearchResult {
+  groups: { kind: HitKind; items: Hit[] }[];
+  /** Matches found, before `limit` cut the lists. */
+  total: number;
+}
+
+/** The map's box: coordinates outside it give no row. */
+export const US_BBOX: readonly [number, number, number, number] = [-125, 24, -66.5, 49.5];
+
+export const STATE_ABBR: Readonly<Record<string, string>> = {
+  Alabama: "AL",
+  Alaska: "AK",
+  Arizona: "AZ",
+  Arkansas: "AR",
+  California: "CA",
+  Colorado: "CO",
+  Connecticut: "CT",
+  Delaware: "DE",
+  "District of Columbia": "DC",
+  Florida: "FL",
+  Georgia: "GA",
+  Hawaii: "HI",
+  Idaho: "ID",
+  Illinois: "IL",
+  Indiana: "IN",
+  Iowa: "IA",
+  Kansas: "KS",
+  Kentucky: "KY",
+  Louisiana: "LA",
+  Maine: "ME",
+  Maryland: "MD",
+  Massachusetts: "MA",
+  Michigan: "MI",
+  Minnesota: "MN",
+  Mississippi: "MS",
+  Missouri: "MO",
+  Montana: "MT",
+  Nebraska: "NE",
+  Nevada: "NV",
+  "New Hampshire": "NH",
+  "New Jersey": "NJ",
+  "New Mexico": "NM",
+  "New York": "NY",
+  "North Carolina": "NC",
+  "North Dakota": "ND",
+  Ohio: "OH",
+  Oklahoma: "OK",
+  Oregon: "OR",
+  Pennsylvania: "PA",
+  "Rhode Island": "RI",
+  "South Carolina": "SC",
+  "South Dakota": "SD",
+  Tennessee: "TN",
+  Texas: "TX",
+  Utah: "UT",
+  Vermont: "VT",
+  Virginia: "VA",
+  Washington: "WA",
+  "West Virginia": "WV",
+  Wisconsin: "WI",
+  Wyoming: "WY",
+  "Puerto Rico": "PR",
+};
+
+interface TownEntry {
+  id: string;
+  name: string;
+  abbr: string;
+  detail: string;
+  pop: number;
+  lon: number;
+  lat: number;
+}
+interface HighwayEntry {
+  id: string;
+  label: string;
+  detail: string;
+  miles: number;
+  lon: number;
+  lat: number;
+  extent: [number, number, number, number];
+}
+
+export interface SearchIndex {
+  towns: TownEntry[];
+  highways: HighwayEntry[];
+  pins: SearchPin[];
+  /** Where typed coordinates are offered: the built-in map's box, grown to
+   *  the edition's roads (Detailed reaches Alaska, Hawaii, Puerto Rico). */
+  bbox: [number, number, number, number];
+}
+
+/** "587k", "1.2M", "8533" → "9k"; 0 → "". */
+export function formatPopulation(pop: number): string {
+  if (!(pop > 0)) return "";
+  if (pop >= 1_000_000) return `${(pop / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (pop >= 1000) return `${String(Math.round(pop / 1000))}k`;
+  return String(pop);
+}
+
+// ---------------------------------------------------------------- states
+
+interface Boxed {
+  abbr: string;
+  rings: { pts: [number, number][]; box: [number, number, number, number] }[];
+  box: [number, number, number, number];
+}
+
+function boxOf(ring: [number, number][]): [number, number, number, number] {
+  const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of ring) {
+    if (x < box[0]) box[0] = x;
+    if (y < box[1]) box[1] = y;
+    if (x > box[2]) box[2] = x;
+    if (y > box[3]) box[3] = y;
+  }
+  return box;
+}
+
+function boxStates(states: NonNullable<SearchSource["states"]>): Boxed[] {
+  return states.map((s) => {
+    const rings = s.rings.map((pts) => ({ pts, box: boxOf(pts) }));
+    const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const r of rings) {
+      box[0] = Math.min(box[0], r.box[0]);
+      box[1] = Math.min(box[1], r.box[1]);
+      box[2] = Math.max(box[2], r.box[2]);
+      box[3] = Math.max(box[3], r.box[3]);
+    }
+    return { abbr: STATE_ABBR[s.name] ?? s.name, rings, box };
+  });
+}
+
+function inRing(ring: [number, number][], x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = atIndex(ring, i);
+    const [xj, yj] = atIndex(ring, j);
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+const CELL = 50; // cells per degree
+
+function stateLookup(states: Boxed[]): (lon: number, lat: number) => string {
+  const memo = new Map<number, string>();
+  let last: Boxed | undefined;
+  return (lon, lat) => {
+    const cx = Math.floor(lon * CELL);
+    const cy = Math.floor(lat * CELL);
+    const key = cx * 100_000 + cy;
+    const hit = memo.get(key);
+    if (hit !== undefined) return hit;
+    const x = (cx + 0.5) / CELL;
+    const y = (cy + 0.5) / CELL;
+    const holds = (s: Boxed) =>
+      x >= s.box[0] &&
+      x <= s.box[2] &&
+      y >= s.box[1] &&
+      y <= s.box[3] &&
+      s.rings.some(
+        (r) =>
+          x >= r.box[0] && x <= r.box[2] && y >= r.box[1] && y <= r.box[3] && inRing(r.pts, x, y),
+      );
+    // Neighbouring cells usually share a state: try the last one first.
+    let found = last && holds(last) ? last : undefined;
+    if (!found) found = states.find(holds);
+    if (found) last = found;
+    const abbr = found?.abbr ?? "";
+    memo.set(key, abbr);
+    return abbr;
+  };
+}
+
+// ---------------------------------------------------------------- highways
+
+const MI = 1609.344;
+/** A part of a highway shorter than this in a state is a border artefact of
+ *  the coarse outlines, unless it is all there is. */
+const SLIVER_MILES = 2;
+
+function numberOf(r: NetRoad): string | undefined {
+  const n = (s: string | undefined) => (s && /^\d+$/.test(s) ? s : undefined);
+  return n(r.name) ?? n(r.alt);
+}
+
+function buildHighways(roads: NetRoad[], stateAt: (lon: number, lat: number) => string) {
+  interface Part {
+    label: string;
+    abbr: string;
+    miles: number;
+    box: [number, number, number, number];
+  }
+  const parts = new Map<string, Part>();
+  for (const r of roads) {
+    if (r.lvl === "F") continue;
+    const num = numberOf(r);
+    // Cheapest first: an unnumbered road with no name has nothing to find by.
+    if (!num && !r.name) continue;
+    const pts = r.pts;
+    let curAbbr: string | undefined;
+    let p!: Part;
+    for (let i = 0; i < pts.length; i++) {
+      const [lon, lat] = atIndex(pts, i);
+      const abbr = stateAt(lon, lat);
+      // One map lookup per change of state, not per vertex.
+      if (abbr !== curAbbr) {
+        curAbbr = abbr;
+        let label: string;
+        if (num)
+          label =
+            r.lvl === "I" ? `I-${num}` : r.lvl === "US" ? `US-${num}` : `${abbr || "?"}-${num}`;
+        else label = r.name;
+        const key = `${label}|${abbr}`;
+        let found = parts.get(key);
+        if (!found) {
+          found = { label, abbr, miles: 0, box: [lon, lat, lon, lat] };
+          parts.set(key, found);
+        }
+        p = found;
+      }
+      if (lon < p.box[0]) p.box[0] = lon;
+      if (lat < p.box[1]) p.box[1] = lat;
+      if (lon > p.box[2]) p.box[2] = lon;
+      if (lat > p.box[3]) p.box[3] = lat;
+      if (i > 0) {
+        const [plon, plat] = atIndex(pts, i - 1);
+        const dx = (lon - plon) * Math.cos(((lat + plat) / 2) * (Math.PI / 180));
+        p.miles += (Math.hypot(dx, lat - plat) * 111_195) / MI;
+      }
+    }
+  }
+  // Per label, drop slivers, keep the rest.
+  const byLabel = new Map<string, Part[]>();
+  for (const p of parts.values()) {
+    const list = byLabel.get(p.label);
+    if (list) list.push(p);
+    else byLabel.set(p.label, [p]);
+  }
+  const out: HighwayEntry[] = [];
+  for (const list of byLabel.values()) {
+    const big = Math.max(...list.map((p) => p.miles));
+    const placed = list.some((p) => p.abbr);
+    for (const p of list) {
+      if (p.miles < SLIVER_MILES && p.miles < big) continue;
+      // Road outside every outline (a coast, a coarse border): only when nothing else places it.
+      if (!p.abbr && placed) continue;
+      const lon = (p.box[0] + p.box[2]) / 2;
+      const lat = (p.box[1] + p.box[3]) / 2;
+      const miles = Math.round(p.miles);
+      out.push({
+        id: `hwy:${p.label}|${p.abbr}`,
+        label: p.label,
+        detail: p.abbr ? `${p.abbr} · ${String(miles)} mi` : `${String(miles)} mi`,
+        miles: p.miles,
+        lon,
+        lat,
+        extent: p.box,
+      });
+    }
+  }
+  out.sort((a, b) => b.miles - a.miles);
+  return out;
+}
+
+// ---------------------------------------------------------------- build
+
+export function buildSearchIndex(src: SearchSource): SearchIndex {
+  const towns: TownEntry[] = src.cities.map((c) => {
+    const abbr = STATE_ABBR[c.state] ?? c.state;
+    const pop = c.pop ?? 0;
+    const p = formatPopulation(pop);
+    return {
+      id: `city:${c.name}|${abbr}`,
+      name: c.name,
+      abbr,
+      detail: [abbr, p].filter(Boolean).join(" · "),
+      pop,
+      lon: c.lon,
+      lat: c.lat,
+    };
+  });
+  towns.sort((a, b) => b.pop - a.pop);
+  const stateAt = stateLookup(boxStates(src.states ?? []));
+  const bbox: [number, number, number, number] = [...US_BBOX];
+  for (const r of src.roads)
+    for (const [lon, lat] of r.pts) {
+      if (lon < bbox[0]) bbox[0] = lon;
+      if (lat < bbox[1]) bbox[1] = lat;
+      if (lon > bbox[2]) bbox[2] = lon;
+      if (lat > bbox[3]) bbox[3] = lat;
+    }
+  return { towns, highways: buildHighways(src.roads, stateAt), pins: src.pins.slice(), bbox };
+}
+
+// ---------------------------------------------------------------- query
+
+/** How a query matched a label: higher is a closer match. */
+function matchClass(query: string, label: string, marks: readonly number[]): number {
+  const q = query.replace(/\s+/g, "");
+  if (label.toLowerCase() === q.toLowerCase()) return 5;
+  const run = marks.every((m, i) => i === 0 || m === atIndex(marks, i - 1) + 1);
+  const first = marks[0] ?? 0;
+  if (run && first === 0) return 4;
+  const atWord = first === 0 || /[\s\-/]/.test(atIndex(label, first - 1));
+  if (run && atWord) return 3;
+  if (run) return 2;
+  return atWord ? 1 : 0;
+}
+
+interface Ranked<T> {
+  item: T;
+  marks: number[];
+  cls: number;
+  order: number;
+}
+
+/** `items` matching `query` by `text`, closest class first, then in input order. */
+function rank<T>(query: string, items: readonly T[], text: (t: T) => string): Ranked<T>[] {
+  const out: Ranked<T>[] = [];
+  items.forEach((item, order) => {
+    const label = text(item);
+    const m = fuzzyMatch(query, label);
+    if (m) out.push({ item, marks: [...m.marks], cls: matchClass(query, label, m.marks), order });
+  });
+  return out.sort((a, b) => b.cls - a.cls || a.order - b.order);
+}
+
+const COORDS = /^\s*(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)\s*$/;
+
+/** "lat, lon" (or "lon, lat" when only that reading falls in the map's box). */
+function coordinateHit(query: string, box: readonly [number, number, number, number]): Hit | null {
+  const inBox = (lon: number, lat: number): boolean =>
+    lon >= box[0] && lon <= box[2] && lat >= box[1] && lat <= box[3];
+  const m = COORDS.exec(query);
+  if (!m) return null;
+  const a = Number(m[1]);
+  const b = Number(m[3]);
+  const [lat, lon] = inBox(b, a) ? [a, b] : inBox(a, b) ? [b, a] : [NaN, NaN];
+  if (Number.isNaN(lat)) return null;
+  const label = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  return { id: `coord:${label}`, label, detail: "Coordinates", marks: [], lon, lat };
+}
+
+export function search(index: SearchIndex, query: string, limit = 50): SearchResult {
+  const q = query.trim();
+  if (!q) return { groups: [], total: 0 };
+  const groups: SearchResult["groups"] = [];
+  let total = 0;
+  let room = limit;
+  const add = (kind: HitKind, hits: Hit[]) => {
+    if (hits.length === 0) return;
+    total += hits.length;
+    const take = hits.slice(0, Math.max(0, room));
+    room -= take.length;
+    if (take.length) groups.push({ kind, items: take });
+  };
+  const coord = coordinateHit(q, index.bbox);
+  if (coord) add("coordinates", [coord]);
+  add(
+    "cities",
+    rank(q, index.towns, (t) => t.name).map(({ item: t, marks }) => ({
+      id: t.id,
+      label: t.name,
+      detail: t.detail,
+      marks,
+      lon: t.lon,
+      lat: t.lat,
+    })),
+  );
+  add(
+    "highways",
+    rank(q, index.highways, (h) => h.label).map(({ item: h, marks }) => ({
+      id: h.id,
+      label: h.label,
+      detail: h.detail,
+      marks,
+      lon: h.lon,
+      lat: h.lat,
+      extent: h.extent,
+    })),
+  );
+  add(
+    "pins",
+    rank(q, index.pins, (p) => p.label).map(({ item: p, marks }, i) => ({
+      id: `pin:${p.label}|${String(i)}`,
+      label: p.label,
+      detail: "Pushpin",
+      marks,
+      lon: p.lon,
+      lat: p.lat,
+    })),
+  );
+  return { groups, total };
+}
+
+/** What the Directions stop fields offer for a typed query: places, pins and
+ *  coordinates only (a highway is not somewhere to stop). */
+export function candidates(index: SearchIndex, query: string, limit = 8): Candidate[] {
+  const { groups } = search(index, query, 1000);
+  const out: Candidate[] = [];
+  for (const g of groups) {
+    if (g.kind === "highways") continue;
+    for (const h of g.items) {
+      const label =
+        g.kind === "cities" ? `${h.label}, ${String(h.detail.split(" · ")[0])}` : h.label;
+      out.push({ id: h.id, label, detail: h.detail, lon: h.lon, lat: h.lat });
+    }
+  }
+  return out.slice(0, limit);
+}

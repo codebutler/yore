@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-13T06:40:00Z</updated>
+  <updated>2026-11-15T00:06:23Z</updated>
+  <entry>
+    <title>Linting the contract, not the warning</title>
+    <id>2026-11-14-linting-the-contract-not-the-warning</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-14-linting-the-contract-not-the-warning.md"/>
+    <published>2026-11-15T00:06:23Z</published>
+    <updated>2026-11-15T00:06:23Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="typescript"/>
+    <category term="tooling"/>
+    <category term="testing"/>
+    <category term="architecture"/>
+    <summary>Making type-aware Oxlint the default exposed erased promises, inaccurate boundary types, and lifecycle checks that looked redundant only to the checker.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2425" title="Pull request"/>
+    <link rel="related" href="codex-thread:01a1abfa-ada8-7643-af2a-880abae5e723" title="Session"/>
+    <content type="text/markdown" src="2026-11-14-linting-the-contract-not-the-warning.md"/>
+  </entry>
   <entry>
     <title>Every neighbor knocks</title>
     <id>2026-11-13-every-neighbor-knocks</id>

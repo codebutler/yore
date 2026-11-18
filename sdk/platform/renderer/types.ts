@@ -948,6 +948,20 @@ export interface TextRangeState {
   readonly link?: number;
   /** The pixel icon the range draws in place of its one U+FFFC. */
   readonly icon?: string;
+  /** A label set inside the icon (a badge run): the icon sized to the
+   *  line, the label fitted inside it. */
+  readonly badge?: TextBadgeState;
+}
+
+/** A badge's label: what it shows inside its icon, what it reads as aloud,
+ *  and its colour (the range's foreground when absent). */
+export interface TextBadgeState {
+  /** The short text set inside the icon. */
+  readonly label: string;
+  /** What the badge reads as aloud. */
+  readonly spoken: string;
+  /** The label's colour; the range's foreground when absent. */
+  readonly labelColor?: ThemeColor;
 }
 
 /** A widget's text as plain text plus sorted, non-overlapping styled

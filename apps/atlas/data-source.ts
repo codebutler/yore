@@ -15,7 +15,7 @@
 //     counties?:[{...}], secondaryRoads?:[{pts,cls?}],
 //     detailed: boolean, source: "disc" | "base", edition: string }
 //
-// Edition installs are OPTIONAL and user-driven (the toolbar edition menu →
+// Edition installs are OPTIONAL and user-driven (the Layers panel →
 // loadEdition runs the Setup wizard on demand); launching Atlas never forces one.
 
 import { ensureDisc } from "../../sdk/system/packages.ts";
@@ -24,6 +24,8 @@ import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
 import { readBlob, stat as vfsStat } from "../../sdk/system/files.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
+import type { JsonValue } from "../../sdk/std/json-value.ts";
+import { hasDirectionsData } from "./layers.ts";
 import { parse } from "../../sdk/std/json.ts";
 import {
   ringGeometries,
@@ -38,6 +40,7 @@ import {
   type RingGeom,
   type RoadGeom,
   type CityGeom,
+  type TownGeom,
   type WorldLayer,
   type BaseMapJson,
 } from "./dataset-json.ts";
@@ -45,10 +48,10 @@ import {
 export { CancelError };
 
 // ---- layer-source catalog ---------------------------------------------------
-// ONE declarative catalog of every map data source, in menu order. This is the
+// ONE declarative catalog of every map data source, in Layers panel order. This is the
 // extension point for future datasets (another country's roads, another
 // region's hydrography): add a row here + a package in sdk/system/packages/internal/registry.js
-// + a build script — no renderer or menu changes.
+// + a build script — no renderer or panel changes.
 //
 // Two kinds of row:
 //   • group:"roads" — the road+city network source. Mutually exclusive (a radio
@@ -60,7 +63,7 @@ export { CancelError };
 //     declares the layer types it `provides` (land / water / rivers); catalog
 //     order is coarse→fine, and per layer type the renderer lets the finest
 //     loaded provider win (see draw() in index.js). `region` is descriptive
-//     metadata (labels/menu), not a filter — geometry bounds itself.
+//     metadata (labels), not a filter — geometry bounds itself.
 export const LAYER_SOURCES = [
   { id: "base", group: "roads", label: "Built-in highways", sub: "Natural Earth", builtin: true },
   { id: "atlas-data", group: "roads", label: "Detailed", sub: "Natural Earth" },
@@ -86,8 +89,6 @@ export const LAYER_SOURCES = [
 ];
 export const ROAD_SOURCES = LAYER_SOURCES.filter((s) => s.group === "roads");
 export const OVERLAY_SOURCES = LAYER_SOURCES.filter((s) => s.overlay);
-// Disc-backed road editions (everything in the roads group except the builtin).
-export const EDITIONS = ROAD_SOURCES.filter((s) => !s.builtin);
 
 // Which edition is active, remembered across launches (restored only if the disc
 // is still installed). "base" = the vendored map.
@@ -106,11 +107,31 @@ export async function editionInstalled(id: string) {
   return !!(await vfsStat(isoPathOf(id)));
 }
 
-/** The set of installed edition ids (drives the menu's checkmarks). */
-export async function installedEditionIds() {
-  const out = new Set<string>();
-  for (const e of EDITIONS) if (await editionInstalled(e.id)) out.add(e.id);
-  return out;
+/**
+ * An installed disc's meta.json, read off its mount (the Layers panel asks
+ * whether it carries routing data). Call it only for a disc whose installed
+ * version is current: ensureDisc on a missing or stale one opens the Setup
+ * wizard.
+ */
+export async function discMeta(id: string): Promise<unknown> {
+  const base = await ensureDisc(id);
+  return readShard(base, "/meta.json");
+}
+
+/** Where a disc keeps its routing roads (scripts/build-atlas-data-iso.mjs). */
+const ROUTING_SHARD = "/roads/routing.json";
+
+/**
+ * An installed edition's routing roads, the gzipped shard as a Blob (the
+ * route worker inflates and parses it), or null when its disc has none (a
+ * disc built before directions: meta.json has no `routing`). Same rule as
+ * discMeta: only for a disc that is installed and current.
+ */
+export async function editionRoutingRoads(id: string): Promise<Blob | null> {
+  const base = await ensureDisc(id);
+  const meta = await readShard(base, "/meta.json");
+  if (!hasDirectionsData(meta)) return null;
+  return readBlob(`${base}${ROUTING_SHARD}`);
 }
 
 // meta.layers key → shard path on the disc.
@@ -125,7 +146,7 @@ const SHARD_PATHS = {
 
 // Read + inflate a gzipped JSON shard off the mounted disc. `path` is rooted
 // ("/meta.json", "/geometry/states.json"), so it joins to `base` directly.
-async function readShard(base: string, path: string): Promise<unknown> {
+async function readShard(base: string, path: string): Promise<JsonValue> {
   const blob = await readBlob(`${base}${path}`);
   return parse(await readMaybeGzText(blob));
 }
@@ -147,6 +168,7 @@ type AtlasDataset = {
   lakes: RingGeom[];
   roads: RoadGeom[];
   cities: CityGeom[];
+  towns?: TownGeom[];
   counties?: RingGeom[];
   secondaryRoads?: RoadGeom[];
   world?: WorldLayer;
@@ -175,6 +197,8 @@ async function loadFromDisc(base: string, editionId: string): Promise<AtlasDatas
   if (layers.counties) ds.counties = ringGeometries(await readShard(base, SHARD_PATHS.counties));
   if (layers.secondaryRoads)
     ds.secondaryRoads = roadGeometries(await readShard(base, SHARD_PATHS.secondaryRoads));
+  // City labels "All" adds the built-in towns on every edition.
+  ds.towns = (await loadBase()).towns;
   return ds;
 }
 
@@ -197,6 +221,7 @@ async function loadTiledDisc(
     bbox: land.bbox,
     states: land.states,
     lakes: land.lakes,
+    towns: land.towns,
     roads: [],
     cities: [],
     tiled,
@@ -256,7 +281,7 @@ export function overlayEnabled(id: string) {
 function setOverlayEnabled(id: string, on: boolean) {
   writeSetting(overlayKey(id), on ? "1" : "0");
 }
-export const overlayInstalled = (id: string) => editionInstalled(id);
+const overlayInstalled = (id: string) => editionInstalled(id);
 
 // Open an overlay's disc as a streaming TiledSource (instant when already
 // installed; ensureDisc runs the Setup wizard otherwise).
@@ -326,7 +351,7 @@ export async function loadActive() {
 }
 
 /**
- * Switch to an edition from the menu: "base" loads the vendored map; any other
+ * Switch to an edition from the Layers panel: "base" loads the vendored map; any other
  * id installs the disc on demand (Setup wizard) if needed, mounts it, loads it,
  * and remembers the choice. Rejects with CancelError if the user cancels.
  */

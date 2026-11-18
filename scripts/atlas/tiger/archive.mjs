@@ -98,6 +98,16 @@ export function setStageClock(c) {
 }
 
 /**
+ * Bun's resource usage is typed as numbers, but Bun 1.4 returns the child's
+ * CPU time as a bigint (microseconds), which cannot be divided by a number.
+ * @param {number | bigint} v
+ * @returns {number}
+ */
+function toNumber(v) {
+  return typeof v === "bigint" ? Number(v) : v;
+}
+
+/**
  * Runs a child process; its wall time, CPU time and peak RSS go to the stage
  * clock under `stage`. Resolves `{ code, stdout }` (latin-1 text), and
  * rejects on a nonzero exit unless `ok` accepts the code.
@@ -117,8 +127,8 @@ export async function run(stage, cmd, args, { cwd, ok = (code) => code === 0 } =
   ]);
   const u = p.resourceUsage();
   if (clock) {
-    clock.add(stage, performance.now() - w, 0, u ? u.cpuTime.total / 1000 : 0);
-    const peak = u ? Math.round(u.maxRSS / 1048576) : 0;
+    clock.add(stage, performance.now() - w, 0, u ? toNumber(u.cpuTime.total) / 1000 : 0);
+    const peak = u ? Math.round(toNumber(u.maxRSS) / 1048576) : 0;
     const t = clock.stages[stage];
     if (t) t.childPeakRssMb = Math.max(t.childPeakRssMb ?? 0, peak);
   }

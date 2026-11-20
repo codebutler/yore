@@ -82,3 +82,42 @@ A smaller diagnostic count would have been the wrong success criterion here.
 The useful result is a clean architectural boundary: layout can be checked
 without loading an editor's collaboration types. The next native experiment
 can now investigate layout itself.
+
+
+## Keeping layout policy while replacing the loader
+
+The next experiment tested the exact pinned Yoga source and grid patch through
+its C API. Flex percentages, grid tracks, and resize results matched the
+browser engine; the native probe also passed address/undefined-behavior
+sanitizers. That established an engine route, not a working native toolkit.
+The JavaScript wrapper's factory calls remained outside the compiler's supported
+surface.
+
+The layout class now separates its engine dependency from its retained-layout
+policy. The existing browser entry supplies the Wasm implementation. A loader-free
+core owns the same sizing, grid, measurement, tree, and disposal behavior and
+accepts a private engine contract. Temporary trees for intrinsic measurements
+use that same engine, and a tree cannot accidentally combine nodes from two
+engines. The public widget API is unchanged.
+
+This also made two overly broad implementation types visible. The grid tracks
+we emit contain scalar breadths or one min/max pair, while the vendor declaration
+allows recursively nested tracks. The private contract now describes the actual
+output. The cloning helper likewise keeps its generic type API but performs its
+recursive traversal on `unknown` values, so the compiler need not narrow a type
+parameter intersected with an array. Existing mutation and equality behavior is
+unchanged.
+
+A frontend-only probe now lowers the reachable shared core, including its update,
+measurement, and disposal methods, with the unchanged pinned compiler. Its
+throwing diagnostic engine is deliberately never executed: this result does not
+stand in for a native adapter or a rendered application. Browser layout tests and
+Calc's canvas renderer exercise the actual Wasm engine through the new boundary.
+
+The callback experiment also caught a detail worth preserving in the evidence:
+the browser bridge compares cached constraints with strict equality, so an
+undefined (`NaN`) height causes a second measurement call when it reads the other
+size component. The direct C callback returns both components once. Sizes,
+exception identity, cleanup, and recovery agreed; callback counts did not. A
+native integration must respect the renderer's pure-measurement contract rather
+than pretend that these two bridges have identical invocation behavior.

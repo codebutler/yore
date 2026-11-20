@@ -774,3 +774,29 @@ No workflow is added in this phase.
 - **Former places sent to the page:** each Find `index` answer carries all 129,648 entries, 18.4 MB as JSON and 7.9 M characters of text. That is a ~100 ms main-thread task each time it lands, once per edition switch.
   - Find's search runs on the page over those entries. Chrome, median of 5: "l" 66 ms, "li" 568 ms, "lit" 861 ms, "literary" 19 ms, "mill" 116 ms. The cost is `fuzzyMatch`'s per-label search on nearly every label for a short query. Moving Find's former-places search into the route worker, which already holds the list, is left as a follow-up.
   - Directions stop suggestions ranked them too and then discarded them. With the disc installed, a short query filled `search()`'s room of 1,000 before the pins, so a matching pushpin was not offered. Fixed: `candidates` no longer ranks former places (test added). It now takes 0.4 ms in Chrome.
+
+### Results: the two national follow-ups (2026-11-20)
+
+Environment as above: agent-browser, DOM renderer, headless Chromium, dpr 1, Atlas window 1400×840 (map 1107×757), M1 Pro, Vite dev server. Before and after were measured in one session; the "before" disc is the Task 12 build (`ce661a89…`), rebuilt bit for bit from a local copy of the mirror.
+
+- **Railroads.** Three changes, each measured:
+  1. *At build* (`scripts/atlas/history/chain.ts`): Atack pieces are joined where exactly two pieces (of any year) end at one point and both have the same years, within one 1° cell. National railroads: 84,609 pieces → 35,860 lines; level-0 points 187,597 → 97,604. Disc 17,825,792 bytes, sha256 `cae9d7db8e8dc87e9613c11f7ee5c6a6db286376f83776699c0460e476eee353`. CT fixture 589,824 bytes, sha256 `0040e5511e3d341a203cbe35b26998a84660ec7b2258eaeebca546f2ea5dab32` (rail 376 → 231 lines, canal 154 → 139).
+  2. *In the worker, per (cell, zoom)* (`joinLines`): lines that meet end to end with the same years are drawn as one, junctions included. It runs after simplifying, so no point moves.
+  3. *In the worker, railroads only* (`dropSubPixel`): a railroad line that fits inside one pixel at the zoom is left out. National z4: 7,142 of 15,536 railroad lines.
+
+  National z4 lines in view: 99,647 → 11,609. Screenshots against the Task 12 revision at z4 1850/1900, NE z6 1880 and CT z9 1870 show the same network.
+
+  | View | Disc / worker | Main p95 | Paint p95 | Latency p95 |
+  |---|---|---|---|---|
+  | National z4 | before | 18.7 ms | 40.8 ms | 123 ms |
+  | National z4 | chained | 8.1 | 24.6 | 66 |
+  | National z4 | + joinLines | 4.8 | 22.1 | 52 |
+  | National z4 | + dropSubPixel | 3.7 | 19.0 | 40 |
+  | National z4 | Railroads off (floor) | 2.1 | 11.1 | 15 |
+  | NE z6 | before | 19.9 | 38.5 | 116 |
+  | NE z6 | chained | 11.3 | 30.0 | 81 |
+  | NE z6 | + joinLines + dropSubPixel | 6.4 | 25.3 | 62 |
+  | NE z6 | Railroads off (floor) | 3.8 | 14.8 | 29 |
+
+  NE z6's page-side rebuild is under 16 ms. National paint is 19 ms p95, still over 16 ms; the floor with Railroads off is 11 ms.
+- **Find.** The route worker keeps the former places and answers each query (`searchFormer`, the first 50 hits and the count, in a latest-wins lane); the index answer no longer carries them. With History on: index answer 18,862,189 → 450,279 JSON characters, 101–127 ms (a long task each) → 2 ms, no long task. A keystroke, Chrome, median of 5: before, the page's search took "l" 67, "li" 572, "lit" 867, "literary" 22, "mill" 119 ms. After, worker round trip "l" 6, "li" 21, "lit" 22, "literary" 26, "mill" 18 ms, then 0.3–0.9 ms on the page, with no long task. Rows, marks and counts match ranking every place (tested).

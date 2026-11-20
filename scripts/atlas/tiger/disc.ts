@@ -74,6 +74,7 @@ import {
   type BucketStats,
 } from "./buckets.ts";
 import { assembleCounty, type CountyStats } from "./county.ts";
+import { memProbe, memWorst, memWorstReport } from "./mem-debug.ts";
 import { countyDisplayName, geomLines, highwayRows, placesFile } from "./find.ts";
 import {
   buildGraphFrom,
@@ -599,7 +600,12 @@ export class TigerDiscBuild {
     addCounts(t.nameConflicts, s.nameConflicts);
     addCounts(t.quirks, s.quirks, `${fips} `);
     this.#countyFips.push(fips);
+    memWorst("county pass", () => `county ${fips} (${String(a.chains.length)} chains)`);
     if (this.#countyFips.length % 25 === 0) collectGarbage();
+    if (this.#countyFips.length % 250 === 0)
+      memProbe(
+        `county pass: ${String(this.#countyFips.length)} counties, ${String(this.#localities.length)} localities, ${String(this.#landmarks.length)} landmarks`,
+      );
     else sampleRss();
   }
 
@@ -611,6 +617,8 @@ export class TigerDiscBuild {
    */
   endCounties(): Record<string, number> {
     collectGarbage();
+    memWorstReport("county pass");
+    memProbe("county pass done");
     return Object.fromEntries(Object.entries(this.#unknown).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
   }
 
@@ -833,6 +841,7 @@ export class TigerDiscBuild {
     );
     flush();
     collectGarbage();
+    memProbe(`street pass done: graph spool ${String(spool.count)} chains`);
     this.#drop(join(this.#work, "buckets"));
     log(
       `street pass: ${String(pass.tiles)} tiles, ${String(pass.chains)} chains (${String(pass.drawnOnly)} drawn only), ${String(pass.nudges)} nudges, ${String(pass.visitors)} visitors, ${String(pass.interiorNodePoints)} interior node points; rss ${String(Math.round(sampleRss() / 1048576))} MB`,
@@ -842,6 +851,7 @@ export class TigerDiscBuild {
     );
     this.#drop(join(this.#work, "streets-spool.bin"));
     collectGarbage();
+    memProbe("streets.bin written");
 
     // The graph, its lines and Find; the built graph never leaves this block.
     const g = ((): {
@@ -853,12 +863,14 @@ export class TigerDiscBuild {
       highwayRows: number;
     } => {
       const src = spool.source();
+      memProbe("graph source sorted");
       let built: ReturnType<typeof buildGraphFrom>;
       try {
         built = this.clock.time("graph build", () => buildGraphFrom(src));
       } finally {
         src.close();
       }
+      memProbe("graph built");
       this.#drop(join(this.#work, "graph-lines.bin"));
       const graph = { ...built.graph, memberReversed: built.memberReversed };
       // graph3 keeps edges in index order (never swapped), so edge e's line
@@ -866,8 +878,10 @@ export class TigerDiscBuild {
       const line = geomLines(built.graph, built.geom);
       const graphBin = this.clock.time("graph encode", () => encodeGraph3(graph, deflateRaw9));
       writeFileSync(join(disc, "routing", "graph.bin"), graphBin);
+      memProbe("graph.bin encoded");
       const linesBin = this.clock.time("lines encode", () => encodeLines(graph, line, deflateRaw9));
       writeFileSync(join(disc, "routing", "lines.bin"), linesBin);
+      memProbe("lines.bin encoded");
       log(
         `graph: ${String(built.stats.nodes)} nodes, ${String(built.stats.edges)} edges from ${String(built.stats.chains)} chains; rss ${String(Math.round(sampleRss() / 1048576))} MB`,
       );
@@ -886,6 +900,7 @@ export class TigerDiscBuild {
         gzip(utf8.encode(JSON.stringify(rows))),
       );
       writeFileSync(join(disc, "find", "highways.json.gz"), highways);
+      memProbe("places + highways written");
       return {
         stats: built.stats,
         graph: graphBin.length,
@@ -896,6 +911,7 @@ export class TigerDiscBuild {
       };
     })();
     collectGarbage();
+    memProbe("graph released");
 
     // Address shards, one state at a time. The builder sorts its postings,
     // so the order they were filed in (which follows the processing bucket
@@ -924,8 +940,10 @@ export class TigerDiscBuild {
           });
         addressEntries[st] = builder.count;
         sampleRss();
+        memProbe(`address ${st}: ${String(builder.count)} ranges read`);
         return builder.finish(deflateRaw9);
       });
+      memProbe(`address ${st}: shard ${String(shard.length)} bytes`);
       writeFileSync(join(disc, "address", `${st}.bin`), shard);
       address += shard.length;
       collectGarbage();

@@ -55,6 +55,7 @@ import {
   type MergeIssues,
 } from "./buckets.ts";
 import type { MergeResolution } from "./county.ts";
+import { memProbe, memWorst, memWorstReport } from "./mem-debug.ts";
 import { finalPoints, planNudges, type NodeEnd } from "./quantize.ts";
 
 /** Deflate-raw at level 9: the street build's blocks. */
@@ -273,8 +274,13 @@ export function runStreetBuckets(
   const homes = new Map<string, HomeTile>();
   const visited = new Set<string>();
   const classKeys = new Set<string>();
-  for (const k of keys) {
+  for (const [n, k] of keys.entries()) {
+    if (n % 500 === 0) memProbe(`street pass 1: bucket ${String(n)}/${String(keys.length)}`);
     const { routable, layered, drawn } = load(src, k, newIssues());
+    memWorst(
+      "street pass 1",
+      () => `bucket ${k} (${String(routable.length + drawn.length)} chains)`,
+    );
     const ends: NodeEnd[] = [];
     for (const c of layered) {
       const spans = bboxTouchesOther(c.pts, k, o.bucketDeg);
@@ -318,6 +324,10 @@ export function runStreetBuckets(
     }
   }
 
+  memWorstReport("street pass 1");
+  memProbe(
+    `street pass 1 done: ${String(seams.size)} seams, ${String(moves.size)} moves, ${String(homes.size)} homes, ${String(visited.size)} visited`,
+  );
   // ---- Between passes: tile indices, class indices.
   const tileList = [...new Set([...homes.keys(), ...visited])]
     .map((k) => {
@@ -367,9 +377,18 @@ export function runStreetBuckets(
   let visitors = 0;
   let interiorNodePoints = 0;
   let duplicates = 0;
+  memProbe("street pass: between");
   for (const [pos, k] of order2.entries()) {
+    if (pos % 500 === 0)
+      memProbe(
+        `street pass 2: bucket ${String(pos)}/${String(order2.length)}, ${String(pendingNames.size)} names pending, issues ${String(issues.resolved.size + issues.provisional.size + issues.classes.size)}`,
+      );
     const { routable, layered: raw, drawn, duplicates: dup } = load(src, k, issues);
     duplicates += dup;
+    memWorst(
+      "street pass 2",
+      () => `bucket ${k} (${String(routable.length + drawn.length)} chains)`,
+    );
     const layered = raw.map((c) => {
       const s = seams.get(c.tlid);
       if (!s) return c;
@@ -503,6 +522,7 @@ export function runStreetBuckets(
       );
     }
   }
+  memWorstReport("street pass 2");
   if (pendingNames.size > 0) throw new Error("street pass: a names bucket was never finished");
   if (issues.conflicts.size > 0)
     throw new Error(

@@ -29,6 +29,7 @@ import {
   type TigerGraph,
 } from "../../../apps/atlas/tiger/format.ts";
 import type { TopoChain } from "../../../apps/atlas/tiger/topology.ts";
+import { memProbe } from "./mem-debug.ts";
 
 export interface GraphBuildStats {
   /** Graph chains in. */
@@ -135,6 +136,7 @@ export function buildGraphFrom(src: GraphSource): {
     }
   }
   const total = nLon.length;
+  memProbe(`graph build: ${String(total)} nodes indexed`);
   const order = Array.from({ length: total }, (_, v) => v).sort(
     (a, b) =>
       atIndex(nLon, a) - atIndex(nLon, b) ||
@@ -206,6 +208,7 @@ export function buildGraphFrom(src: GraphSource): {
     walk(v, e);
   }
 
+  memProbe(`graph build: ${String(walks.length)} walks`);
   // Kept nodes, renumbered in (lon, lat, layer) order.
   const newId = new Int32Array(total).fill(-1);
   const kept: number[] = [];

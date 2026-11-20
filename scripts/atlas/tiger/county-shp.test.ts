@@ -143,6 +143,9 @@ interface Edge {
   mtfcc?: string;
   roadflg?: string;
   parts?: number[][];
+  /** TFIDL/TFIDR (default 1, the one face); null writes a blank field. */
+  tfidl?: number | null;
+  tfidr?: number | null;
 }
 const LINE = [-72.5, 41.4, -72.499, 41.401];
 
@@ -187,8 +190,8 @@ function build(
         EDGE_FIELDS,
         edges.map((e, i) => [
           e.tlid,
-          1,
-          1,
+          e.tfidl === undefined ? 1 : e.tfidl,
+          e.tfidr === undefined ? 1 : e.tfidr,
           e.mtfcc ?? "S1400",
           e.roadflg ?? "Y",
           i * 2 + 1,
@@ -250,6 +253,17 @@ describe("assembleShpCounty strict paths", () => {
     expect(() => run(build([{ tlid: 10 }], { prj }))).toThrow(/tl_2010_09007_edges\.prj/);
   });
 
+  test("a .prj that writes TIGER_PRJ's numbers another way reads, counted", () => {
+    // Maricopa and Pinal, AZ (04013's neighbours 04012 and 04015) in 2010.
+    const prj =
+      'GEOGCS["GCS_North_American_1983",DATUM["D_North_American_1983",SPHEROID["GRS_1980",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]';
+    const a = run(build([{ tlid: 10 }], { prj }));
+    expect(a.stats.roads).toBe(1);
+    expect(a.stats.quirks["prj-number-format"]).toBe(1);
+    const off = prj.replace("298.257222101", "298.257223563");
+    expect(() => run(build([{ tlid: 10 }], { prj: off }))).toThrow(/tl_2010_09007_edges\.prj/);
+  });
+
   test("a two-part road edge", () => {
     const parts = [LINE, LINE.map((v) => v + 0.01)];
     expect(() => run(build([{ tlid: 10 }, { tlid: 11, parts }]))).toThrow(
@@ -257,11 +271,46 @@ describe("assembleShpCounty strict paths", () => {
     );
   });
 
-  test("a coordinate off the microdegree grid", () => {
-    const parts = [[-72.5725425, 41.4, -72.5, 41.4]];
+  test("a road edge off the microdegree grid is rounded to it, counted once", () => {
+    // 2010 files 846 road edges in 85 counties at full double precision
+    // (US 431 in Marshall, AL: -86.2618576276886).
+    const parts = [[-86.2618576276886, 41.4, -72.5725425, 41.4000001, -72.5, 41.4]];
+    const a = run(build([{ tlid: 10, parts }]));
+    expect(a.chains[0]?.pts).toEqual([
+      [-86261858, 41400000],
+      [-72572542, 41400000],
+      [-72500000, 41400000],
+    ]);
+    expect(a.stats.quirks["off-grid-edge"]).toBe(1);
+  });
+
+  test("a coordinate that is not a number", () => {
+    const parts = [[Number.NaN, 41.4, -72.5, 41.4]];
     expect(() => run(build([{ tlid: 10, parts }]))).toThrow(
-      /tl_2010_09007_edges\.shp: record 1 .*-72\.5725425.*microdegree/,
+      /tl_2010_09007_edges\.shp: record 1 .*not a finite coordinate/,
     );
+  });
+
+  test("a road edge with a blank TFIDL has no face on that side, counted", () => {
+    // Columbia Rd on the Louisiana line (22027) in 2010.
+    const a = run(build([{ tlid: 10, tfidl: null }], { addr: [addrRow(10)] }));
+    expect(a.chains[0]?.stateL).toBe("");
+    expect(a.chains[0]?.stateR).toBe("09");
+    expect(a.chains[0]?.ranges[0]?.cousub).toBe("");
+    expect(a.stats.quirks["side-without-face"]).toBe(1);
+  });
+
+  test("a TLID filed twice in EDGES drops both rows, counted", () => {
+    // TLID 624850928 in Williamson, IL (17199) in 2010: one row's shape is in Idaho.
+    const a = run(
+      build([{ tlid: 10 }, { tlid: 11 }, { tlid: 10 }], {
+        feats: [featRow(10, "Main")],
+        addr: [addrRow(10)],
+      }),
+    );
+    expect(a.chains.map((c) => c.tlid)).toEqual([11]);
+    expect(a.stats.quirks["duplicate-tlid"]).toBe(2);
+    expect(a.stats.quirks["addr-off-road"]).toBe(1);
   });
 
   test("a .shp and .dbf that disagree name the county's EDGES", () => {

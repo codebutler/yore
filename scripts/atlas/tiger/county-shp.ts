@@ -23,13 +23,22 @@
 //   (ruling 1). The model still joins chains by coordinate.
 //
 // Strict: a .prj other than TIGER_PRJ, a shape type other than PolyLine, a
-// road edge that is null, multipart or off the microdegree grid, a FEATNAMES
+// road edge that is null, multipart or not a finite coordinate, a FEATNAMES
 // or ADDR row on a TLID not in EDGES, two P rows for one TLID, a PAFLAG, SIDE
 // or FROMTYP/TOTYP outside the documented values, a missing field, or an
 // unknown MTFCC on a road edge (unless `unknownCfcc` collects it) throws,
 // naming the county's file and the record (numbered from 1, as the readers
 // number them). An ADDR row on an edge that is not read as a road counts in
 // quirks["addr-off-road"] and is dropped with that edge.
+// What the 2010 national survey found, each read and counted (Task 8):
+// - a .prj that is TIGER_PRJ with its numbers written another way
+//   ("6378137.0"; 04012 and 04015) reads, quirks["prj-number-format"];
+// - a road edge off the microdegree grid (846 edges, 85 counties, at full
+//   double precision) is rounded to it, quirks["off-grid-edge"] per edge;
+// - a blank TFIDL/TFIDR on a road edge (1,067 sides, 76 counties, on state
+//   lines) is a side with no face, quirks["side-without-face"];
+// - a TLID filed twice in EDGES (17199: one row's shape is in Idaho) cannot
+//   be told apart: every row of it is left out, quirks["duplicate-tlid"].
 // - An unnamed S1400 road edge whose two distinct ends are each where one
 //   numbered route stops (one other edge of it at each end, in this county)
 //   takes that route's name as an alternate (`fillRouteGaps`), counted in
@@ -152,6 +161,31 @@ class Rows {
   }
 }
 
+const NUMBER = /-?\d+(?:\.\d+)?/g;
+
+/**
+ * Whether a .prj is TIGER_PRJ with its numbers written another way
+ * ("6378137.0", "0.0174532925199433"): the same text between the numbers, and
+ * each number equal to TIGER_PRJ's to 1e-12 relative.
+ */
+function sameNumbersAsTigerPrj(prj: string): boolean {
+  const words = (t: string): string[] => t.trim().split(NUMBER);
+  const nums = (t: string): number[] => (t.match(NUMBER) ?? []).map(Number);
+  const a = nums(prj);
+  const b = nums(TIGER_PRJ);
+  const wa = words(prj);
+  const wb = words(TIGER_PRJ);
+  return (
+    a.length === b.length &&
+    wa.length === wb.length &&
+    wa.every((w, i) => w === wb[i]) &&
+    a.every((x, i) => {
+      const y = must(b[i], "b[i]");
+      return Math.abs(x - y) <= 1e-12 * Math.max(Math.abs(x), Math.abs(y), 1);
+    })
+  );
+}
+
 /** Words joined by single spaces, blanks dropped. */
 function join(...words: string[]): string {
   return words.filter((w) => w !== "").join(" ");
@@ -259,7 +293,8 @@ export function assembleShpCounty(
 
   // EDGES: the exact .prj first, so a near miss is named as one.
   const edgesWhat = `${base}_edges`;
-  if (files.edges.prj !== TIGER_PRJ)
+  const prjNumbersDiffer = files.edges.prj !== TIGER_PRJ;
+  if (prjNumbersDiffer && !sameNumbersAsTigerPrj(files.edges.prj))
     throw new Error(`${edgesWhat}.prj: not the TIGER/Line NAD83 GEOGCS (${files.edges.prj})`);
   const sf = readShapefile(files.edges, { accept: [3], what: edgesWhat });
   if (sf.crs.kind !== "geographic")
@@ -291,11 +326,13 @@ export function assembleShpCounty(
     });
   }
 
-  // Every edge's TLID first: FEATNAMES and ADDR rows must name one.
+  // Every edge's TLID first: FEATNAMES and ADDR rows must name one. A TLID
+  // filed twice cannot be told apart, so every row of it is left out (below).
   const tlids = new Set<number>();
+  const twice = new Set<number>();
   for (let i = 0; i < sf.table.count; i++) {
     const tlid = edges.int(sf.table.row(i), i, "TLID");
-    if (tlids.has(tlid)) edges.fail(i, `files TLID ${String(tlid)} a second time`);
+    if (tlids.has(tlid)) twice.add(tlid);
     tlids.add(tlid);
   }
 
@@ -370,6 +407,7 @@ export function assembleShpCounty(
   const quirk = (k: string, n = 1): void => {
     stats.quirks[k] = (stats.quirks[k] ?? 0) + n;
   };
+  if (prjNumbersDiffer) quirk("prj-number-format");
   const routeCtx = { sc: state === "45" };
   const noteRouteLike = (f: Feature): void => {
     const s = `${f.dirp} ${f.name} ${f.type} ${f.dirs}`.replace(/\s+/g, " ").trim();
@@ -377,6 +415,12 @@ export function assembleShpCounty(
       stats.unparsedRouteLike[s] = (stats.unparsedRouteLike[s] ?? 0) + 1;
   };
   const side = (row: Readonly<Record<string, DbfValue>>, i: number, field: string): Face => {
+    // A blank TFID (2010: road edges on some state lines) is a side with no
+    // face, read as a face outside this county is.
+    if (row[field] === null) {
+      quirk("side-without-face");
+      return NO_FACE;
+    }
     const tfid = edges.int(row, i, field);
     return faces.get(tfid) ?? NO_FACE;
   };
@@ -390,6 +434,10 @@ export function assembleShpCounty(
     const mtfcc = edges.str(row, i, "MTFCC");
     stats.byCfcc[mtfcc] = (stats.byCfcc[mtfcc] ?? 0) + 1;
     const tlid = edges.int(row, i, "TLID");
+    if (twice.has(tlid)) {
+      quirk("duplicate-tlid");
+      continue;
+    }
     const roadflg = edges.str(row, i, "ROADFLG");
     if (roadflg !== "Y") continue;
 
@@ -430,17 +478,21 @@ export function assembleShpCounty(
       shpFail(`is a road edge with ${String(shape.parts.length)} parts, expected 1`);
     const part = must(shape.parts[0], "shape.parts[0]");
     if (part.length < 4) shpFail("is a road edge with fewer than 2 points");
+    // A coordinate off the microdegree grid (2010 files some edges at full
+    // double precision) is rounded to it, as the disc stores every point;
+    // the edge is counted once.
     const pts: [number, number][] = [];
-    for (let k = 0; k < part.length; k += 2) {
-      const xy = [must(part[k], "part[k]"), must(part[k + 1], "part[k + 1]")].map((v) => {
-        const m = v * 1e6;
-        const r = Math.round(m);
-        if (Math.abs(m - r) > 1e-6)
-          shpFail(`has coordinate ${String(v)}, off the microdegree grid`);
-        return r;
-      });
-      pts.push([must(xy[0], "x"), must(xy[1], "y")]);
-    }
+    let offGrid = 0;
+    const micro = (v: number): number => {
+      if (!Number.isFinite(v)) shpFail(`has ${String(v)}, not a finite coordinate`);
+      const m = v * 1e6;
+      const r = Math.round(m);
+      if (Math.abs(m - r) > 1e-6) offGrid++;
+      return r;
+    };
+    for (let k = 0; k < part.length; k += 2)
+      pts.push([micro(must(part[k], "part[k]")), micro(must(part[k + 1], "part[k + 1]"))]);
+    if (offGrid > 0) quirk("off-grid-edge");
 
     if (spec.tnid) {
       const ends: [number, string][] = [

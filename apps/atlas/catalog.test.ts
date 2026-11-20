@@ -223,7 +223,9 @@ test("Help's History layers section names each layer's source and years", () => 
     "Places that no longer exist (no dates)",
     "Interstates as they opened, from FHWA PR-511 (1936–1993)",
     "Some Interstate segments could not be placed on the map and are left out.",
-    "Railroads are shown as of 1916, the last year of the data.",
+    "**Railroads stop at 1916.**",
   ])
     expect(section).toContain(line);
+  // The rule is stated once.
+  expect(section).not.toContain("shown as of 1916");
 });

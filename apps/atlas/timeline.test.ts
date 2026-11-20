@@ -453,5 +453,16 @@ test("past the railroad data the card says railroads are shown as of 1916", () =
   expect(editionCard({ map: "year", year: 1916 }, current).overlays).not.toContain(rail);
   for (const year of [1917, 1930, 1985])
     expect(editionCard({ map: "year", year }, current).overlays).toEndWith(rail);
-  expect(editionCard({ map: "year", year: 1930 }, () => missingAll()).overlays).toEndWith(rail);
+  // History not installed: its layers are not there, so no rail sentence.
+  for (const state of ["missing", "unavailable"])
+    expect(
+      editionCard({ map: "year", year: 1930 }, (id) =>
+        id === "atlas-history"
+          ? ({ state, bytes: 1, published: true } as DiscStatus)
+          : missingAll(),
+      ).overlays,
+    ).not.toContain("1916");
+  expect(editionCard({ map: "year", year: 1930 }, () => missingAll()).overlays).not.toContain(
+    "1916",
+  );
 });

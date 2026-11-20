@@ -385,8 +385,6 @@ and **Find** lists them under Former places.
 **Railroads stop at 1916.** The railroad data ends in 1916, so for any later
 year Atlas keeps drawing the lines as they were in 1916.
 
-Railroads are shown as of 1916, the last year of the data.
-
 Atlas does not know which lines were closed or built after that. The other
 layers carry on by their own dates.
 

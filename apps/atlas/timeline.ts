@@ -121,7 +121,8 @@ function overlaysLine(year: number, st: DiscStatus | null): string {
   const head = installed
     ? `History shows railroads, canals, rivers, county lines and Interstates as they were in ${y}.`
     : `Install History in Overlays to see railroads, canals and county lines for ${y}.`;
-  return year > RAIL_LAST_YEAR ? `${head} ${RAIL_AS_OF}` : head;
+  // The rail rule is about History's layers, so it is said only when they are.
+  return installed && year > RAIL_LAST_YEAR ? `${head} ${RAIL_AS_OF}` : head;
 }
 
 /** What an edition's map can do, in one line. `directions` false means an

@@ -135,6 +135,20 @@ test("a program fills its rows: a ListViewRow with slots and a rule", () => {
   expect(asked).toEqual(["ada"]);
 });
 
+test("a row template supplied at construction fills the initial rows and can be replaced", () => {
+  const asked: (string | number)[] = [];
+  const list = new ListView([{ id: "a", label: "Apple" }], ({ key, row }) => {
+    asked.push(key);
+    row.child(new Text("First"));
+  });
+  expect(asked).toEqual(["a"]);
+  expect(widgetKernel(list.childNodes[0].childNodes[0]).state.content.text).toBe("First");
+  list.onRowNeeded(({ row }) => row.child(new Text("Second")));
+  expect(widgetKernel(list.childNodes[0].childNodes[0]).state.content.text).toBe("Second");
+  expect(asked).toEqual(["a"]);
+  list.dispose();
+});
+
 test("an empty list shows its note; a long list windows its rows, a program's rows too", () => {
   const empty = new ListView([]).empty("Nothing here");
   expect(empty.childNodes).toHaveLength(1);
@@ -248,7 +262,10 @@ const BOUNDS = { left: 0, top: 0, right: 200, bottom: 24, width: 200, height: 24
 const NO_MODIFIERS = { ctrl: false, meta: false, shift: false, alt: false };
 
 test("ListView is a Repeater", () => {
-  expect(new ListView() instanceof Repeater).toBe(true);
+  const list = new ListView();
+  expect(list instanceof Repeater).toBe(true);
+  expect(list.kind).toBe("list");
+  expect(new Repeater().kind).toBe("box");
 });
 
 test("Enter on the picked row reports onItemDoubleClick", () => {

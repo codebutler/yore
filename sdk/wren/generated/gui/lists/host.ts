@@ -924,6 +924,7 @@ export const bindings: readonly ServiceBinding[] = [
                   leading: r.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
                 }))(x),
               ),
+          undefined,
         ),
       ),
   }),
@@ -939,7 +940,7 @@ export const bindings: readonly ServiceBinding[] = [
       ),
   }),
   constructorsOf(D.Tree, { new: (_a, _c) => wrapTree.wrap(new M.Tree()) }),
-  constructorsOf(D.Repeater, { new: (_a, _c) => wrapRepeater.wrap(new M.Repeater()) }),
+  constructorsOf(D.Repeater, { new: (_a, _c) => wrapRepeater.wrap(new M.Repeater(undefined)) }),
   constructorsOf(D.RepeaterRow, {}),
   constructorsOf(D.TileGrid, { new: (_a, _c) => wrapTileGrid.wrap(new M.TileGrid()) }),
   constructorsOf(D.Sidebar, {

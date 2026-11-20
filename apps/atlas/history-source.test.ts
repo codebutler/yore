@@ -4,7 +4,7 @@ import { openHistorySource, type HistoryView } from "./history-source.ts";
 import { historyFrame } from "./history-frame.ts";
 import { MAX_RESPAWNS, type StreetWorkerLike } from "./street-source.ts";
 import { HISTORY_LAYERS, type HistoryLayer, type HistoryLines } from "./history/format.ts";
-import { openHistoryDrawer, simplifyLines } from "./history-worker.ts";
+import { dropSubPixel, joinLines, openHistoryDrawer, simplifyLines } from "./history-worker.ts";
 
 interface Posted {
   type: string;
@@ -297,6 +297,88 @@ describe("HistorySource", () => {
 });
 
 describe("history worker", () => {
+  /** Each line's segments, keyed by its years, as unordered point pairs, counted. */
+  function segments(b: HistoryLines): Map<string, number> {
+    const out = new Map<string, number>();
+    for (let i = 0; i + 1 < b.starts.length; i++) {
+      const yrs = `${String(b.from[i])},${String(b.until[i])},${String(b.building[i])}`;
+      for (let p = atIndex(b.starts, i) + 1; p < atIndex(b.starts, i + 1); p++) {
+        const a = `${String(b.coords[2 * p - 2])},${String(b.coords[2 * p - 1])}`;
+        const c = `${String(b.coords[2 * p])},${String(b.coords[2 * p + 1])}`;
+        const k = `${yrs}:${a < c ? `${a}-${c}` : `${c}-${a}`}`;
+        out.set(k, (out.get(k) ?? 0) + 1);
+      }
+    }
+    return out;
+  }
+  const lines = (rows: [number, number[]][]): HistoryLines => {
+    const coords: number[] = [];
+    const starts: number[] = [];
+    for (const [, pts] of rows) {
+      starts.push(coords.length / 2);
+      coords.push(...pts);
+    }
+    starts.push(coords.length / 2);
+    return {
+      layer: "rail",
+      coords: Int32Array.from(coords),
+      starts: Uint32Array.from(starts),
+      from: Int16Array.from(rows.map(([y]) => y)),
+      until: Int16Array.from(rows.map(() => 0)),
+      building: Int16Array.from(rows.map(() => 0)),
+    };
+  };
+
+  test("joinLines draws lines that meet end to end with the same years as one", () => {
+    // A fork of three 1850 lines at (5, 5), a 1860 line on from there, and a
+    // reversed 1850 line continuing one branch.
+    const b = lines([
+      [1850, [0, 0, 5, 5]],
+      [1850, [5, 5, 10, 5]],
+      [1850, [5, 5, 5, 10]],
+      [1860, [5, 5, 9, 9]],
+      [1850, [20, 5, 10, 5]],
+    ]);
+    const j = joinLines(b);
+    expect(segments(j)).toEqual(segments(b));
+    expect(j.starts.length - 1).toBe(3);
+    expect(Array.from(j.from).sort((x, y) => x - y)).toEqual([1850, 1850, 1860]);
+  });
+
+  test("dropSubPixel leaves out only lines inside one pixel, keeping the others' years and boxes", () => {
+    const b = lines([
+      [1850, [0, 0, 3, 2]],
+      [1860, [0, 0, 30, 0]],
+      [1870, [0, 0, 0, 5, 2, 9]],
+    ]);
+    const boxes = Int32Array.from([0, 0, 3, 2, 0, 0, 30, 0, 0, 0, 2, 9]);
+    const d = dropSubPixel(b, boxes, 10, 8);
+    expect(Array.from(d.from)).toEqual([1860, 1870]);
+    expect(Array.from(d.starts)).toEqual([0, 2, 5]);
+    expect(Array.from(d.coords)).toEqual([0, 0, 30, 0, 0, 0, 0, 5, 2, 9]);
+    expect(Array.from(d.boxes)).toEqual([0, 0, 30, 0, 0, 0, 2, 9]);
+  });
+
+  test("joinLines keeps every segment of the CT disc's lines, with its years", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { isoReader } = await import("../../scripts/atlas/tiger/iso-files.ts");
+    const { openHistory } = await import("./history/format.ts");
+    const file = await isoReader(
+      new Uint8Array(readFileSync("test-fixtures/atlas-history-ct.iso")),
+    );
+    const reader = await openHistory(new Blob([file("/history.bin").slice()]));
+    let before = 0;
+    let after = 0;
+    for (const level of [0, 1, 2] as const)
+      for (const b of await reader.inBox([-74e6, 40e6, -71e6, 43e6], level, HISTORY_LAYERS)) {
+        const j = joinLines(b);
+        expect(segments(j)).toEqual(segments(b));
+        before += b.starts.length - 1;
+        after += j.starts.length - 1;
+      }
+    expect(after).toBeLessThan(before);
+  });
+
   test("simplifyLines keeps each line's ends and years", () => {
     const coords = Int32Array.from([0, 0, 1, 1, 2, 0, 3, 1, 100, 0]);
     const b: HistoryLines = {

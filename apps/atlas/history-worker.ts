@@ -15,8 +15,9 @@
 // history.bin's reader keeps the decoded cells in its own LRU, bounded by
 // count and bytes (format.ts HISTORY_CELL_CACHE / _BYTES). Each cell's lines
 // are simplified at an integer zoom (street-draw.ts `simplifyChain`, half a
-// pixel) and kept per (cell, zoom) in a second LRU, also bounded by count and
-// bytes; a view picks the lines of its layers and box out of those entries.
+// pixel), lines that meet end to end with the same years drawn as one
+// (`joinLines`), railroads inside one pixel left out (`dropSubPixel`), and
+// kept per (cell, zoom) in a second LRU, also bounded by count and bytes; a view picks the lines of its layers and box out of those entries.
 // A view superseded by a newer one while it waits is abandoned unanswered.
 //
 // DOM-free: no document, no window.
@@ -101,9 +102,150 @@ export function simplifyLines(b: HistoryLines, tol: number): HistoryLines {
   };
 }
 
+/**
+ * One layer's lines with those that meet end to end, with the same years,
+ * drawn as one: at a point where several lines end, they are paired off in
+ * line order, so a junction becomes a corner of one line and the ends of the
+ * others. Every point and every segment stays, with its years; only the
+ * number of lines the page projects and the painter strokes falls. For
+ * display at one zoom (after `simplifyLines`, which keeps a line's ends), so
+ * a junction is never simplified away.
+ */
+export function joinLines(b: HistoryLines): HistoryLines {
+  const n = b.starts.length - 1;
+  const years = (i: number): string =>
+    `${String(atIndex(b.from, i))},${String(atIndex(b.until, i))},${String(atIndex(b.building, i))}`;
+  const endKey = (i: number, last: boolean): string => {
+    const p = last ? atIndex(b.starts, i + 1) - 1 : atIndex(b.starts, i);
+    return `${String(atIndex(b.coords, 2 * p))},${String(atIndex(b.coords, 2 * p + 1))},${years(i)}`;
+  };
+  // Each point's line ends (line index, which end), in line order.
+  const ends = new Map<string, number[]>();
+  for (let i = 0; i < n; i++)
+    for (const last of [false, true]) {
+      const k = endKey(i, last);
+      const list = ends.get(k);
+      const e = 2 * i + (last ? 1 : 0);
+      if (list) list.push(e);
+      else ends.set(k, [e]);
+    }
+  const used = new Uint8Array(n);
+  /** An unused line with an end at `key`, as (line, which end), taken. */
+  const take = (key: string): number | null => {
+    const list = ends.get(key);
+    if (!list) return null;
+    for (const e of list)
+      if (!used[e >> 1]) {
+        used[e >> 1] = 1;
+        return e;
+      }
+    return null;
+  };
+  const coords: number[] = [];
+  const starts: number[] = [];
+  const from: number[] = [];
+  const until: number[] = [];
+  const building: number[] = [];
+  /** Line i's points (x, y pairs), reversed when `rev`, skipping the first `skip`. */
+  const points = (i: number, rev: boolean, skip: number, out: number[]): void => {
+    const a = atIndex(b.starts, i);
+    const z = atIndex(b.starts, i + 1);
+    for (let k = skip; k < z - a; k++) {
+      const p = rev ? z - 1 - k : a + k;
+      out.push(atIndex(b.coords, 2 * p), atIndex(b.coords, 2 * p + 1));
+    }
+  };
+  for (let s = 0; s < n; s++) {
+    if (used[s]) continue;
+    used[s] = 1;
+    const line: number[] = [];
+    points(s, false, 0, line);
+    // Forward from the last end, then backward from the first.
+    let at = endKey(s, true);
+    for (let e = take(at); e !== null; e = take(at)) {
+      const i = e >> 1;
+      const rev = (e & 1) === 1;
+      points(i, rev, 1, line);
+      at = endKey(i, !rev);
+    }
+    const head: number[] = [];
+    at = endKey(s, false);
+    for (let e = take(at); e !== null; e = take(at)) {
+      const i = e >> 1;
+      const rev = (e & 1) === 1;
+      // Away from the start, as the line grows backward; reversed below.
+      points(i, rev, 1, head);
+      at = endKey(i, !rev);
+    }
+    starts.push(coords.length / 2);
+    for (let k = head.length - 2; k >= 0; k -= 2)
+      coords.push(atIndex(head, k), atIndex(head, k + 1));
+    coords.push(...line);
+    from.push(atIndex(b.from, s));
+    until.push(atIndex(b.until, s));
+    building.push(atIndex(b.building, s));
+  }
+  starts.push(coords.length / 2);
+  return {
+    layer: b.layer,
+    coords: Int32Array.from(coords),
+    starts: Uint32Array.from(starts),
+    from: Int16Array.from(from),
+    until: Int16Array.from(until),
+    building: Int16Array.from(building),
+  };
+}
+
+/**
+ * `b` without its lines whose box (`boxes`, w s e n µdeg) is under `w` by `h`
+ * µdeg: at a zoom where that is one pixel, such a line draws as a dot inside
+ * the pixel the lines it meets already ink.
+ */
+export function dropSubPixel(
+  b: HistoryLines,
+  boxes: Int32Array,
+  w: number,
+  h: number,
+): HistoryLines & { boxes: Int32Array } {
+  const n = b.starts.length - 1;
+  const keep: number[] = [];
+  for (let i = 0; i < n; i++)
+    if (
+      atIndex(boxes, 4 * i + 2) - atIndex(boxes, 4 * i) >= w ||
+      atIndex(boxes, 4 * i + 3) - atIndex(boxes, 4 * i + 1) >= h
+    )
+      keep.push(i);
+  if (keep.length === n) return { ...b, boxes };
+  let pts = 0;
+  for (const i of keep) pts += atIndex(b.starts, i + 1) - atIndex(b.starts, i);
+  const coords = new Int32Array(2 * pts);
+  const starts = new Uint32Array(keep.length + 1);
+  const out = new Int32Array(4 * keep.length);
+  const from = new Int16Array(keep.length);
+  const until = new Int16Array(keep.length);
+  const building = new Int16Array(keep.length);
+  let at = 0;
+  keep.forEach((i, j) => {
+    const a = atIndex(b.starts, i);
+    const z = atIndex(b.starts, i + 1);
+    starts[j] = at / 2;
+    coords.set(b.coords.subarray(2 * a, 2 * z), at);
+    at += 2 * (z - a);
+    out.set(boxes.subarray(4 * i, 4 * i + 4), 4 * j);
+    from[j] = atIndex(b.from, i);
+    until[j] = atIndex(b.until, i);
+    building[j] = atIndex(b.building, i);
+  });
+  starts[keep.length] = at / 2;
+  return { layer: b.layer, coords, starts, from, until, building, boxes: out };
+}
+
 function isPlaceList(v: unknown): v is FormerPlace[] {
   return Array.isArray(v);
 }
+
+/** A pixel's height over its width in degrees (the map's projection: store.ts `worldX`). */
+const PX_LAT = Math.cos((38 * Math.PI) / 180);
 
 /** Simplified (cell, zoom) entries kept, and their bytes. */
 export const HISTORY_SIMPLIFIED_CACHE = 4096;
@@ -195,8 +337,13 @@ export async function openHistoryDrawer(
             const raw = await reader.cellLines(ci, level, HISTORY_LAYERS);
             return {
               batches: raw.map((b) => {
-                const sb = simplifyLines(b, tol);
-                return { ...sb, boxes: lineBoxes(sb) };
+                const sb = joinLines(simplifyLines(b, tol));
+                const boxes = lineBoxes(sb);
+                // Railroads only: tens of thousands of pieces, most of the
+                // overview's cost, and a 1 px line under a mesh of them.
+                return b.layer === "rail"
+                  ? dropSubPixel(sb, boxes, 2 * tol, 2 * tol * PX_LAT)
+                  : { ...sb, boxes };
               }),
             };
           });

@@ -93,6 +93,7 @@ export const Window = defineClass("Window", {
   props: {
     title: prop(t.optional(t.string), "Sets the title in the window's titlebar (null: its name).", {
       wren: { get: "return this.getTitle()", set: "this.title(value)" },
+      reads: t.string,
     }),
     pageSetup: prop(
       t.record(
@@ -105,6 +106,7 @@ export const Window = defineClass("Window", {
       "Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.",
       {
         wren: { get: "return this.getPageSetup()", set: "this.pageSetup(value)" },
+        reads: t.value(PageSetup),
         docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().pageSetup({"orientation": "landscape"})\nSystem.print(win.getPageSetup().orientation) //> landscape\n```',
       },
     ),
@@ -121,6 +123,7 @@ export const Window = defineClass("Window", {
       'Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.',
       {
         wren: { get: "return this.getTitleCommands()", set: "this.titleCommands(value)" },
+        reads: t.list(t.string),
         docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().titleCommands(["save", "separator", "print"])\nSystem.print(win.getTitleCommands().count) //> 3\n```',
       },
     ),
@@ -179,7 +182,7 @@ export const Window = defineClass("Window", {
         ),
       },
       t.void,
-      "Prints `content` without ever showing it — a report, a listing, pages composed only for paper — on this window's page setup. The window must be showing. It keeps the content until the next print.",
+      "Prints `content` without ever showing it — a report, a listing, pages composed only for paper — on this window's page setup. The window must be showing. The content is released (disposed) once the print has ended, or at the next print on a renderer that cannot tell when it ends.",
       {
         fluent: true,
         nowait: true,

@@ -92,34 +92,35 @@ forms:
           selected:
             formula: rolodex.selection
             twoWay: true
-        table:
-          source: items
+        specs:
           columns:
-            - id: name
-              header: Name
-              cell: item.name.value
-              width: 160
-              align: left
-              sortable: true
-            - id: phone
-              header: Phone
-              cell: item.phone.value
-              width: 120
-              align: left
-              sortable: true
-            - id: email
-              header: Email
-              cell: item.email.value
-              width: 190
-              align: left
-              sortable: true
-            - id: notes
-              header: Notes
-              cell: item.notes.value
-              width: 200
-              align: left
-              sortable: true
-          rows: []
+            source: items
+            columns:
+              - id: name
+                header: Name
+                cell: item.name.value
+                width: 160
+                align: left
+                sortable: true
+              - id: phone
+                header: Phone
+                cell: item.phone.value
+                width: 120
+                align: left
+                sortable: true
+              - id: email
+                header: Email
+                cell: item.email.value
+                width: 190
+                align: left
+                sortable: true
+              - id: notes
+                header: Notes
+                cell: item.notes.value
+                width: 200
+                align: left
+                sortable: true
+            rows: []
         props:
           anchor: top bottom left right
           empty: No matching contacts. Click Add to create one.

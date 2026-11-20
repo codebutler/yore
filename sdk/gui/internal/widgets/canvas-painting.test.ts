@@ -64,7 +64,7 @@ function hiDpi(host: ReturnType<typeof recordingEnvironment>) {
   return host;
 }
 
-function setup(displayPaced: boolean) {
+function setup(displayPaced: boolean, subtreeScheme?: "light" | "dark") {
   const host = hiDpi(recordingEnvironment());
   const listeners = new Set<() => void>();
   let scheme: "light" | "dark" = "light";
@@ -80,6 +80,7 @@ function setup(displayPaced: boolean) {
   const updates: CanvasUpdateEvent[] = [];
   canvas.onUpdate((e) => updates.push(e));
   canvas.onPaint((e) => paints.push(e), t.thread);
+  if (subtreeScheme) canvas.colorScheme(subtreeScheme);
   widgetKernel(canvas).mount(host.renderer, "painting", host.environment);
   host.renderer.commandResults.push({
     type: "canvas-drawing",
@@ -121,6 +122,27 @@ test("a frame asked for while one runs is remembered once, not queued", () => {
   expect(s.paints).toHaveLength(2);
   s.t.idle();
   expect(s.paints).toHaveLength(2);
+  s.canvas.dispose();
+});
+
+test("with frame stats off, asking for and painting frames reads no clock", () => {
+  const s = setup(false);
+  const real = performance.now.bind(performance);
+  let reads = 0;
+  performance.now = () => {
+    reads++;
+    return real();
+  };
+  try {
+    s.canvas.refresh();
+    s.canvas.refresh();
+    s.t.idle();
+    s.t.idle();
+  } finally {
+    performance.now = real;
+  }
+  expect(s.paints).toHaveLength(2);
+  expect(reads).toBe(0);
   s.canvas.dispose();
 });
 
@@ -336,3 +358,94 @@ for (const target of ["canvas-worker-transfer", "drawing-command-stream"] as con
     expect(t.log.at(-1)).toBe("detach 7");
   });
 }
+
+test("whenPainted waits for every ask to be painted, then for the frame to be shown", async () => {
+  const s = setup(false);
+  let done = false;
+  void s.canvas.whenPainted().then(() => (done = true));
+  // The first Paint is running; a refresh while it runs is asked for too.
+  s.canvas.refresh();
+  s.t.idle();
+  await Promise.resolve();
+  expect(done).toBe(false);
+  s.t.idle();
+  await Promise.resolve();
+  // Painted, but not yet on screen: two display frames later.
+  expect(done).toBe(false);
+  s.scheduler.advance(16);
+  s.scheduler.advance(16);
+  await Promise.resolve();
+  expect(done).toBe(true);
+  // Caught up and idle: at once.
+  let again = false;
+  await s.canvas.whenPainted().then(() => (again = true));
+  expect(again).toBe(true);
+  s.canvas.dispose();
+});
+
+test("whenPainted resolves for a canvas that never paints, and on dispose", async () => {
+  await new Canvas().whenPainted();
+  const s = setup(false);
+  s.canvas.refresh();
+  const pending = s.canvas.whenPainted();
+  s.canvas.dispose();
+  await pending;
+});
+
+test("a canvas in a subtree painted in a fixed scheme draws in that scheme", () => {
+  const s = setup(false, "dark");
+  expect(s.t.log[0]).toBe("attach 200x100@2 dark");
+  s.canvas.dispose();
+});
+
+test("whenPainted after a Paint finished still waits for it to be on screen", async () => {
+  const s = setup(false);
+  s.t.idle();
+  let done = false;
+  void s.canvas.whenPainted().then(() => (done = true));
+  await Promise.resolve();
+  expect(done).toBe(false);
+  s.scheduler.advance(16);
+  s.scheduler.advance(16);
+  await Promise.resolve();
+  expect(done).toBe(true);
+  s.canvas.dispose();
+});
+
+test("a canvas printed as paper draws in software; one on screen keeps WebGL", async () => {
+  const { PrintHost } = await import("./print-host.ts");
+  const { Box } = await import("./box.ts");
+  const host = recordingEnvironment();
+  const options: unknown[] = [];
+  const recorded = (): DrawingThread => {
+    const t = fakeThread();
+    return {
+      ...t.thread,
+      attach(transfer, size, appearance, events, opts) {
+        options.push(opts);
+        return t.thread.attach(transfer, size, appearance, events, opts);
+      },
+    };
+  };
+  const attach = (canvas: Canvas) => {
+    host.renderer.commandResults.push({
+      type: "canvas-drawing",
+      target: { type: "canvas-worker-transfer", width: 20, height: 20, displayPaced: false },
+    });
+    host.renderer.emit({ type: "resize", id: canvas.id, width: 20, height: 20 });
+  };
+  const screen = new Canvas();
+  screen.onPaint(() => {}, recorded());
+  screen.mount(host.renderer, "painting", host.environment);
+  attach(screen);
+
+  const printHost = new PrintHost();
+  host.environment.mount(printHost);
+  const paper = new Canvas();
+  paper.onPaint(() => {}, recorded());
+  printHost.printContent(new Box().child(paper));
+  attach(paper);
+  expect(options).toEqual([{ software: false }, { software: true }]);
+  printHost.dispose();
+  screen.dispose();
+});

@@ -2,42 +2,56 @@
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { controlMetadata, type ControlMetadata } from "./metadata.ts";
 import type { ControlSlot } from "./types.ts";
+import type { DesignerControl, DesignFlowRows } from "../../bindings/designer.ts";
 
-/** Toolbox order for the classic controls: pictures and text first, then
- *  the buttons, the lists, the ranges, the files, the shapes and the layout
- *  boxes. */
-const TOOLBOX_ORDER = [
-  "Canvas",
-  "Text",
-  "Input",
-  "TextArea",
-  "Frame",
-  "Button",
-  "Checkbox",
-  "Radio",
-  "Select",
-  "ListView",
-  "Slider",
-  "Image",
-  "Progress",
-  "FolderList",
-  "FileList",
-  "Shape",
-  "Box",
-];
+/** The one control a designer makes when it needs a plain container (a
+ *  slot's box, a stand-in for a control no one provides, Wrap in Box, a
+ *  UserControl's surface): the one that declares `@wren-role container`. */
+export function containerDesign(
+  designs: readonly DesignerControl[] = DESIGNER_CONTROLS,
+): DesignerControl {
+  const found = designs.find((d) => d.role === "container");
+  if (!found) throw new Error("Wrench: no control declares @wren-role container.");
+  return found;
+}
 
-/** All built-in controls, including ones hidden from the Toolbox. Existing
- *  forms and Wren code can still resolve hidden types. */
-export const BUILTIN_DESIGNS = [
-  ...TOOLBOX_ORDER.map((name) => {
-    const design = DESIGNER_CONTROLS.find((c) => c.widget === name);
-    if (!design) throw new Error(`Wrench: ${name} has no designer metadata (@wren-control).`);
-    return design;
-  }),
-  ...DESIGNER_CONTROLS.filter((c) => !c.tray && !TOOLBOX_ORDER.includes(c.widget)).sort(
-    (a, b) => a.category.localeCompare(b.category) || a.widget.localeCompare(b.widget),
-  ),
-];
+/** The plain container's designer metadata. */
+export const CONTAINER_DESIGN = containerDesign();
+
+/** Controls in Toolbox order: those with a declared place (`@wren-control
+ *  order=<n>`) first, by it, then the rest by group and name. */
+export function toolboxDesigns(designs: readonly DesignerControl[]): DesignerControl[] {
+  return [...designs].sort((a, b) =>
+    a.order !== undefined || b.order !== undefined
+      ? (a.order ?? Infinity) - (b.order ?? Infinity)
+      : a.category.localeCompare(b.category) || a.widget.localeCompare(b.widget),
+  );
+}
+
+/** The Toolbox controls marked `@wren-container` that a control can be
+ *  placed in, in Toolbox order, for a message that names some: never a row
+ *  template (its controls are its rows' pattern). With `placedItself`, only
+ *  those that take placed controls themselves (no slots, no flow). */
+export function containerNames(
+  designs: readonly DesignerControl[],
+  { placedItself = false }: { readonly placedItself?: boolean } = {},
+): string[] {
+  return toolboxDesigns(designs)
+    .filter(
+      (d) =>
+        d.container !== null &&
+        !d.tray &&
+        d.toolbox !== "hidden" &&
+        d.template === undefined &&
+        (!placedItself || (d.container === "place" && !d.slots.length && !d.flow)),
+    )
+    .map((d) => d.widget);
+}
+
+/** All built-in controls, including ones hidden from the Toolbox, in
+ *  Toolbox order. Existing forms and Wren code can still resolve hidden
+ *  types. */
+export const BUILTIN_DESIGNS = toolboxDesigns(DESIGNER_CONTROLS.filter((c) => !c.tray));
 
 const BUILTIN_METADATA = BUILTIN_DESIGNS.map(controlMetadata);
 
@@ -67,6 +81,8 @@ export interface ControlShape {
   readonly flow?: "row" | "column";
   /** It lays its flowed children out itself (a Toolbar). */
   readonly ownFlow?: boolean;
+  /** The rows that make it flow when it is placed (a Box's Flow). */
+  readonly flowBy?: DesignFlowRows;
   /** Its named child containers, in order (none: it is the one container). */
   readonly slots: readonly ControlSlot[];
   /** One slot per value of this list property (a TabbedPane's tabs). */
@@ -98,6 +114,7 @@ export function controlShape(type: string): ControlShape {
     container: builtin.container === true,
     ...(builtin.flow ? { flow: builtin.flow } : {}),
     ...(builtin.ownFlow ? { ownFlow: true } : {}),
+    ...(builtin.design.flowBy ? { flowBy: builtin.design.flowBy } : {}),
     slots: builtin.slots ?? [],
     ...(builtin.slotList ? { slotList: builtin.slotList } : {}),
     ...(builtin.repeats ? { repeats: true } : {}),

@@ -70,6 +70,8 @@ const heavy = [
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.terminal.json"]),
   // Strict indexed reads across the native audio pipeline and its imports.
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.audio.json"]),
+  // The Atlas TIGER disc build (scripts/atlas/tiger) and the shared formats it imports.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.atlas-tiger.json"]),
 ];
 
 /** @type {[string,string[]][]} */
@@ -91,6 +93,8 @@ const light = [
   ["bun", ["scripts/check-icon-contract.mjs"]],
   ["bun", ["scripts/check-no-native-color-input.mjs"]],
   ["bun", ["scripts/check-titlebar-menus.mjs"]],
+  // The Wren/Wrench runtime names no widget or tray kind (.claude/rules/wren.md).
+  ["bun", ["scripts/check-wren-runtime-widget-names.mjs"]],
   ["bun", ["scripts/check-ts-import-extensions.mjs"]],
   ["bun", ["scripts/check-no-inline-type-imports.mjs"]],
   ["bun", ["scripts/check-window-policy-dom.mjs"]],

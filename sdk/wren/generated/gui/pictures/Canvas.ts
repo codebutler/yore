@@ -20,7 +20,7 @@ export const Canvas = defineClass("Canvas", {
     animate: prop(
       t.bool,
       "Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.",
-      { wren: { get: "return this.getAnimate()", set: "this.animate(value)" } },
+      { wren: { get: "return this.getAnimate()", set: "this.animate(value)" }, reads: t.bool },
     ),
   },
   methods: {
@@ -35,6 +35,14 @@ export const Canvas = defineClass("Canvas", {
       fluent: true,
       nowait: true,
     }),
+    whenPainted: method(
+      {},
+      t.void,
+      "Resolves once the canvas is shown and has drawn the picture last asked for: every `refresh` (and resize) so far has been answered by a finished Paint, and that frame is on screen.",
+      {
+        docs: 'A painter worker\'s message is not an ask: post, then `refresh()`. A\ncanvas with no Paint handler resolves at once. A painting canvas that is\nnever shown never resolves (until it is disposed), so do not wait on\none you have not put in a shown window. Printing waits on it, so\npictures drawn in a worker reach the paper.\n\n```wren\nimport "gui/pictures" for Canvas\nimport "std/color" for Color\nvar level = 0\nvar gauge = Canvas.new()\ngauge.onPaint {|e| e.painter.clear(level > 50 ? Color.warning : Color.success) }\n// In a shown window: change what it shows, wait for it, then print it.\nvar update = Fn.new {|value|\n  level = value\n  gauge.refresh()\n  gauge.whenPainted()\n  gauge.print()\n}\nSystem.print(update.arity) //> 1\n```',
+      },
+    ),
     backing: method(
       { width: t.num, height: t.num },
       t.void,

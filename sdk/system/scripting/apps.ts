@@ -38,7 +38,7 @@
 
 import type { JsonValue } from "../../std/json-value.ts";
 import { createAppDispatcher } from "../../wren/app-dispatch.ts";
-import { createScriptPermissionGate } from "./internal/permissions.ts";
+import { appControlGate } from "./internal/app-control.ts";
 import { safeJsonable } from "./internal/safe-jsonable.ts";
 import { provideAppWindows } from "./internal/app-windows.ts";
 
@@ -105,9 +105,10 @@ function deps() {
   })());
 }
 
-/** One dispatcher per caller, with its own permission gate: an answer of
- *  "Once" lasts as long as the caller does. A caller with no signal (a
- *  TypeScript program) shares one. */
+/** One dispatcher per caller, with the caller's permission gate: an answer
+ *  of "Once" lasts as long as the caller does (and covers the apps' own
+ *  generated services too). A caller with no signal (a TypeScript program)
+ *  shares one. */
 const dispatchers = new WeakMap<AbortSignal, Promise<Dispatcher>>();
 const anyCaller = new AbortController().signal;
 
@@ -115,7 +116,7 @@ function dispatcher(signal: AbortSignal | undefined): Promise<Dispatcher> {
   const key = signal ?? anyCaller;
   let d = dispatchers.get(key);
   if (!d) {
-    const gate = createScriptPermissionGate();
+    const gate = appControlGate(signal);
     d = deps().then((base) => createAppDispatcher({ ...base, checkPermission: gate.check }));
     dispatchers.set(key, d);
   }

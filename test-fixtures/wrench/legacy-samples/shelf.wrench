@@ -40,6 +40,8 @@ forms:
         width: 400
         height: 140
         tabIndex: 1
+        binds:
+          items: 'packages.value.map {|p as PackageInfo| "%(p.title) — %(p.state == "current" ? "installed" : p.state == "stale" ? "update available" : "not installed")" }.toList'
         props:
           font: default 14px
       - id: c_install
@@ -84,6 +86,8 @@ forms:
         width: 400
         height: 70
         tabIndex: 5
+        binds:
+          items: 'shares.value.count == 0 ? ["(no synced folders)"] : shares.value.map {|s as SyncShare| "%(s.name)%(s.paused ? " (paused)" : "") — %(s.localRoot)" }.toList'
         props:
           font: default 14px
       - id: c_pause
@@ -120,6 +124,17 @@ forms:
         tabIndex: 8
         props:
           text: ""
+    tray:
+      - id: t_packages
+        kind: Signal
+        name: packages
+        type: List(of PackageInfo)
+        value: "[]"
+      - id: t_shares
+        kind: Signal
+        name: shares
+        type: List(of SyncShare)
+        value: "[]"
     commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
@@ -133,36 +148,27 @@ forms:
       // desktops. Installing, removing and reading an invite ask you once;
       // listing and pausing do not.
       class Shelf is Form {
-        _packages as List(of PackageInfo)
-        _shares as List(of SyncShare)
-
         formLoad(e as FormLoadEvent) { refresh_() }
 
-        // Rebuilding a list clears its selection: keep the one you had.
+        // The lists show the packages and shares cells (their Items formulas).
+        // A changed row is a new item, which drops its pick: keep the one you had.
         refresh_() {
           var pickedPackage = packageList.selectedIndex
           var pickedShare = shareList.selectedIndex
-          _packages = Packages.packages()
-          packageList.options = _packages.map {|p as PackageInfo|
-            var state = p.state == "current" ? "installed" : p.state == "stale" ? "update available" : "not installed"
-            return "%(p.title) — %(state)"
-          }.toList
-          _shares = Sync.shares()
-          shareList.options = _shares.count == 0 ? ["(no synced folders)"] : _shares.map {|s as SyncShare|
-            return "%(s.name)%(s.paused ? " (paused)" : "") — %(s.localRoot)"
-          }.toList
+          packages.value = Packages.packages()
+          shares.value = Sync.shares()
           packageList.selectedIndex = pickedPackage
           shareList.selectedIndex = pickedShare
         }
 
         picked_ {
           var i = packageList.selectedIndex
-          return i == null ? null : _packages[i]
+          return i == null ? null : packages.value[i]
         }
 
         pickedShare_ {
           var i = shareList.selectedIndex
-          return i == null || _shares.count == 0 ? null : _shares[i]
+          return i == null || shares.value.count == 0 ? null : shares.value[i]
         }
 
         installButtonClick(e as PressSample(of Button)) {
@@ -201,23 +207,28 @@ tests:
       import "wren-testie/testie" for Testie, Expect
       import "system/testing" for TestRun, Fake
 
+      // The text each row of a list shows.
+      var listed = Fn.new {|list| list.getRowWidgets().map {|row| row.childNodes[0].text }.toList }
+
       Testie.test("Shelf") {|it|
         it.should("install, remove, pause, and invite") {
           var form = TestRun.start()
-          Expect.value(form["packageList"].options).toEqual(["Omnia Reference — not installed"])
-          Expect.value(form["shareList"].options).toEqual(["Recipes — /Home/Sync/Recipes"])
+          Expect.value(listed.call(form["packageList"])).toEqual(["Omnia Reference — not installed"])
+          Expect.value(listed.call(form["shareList"])).toEqual(["Recipes — /Home/Sync/Recipes"])
           form.click("installButton")
           Expect.value(form["status"].text).toEqual("Pick a package.")
           form.select("packageList", "Omnia Reference — not installed")
           form.click("installButton")
           Expect.value(form["status"].text).toEqual("Omnia Reference is installed.")
-          Expect.value(form["packageList"].options).toEqual(["Omnia Reference — installed"])
+          Expect.value(listed.call(form["packageList"])).toEqual(["Omnia Reference — installed"])
+          // The refreshed row keeps its pick.
+          Expect.value(form["packageList"].selectedIndex).toEqual(0)
           form.click("removeButton")
           Expect.value(Fake.shelf.packages[0].state).toEqual("missing")
           form.select("shareList", "Recipes — /Home/Sync/Recipes")
           form.click("pauseButton")
           Expect.value(Fake.shelf.shares[0].paused).toEqual(true)
-          Expect.value(form["shareList"].options).toEqual(["Recipes (paused) — /Home/Sync/Recipes"])
+          Expect.value(listed.call(form["shareList"])).toEqual(["Recipes (paused) — /Home/Sync/Recipes"])
           form.click("inviteButton")
           Expect.value(Fake.clipboard.read()).toEqual("sync:join?s=secret-share-1&k=me")
         }

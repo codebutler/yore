@@ -1,0 +1,134 @@
+// apps/atlas/tiger/classes.ts
+// TIGER/Line Census Feature Class Codes (CFCC) → Atlas's effective road
+// classes, their speeds, graph membership and tile draw class. The one speed
+// table in code; Help cites it.
+//
+// The codes known here are the union of the A codes in the 1992 TIGER/Line
+// Appendix E, the TIGER/Line 2000 documentation and the 2006 Second Edition
+// documentation: A00–A08, A10–A19, A20–A29, A30–A39, A40–A49, A50–A53,
+// A60–A67, A70–A75 (2006 adds A19/A29/A39/A49, A66, A67, A75). "Pxy"
+// (provisional) codes are read as "Axy". Any other A/P code throws, so the
+// build fails on a code it does not understand instead of dropping roads.
+// Rulings 1 (A0x by route), 6 (A60 routable) and 9 (2006 codes) of the TIGER
+// plan (docs/superpowers/plans/2026-11-12-atlas-tiger.md). Pure and headless.
+
+import type { Route } from "./names.ts";
+
+export type TigerClass = "A1" | "A2" | "A3" | "A4" | "A6" | "ramp" | "ferry";
+
+/** Estimated speeds, mph (Global Constraints of the TIGER plan). */
+export const TIGER_MPH: Readonly<Record<TigerClass, number>> = {
+  A1: 60,
+  A2: 50,
+  A3: 40,
+  A4: 25,
+  A6: 15,
+  ramp: 30,
+  ferry: 10,
+};
+export const TIGER_MAX_MPH = 60;
+
+/** A CFCC that starts with A or P but is not in any edition's documentation. */
+export class UnknownCfccError extends Error {
+  readonly cfcc: string;
+  constructor(cfcc: string) {
+    super(`unknown CFCC ${JSON.stringify(cfcc)}`);
+    this.name = "UnknownCfccError";
+    this.cfcc = cfcc;
+  }
+}
+
+/**
+ * The other feature class letters the 2000 and 2006 docs list (Chapter 3,
+ * "Census Feature Class Codes"; 1992 Appendix E has all but G): railroad,
+ * miscellaneous ground transportation, landmark, physical feature,
+ * nonvisible, Census Bureau usage, hydrography, not yet classified.
+ */
+const NOT_ROADS = new Set(["B", "C", "D", "E", "F", "G", "H", "X"]);
+
+const KNOWN = new Set<number>([
+  ...range(0, 8),
+  ...range(10, 19),
+  ...range(20, 29),
+  ...range(30, 39),
+  ...range(40, 49),
+  ...range(50, 53),
+  ...range(60, 67),
+  ...range(70, 75),
+]);
+
+function range(from: number, to: number): number[] {
+  return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+}
+
+/**
+ * The class a chain routes as, or null when it is not routable. `route` is
+ * the chain's route (`chainRoute`); it classes 1992's A0x "category unknown"
+ * roads: I or US → A2, S → A3, else A4 (ruling 1). Throws `UnknownCfccError`
+ * on an A/P code no edition documents and on a letter no edition lists (a
+ * lower-case or blank code included); B C D E F G H X are not roads (null).
+ */
+export function effectiveClass(cfcc: string, route: Route | null): TigerClass | null {
+  if (NOT_ROADS.has(cfcc[0] ?? "")) return null;
+  if (!/^[AP]\d\d$/.test(cfcc)) throw new UnknownCfccError(cfcc);
+  const n = Number(cfcc.slice(1));
+  if (!KNOWN.has(n)) throw new UnknownCfccError(cfcc);
+  const major = Math.floor(n / 10);
+  switch (major) {
+    case 0:
+      if (route?.kind === "I" || route?.kind === "US") return "A2";
+      return route?.kind === "S" ? "A3" : "A4";
+    case 1:
+      return "A1";
+    case 2:
+      return "A2";
+    case 3:
+      return "A3";
+    case 4:
+      return "A4";
+    case 6:
+      if (n === 63) return "ramp";
+      if (n === 65) return "ferry";
+      if (n === 66) return null; // gated barrier
+      return "A6"; // A60, A61, A62, A64, A67 (toll booth)
+    default:
+      return null; // A5x (vehicular trails), A7x (other thoroughfares, A75 Census internal)
+  }
+}
+
+/** Whether a class is in the long-distance graph (local tiles hold every routable chain). */
+export function inGraph(c: TigerClass): boolean {
+  return c === "A1" || c === "A2" || c === "A3" || c === "ramp" || c === "ferry";
+}
+
+/**
+ * Whether a chain is in the long-distance graph: its class is (`inGraph`), or
+ * it is an A4 chain filed under a numbered route (any identity that is not a
+ * bare name, "N:…"). A numbered route's stretch classed A4 (CT 81's one A4
+ * chain in 2006 Middlesex, CT 17's town streets) would otherwise cut the
+ * route in two, and long routes would detour round the gap (the oracle's
+ * escalation step 2, TIGER Task 8).
+ */
+export function inGraphChain(c: { cls: TigerClass; identities: string[] }): boolean {
+  return inGraph(c.cls) || (c.cls === "A4" && c.identities.some((id) => !id.startsWith("N:")));
+}
+
+/**
+ * The tile `cls` a road draws as: A1 → P, A2 → S, A3 → A, A4 → L, anything
+ * else (special roads, ramps, ferries, roads that do not route) → O. Classing
+ * by effect puts a 1992 A0x numbered highway with its peers.
+ */
+export function drawClass(c: TigerClass | null, _cfcc: string): "P" | "S" | "A" | "L" | "O" {
+  switch (c) {
+    case "A1":
+      return "P";
+    case "A2":
+      return "S";
+    case "A3":
+      return "A";
+    case "A4":
+      return "L";
+    default:
+      return "O";
+  }
+}

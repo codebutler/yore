@@ -58,6 +58,7 @@ import type {
 } from "../../sdk/gui/toolkit.ts";
 import { createHistory, type HistoryLabel, type HistoryTimeline } from "../../sdk/lib/history.ts";
 import { itemAt } from "../../sdk/std/array.ts";
+import { propertyAt } from "../../sdk/std/record.ts";
 import { FORMAT_COMMANDS } from "./format.ts";
 import { wrapControls, type BoxDirection, type MeasuredControl } from "./wrap.ts";
 import {
@@ -114,7 +115,7 @@ import {
   removeTrayItems,
   renameTrayItem,
   setBind,
-  setDataTable,
+  setSpec as setSpecIn,
   setTrayField,
   setTrayHandler,
   trayItemById,
@@ -145,7 +146,6 @@ import {
   shareForm,
   validateControlName,
   type ControlSpec,
-  type DataTableSpec,
   type DesignFlag,
   type FormDoc,
   type CommandSpec,
@@ -204,8 +204,17 @@ import {
   trayDefaultsFor,
   type LaidOut,
 } from "./props.ts";
-import { trayKind } from "../../sdk/wren/runtime/tray-model.ts";
-import { propertyAt } from "../../sdk/std/record.ts";
+import { trayKind, trayRowWith } from "../../sdk/wren/runtime/tray-model.ts";
+import {
+  REPEATER_ITEMS_KEY,
+  REPEATER_SELECTED_KEY,
+} from "../../sdk/wren/runtime/repeater-model.ts";
+import {
+  parseSpecFormulaKey,
+  specOf,
+  withSpecFormula,
+  type DesignJson,
+} from "../../sdk/wren/runtime/spec-model.ts";
 
 export const UNDO_MAX = 100;
 const PREVIEW: EditInfo = { preview: true };
@@ -459,7 +468,9 @@ export interface WrenchStore {
    *  its id, or null while the form is locked. */
   addTrayItem(kind: string, name?: string): string | null;
   /** Replace a Store component's starting rows as one undoable edit. */
-  setStoreInitial(id: string, rows: readonly Readonly<Record<string, unknown>>[]): string | null;
+  /** Keep a tray item's default data (rows of its record row's Record) in
+   *  the prop its kind's editor declares (`#trayEditor(data = …)`). */
+  setTrayData(id: string, rows: readonly Readonly<Record<string, unknown>>[]): string | null;
   /** The selected control's bound rows (F16 § 5), by row key; empty for
    *  the form, a multi-selection or a tray item. */
   readonly bound: ReadSignal<readonly PropertyBinding[]>;
@@ -479,10 +490,19 @@ export interface WrenchStore {
   /** Unbind the selected control's row (its value goes back to the
    *  default); one step. */
   unbind(key: string): string | null;
-  /** Commit one edit of the selected DataTable's columns/source/static rows. */
-  setTable(table: DataTableSpec): string | null;
-  /** Configure a table and bind its Items and Selected to a tray Store in one step. */
-  connectTableToStore(table: DataTableSpec, storeName: string): string | null;
+  /** Commit one edit of the selected control's structured design property
+   *  (`@wren-spec`) `key`, as one step. */
+  setSpec(key: string, value: DesignJson): string | null;
+  /** Set the selected control's spec `key` (one that shows a Record's
+   *  fields) and bind its Items and Selected to a tray Store, in one step. */
+  /** Lay a control's spec out and bind its Items to a tray item's rows, and
+   *  its Selected to the item's `selection` cell when it has one. */
+  connectToStore(
+    key: string,
+    value: DesignJson,
+    storeName: string,
+    selection: string | null,
+  ): string | null;
   /** Rewrite one formula (the rename engine's half: a control or tray item
    *  renamed): a control's bound row, or a tray item's `formula` / `value`;
    *  one step. */
@@ -1207,6 +1227,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           : specsFor(types(), doc.get(), ids),
         item ? undefined : mobileKeysFor(doc.get(), ids),
         item ? undefined : sharedStates(doc.get(), ids),
+        !item && ids.length === 1,
       );
       sectionCache.set(key, built);
     }
@@ -1421,28 +1442,26 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       record(setBind(doc.get(), only.id, key, null), `Unbind ${spec?.label ?? key}`);
       return null;
     },
-    setTable(table) {
-      const selectedControls = selected.get();
-      const only = itemAt(selectedControls, 0);
-      const more = selectedControls.slice(1);
-      if (!only || more.length || only.type !== "DataTable") return "Select one DataTable.";
-      if (running.get() || readOnly.get()) return "End the run to edit the table.";
-      record(setDataTable(doc.get(), only.id, table), `Edit ${only.name} table`);
+    setSpec(key, value) {
+      const [only, ...more] = selected.get();
+      const spec = only && !more.length ? specOf(only.type, key) : null;
+      if (!only || !spec) return `Select one control with ${key}.`;
+      if (running.get() || readOnly.get()) return "End the run to edit the form.";
+      record(setSpecIn(doc.get(), only.id, key, value), `Edit ${only.name} ${spec.label}`);
       return null;
     },
-    connectTableToStore(table, storeName) {
-      const selectedControls = selected.get();
-      const only = itemAt(selectedControls, 0);
-      const more = selectedControls.slice(1);
-      if (!only || more.length || only.type !== "DataTable") return "Select one DataTable.";
-      if (running.get() || readOnly.get()) return "End the run to edit the table.";
+    connectToStore(key, value, storeName, selection) {
+      const [only, ...more] = selected.get();
+      if (!only || more.length || !specOf(only.type, key)) return `Select one control with ${key}.`;
+      if (running.get() || readOnly.get()) return "End the run to edit the form.";
       dropPreview();
-      let next = setDataTable(doc.get(), only.id, table);
-      next = setBind(next, only.id, "items", { formula: storeName });
-      next = setBind(next, only.id, "selected", {
-        formula: `${storeName}.selection`,
-        twoWay: true,
-      });
+      let next = setSpecIn(doc.get(), only.id, key, value);
+      next = setBind(next, only.id, REPEATER_ITEMS_KEY, { formula: storeName });
+      if (selection !== null)
+        next = setBind(next, only.id, REPEATER_SELECTED_KEY, {
+          formula: `${storeName}.${selection}`,
+          twoWay: true,
+        });
       record(next, `Connect ${only.name} to ${storeName}`);
       return null;
     },
@@ -1454,12 +1473,13 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const control = controlIn(d, objectId);
       let next: FormDoc;
       if (control) {
-        const [, columnId, field] = /^column:([^:]+):(cell|sort)$/.exec(key) ?? [];
-        if (columnId && field && control.table) {
-          const columns = control.table.columns.map((column) =>
-            column.id === columnId ? { ...column, [field]: text } : column,
-          );
-          record(setDataTable(d, objectId, { ...control.table, columns }), label);
+        // A formula a structured design property holds (a column's cell).
+        const inSpec = parseSpecFormulaKey(key);
+        const spec = inSpec ? specOf(control.type, inSpec.spec) : null;
+        const held = spec ? control.specs?.[spec.key] : undefined;
+        if (inSpec && spec && held !== undefined) {
+          const value = withSpecFormula(spec, held, key, text);
+          record(setSpecIn(d, objectId, spec.key, value), label);
           return null;
         }
         const was = control.binds?.[key];
@@ -1470,10 +1490,13 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           key,
           was.twoWay ? { formula: text, twoWay: true } : { formula: text },
         );
-      } else if (trayItemById(d, objectId)) {
-        if (key !== "formula" && key !== "value") return `${key} is not a formula row.`;
+      } else {
+        const item = trayItemById(d, objectId);
+        if (!item) return `No object ${objectId}.`;
+        const role = trayKind(item.kind)?.rows.find((r) => r.key === key)?.role;
+        if (role !== "formula" && role !== "expression") return `${key} is not a formula row.`;
         next = setTrayField(d, objectId, key, text);
-      } else return `No object ${objectId}.`;
+      }
       record(next, label);
       return null;
     },
@@ -1486,14 +1509,18 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       trayPick.set(added.item.id);
       return added.item.id;
     },
-    setStoreInitial(id, rows) {
+    setTrayData(id, rows) {
       if (readOnly.get()) return "This project is read-only.";
       if (running.get()) return "The program is running. End it to edit the form.";
       const item = trayItemById(doc.get(), id);
-      if (item?.kind !== "Store") return "Select a Store component.";
+      const kind = item ? trayKind(item.kind) : undefined;
+      // Default data is rows of the Record a record row names (a Store's
+      // Of), kept where its editor declares (a Store's `initial`).
+      if (!item || !kind?.editorData || !trayRowWith(kind, "record"))
+        return "Select a component that keeps a Record's rows.";
       dropPreview();
       record(
-        setTrayField(doc.get(), id, "initial", JSON.stringify(rows)),
+        setTrayField(doc.get(), id, kind.editorData, JSON.stringify(rows)),
         `Edit ${item.name} data`,
       );
       return null;

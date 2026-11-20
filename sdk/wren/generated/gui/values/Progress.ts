@@ -23,13 +23,19 @@ export const Progress = defineClass("Progress", {
     value: prop(
       t.optional(t.num),
       "Sets how much is done, between min and max (null: unknown, animated).",
-      { wren: { get: "return this.getValue()", set: "this.value(value)" }, bind: "bindValue" },
+      {
+        wren: { get: "return this.getValue()", set: "this.value(value)" },
+        bind: "bindValue",
+        reads: t.num,
+      },
     ),
     min: prop(t.num, "Sets the value that means none done (0 by default).", {
       wren: { get: "return this.getMin()", set: "this.min(value)" },
+      reads: t.num,
     }),
     max: prop(t.num, "Sets the value that means all done.", {
       wren: { get: "return this.getMax()", set: "this.max(value)" },
+      reads: t.num,
     }),
   },
   methods: {

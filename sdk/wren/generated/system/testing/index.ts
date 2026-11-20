@@ -8,6 +8,7 @@ import { TestFrame } from "./TestFrame.ts";
 import { Snapshot } from "./Snapshot.ts";
 import { SnapshotMatch } from "./SnapshotMatch.ts";
 import { TestApp } from "./TestApp.ts";
+import { TestDialog } from "./TestDialog.ts";
 import { Fake } from "./Fake.ts";
 import { FakeFiles } from "./FakeFiles.ts";
 import { FakeHttp } from "./FakeHttp.ts";
@@ -33,6 +34,7 @@ export {
   Snapshot,
   SnapshotMatch,
   TestApp,
+  TestDialog,
   Fake,
   FakeFiles,
   FakeHttp,
@@ -53,7 +55,7 @@ export {
   FrameSize,
 };
 
-/** `import "system/testing" for TestRun, TestForm, TestFrame, Snapshot, SnapshotMatch, TestApp, Fake, FakeFiles, FakeHttp, FakeDialogs, FakeClock, FakeClipboard, FakeAudio, FakePrinter, FakeMail, FakeShelf, FakeSharing, FakeTerminal, FakeRandom, FrameRect, FrameCircle, FrameText, FrameLine, FrameSize` */
+/** `import "system/testing" for TestRun, TestForm, TestFrame, Snapshot, SnapshotMatch, TestApp, TestDialog, Fake, FakeFiles, FakeHttp, FakeDialogs, FakeClock, FakeClipboard, FakeAudio, FakePrinter, FakeMail, FakeShelf, FakeSharing, FakeTerminal, FakeRandom, FrameRect, FrameCircle, FrameText, FrameLine, FrameSize` */
 export const MODULE = {
   path: "system/testing",
   file: "sdk/system/testing.ts",
@@ -64,6 +66,7 @@ export const MODULE = {
     Snapshot,
     SnapshotMatch,
     TestApp,
+    TestDialog,
     Fake,
     FakeFiles,
     FakeHttp,

@@ -206,3 +206,107 @@ test("bold in a face with no bold cut is faux bold: the glyph doubled one pixel 
     fonts.dispose();
   }
 });
+
+test("a badge is painted: its glyph through the paint service, its label inside it on top", () => {
+  const { fonts, text } = makeText();
+  const surface = requireFixture(kit.MakeSurface(200, 60), "expected kit.MakeSurface(200, 60)");
+  try {
+    const value = "￼ ok";
+    const styled = state(value, [
+      {
+        start: 0,
+        end: 1,
+        format: {},
+        icon: "shield-interstate",
+        badge: {
+          label: "80",
+          spoken: "Interstate 80",
+          labelColor: { rgb: [255, 255, 255], opacity: 1 },
+        },
+      },
+    ]);
+    const measured = text.measure(value, style, undefined, styled);
+    const asIcon = text.measure(
+      value,
+      style,
+      undefined,
+      state(value, [{ start: 0, end: 1, format: {}, icon: "shield-interstate" }]),
+    );
+    // A 1.4 em glyph: 28 px at 20 px text, where a plain icon is 20.
+    expect(measured.width).toBeCloseTo(asIcon.width + 8, 0);
+    const canvas = surface.getCanvas();
+    canvas.clear(kit.TRANSPARENT);
+    const red = new kit.Paint();
+    red.setColor(kit.Color(255, 0, 0, 1));
+    const icons: { name: string; left: number; top: number; width: number; height: number }[] = [];
+    text.draw(canvas, value, style, 0, 0, 200, kit.BLACK, styled, {
+      color: (v) => ("rgb" in v ? kit.Color(v.rgb[0], v.rgb[1], v.rgb[2], 1) : kit.BLACK),
+      icon: (name, rect) => {
+        icons.push({ name, ...rect });
+        canvas.drawRect(kit.XYWHRect(rect.left, rect.top, rect.width, rect.height), red);
+      },
+    });
+    red.delete();
+    expect(icons.map((i) => [i.name, Math.round(i.width), Math.round(i.height)])).toEqual([
+      ["shield-interstate", 28, 28],
+    ]);
+    const icon = requireFixture(icons[0], "expected icons[0]");
+    const pixels = canvas.readPixels(Math.round(icon.left), Math.round(icon.top), {
+      width: 28,
+      height: 28,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    }) as Uint8Array;
+    let white = 0;
+    for (let i = 0; i < pixels.length; i += 4)
+      if (
+        requireFixture(pixels[i + 1], "expected pixels[i + 1]") > 200 &&
+        requireFixture(pixels[i + 2], "expected pixels[i + 2]") > 200
+      )
+        white++;
+    // The label's white glyphs sit over the red glyph box.
+    expect(white).toBeGreaterThan(10);
+    // Copying the badge copies its label.
+    expect(text.selectionText(value, style, styled).slice(0, 4)).toBe("80 ok");
+  } finally {
+    surface.delete();
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("a badge whose only change is its label draws the new label", () => {
+  const { fonts, text } = makeText();
+  const surface = requireFixture(kit.MakeSurface(80, 40), "expected kit.MakeSurface(80, 40)");
+  try {
+    const draw = (label: string) => {
+      const canvas = surface.getCanvas();
+      canvas.clear(kit.TRANSPARENT);
+      const styled = state("￼", [
+        { start: 0, end: 1, format: {}, icon: "shield-us", badge: { label, spoken: label } },
+      ]);
+      text.draw(canvas, "￼", style, 0, 0, 80, kit.WHITE, styled, {
+        color: () => kit.WHITE,
+        icon: () => {},
+      });
+      return Array.from(
+        canvas.readPixels(0, 0, {
+          width: 80,
+          height: 40,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }) as Uint8Array,
+      );
+    };
+    const eighty = draw("80");
+    expect(eighty.some((v) => v > 0)).toBe(true);
+    expect(draw("11")).not.toEqual(eighty);
+    expect(draw("80")).toEqual(eighty);
+  } finally {
+    surface.delete();
+    text.dispose();
+    fonts.dispose();
+  }
+});

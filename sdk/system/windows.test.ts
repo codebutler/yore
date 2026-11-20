@@ -189,6 +189,64 @@ test("raising another window clears an attached sheet's shared stacking slot", (
   }
 });
 
+test("a sheet is active exactly while its parent is: focus inside it shows", () => {
+  const { window: parent } = semanticWindow();
+  const { window: other } = semanticWindow();
+  windowSystem.bringToFront(parent);
+  const { window: sheet } = semanticWindow();
+  const release = windowSystem.presentTransient(sheet, parent);
+  try {
+    expect(parent.frameState().active).toBe(true);
+    expect(sheet.frameState().active).toBe(true);
+    // The parent's lead stays the active window; the sheet only shares it.
+    expect(windowSystem.activeWindow()).toBe(parent);
+
+    windowSystem.bringToFront(other);
+    expect(parent.frameState().active).toBe(false);
+    expect(sheet.frameState().active).toBe(false);
+
+    // Pressing the parent (or the sheet) brings both back.
+    windowSystem.bringToFront(sheet);
+    expect(parent.frameState().active).toBe(true);
+    expect(sheet.frameState().active).toBe(true);
+    expect(other.frameState().active).toBe(false);
+  } finally {
+    release();
+  }
+});
+
+test("a sheet opened on a background window stays inactive until its parent is raised", () => {
+  const { window: parent } = semanticWindow();
+  const { window: foreground } = semanticWindow();
+  windowSystem.bringToFront(foreground);
+  const { window: sheet } = semanticWindow();
+  const release = windowSystem.presentTransient(sheet, parent);
+  try {
+    expect(sheet.frameState().active).toBe(false);
+    windowSystem.bringToFront(parent);
+    expect(sheet.frameState().active).toBe(true);
+  } finally {
+    release();
+  }
+});
+
+test("a screen modal is active while it is up: focus inside it shows", () => {
+  const { window: other } = semanticWindow();
+  windowSystem.bringToFront(other);
+  const { window: modal } = semanticWindow();
+  // A window mounts inactive; admission is what activates a modal.
+  modal.applyFrameState({ active: false });
+  const release = windowSystem.presentTransient(modal, null);
+  try {
+    expect(modal.frameState().active).toBe(true);
+    // A press anywhere goes to the modal, and it stays active.
+    windowSystem.bringToFront(other);
+    expect(modal.frameState().active).toBe(true);
+  } finally {
+    release();
+  }
+});
+
 test("raising an ordinary window leaves a screen modal in its higher band", () => {
   const { window: other } = semanticWindow();
   const { window: modal } = semanticWindow();

@@ -61,6 +61,8 @@ import {
 import {
   trayKind,
   trayKindDefaults,
+  trayRowValue,
+  trayRowWith,
   type TrayItemSpec,
 } from "../../sdk/wren/runtime/tray-model.ts";
 import {
@@ -502,22 +504,23 @@ export function traySpecsFor(
   recordNames?: readonly string[],
 ): readonly PropSpec[] {
   const kind = trayKind(item.kind);
-  const rows = (kind?.rows ?? []).map(
-    (row): PropSpec =>
-      item.kind === "Store" && row.key === "of" && recordNames
-        ? {
-            ...row,
-            kind: "enum",
-            options: [
-              { value: "", label: "(Choose Record)" },
-              ...recordNames.map((name) => ({ value: name, label: name })),
-              ...(item.of && !recordNames.includes(item.of)
-                ? [{ value: item.of, label: `${item.of} (missing)` }]
-                : []),
-            ],
-          }
-        : row,
-  );
+  // A record row (a Store's Of) picks one of the project's Records.
+  const rows = (kind?.rows ?? []).map((row): PropSpec => {
+    const { role, ...spec } = row;
+    if (role !== "record" || !recordNames) return spec;
+    const current = String(trayRowValue(item, row.key) ?? "");
+    return {
+      ...spec,
+      kind: "enum",
+      options: [
+        { value: "", label: "(Choose Record)" },
+        ...recordNames.map((name) => ({ value: name, label: name })),
+        ...(current && !recordNames.includes(current)
+          ? [{ value: current, label: `${current} (missing)` }]
+          : []),
+      ],
+    };
+  });
   return [TRAY_NAME_SPEC, ...rows, ...eventRows(doc, kind?.events ?? [])];
 }
 
@@ -527,7 +530,8 @@ export function traySignature(
   item: TrayItemSpec,
   recordNames?: readonly string[],
 ): string {
-  return `tray|${item.kind}|${handlerChoices(doc).join(",")}|${recordNames?.join(",") ?? ""}|${item.kind === "Store" ? (item.of ?? "") : ""}`;
+  const record = trayRowWith(trayKind(item.kind), "record");
+  return `tray|${item.kind}|${handlerChoices(doc).join(",")}|${recordNames?.join(",") ?? ""}|${record ? String(trayRowValue(item, record.key) ?? "") : ""}`;
 }
 
 /** What one tray row reads: the item's own text (name, type, value,
@@ -535,20 +539,7 @@ export function traySignature(
 export function readTrayProp(item: TrayItemSpec, key: string): PropValue {
   const event = eventOfKey(key);
   if (event !== null) return item.handlers?.[event] ?? "";
-  switch (key) {
-    case "name":
-      return item.name;
-    case "type":
-      return item.type ?? "";
-    case "of":
-      return item.of ?? "";
-    case "value":
-      return item.value ?? "";
-    case "formula":
-      return item.formula ?? "";
-    default:
-      return item.props[key] ?? null;
-  }
+  return key === "name" ? item.name : trayRowValue(item, key);
 }
 
 export function trayValuesFor(doc: FormDoc, item: TrayItemSpec): GridValues {
@@ -558,16 +549,21 @@ export function trayValuesFor(doc: FormDoc, item: TrayItemSpec): GridValues {
   return values;
 }
 
+/** The row roles whose text a fresh item starts without. */
+const EMPTY_ROLES: ReadonlySet<string> = new Set(["type", "expression", "formula"]);
+
 /** A fresh item of the kind: its rows' defaults (the grid bolds what differs);
  *  (Name) and the intrinsic texts are always set. */
 export function trayDefaultsFor(doc: FormDoc, item: TrayItemSpec): GridValues {
   const out: Record<string, GridValue> = {};
   const defaults = trayKindDefaults(item.kind);
+  const roles = new Map(trayKind(item.kind)?.rows.map((r) => [r.key, r.role]) ?? []);
   for (const spec of traySpecsFor(doc, item)) {
     if (spec.key === "name") continue;
     if (eventOfKey(spec.key) !== null) out[spec.key] = "";
-    else if (spec.key === "type" || spec.key === "value" || spec.key === "formula")
-      out[spec.key] = "";
+    // A type, expression or formula row (a Signal's Type and Value, a
+    // Computed's Formula) starts empty.
+    else if (EMPTY_ROLES.has(roles.get(spec.key) ?? "")) out[spec.key] = "";
     else if (spec.key in defaults) {
       const value = defaults[spec.key];
       if (value !== undefined) out[spec.key] = toGridValue(value);
@@ -635,7 +631,7 @@ function gridSpec(spec: PropSpec, keys: ReadonlySet<string>): GridSpec {
     label: spec.label,
     description: spec.description,
   };
-  if (spec.key === "iconName" && spec.kind === "text")
+  if (spec.kind === "text" && spec.format === "icon")
     return { ...base, kind: "icon", icons: ICON_NAMES };
   if (spec.key === "icon" && spec.kind === "enum")
     return { ...base, kind: "icon", icons: spec.options.map((option) => option.value) };
@@ -739,9 +735,20 @@ export function sectionsFor(
   specs: readonly PropSpec[],
   mobileKeys: ReadonlySet<string> = new Set(),
   states: readonly StateName[] = [],
+  /** The rows a formula can drive show the grid's Bind to… button (a
+   *  single form or control; never a tray item, whose rows are not bound). */
+  bindable = false,
 ): PropertySection[] {
   const keys = new Set(specs.map((s) => s.key));
-  const grid = (spec: PropSpec) => gridSpec(spec, keys);
+  const grid = (spec: PropSpec): GridSpec => {
+    const row = gridSpec(spec, keys);
+    return bindable &&
+      spec.kind !== "readonly" &&
+      spec.key !== "name" &&
+      eventOfKey(spec.key) === null
+      ? { ...row, bindable: true }
+      : row;
+  };
   const props = specs.filter(
     (s) =>
       eventOfKey(s.key) === null &&
@@ -764,6 +771,7 @@ export function sectionsFor(
                 label: "Mobile",
                 ariaLabel: `Mobile ${spec.label}`,
                 indent: true,
+                bindable: false,
               }
             : {
                 ...base,
@@ -771,6 +779,7 @@ export function sectionsFor(
                 label: "Mobile",
                 ariaLabel: `Mobile ${spec.label}`,
                 indent: true,
+                bindable: false,
               };
         return [base, child];
       }),
@@ -1176,7 +1185,12 @@ export function applyPropertyEdit(
   const controls = selectedControls(doc, ids);
   // A grid's Row Sizes are shares: text the Box would refuse is never stored
   // (a half-typed preview is just not applied).
-  if (key === "gridRowSizes" && controls.length && typeof next === "string") {
+  if (
+    spec.kind === "text" &&
+    spec.format === "tracks" &&
+    controls.length &&
+    typeof next === "string"
+  ) {
     try {
       parseFrTracks(next);
       // Stored single-spaced, as the Box keeps it ("1  2 " is "1 2").

@@ -19,7 +19,9 @@ import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.t
 import { windowTitlebarHeight } from "../../../gui/internal/window-frame/application-window.ts";
 import {
   modalFrameLayout,
+  MODAL_BACKDROP_FADE_MS,
   MODAL_BACKDROP_OPACITY,
+  SHEET_DIM_FADE_MS,
   SHEET_DIM_OPACITY,
 } from "../../../platform/renderer/dialog-layout.ts";
 import {
@@ -376,12 +378,18 @@ function retainedPresentation(
   environment: UiEnvironment,
 ): WindowPresentationPeer {
   const parent = request.sheet;
+  const full = parent ? SHEET_DIM_OPACITY : MODAL_BACKDROP_OPACITY;
+  const fadeMs = parent ? SHEET_DIM_FADE_MS : MODAL_BACKDROP_FADE_MS;
   const dim = new Surface()
     .fixed()
     .background(parent ? foregroundColor() : rgbColor(0, 0, 0))
-    .opacity(parent ? SHEET_DIM_OPACITY : MODAL_BACKDROP_OPACITY);
+    .opacity(full);
   dim.onClick(request.dismiss.bind(request));
   dim.open(environment);
+  // The backdrop fades in as the sheet or modal arrives and out as it leaves
+  // (the DOM dialog host's timing): a declared opacity motion the renderer
+  // runs, so nothing is stepped here and nothing under the dim repaints.
+  dim.enter({ opacity: 0 }, fadeMs);
   const genie = async (motion: SheetMotion, direction: "minimize" | "restore") =>
     request.genie() &&
     windowEffects().hostsEnabled() &&
@@ -402,9 +410,14 @@ function retainedPresentation(
         await windowEffects().reveal([frameSystem(win).frameId()]);
     },
     async dismiss(hide, motion) {
+      const faded = dim.exit({ opacity: 0 }, fadeMs);
       if (motion && !(await genie(motion, "minimize"))) await motion.slide();
+      await faded;
       const receipt = hide();
-      return !!receipt?.current() && !receipt.visible;
+      const gone = !!receipt?.current() && !receipt.visible;
+      // A dismissal that did not take (the window stayed) brings its dim back.
+      if (!gone) dim.opacity(full).enter({ opacity: 0 }, fadeMs);
+      return gone;
     },
     setVisible: (visible) => dim.hidden(!visible),
     dispose: () => {

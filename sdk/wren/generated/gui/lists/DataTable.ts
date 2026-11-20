@@ -8,21 +8,36 @@ import { DataTableRowBuiltEvent } from "./DataTableRowBuiltEvent.ts";
 import { DataTableRowClick } from "./DataTableRowClick.ts";
 import { DataTableRowContext } from "./DataTableRowContext.ts";
 import { DataTableRowDblClickEvent } from "./DataTableRowDblClickEvent.ts";
+import { DataTableSelectionChangeEvent } from "./DataTableSelectionChangeEvent.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const DataTable = defineClass("DataTable", {
   module: "gui/lists",
   wire: "gui/lists.DataTable",
   description:
-    "A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`); clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting. Past 400 rows only the rows near the view exist (`rowWidget` and `onRowBuilt` cover those), so a printed long table shows only them.",
+    "A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`), or the table keeps one pick by row id (`selectedKey`, `onSelectionChange`); `items` fills it from a list, one row value per item. Clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting. Past 400 rows only the rows near the view exist (`rowWidget` and `onRowBuilt` cover those), so a printed long table shows only them.",
   docs: '```wren\nimport "gui/lists" for DataTable\nvar t = DataTable.new().columns([\n  {"id": "name", "header": "Name", "sortable": true, "width": 160},\n  {"id": "size", "header": "Size", "align": "right", "width": 80}\n]).data([\n  {"id": "a", "cells": ["notes.txt", "2 KB"], "sortKeys": ["notes.txt", 2048]},\n  {"id": "b", "cells": ["photo.png", "1 MB"], "sortKeys": ["photo.png", 1048576]}\n])\nt.onRowClick {|e| System.print(e.id) }\nSystem.print(t.visibleRowIds()) //> [a, b]\n```',
   extends: Widget,
   constructors: { new: ctor({}, "Makes an empty table (no columns, no rows).", { host: true }) },
   props: {
+    selectedItem: prop(
+      t.optional(t.any),
+      "The item whose row is picked (null: none), of the rows `items` keeps; setting it picks the row holding that item.",
+      {
+        wren: { get: "return Signal.pick_(this)", set: "Signal.pick_(this, value)" },
+        bind: "bindSelectedItem",
+      },
+    ),
     empty: prop(t.string, 'The note shown while it has no rows ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
+    selectedKey: prop(
+      t.optional(t.string),
+      "Picks the row with this id (null: none), as a click would, and keeps the pick: the row shows selected whatever its own `selected` says, the pick follows its id through new data (new data without it drops it, reported as null), and a click or the arrow keys pick (reported through `onSelectionChange`). A pick made here is not reported.",
+      { wren: { get: "return this.getSelectedKey()", set: "this.selectedKey(value)" } },
+    ),
   },
   methods: {
     empty: method(
@@ -103,6 +118,52 @@ export const DataTable = defineClass("DataTable", {
       "`data()` that follows a signal.",
       { wren: 'Signal.bind_(this, "data", signal) {|v| this.data(v) }\nreturn this', fluent: true },
     ),
+    design: method(
+      {
+        spec: t.record(
+          {
+            source: t.enum(["static", "items"]),
+            persistKey: t.optional(t.string),
+            columns: t.list(
+              t.record(
+                {
+                  id: t.string,
+                  header: t.string,
+                  cell: t.optional(t.string),
+                  sort: t.optional(t.string),
+                  width: t.num,
+                  align: t.enum(["left", "right", "center"]),
+                  sortable: t.bool,
+                  valueType: t.optional(t.enum(["text", "number"])),
+                },
+                "DataTableDesignColumn",
+              ),
+            ),
+            rows: t.list(
+              t.record(
+                { id: t.string, cells: t.map(t.oneOf(t.string, t.num)) },
+                "DataTableDesignRow",
+              ),
+            ),
+          },
+          "DataTableDesign",
+        ),
+      },
+      t.void,
+      'Lays the table out as a designer stores it: its columns, the key they are kept under and, for a static table, its rows (a column whose `valueType` is "number" gives numbers). An items table keeps its rows: a program fills them in.',
+      { fluent: true, nowait: true },
+    ),
+    selectedKey: method(
+      { key: t.optional(t.string) },
+      t.void,
+      "Picks the row with this id (null: none), as a click would, and keeps the pick: the row shows selected whatever its own `selected` says, the pick follows its id through new data (new data without it drops it, reported as null), and a click or the arrow keys pick (reported through `onSelectionChange`). A pick made here is not reported.",
+      { fluent: true, nowait: true, after: "Signal.codePick_(this, key)" },
+    ),
+    getSelectedKey: method(
+      {},
+      t.optional(t.string),
+      "The id of the picked row (see `selectedKey`), or null.",
+    ),
     persist: method(
       { key: t.string },
       t.void,
@@ -127,8 +188,38 @@ export const DataTable = defineClass("DataTable", {
       "The widget of the row with this id, while it is shown.",
     ),
     visibleRowIds: method({}, t.list(t.string), "The rows' ids in the order shown (sorted)."),
+    items: method(
+      {
+        source: t.follows(t.list(t.typeParam("T", t.any)), { orValue: true }),
+        render: t.fn({ item: t.typeParam("T", t.any), index: t.num }),
+      },
+      t.void,
+      "Keeps one row per item of a List (or a Signal, Computed or Fn holding one): render gives an item's row as a value (a Map of the row's fields), and every row goes to data with the item's key as its id, kept as long as the item is (by identity) wherever it moves.",
+      {
+        wren: "return Signal.valueRows_(this, source, render) {|rows| this.data(rows) }",
+        fluent: true,
+        typeParams: [{ name: "T" }],
+        docs: "render runs again for every item when the list changes or anything it read changes, so a changed field shows at once; the row's id stays the item's.",
+      },
+    ),
+    linkSelectedItem: method(
+      { cell: t.cell(t.any) },
+      t.void,
+      "Links selectedItem both ways to a cell (a Signal): the cell picks the row holding its item, a pick (the user's, or one made in code with selectedKey) writes the row's item, and an item that leaves the list clears the cell.",
+      { wren: "Signal.pickLink_(this, cell)\nreturn this", fluent: true },
+    ),
+    bindSelectedItem: method(
+      { source: t.follows(t.any) },
+      t.void,
+      "Follows a Signal, Computed or Fn with the picked item: the row holding it is picked (none when the list does not hold it).",
+      { wren: "Signal.pickBind_(this, source)\nreturn this", fluent: true },
+    ),
   },
   events: {
+    SelectionChange: event(
+      { e: t.value(DataTableSelectionChangeEvent) },
+      "The user picked a row (a click, or the arrow keys): its id. The table keeps the pick from then on (see `selectedKey`).",
+    ),
     RowClick: event(
       { e: t.value(DataTableRowClick) },
       "Runs when a row is clicked, or reached by the arrow keys.",
@@ -147,5 +238,6 @@ export const DataTable = defineClass("DataTable", {
       "A row's widget is ready after a data, column or sorting update. Rows with the same id retain their widget; access it through `rowWidget(id)`.",
     ),
   },
+  wren: "rowsState_ { _rowsState }\nrowsState_=(value) { _rowsState = value }",
   wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

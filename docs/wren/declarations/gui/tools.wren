@@ -86,6 +86,7 @@ record PropertyOption {
   value as String
   label as String
   trailingIcon as String or Null
+  muted as Bool or Null
 }
 
 record PropertySection {
@@ -106,6 +107,7 @@ record PropertySpec {
   description as String or Null
   ariaLabel as String or Null
   indent as Bool or Null
+  bindable as Bool or Null
   modeKey as String or Null
   modes as List(of SelectOption) or Null
   fixedMode as String or Null
@@ -122,6 +124,7 @@ record SelectOption {
   value as String
   label as String
   trailingIcon as String or Null
+  muted as Bool or Null
 }
 
 record ToolPaletteGroup {
@@ -1026,7 +1029,7 @@ class DesignSurface is Widget {
   // within it, or as an insertion line in a row or column. x and y are the
   // point in the surface's own pixels (a DragOver sample's), width and height
   // the size the new item will have; null clears it.
-  dropPreview as DesignRect
+  dropPreview as DesignRect or Null
 
   // Shows where a tool held over the surface would land (a drag from a tool
   // palette): a box of the given size at the place `createAt(token, x, y)`

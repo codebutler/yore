@@ -31,11 +31,12 @@ forms:
         width: 230
         height: 28
         tabIndex: 0
-        props:
-          options: |-
-            Buzz chat service
-            YoreNet channel
-          selectedIndex: 0
+        binds:
+          items: '["Buzz chat service", "YoreNet channel"]'
+          selected:
+            formula: transportPick
+            twoWay: true
+        props: {}
       - id: c_connect
         type: Button
         name: connectButton
@@ -66,6 +67,8 @@ forms:
         width: 360
         height: 200
         tabIndex: 3
+        binds:
+          items: lines
         props:
           font: default 14px
       - id: c_message
@@ -101,6 +104,17 @@ forms:
         tabIndex: 6
         props:
           text: ""
+    tray:
+      - id: t_lines
+        kind: Signal
+        name: lines
+        type: List(of String)
+        value: "[]"
+      - id: t_transportPick
+        kind: Signal
+        name: transportPick
+        type: String or Null
+        value: '"Buzz chat service"'
     commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
@@ -114,7 +128,6 @@ forms:
       class ChatWindow is Form {
         _room as Room or ChatRoom or Null
         _generation as Num
-        _lines as List(of String)
         _raw as Bool
         _name as String or Null
         _chat as RoomChannel
@@ -148,9 +161,8 @@ forms:
           var previous = _room
           _room = null
           if (previous != null) previous.leave()
-          _lines = []
-          log.options = []
-          _raw = transport.selectedIndex == 1
+          lines.value = []
+          _raw = transportPick.value == "YoreNet channel"
           if (_raw) {
             _name = Identity.me().screenName
             if (_name == null) _name = "Someone"
@@ -210,8 +222,8 @@ forms:
         }
 
         note_(text as String) {
-          _lines.add(text)
-          log.options = _lines
+          // The log shows the lines cell (its Items): a new list is a change.
+          lines.value = lines.value + [text]
         }
 
         showMembers_() {
@@ -228,17 +240,20 @@ tests:
       import "system/testing" for TestRun
       import "net/testing" for FakeNet
 
+      // The text each row of a list shows.
+      var listed = Fn.new {|list| list.getRowWidgets().map {|row| row.childNodes[0].text }.toList }
+
       Testie.test("Chat Room") {|it|
         it.should("send Buzz lines, show a peer action, and update members") {
           var form = TestRun.start()
           Expect.value(form["status"].text).toEqual("Nobody else here yet.")
           form.type("message", "hello, lounge")
           form.click("sendButton")
-          Expect.value(form["log"].options).toEqual(["Ada: hello, lounge"])
+          Expect.value(listed.call(form["log"])).toEqual(["Ada: hello, lounge"])
           var grace = FakeNet.chat.join("wren-lounge", "Grace")
           Expect.value(form["status"].text).toEqual("1 other person here")
           grace.send("waves", {"action": true})
-          Expect.value(form["log"].options).toEqual(["Ada: hello, lounge", "— Grace came in", "* Grace waves"])
+          Expect.value(listed.call(form["log"])).toEqual(["Ada: hello, lounge", "— Grace came in", "* Grace waves"])
           grace.leave()
           Expect.value(form["status"].text).toEqual("Nobody else here yet.")
         }
@@ -251,11 +266,11 @@ tests:
           Expect.value(form["status"].text).toEqual("1 other person here")
           form.type("message", "hello, room")
           form.click("sendButton")
-          Expect.value(form["log"].options).toEqual(["Ada: hello, room"])
+          Expect.value(listed.call(form["log"])).toEqual(["Ada: hello, room"])
           Expect.value(form["message"].value).toEqual("")
           Expect.value(FakeNet.rooms.sent.count).toEqual(2)
           grace.send("chat", {"name": "Grace", "text": "hi Ada"})
-          Expect.value(form["log"].options).toEqual(["Ada: hello, room", "Grace: hi Ada"])
+          Expect.value(listed.call(form["log"])).toEqual(["Ada: hello, room", "Grace: hi Ada"])
           form.type("message", "   ")
           form.click("sendButton")
           Expect.value(FakeNet.rooms.sent.count).toEqual(2)

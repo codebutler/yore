@@ -29,7 +29,7 @@ concurrency: atlas-hydro-disc
 
 jobs:
   build:
-    runs-on: [self-hosted, linux, ARM64, lima]
+    runs-on: [self-hosted, linux, ARM64, lima, heavy] # long job: the separate heavy pool, never a CI slot
     permissions:
       contents: read # publishes to R2 only — no commit-back to the repo (#297)
     steps:
@@ -49,7 +49,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y gdal-bin xorriso unzip build-essential libsqlite3-dev zlib1g-dev git
-          git clone --depth 1 https://github.com/felt/tippecanoe.git /tmp/tippecanoe
+          # The pinned tippecanoe (scripts/atlas/tippecanoe.ref: version + commit),
+          # the same one local builds use, so a disc built here and on a Mac can
+          # carry the same sha256.
+          read -r TIPPECANOE_VERSION TIPPECANOE_COMMIT < scripts/atlas/tippecanoe.ref
+          git clone --depth 1 --branch "$TIPPECANOE_VERSION" https://github.com/felt/tippecanoe.git /tmp/tippecanoe
+          test "$(git -C /tmp/tippecanoe rev-parse HEAD)" = "$TIPPECANOE_COMMIT"
           make -C /tmp/tippecanoe -j"$(nproc)"
           sudo make -C /tmp/tippecanoe install
           tippecanoe --version

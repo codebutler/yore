@@ -19,6 +19,7 @@ export const CheckControl = defineClass("CheckControl", {
         set: "this.checked(value)",
       },
       bind: "bindChecked",
+      reads: t.bool,
     }),
   },
   methods: {

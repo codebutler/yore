@@ -10,15 +10,19 @@ import { SceneLayout, type SceneLayoutEnvironment } from "../../platform/rendere
 import { signal } from "../../std/signal.ts";
 import { applyFlow, flowHost } from "./flow-host.ts";
 import { flowOf, hostSizing, type ControlModes, type FlowProps } from "./layout.ts";
+import { controlShape } from "./controls/catalog.ts";
+
+/** The rows a Box declares make it flow (`@wren-container flow=…`). */
+const BOX_FLOW = controlShape("Box").flowBy;
 
 test("the run window's flow host lays a Box out exactly as the designer's flow layer", () => {
   const props = { gridColumns: 3, gridRowSizes: "1", gap: 2, padding: 1, items: "center" };
-  const flow = flowOf("grid", props);
+  const flow = flowOf("grid", props, BOX_FLOW);
   const designed = applyFlowLayout(new Box().relative(), flow).state.layout;
   const run = applyFlow(new Box().relative(), flow).state.layout;
   expect(run).toEqual(designed);
   // Turning back into a column drops the rows on both.
-  const column = flowOf("column", props);
+  const column = flowOf("column", props, BOX_FLOW);
   expect(applyFlow(new Box(), column).state.layout.rowTracks).toBeUndefined();
 });
 
@@ -115,7 +119,11 @@ async function designRects(flow: FlowProps, kids = children, boxModes = FIXED) {
 
 for (const direction of ["grid", "column", "row"] as const) {
   test(`a bordered ${direction} Box lays its children out the same in the designer and the run window`, async () => {
-    const flow = flowOf(direction, { gridColumns: 2, gap: 4, padding: 6, items: "stretch" });
+    const flow = flowOf(
+      direction,
+      { gridColumns: 2, gap: 4, padding: 6, items: "stretch" },
+      BOX_FLOW,
+    );
     const run = runRects(flow);
     // Inside the 1px border and the padding.
     expect(run[1]).toMatchObject({ x: 17, y: 17 });
@@ -127,7 +135,11 @@ test("a bordered Box that Hugs is as big in the designer as in the run window", 
   const fixed = children.map((c) => ({ ...c, modes: FIXED }));
   const hug: ControlModes = { width: "hug", height: "hug" };
   for (const direction of ["grid", "column", "row"] as const) {
-    const flow = flowOf(direction, { gridColumns: 2, gap: 4, padding: 6, items: "start" });
+    const flow = flowOf(
+      direction,
+      { gridColumns: 2, gap: 4, padding: 6, items: "start" },
+      BOX_FLOW,
+    );
     const run = runRects(flow, fixed, hug);
     expect(await designRects(flow, fixed, hug)).toEqual(run);
   }

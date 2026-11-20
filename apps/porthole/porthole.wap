@@ -52,19 +52,22 @@ forms:
           widthSizing: fill
           heightSizing: fill
       - id: c_hosts
-        type: Repeater
+        type: ListView
         name: hosts
         parent: c_dock
         slot: Desktops
         width: 200
         height: 370
         handlers:
-          ItemActivate: desktopOpened
+          ItemDoubleClick: desktopOpened
         binds:
           items: desktops
+          selected:
+            formula: picked
+            twoWay: true
         props:
           empty: No desktops available
-          rowsSelectable: true
+          bordered: false
           widthSizing: fill
           heightSizing: fill
       - id: c_hostName
@@ -146,6 +149,11 @@ forms:
         name: desktops
         type: List(of RemoteDesktopHostItem)
         value: "[]"
+      - id: t_picked
+        kind: Signal
+        name: picked
+        type: RemoteDesktopHostItem or Null
+        value: "null"
       - id: t_tabs
         kind: Signal
         name: tabs
@@ -213,13 +221,13 @@ forms:
     code: |
       import "gui/commands" for CommandRunEvent
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
-      import "gui/lists" for Repeater, RepeaterItemActivateEvent
+      import "gui/lists" for ListView, ListViewItemDoubleClickEvent
       import "gui/tools" for DocumentLayout, DocumentLayoutActivateEvent, DocumentLayoutCloseEvent, DocumentLayoutPaneNeededEvent
       import "net/remote-desktop-client" for RemoteDesktopClient, RemoteDesktopDiscovery, RemoteDesktopDiscoveryHostsEvent, RemoteDesktopHostItem
       import "system/program" for Program, UrlEvent
 
       // The window: desktops is a cell of the desktops YoreNet finds, shown by the
-      // Repeater in the Desktops panel; tabs and active are cells the document
+      // ListView in the Desktops panel (picked is the one it has picked); tabs and active are cells the document
       // area, the status bar and the toolbar follow. Each tab is a DesktopTab whose
       // status, frame, control and fit are cells, so the commands' rows and the
       // status text are formulas. Only the handlers are code.
@@ -281,8 +289,9 @@ forms:
           var tab = active.value
           if (tab != null) tab.viewer.disconnect()
         }
-        desktopOpened(e as RepeaterItemActivateEvent(of Repeater)) {
-          openAddress_(desktops.value[e.index].key)
+        desktopOpened(e as ListViewItemDoubleClickEvent(of ListView)) {
+          var host = picked.value
+          if (host != null) openAddress_(host.key)
         }
         documentActivated(e as DocumentLayoutActivateEvent(of DocumentLayout)) {
           active.set(_tabs[e.id])

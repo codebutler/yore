@@ -12,17 +12,36 @@ import { defined as checkedInvariant } from "../invariants.ts";
 // Nothing else decides a module: no tag, no table. Moving a TypeScript file
 // moves its Wren classes with it.
 //
+// One exception: an app's own service. `apps/<id>/wren.ts` is the module
+// `<id>` (`apps/atlas/wren.ts` → `import "atlas" for Atlas`), generated into
+// `sdk/wren/generated/apps/<id>/`. No other file under `apps/` names a module.
+//
 // The module's service class is named after the file the same way (below):
 // `sdk/system/files.ts` → `Files`. `@wren-service <Name>` overrides it,
 // the naming exception for a file whose basename is not the class's name.
 //
 // Pure: used by the generator (sdk/wren/gen/) and its tests.
 
+/** An app's service file, `apps/<id>/wren.ts`. */
+const APP_SERVICE = /^apps\/([a-z0-9][a-z0-9-]*)\/wren\.tsx?$/;
+
+const normalized = (tsPath: string) => tsPath.replaceAll("\\", "/").replace(/^\.\//, "");
+
+/** The app id whose Wren service `tsPath` is (`apps/atlas/wren.ts` → "atlas"),
+ *  or null for any other file. */
+export function appOfServiceFile(tsPath: string): string | null {
+  return APP_SERVICE.exec(normalized(tsPath))?.[1] ?? null;
+}
+
 /** The Wren module a TypeScript module's classes are imported from. */
 export function wrenModulePath(tsPath: string): string {
-  const path = tsPath
-    .replaceAll("\\", "/")
-    .replace(/^\.\//, "")
+  const app = appOfServiceFile(tsPath);
+  if (app) return app;
+  if (normalized(tsPath).startsWith("apps/"))
+    throw new Error(
+      `${tsPath}: an app's Wren classes are declared in its service file, apps/<id>/wren.ts.`,
+    );
+  const path = normalized(tsPath)
     .replace(/\.(ts|tsx|js|mjs)$/, "")
     .replace(/^sdk\//, "");
   const module = path.replace(/\/index$/, "");

@@ -48,6 +48,10 @@ export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => 
       drag: async (a, _c) => {
         await o.drag(a.from, a.to);
       },
+      nextDialog: (a, _c) => {
+        const r = o.nextDialog(a.form);
+        return wrapTestDialog.wrap(r);
+      },
       pointer: async (a, _c) => {
         await o.pointer(a.name, a.phase, a.x, a.y, opt(a.button));
       },
@@ -127,6 +131,24 @@ export const membersTestApp = (o: M.TestApp): ClassImpl<typeof D.TestApp> => {
   };
 };
 export const wrapTestApp = handleClass(D.TestApp, M.TestApp, membersTestApp);
+export const membersTestDialog = (o: M.TestDialog): ClassImpl<typeof D.TestDialog> => {
+  return {
+    props: {},
+    methods: {
+      type: (a, _c) => {
+        o.type(a.name, a.text);
+      },
+      click: (a, _c) => {
+        o.click(a.name);
+      },
+      press: (a, _c) => {
+        o.press(a.key);
+      },
+    },
+    events: {},
+  };
+};
+export const wrapTestDialog = handleClass(D.TestDialog, M.TestDialog, membersTestDialog);
 export const membersFakeFiles = (o: M.FakeFiles): ClassImpl<typeof D.FakeFiles> => {
   return {
     props: {},
@@ -358,6 +380,7 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.SnapshotMatch, {}),
   constructorsOf(D.TestApp, {}),
+  constructorsOf(D.TestDialog, {}),
   implement(D.Fake, {
     statics: {},
     staticProps: {

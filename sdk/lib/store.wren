@@ -150,6 +150,8 @@ class StoreHistory {
 }
 
 // A live view of some of a Store's records: what `where` and `sortBy` give.
+// Its rows are its `items` (#items: a Repeater's Items reads them).
+#items = "items"
 class Query(of T) {
   construct new_(source, label) {
     _items = Signal.computed(source, label)
@@ -185,6 +187,44 @@ class Query(of T) {
   toString as String { "Query(%(_items.value.count) items)" }
 }
 
+// In Wrench a Store is a component-tray kind (the #tray attributes, read by
+// the bindings build): its rows are its `items`, a connect drag offers its
+// live members, its default data is edited with the record-data editor, and
+// a form's first Store's history is its window's.
+#tray(
+  label = "Store",
+  icon = "archive",
+  description = "The form's records, kept live: a list of one of the project's Records that a Repeater's Items, a count label and a selection follow, saved to a file, with undo in the window's History.",
+  make = "tray_"
+)
+#trayRow(
+  key = "of",
+  label = "Of",
+  role = "record",
+  description = "The Record it holds (Todo): one of the project's Records."
+)
+#trayRow(
+  key = "persist",
+  label = "Persist",
+  kind = "path",
+  description = "The file it keeps its records in, as a JSON list (/Home/Documents/Todos.json); empty: kept in memory for the run only."
+)
+#trayRow(
+  key = "share",
+  label = "Share",
+  role = "component",
+  description = "A Share component of this form (its name) to mirror the records through, so everyone in its session holds them: the list is named after this Store. Empty: not shared."
+)
+#trayEvent(name = "Ready", description = "The Store has read its file (or has no file) and can be changed.")
+#trayEvent(name = "Failed", sample = "String", description = "The Store could not read its file; e is why.")
+// Its pending save written, its file watch let go.
+#trayDispose = "dispose"
+// Its default data, edited with Wrench's record-data editor, is kept in its
+// "initial" prop: tray_ reads rows["initial"].
+#trayEditor(id = "record-data", data = "initial")
+#trayHistory = "history"
+#connect(items, count, selection, state, valid)
+#items = "items"
 class Store(of T) {
   // A Store of records of `type`: `Store.new(Todo)` holds Todo records.
   // The class is what `persist` and a shared list rebuild records with
@@ -422,6 +462,30 @@ class Store(of T) {
     }
   }
   toString as String { "Store(%(_items.value.count) items)" }
+
+  // A tray Store (#tray's make): a Store of its Of row's Record, starting
+  // from its default data (the "initial" prop #trayEditor declares: a JSON
+  // list of records the record-data editor keeps), kept in its Persist
+  // file and shared through the Share component its Share row names.
+  static tray_(rows) {
+    var name = rows["name"]
+    if (rows["of"] == null) Fiber.abort("%(name): a Store needs one of the project's Records in its Of row.")
+    var initial = []
+    if (rows["initial"] is String) {
+      var fiber = Fiber.new { JSON.parse(rows["initial"]) }
+      var data = fiber.try()
+      if (fiber.error != null || !(data is List) || data.any {|row| !(row is Map) }) {
+        Fiber.abort("%(name): default data must be a list of records.")
+      }
+      initial = data
+    }
+    var store = Store.new(rows["of"])
+    if (!initial.isEmpty) store.seed(initial)
+    var path = rows["persist"] is String ? rows["persist"].trim() : ""
+    if (path != "") store.persist(path)
+    if (rows["share"] != null) store.share(rows["share"], name)
+    return store
+  }
 
   // ── Private ──────────────────────────────────────────────────────────
 

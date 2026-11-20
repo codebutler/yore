@@ -1,5 +1,6 @@
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { ownerDbg, ownerDebugEnabled } from "../tab-routing-debug.ts";
+import { flagLog } from "../perf-debug.ts";
 import type { TextCaretStyle } from "./text-caret.ts";
 import {
   installSkiaPerformance,
@@ -5638,24 +5639,36 @@ export class SkiaTree {
       const target = this.projectedRect(id, parent),
         viewport = this.scrollMetrics(parent);
       const offset = this.scrollOffsets.get(parent) ?? { left: 0, top: 0 };
+      // A reveal stops where the browser's does: its furthest scroll is in
+      // whole pixels (scrollHeight less clientHeight), so a row revealed at
+      // the end of a 150.8px client box over 242px lands at 91, not 91.2,
+      // as the DOM renderer and a windowed list's own reveal put it.
+      const furthest = (extent: number, size: number) =>
+        Math.max(0, Math.round(extent) - Math.round(size));
       this.scrollTo(
         parent,
-        offset.left +
-          scrollAlignmentDelta(
-            target.left,
-            target.right,
-            viewport.left,
-            viewport.left + viewport.width,
-            "nearest",
-          ),
-        offset.top +
-          scrollAlignmentDelta(
-            target.top,
-            target.bottom,
-            viewport.top,
-            viewport.top + viewport.height,
-            block,
-          ),
+        Math.min(
+          offset.left +
+            scrollAlignmentDelta(
+              target.left,
+              target.right,
+              viewport.left,
+              viewport.left + viewport.width,
+              "nearest",
+            ),
+          furthest(viewport.scrollWidth, viewport.width),
+        ),
+        Math.min(
+          offset.top +
+            scrollAlignmentDelta(
+              target.top,
+              target.bottom,
+              viewport.top,
+              viewport.top + viewport.height,
+              block,
+            ),
+          furthest(viewport.scrollHeight, viewport.height),
+        ),
       );
     }
   }
@@ -9340,6 +9353,8 @@ export class SkiaWidgetRenderer
             value: Number(node.state.control.value),
           },
           node.state.control.orientation,
+          node.state.control.scale,
+          node.state.control.marks,
         );
         const point = this.#sliderPoint(tree, id, observation);
         if (
@@ -10040,6 +10055,8 @@ export class SkiaWidgetRenderer
         value: Number(control.value),
       },
       control.orientation,
+      control.scale,
+      control.marks,
     );
     return {
       fraction,
@@ -12115,6 +12132,25 @@ export class SkiaWidgetRenderer
     if (input.type === "text" && input.source === "paste")
       input = { ...input, text: preparePastedText(input.text) };
     const target = this.#focusedEditor();
+    // localStorage["yore.codeEditor.inputDebug"]="1": where each text input
+    // goes (`[code-editor-input]`), and the focus it found.
+    if (input.type === "text" || input.type === "focus")
+      flagLog(
+        "yore.codeEditor.inputDebug",
+        "code-editor-input",
+        "input",
+        input.type === "text" ? JSON.stringify(input.text) : `focus=${String(input.focused)}`,
+        "editor",
+        target ? target.id : null,
+        "focus",
+        [...this.#trees.values()]
+          .flatMap((t) =>
+            !t.stopped && t.focus !== null && t.scene.has(t.focus)
+              ? [`${String(t.focus)}:${t.scene.get(t.focus).kind}${t.active ? "*" : ""}`]
+              : [],
+          )
+          .join(" "),
+      );
     if (target) {
       target.editor.apply(input);
       return true;

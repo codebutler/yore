@@ -67,6 +67,21 @@ long-hold heavy jobs can never block the PR path:
 (`namespace-profile-xl` — 32 / 64 — exists as headroom for a future very heavy
 build; nothing routes to it yet.)
 
+**The lima pool has two kinds of runner (2026-11-18).** The `gha` VM
+(8 CPUs, 14 GiB) runs `/usr/local/bin/gha-scheduler`, configured in
+`/etc/gha-runners/env`: at most `MAX_RUNNERS=2` **general** runners and, in a
+separate pool, at most `MAX_HEAVY=1` **heavy** runner. A job whose `runs-on`
+includes `heavy` gets only a heavy runner, so a multi-hour disc build or
+crawl never holds a slot the PR checks need. (A general job may still take an
+idle heavy runner.) Before this, `MAX_RUNNERS=1` let one Omnia rebuild queue
+every PR's checks for hours. **Any job that can run longer than ~15 minutes
+goes on `[self-hosted, linux, ARM64, lima, heavy]`**: today the disc
+workflows (`omnia-disc`, `atlas-*-disc`, `gecko-disc`,
+`machines-tools-discs`, `mirror-winxp-disc`) and `busybox-rebuild`. Each
+runner container keeps `RUNNER_MEMORY=4500m`, so three at once fit in the
+VM. The scheduler's source of record is that file in the VM (a copy sits
+at `/opt/gha-runners/build/gha-scheduler.py`); it is not in this repo.
+
 **Correction (measured 2026-09-24, #1098):** `ci.yml`'s check job now runs
 on the self-hosted lima pool (`runs-on: [self-hosted, linux, ARM64,
 lima]`), not Namespace. The `xs` in `check (checks, xs)` is only a name.
@@ -139,17 +154,44 @@ Pinned to Node 22 (have ambient-node `run:` steps):
 - `deploy-preview-worker.yml` — `bunx wrangler deploy`
 - `gecko-disc.yml`, `gecko-promote.yml` — provenance validation, candidate packaging, and serialized promotion/rollback
 - `omnia-disc.yml` — `bunx wrangler r2 object put` + several `node -e` steps
-- `atlas-data-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step
+- `atlas-data-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step.
+  Manual only (`workflow_dispatch`, no `push:`), like `atlas-vintage-disc.yml`:
+  a publish changes every user's install and needs Eric's go-ahead at the time
 - `atlas-terrain-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step
   (builds tippecanoe from source — not in apt; worldwide NE-10m terrain disc)
 - `atlas-hydro-disc.yml` — `node -e` pointer step (uploads via rclone, not wrangler —
   national NHD can exceed the 300 MiB single-file cap; builds tippecanoe from source)
 - `machines-tools-discs.yml` — `node -e` version-resolve + pointer steps (mirrors
   virtio-win + spice-guest-tools into R2; uploads via rclone, not wrangler)
-- `atlas-vintage-disc.yml` — `node -e` pointer step (per-year matrix). Uploads via
-  rclone now, NOT wrangler — the national disc is multi-GB and `wrangler r2 object
-  put` caps single files at 300 MiB; rclone's S3 multipart carries any size (same
-  R2 secrets as preview-base-sync). The Node pin remains for the `node -e` step.
+- `atlas-vintage-disc.yml` — `node -e` pointer step (per-year matrix built
+  from `inputs.year`, so unselected years never take a runner; a job-level
+  `if:` cannot read `matrix`, and a workflow that tries fails to load). Uploads via rclone, not wrangler: the national disc is multi-GB and
+  `wrangler r2 object put` caps single files at 300 MiB; rclone's S3 multipart
+  carries any size (same R2 S3 keys as preview-base-sync). The Node pin remains for
+  the `node -e` step.
+  Manual only (`workflow_dispatch`): a merge to `main` never republishes it.
+  Input `year` is one of 1992, 1999, 2000, 2002, 2003, 2005, 2006 or `all`
+  (all seven, one at a time: `max-parallel: 1`). Input `source` (default
+  `uchicago`, or `census`) is passed to the build as `--source`: the UChicago
+  R2 copy of the Census archive is read first; a state listing or file it
+  fails after its retries comes from Census (a file then from the Wayback
+  Machine), and after 3 such failures in a row the rest of the run reads
+  Census (`<iso>.json`'s `sources` counts each file). 1999–2005 memory
+  in the 4,500 MiB container is unmeasured.
+  Inputs `states` (default `all`) and `publish` (default `false`): without
+  `publish`, the channel-version, rclone-install, oracle and R2-upload steps
+  are skipped and the run only builds and prints the disc's sizes. With
+  `publish` and `source: uchicago`, a step before any upload runs
+  `tiger/build-oracle.mjs` over the build's `<iso>.sources.json`: a sample of
+  its UChicago archives (Middlesex CT first, the rest spread across states)
+  is compared with Census by sha256, and a disagreement or no sample checked
+  fails the job. `inputs.*` reach `run:` lines only through `env:`. No GDAL.
+  Input `format` (default `street`, or `pmtiles`) is passed to the build as
+  `--format` through `env:`: `street` is the compact layout with no tippecanoe
+  (streets.bin, graph.bin v3, lines.bin, v3 address; CT 1992 is 3.9 MB vs
+  21.8 MB as pmtiles, aimed at a 650 MiB CD per year); `pmtiles` is the legacy
+  layout installed discs still read, and only then is tippecanoe built from
+  source at the `scripts/atlas/tippecanoe.ref` pin.
 
 No pin needed (no ambient-node step):
 - `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test;
@@ -303,7 +345,7 @@ a tool to an `apt-get install` line, confirm jammy actually ships it — a newer
 local Ubuntu having the package proves nothing. **`tippecanoe` is NOT in apt at
 all** (no official deb/PPA; Mapbox/Felt ship it source-only), so `apt-get install
 tippecanoe` fails with `E: Unable to locate package tippecanoe`. `atlas-vintage-disc.yml`
-builds it from source instead (`git clone felt/tippecanoe && make && make install`,
+builds it from source instead, for its `pmtiles` format only (`git clone felt/tippecanoe && make && make install`,
 deps `build-essential libsqlite3-dev zlib1g-dev`). Apt-shipped tools used elsewhere
 (`gdal-bin`, `xorriso`, `unzip`) are fine on jammy.
 

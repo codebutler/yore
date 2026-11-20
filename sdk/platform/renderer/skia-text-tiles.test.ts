@@ -456,3 +456,134 @@ test("owner closure, edits and width changes send explicit worker drops", async 
     surface.dispose();
   }
 });
+
+test("icons replay under the tile image, so a badge's label in the image stays on its glyph", async () => {
+  const f = fixture();
+  const draw = () => {
+    f.canvas.clear(kit.WHITE);
+    f.tiles.beginFrame();
+    f.tiles.draw(
+      f.canvas,
+      input,
+      0,
+      0,
+      metrics,
+      null,
+      {
+        color: () => kit.BLUE,
+        icon: (_name, rect) => {
+          const blue = new kit.Paint();
+          blue.setColor(kit.BLUE);
+          f.canvas.drawRect(kit.XYWHRect(rect.left, rect.top, rect.width, rect.height), blue);
+          blue.delete();
+        },
+      },
+      f.owner,
+    );
+  };
+  try {
+    draw();
+    await Bun.sleep(0);
+    const ready: TextRasterResult = {
+      ...result(),
+      icons: [
+        {
+          name: "shield-us",
+          rect: { left: 0, top: 0, width: 16, height: 16 },
+          color: [0, 0, 1, 1],
+          badge: true,
+        },
+      ],
+    };
+    // The image is opaque red where the label would be: the top-left 8×8.
+    for (let y = 0; y < 8; y++)
+      for (let x = 0; x < 8; x++) {
+        const i = (y * 512 + x) * 4;
+        ready.pixels[i] = 255;
+        ready.pixels[i + 3] = 255;
+      }
+    requireFixture(f.pending.shift(), "expected f.pending.shift()")(ready);
+    await Bun.sleep(0);
+    draw();
+    const at = (x: number, y: number) => {
+      const p = f.canvas.readPixels(x, y, {
+        width: 1,
+        height: 1,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }) as Uint8Array;
+      return [p[0], p[1], p[2]];
+    };
+    // The image (the label) is over the icon; the icon shows beside it.
+    expect(at(2, 2)).toEqual([255, 0, 0]);
+    expect(at(12, 12)).toEqual([0, 0, 255]);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("a plain icon still draws over the tile image (a highlight or chip under it)", async () => {
+  const f = fixture();
+  const draw = () => {
+    f.canvas.clear(kit.WHITE);
+    f.tiles.beginFrame();
+    f.tiles.draw(
+      f.canvas,
+      input,
+      0,
+      0,
+      metrics,
+      null,
+      {
+        color: () => kit.BLUE,
+        icon: (_name, rect) => {
+          const blue = new kit.Paint();
+          blue.setColor(kit.BLUE);
+          f.canvas.drawRect(kit.XYWHRect(rect.left, rect.top, rect.width, rect.height), blue);
+          blue.delete();
+        },
+      },
+      f.owner,
+    );
+  };
+  try {
+    draw();
+    await Bun.sleep(0);
+    const ready: TextRasterResult = {
+      ...result(),
+      icons: [
+        {
+          name: "shield-us",
+          rect: { left: 0, top: 0, width: 16, height: 16 },
+          color: [0, 0, 1, 1],
+        },
+      ],
+    };
+    // The image is opaque red where the label would be: the top-left 8×8.
+    for (let y = 0; y < 8; y++)
+      for (let x = 0; x < 8; x++) {
+        const i = (y * 512 + x) * 4;
+        ready.pixels[i] = 255;
+        ready.pixels[i + 3] = 255;
+      }
+    requireFixture(f.pending.shift(), "expected f.pending.shift()")(ready);
+    await Bun.sleep(0);
+    draw();
+    const at = (x: number, y: number) => {
+      const p = f.canvas.readPixels(x, y, {
+        width: 1,
+        height: 1,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }) as Uint8Array;
+      return [p[0], p[1], p[2]];
+    };
+    // The icon is over the image: the opaque red under it never covers it.
+    expect(at(2, 2)).toEqual([0, 0, 255]);
+    expect(at(12, 12)).toEqual([0, 0, 255]);
+  } finally {
+    f.dispose();
+  }
+});

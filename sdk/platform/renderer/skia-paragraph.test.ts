@@ -16,7 +16,7 @@ import type {
 } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { SkiaParagraphText, type ParagraphRangeState } from "./skia-paragraph.ts";
 import { SkiaEditorParagraphs } from "./skia-editor-paragraphs.ts";
-import { SkiaRichParagraph } from "./skia-rich-paragraph.ts";
+import { SkiaRichParagraph, SkiaRichParagraphCache } from "./skia-rich-paragraph.ts";
 import { SkiaRichDocument } from "./skia-rich-document.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
 import { singleFaceFontAssets } from "../font-assets.ts";
@@ -1764,6 +1764,56 @@ test("rich document tree geometry preserves empty blocks and selection direction
     expect(text.resourceCount).toBe(0);
   } finally {
     text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("rich paragraph cache shares leases for equivalent shaping defaults", async () => {
+  const { fonts, text } = makeText();
+  const cache = new SkiaRichParagraphCache();
+  const host = { editingLayoutAsync: text.editingLayoutAsync.bind(text) };
+  const style = { family: "ui", size: 20 };
+  const signal = new AbortController().signal;
+  const resources: SkiaRichParagraph[] = [];
+  try {
+    const first = await cache.prepare(host, "  foo", style, 100, kit.BLACK, [], null, signal);
+    resources.push(first);
+    const same = await cache.prepare(
+      host,
+      "  foo",
+      style,
+      100,
+      kit.BLACK,
+      [],
+      null,
+      signal,
+      "normal",
+      [],
+      [],
+      [],
+      [],
+    );
+    resources.push(same);
+    const preserved = await cache.prepare(
+      host,
+      "  foo",
+      style,
+      100,
+      kit.BLACK,
+      [],
+      null,
+      signal,
+      "pre-wrap",
+    );
+    resources.push(preserved);
+    expect(same).toBe(first);
+    expect(preserved).not.toBe(first);
+    expect(preserved.offsets.text).not.toBe(first.offsets.text);
+    cache.dispose();
+    expect(same.caret(2).height).toBeGreaterThan(0);
+  } finally {
+    for (const paragraph of resources) paragraph.dispose();
+    cache.dispose();
     fonts.dispose();
   }
 });

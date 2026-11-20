@@ -887,17 +887,22 @@ export class TigerDiscBuild {
       } finally {
         src.close();
       }
-      memProbe("graph built");
       this.#drop(join(this.#work, "graph-lines.bin"));
+      // Each graph step's garbage goes before the next step makes its own
+      // (Bun collects lazily; the national 1992 graph steps peaked together).
+      collectGarbage();
+      memProbe("graph built");
       const graph = { ...built.graph, memberReversed: built.memberReversed };
       // graph3 keeps edges in index order (never swapped), so edge e's line
       // here is edge e's in graph.bin.
       const line = geomLines(built.graph, built.geom);
       const graphBin = this.clock.time("graph encode", () => encodeGraph3(graph, deflateRaw9));
       writeFileSync(join(disc, "routing", "graph.bin"), graphBin);
+      collectGarbage();
       memProbe("graph.bin encoded");
       const linesBin = this.clock.time("lines encode", () => encodeLines(graph, line, deflateRaw9));
       writeFileSync(join(disc, "routing", "lines.bin"), linesBin);
+      collectGarbage();
       memProbe("lines.bin encoded");
       log(
         `graph: ${String(built.stats.nodes)} nodes, ${String(built.stats.edges)} edges from ${String(built.stats.chains)} chains; rss ${String(Math.round(sampleRss() / 1048576))} MB`,

@@ -1,6 +1,7 @@
 import { promiseFrom } from "../../../std/promise.ts";
 import { fixturePromise } from "../../../std/testing/promise.ts";
-import { test, expect } from "bun:test";
+import { test, expect, spyOn } from "bun:test";
+import { bindStorageHost, type KeyValueStorage } from "../../../platform/storage-host.ts";
 import {
   downloadStream,
   CancelError,
@@ -601,20 +602,26 @@ test("installAppCore: a picked component's throwing preflight vetoes before ANY 
 
 test("installDebug traces each phase only while its flag is set", async () => {
   const store = new Map<string, string>();
-  const g = globalThis as { localStorage?: Pick<Storage, "getItem"> };
-  const had = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    value: { getItem: (k: string) => store.get(k) ?? null },
-  });
-  const lines: string[] = [];
-  const debug = console.debug;
-  console.debug = (...args: unknown[]) => {
-    lines.push(args.map(String).join(" "));
+  const local: KeyValueStorage = {
+    get: (key) => store.get(key) ?? null,
+    set: (key, value) => {
+      store.set(key, value);
+    },
+    delete: (key) => {
+      store.delete(key);
+    },
+    clear: () => {
+      store.clear();
+    },
+    entries: () => [...store],
   };
+  const release = bindStorageHost({ local, session: local, onLocalChange: () => () => {} });
+  const lines: string[] = [];
+  const debug = spyOn(console, "debug").mockImplementation((...args: unknown[]) => {
+    lines.push(args.map(String).join(" "));
+  });
   const settle = () => new Promise((r) => setTimeout(r, 20));
   try {
-    expect(g.localStorage).toBeDefined();
     await installCore(ENTRY, baseDeps());
     await settle();
     expect(lines).toEqual([]);
@@ -622,8 +629,8 @@ test("installDebug traces each phase only while its flag is set", async () => {
     store.set("yore.packages.installDebug", "1");
     await installCore(ENTRY, baseDeps());
     await settle();
-    const phases = lines.map((l) => l.replace(/^\[packages-install\] sample \+\d+ms /, ""));
     expect(lines.every((l) => l.startsWith("[packages-install] sample +"))).toBe(true);
+    const phases = lines.map((l) => l.replace(/^\[packages-install\] sample \+\d+ms /, ""));
     expect(phases.map((p) => p.split(" ")[0])).toEqual([
       "install",
       "downloaded",
@@ -639,8 +646,7 @@ test("installDebug traces each phase only while its flag is set", async () => {
     await settle();
     expect(lines.at(-1)).toContain("failed: Error: Checksum mismatch");
   } finally {
-    console.debug = debug;
-    if (had) Object.defineProperty(globalThis, "localStorage", had);
-    else delete g.localStorage;
+    debug.mockRestore();
+    release();
   }
 });

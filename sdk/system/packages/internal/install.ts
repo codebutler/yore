@@ -6,6 +6,7 @@
 // wires the real VFS / iso-mount / installer-app deps via dynamic import.
 
 import { promiseFrom } from "../../../std/promise.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
 import type * as VfsModule from "../../files.ts";
 import type { PackageEntry } from "./registry.ts";
 
@@ -82,13 +83,15 @@ const DISCS_DIR = "/Home/Library/Discs";
 const DEBUG_KEY = "yore.packages.installDebug";
 const DEBUG_PROGRESS_STEP = 32 * 1024 * 1024;
 
-/** Whether install tracing is on (never throws: headless has no localStorage). */
-export function installDebugOn(): boolean {
-  try {
-    return globalThis.localStorage?.getItem(DEBUG_KEY) === "1";
-  } catch {
-    return false;
-  }
+/** Whether install tracing is on (headless, with no localStorage, it is off). */
+function installDebugOn(): boolean {
+  return readLocalStorage(DEBUG_KEY) === "1";
+}
+
+/** The browser's storage manager, read without the DOM types (a debug read only). */
+interface OriginStorage {
+  estimate?: () => Promise<{ usage?: number; quota?: number }>;
+  persisted?: () => Promise<boolean>;
 }
 
 const MB = (n: number | undefined): string => (n === undefined ? "?" : `${(n / 1e6).toFixed(1)}MB`);
@@ -102,7 +105,7 @@ async function resourceNote(): Promise<string> {
       | undefined
   )?.memory;
   if (mem) parts.push(`heap ${MB(mem.usedJSHeapSize)}/${MB(mem.jsHeapSizeLimit)}`);
-  const storage = (globalThis.navigator as { storage?: StorageManager } | undefined)?.storage;
+  const storage = (globalThis.navigator as { storage?: OriginStorage } | undefined)?.storage;
   try {
     if (storage?.estimate) {
       const est = await storage.estimate();

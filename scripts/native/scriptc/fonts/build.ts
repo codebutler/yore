@@ -13,10 +13,11 @@ const root = fileURLToPath(new URL("../../../../", import.meta.url));
 const assembly = [".section __TEXT,__const"];
 const declarations = [];
 const faces = [];
-for (const [index, path] of coreFontFilePaths().entries()) {
+const paths = new Set([...coreFontFilePaths(), ...process.argv.slice(3)]);
+for (const [index, path] of Array.from(paths).entries()) {
   const source = resolve(root, path);
   const size = statSync(source).size;
-  if (size < 1 || size > 0x7fffffff) throw new Error(`Unsupported font size: ${path}`);
+  if (size < 1 || size > 0x7fffffff) throw new Error(`Unsupported asset size: ${path}`);
   const symbol = `calc_face_${String(index)}`;
   assembly.push(`.globl _${symbol}`, `_${symbol}:`, `.incbin ${JSON.stringify(source)}`);
   declarations.push(`extern const uint8_t ${symbol}[];`);

@@ -7,6 +7,7 @@ import {
   encodeHistory,
   HISTORY_HEADER_BYTES,
   HISTORY_LAYERS,
+  HISTORY_DECODE_CONCURRENCY,
   HISTORY_LEVELS,
   historyPlan,
   historyState,
@@ -195,6 +196,94 @@ describe("encodeHistory / openHistory", () => {
       /outside/,
     );
     bad({ layer: "road" as HistoryLayer }, /layer road/);
+    bad({ until: 1828 }, /history\.bin: feature 0: until 1828 is not after from 1828/);
+    bad({ until: 1800 }, /history\.bin: feature 0: until 1800 is not after from 1828/);
+    bad({ building: 1828 }, /history\.bin: feature 0: building 1828 is not before from 1828/);
+    bad({ building: 1830 }, /history\.bin: feature 0: building 1830 is not before from 1828/);
+  });
+
+  test("the encoder keeps an undated line with an end, and a begun-and-abandoned one", async () => {
+    const ended: HistoryFeature = { ...canal, from: null, until: 1848 };
+    const abandoned: HistoryFeature = { ...interstate, from: NEVER, building: 1961, until: 1970 };
+    const reader = await openHistory(blobOf(encodeHistory([ended, abandoned], deflate)));
+    const got = await reader.inBox(WORLD, 0, ALL);
+    expect(got.map((b) => [b.layer, b.from[0], b.until[0], b.building[0]])).toEqual([
+      ["canal", 0, 1848, 0],
+      ["interstate", NEVER, 1970, 1961],
+    ]);
+  });
+
+  test("inBox returns one batch per layer in the order asked, not HISTORY_LAYERS order", async () => {
+    const rail: HistoryFeature = { ...canal, layer: "rail", from: 1840, until: null };
+    const reader = await openHistory(
+      blobOf(encodeHistory([undated, canal, interstate, rail], deflate)),
+    );
+    const order = async (layers: HistoryLayer[]) =>
+      (await reader.inBox(WORLD, 1, layers)).map((b) => b.layer);
+    expect(await order(["interstate", "rail", "steamboat", "canal"])).toEqual([
+      "interstate",
+      "rail",
+      "steamboat",
+      "canal",
+    ]);
+    // Empty layers are left out; a layer asked twice is one batch, at its first place.
+    expect(await order(["county", "canal", "interstate", "canal"])).toEqual([
+      "canal",
+      "interstate",
+    ]);
+  });
+});
+
+describe("inBox cell reads", () => {
+  // One feature per 1° cell, 40 cells across the country.
+  const many: HistoryFeature[] = Array.from({ length: 40 }, (_, i) => ({
+    layer: "rail",
+    from: 1850 + i,
+    until: null,
+    building: null,
+    line: [
+      [-110_000_000 + i * 1_000_000 + 200_000, 40_200_000],
+      [-110_000_000 + i * 1_000_000 + 700_000, 40_700_000],
+    ],
+  }));
+
+  /** A Blob whose range reads resolve a turn later, counting the most in flight. */
+  function countingBlob(bytes: Uint8Array): { blob: Blob; peak: () => number } {
+    const inner = blobOf(bytes);
+    let now = 0;
+    let peak = 0;
+    const blob = {
+      size: inner.size,
+      slice: (a?: number, b?: number) => ({
+        arrayBuffer: async () => {
+          now++;
+          peak = Math.max(peak, now);
+          await new Promise((r) => setTimeout(r, 1));
+          const buf = await inner.slice(a, b).arrayBuffer();
+          now--;
+          return buf;
+        },
+      }),
+    };
+    return { blob: blob as unknown as Blob, peak: () => peak };
+  }
+
+  test(`at most ${String(HISTORY_DECODE_CONCURRENCY)} cells are read at once`, async () => {
+    const { blob, peak } = countingBlob(encodeHistory(many, deflate));
+    const reader = await openHistory(blob);
+    const [rail] = await reader.inBox(WORLD, 0, ["rail"]);
+    expect(rail?.from.length).toBe(40);
+    expect(reader.cellsDecoded()).toBe(40);
+    expect(peak()).toBe(HISTORY_DECODE_CONCURRENCY);
+  });
+
+  test("a cache smaller than the view still returns every cell's lines", async () => {
+    const reader = await openHistory(blobOf(encodeHistory(many, deflate)), { cacheCells: 2 });
+    const [rail] = await reader.inBox(WORLD, 2, ["rail"]);
+    expect(Array.from(rail?.from ?? [])).toEqual(many.map((f) => f.from));
+    // The cache kept only the last two: a second view decodes the rest again.
+    await reader.inBox(WORLD, 2, ["rail"]);
+    expect(reader.cellsDecoded()).toBeGreaterThan(40);
   });
 });
 
@@ -273,6 +362,22 @@ describe("historyState", () => {
     ["undated", 1790, historyState(0, 0, 0, 1790), "open"],
   ])("%s in %d", (_f, _y, got, want) => {
     expect(got).toBe(want as ReturnType<typeof historyState>);
+  });
+
+  test("an undated line with an end is open until it, then gone", () => {
+    expect(historyState(0, 1848, 0, 1790)).toBe("open");
+    expect(historyState(0, 1848, 0, 1847)).toBe("open");
+    expect(historyState(0, 1848, 0, 1848)).toBeNull();
+  });
+
+  test("building after from never shows building", () => {
+    expect(historyState(1965, 0, 1970, 1964)).toBeNull();
+    expect(historyState(1965, 0, 1970, 1966)).toBe("open");
+  });
+
+  test("begun and abandoned: building until the end", () => {
+    expect(historyState(NEVER, 1970, 1961, 1969)).toBe("building");
+    expect(historyState(NEVER, 1970, 1961, 1970)).toBeNull();
   });
 
   test("building stops at until", () => {

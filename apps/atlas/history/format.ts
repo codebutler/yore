@@ -5,16 +5,19 @@
 
 import { atIndex } from "../must.ts";
 import {
-  ByteReader,
   ByteWriter,
+  getU64,
   inflateNamed,
+  levelPoints,
+  parseNamed,
+  putU64,
   readRange,
   readStreetHeader,
   writeStreetHeader,
+  type ByteReader,
   type Deflate,
 } from "../tiger/codec.ts";
 import { promiseLru } from "../tiger/promise-lru.ts";
-import { douglasPeucker } from "../tiger/simplify.ts";
 
 export type HistoryLayer = "rail" | "canal" | "steamboat" | "county" | "interstate";
 /** That order is the layer byte, 0..4, in history.bin. */
@@ -123,52 +126,6 @@ export interface HistoryReader {
   cellsDecoded(): number;
 }
 
-// levelPoints, putU64/getU64 and parseNamed match lines.ts's private ones;
-// lines.ts is frozen (it must keep the street discs' bytes), so they are
-// repeated here rather than exported from it.
-
-function levelPoints(pts: [number, number][], meters: number, q: number): [number, number][] {
-  const dp = douglasPeucker(pts, meters);
-  const cells = dp.map((p): [number, number] => [Math.floor(p[0] / q), Math.floor(p[1] / q)]);
-  const last = cells.length - 1;
-  const out: [number, number][] = [atIndex(cells, 0)];
-  for (let i = 1; i < last; i++) {
-    const c = atIndex(cells, i);
-    const prev = atIndex(out, out.length - 1);
-    if (c[0] !== prev[0] || c[1] !== prev[1]) out.push(c);
-  }
-  if (out.length > 1) {
-    const tail = atIndex(out, out.length - 1);
-    const end = atIndex(cells, last);
-    if (tail[0] === end[0] && tail[1] === end[1]) out.pop();
-  }
-  out.push(atIndex(cells, last));
-  return out;
-}
-
-function putU64(v: DataView, at: number, n: number): void {
-  v.setUint32(at, n % 2 ** 32, true);
-  v.setUint32(at + 4, Math.floor(n / 2 ** 32), true);
-}
-
-function getU64(v: DataView, at: number): number {
-  return v.getUint32(at, true) + v.getUint32(at + 4, true) * 2 ** 32;
-}
-
-/** Run `fn` over a ByteReader; any fault is rethrown prefixed with `what`. */
-function parseNamed<T>(raw: Uint8Array, what: string, fn: (r: ByteReader) => T): T {
-  const r = new ByteReader(raw, what);
-  let out: T;
-  try {
-    out = fn(r);
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    throw new Error(msg.startsWith(F) ? msg : `${what}: ${msg}`, { cause: e });
-  }
-  if (!r.done) throw new Error(`${what}: trailing bytes`);
-  return out;
-}
-
 /** A year's stored code: 0 for none, else year − 1500 (1501 ..= NEVER). */
 function yearCode(y: number | null, field: string, what: string): number {
   if (y === null) return 0;
@@ -238,6 +195,17 @@ export function encodeHistory(features: Iterable<HistoryFeature>, deflate: Defla
       .uvarint(yearCode(f.from, "from", what))
       .uvarint(yearCode(f.until, "until", what))
       .uvarint(yearCode(f.building, "building", what));
+    if (f.from !== null) {
+      // NEVER is no year: a segment begun and given up has an until and no opening.
+      if (f.until !== null && f.from !== NEVER && f.until <= f.from)
+        throw new Error(
+          `${what}: until ${String(f.until)} is not after from ${String(f.from)} (it never draws)`,
+        );
+      if (f.building !== null && f.building >= f.from)
+        throw new Error(
+          `${what}: building ${String(f.building)} is not before from ${String(f.from)}`,
+        );
+    }
     const cx = Math.floor((w + e) / 2 / CELL_MICRO);
     const cy = Math.floor((s + n) / 2 / CELL_MICRO);
     const key = `${String(cx)},${String(cy)}`;
@@ -349,7 +317,7 @@ function decodeCell(raw: Uint8Array, c: DirCell): DecodedCell {
   const what = cellName(c);
   if (c.features * MIN_RECORD > raw.length)
     throw new Error(`${what}: ${String(c.features)} features in ${String(raw.length)} bytes`);
-  return parseNamed(raw, what, (r) => {
+  return parseNamed(raw, what, F, (r) => {
     const n = c.features;
     const out: DecodedCell = {
       layer: new Uint8Array(n),
@@ -369,9 +337,16 @@ function decodeCell(raw: Uint8Array, c: DirCell): DecodedCell {
       out.from[i] = readYear(r, "from", fw);
       out.until[i] = readYear(r, "until", fw);
       out.building[i] = readYear(r, "building", fw);
+      const from = atIndex(out.from, i);
+      const until = atIndex(out.until, i);
+      const building = atIndex(out.building, i);
+      if (from !== 0 && from !== NEVER && until !== 0 && until <= from)
+        throw new Error(`${fw}: until ${String(until)} is not after from ${String(from)}`);
+      if (from !== 0 && building !== 0 && building >= from)
+        throw new Error(`${fw}: building ${String(building)} is not before from ${String(from)}`);
       HISTORY_LEVELS.forEach(({ q }, level) => {
         const count = r.uvarint();
-        if (count < 2 || count > raw.length) throw new Error(`${fw}: ${String(count)} points`);
+        if (count < 2 || 2 * count > raw.length) throw new Error(`${fw}: ${String(count)} points`);
         const pts = new Int32Array(2 * count);
         let x = (c.cx * CELL_MICRO) / q;
         let y = (c.cy * CELL_MICRO) / q;
@@ -406,6 +381,14 @@ function decodeCell(raw: Uint8Array, c: DirCell): DecodedCell {
 /** Decoded cells kept, and their bytes (lines.ts's sizing: a national disc's every cell). */
 export const HISTORY_CELL_CACHE = 2048;
 export const HISTORY_CELL_CACHE_BYTES = 64_000_000;
+/** Cells one `inBox` reads and inflates at once. */
+export const HISTORY_DECODE_CONCURRENCY = 8;
+
+/** Cache limits; the defaults are HISTORY_CELL_CACHE and HISTORY_CELL_CACHE_BYTES (tests shrink them). */
+export interface HistoryOpenOptions {
+  cacheCells?: number;
+  cacheBytes?: number;
+}
 
 const decodedBytes = (d: DecodedCell): number => {
   let n = 7 * d.layer.byteLength + d.boxes[0].byteLength * 3 + 64;
@@ -414,7 +397,10 @@ const decodedBytes = (d: DecodedCell): number => {
 };
 
 /** Open a history.bin: reads the header and the directory once. */
-export async function openHistory(blob: Blob): Promise<HistoryReader> {
+export async function openHistory(
+  blob: Blob,
+  opts: HistoryOpenOptions = {},
+): Promise<HistoryReader> {
   const head = await readRange(blob, 0, Math.min(HISTORY_HEADER_BYTES, blob.size), F);
   if (head.length < HISTORY_HEADER_BYTES) throw new Error(`${F}: truncated header`);
   const magic = String.fromCharCode(...head.subarray(0, 4));
@@ -438,7 +424,7 @@ export async function openHistory(blob: Blob): Promise<HistoryReader> {
     throw new Error(
       `${dirWhat}: ${String(dirOffset)}..${String(dirOffset + dirLen)} does not end the file (${String(blob.size)} bytes)`,
     );
-  const dir = parseNamed(dirRaw, dirWhat, (r) => {
+  const dir = parseNamed(dirRaw, dirWhat, F, (r) => {
     const count = r.uvarint();
     if (count > dirRaw.length) throw new Error(`${dirWhat}: ${String(count)} cells`);
     const out: DirCell[] = [];
@@ -492,8 +478,8 @@ export async function openHistory(blob: Blob): Promise<HistoryReader> {
   });
 
   const cache = promiseLru<number, DecodedCell>({
-    count: HISTORY_CELL_CACHE,
-    bytes: HISTORY_CELL_CACHE_BYTES,
+    count: opts.cacheCells ?? HISTORY_CELL_CACHE,
+    bytes: opts.cacheBytes ?? HISTORY_CELL_CACHE_BYTES,
     sizeOf: decodedBytes,
   });
   let decodes = 0;
@@ -521,7 +507,21 @@ export async function openHistory(blob: Blob): Promise<HistoryReader> {
         if ((c.mask & want) === 0) return;
         if (c.box[0] <= e && c.box[2] >= w && c.box[1] <= n && c.box[3] >= s) hits.push(ci);
       });
-      const decoded = await Promise.all(hits.map(cell));
+      // At most HISTORY_DECODE_CONCURRENCY cells read and inflated at once
+      // (a national z4 view meets every cell). Each decoded cell is held by
+      // reference here until the batches are built, so the cache evicting
+      // it meanwhile only costs the next view a decode, never this result.
+      const decoded: DecodedCell[] = [];
+      let next = 0;
+      const lane = async (): Promise<void> => {
+        while (next < hits.length) {
+          const j = next++;
+          decoded[j] = await cell(atIndex(hits, j));
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(HISTORY_DECODE_CONCURRENCY, hits.length) }, lane),
+      );
       interface Pick {
         d: DecodedCell;
         i: number;
@@ -575,9 +575,10 @@ export async function openHistory(blob: Blob): Promise<HistoryReader> {
 export type HistoryState = "open" | "building" | null;
 
 /**
- * How a line draws in `year`, from its Int16 years (0 = none): undated
- * (`from` 0) is always open; else open while `from ≤ year` and before
- * `until`; building while `building ≤ year < from`, before `until`.
+ * How a line draws in `year`, from its Int16 years (0 = none). Nothing
+ * draws from `until` on. Before that, undated (`from` 0) is open (an
+ * unknown start is not an unknown end), a dated line is open from `from`,
+ * and building while `building ≤ year < from`.
  */
 export function historyState(
   from: number,
@@ -585,10 +586,8 @@ export function historyState(
   building: number,
   year: number,
 ): HistoryState {
-  if (from === 0) return "open";
-  const beforeEnd = until === 0 || year < until;
-  if (!beforeEnd) return null;
-  if (from <= year) return "open";
+  if (until !== 0 && year >= until) return null;
+  if (from === 0 || from <= year) return "open";
   if (building !== 0 && building <= year) return "building";
   return null;
 }

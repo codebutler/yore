@@ -7,6 +7,7 @@
 // readers inflate with DecompressionStream. This module loads headless.
 
 import { atIndex } from "../must.ts";
+import { douglasPeucker } from "./simplify.ts";
 
 export const STREET_FORMAT_VERSION = 3;
 export const CODEC_DEFLATE_RAW = 0;
@@ -249,4 +250,65 @@ export function chainId(tileIndex: number, i: number): number {
 export function splitChainId(id: number): [number, number] {
   const i = id % CHAIN_ID_STRIDE;
   return [(id - i) / CHAIN_ID_STRIDE, i];
+}
+
+/**
+ * A line's points at one level: Douglas–Peucker at `meters`, then each point
+ * as its q cell floor(µdeg / q), consecutive repeats dropped. Both end points
+ * are kept, even when the line collapses into one q cell. Shared by
+ * lines.bin and history.bin.
+ */
+export function levelPoints(
+  pts: [number, number][],
+  meters: number,
+  q: number,
+): [number, number][] {
+  const dp = douglasPeucker(pts, meters);
+  const cells = dp.map((p): [number, number] => [Math.floor(p[0] / q), Math.floor(p[1] / q)]);
+  const last = cells.length - 1;
+  const out: [number, number][] = [atIndex(cells, 0)];
+  for (let i = 1; i < last; i++) {
+    const c = atIndex(cells, i);
+    const prev = atIndex(out, out.length - 1);
+    if (c[0] !== prev[0] || c[1] !== prev[1]) out.push(c);
+  }
+  if (out.length > 1) {
+    const tail = atIndex(out, out.length - 1);
+    const end = atIndex(cells, last);
+    if (tail[0] === end[0] && tail[1] === end[1]) out.pop();
+  }
+  out.push(atIndex(cells, last));
+  return out;
+}
+
+/** A u64 little-endian, exact to 2^53. */
+export function putU64(v: DataView, at: number, n: number): void {
+  v.setUint32(at, n % 2 ** 32, true);
+  v.setUint32(at + 4, Math.floor(n / 2 ** 32), true);
+}
+
+export function getU64(v: DataView, at: number): number {
+  return v.getUint32(at, true) + v.getUint32(at + 4, true) * 2 ** 32;
+}
+
+/**
+ * Run `fn` over a ByteReader; any fault is rethrown prefixed with `what`,
+ * unless it already names `file` (a cell, a section of it).
+ */
+export function parseNamed<T>(
+  raw: Uint8Array,
+  what: string,
+  file: string,
+  fn: (r: ByteReader) => T,
+): T {
+  const r = new ByteReader(raw, what);
+  let out: T;
+  try {
+    out = fn(r);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    throw new Error(msg.startsWith(file) ? msg : `${what}: ${msg}`, { cause: e });
+  }
+  if (!r.done) throw new Error(`${what}: trailing bytes`);
+  return out;
 }

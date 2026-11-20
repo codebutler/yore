@@ -23,6 +23,9 @@ verify-*.png
 # Temporary executables from Bun's standalone build.
 .*.bun-build
 
+# Standalone ScriptC build of Calc.
+/calc
+
 # Local compiler recovery bundles, patches, and cached build outputs.
 /.desktop-compiler-recovery/
 

@@ -80,8 +80,8 @@ const deflate = (b) => new Uint8Array(deflateRawSync(b, { level: 9 }));
 /** @param {Uint8Array} b */
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 const latin1 = new TextDecoder("latin1");
-/** GNIS text is UTF-8; its BOM is kept for formerPlaces to strip. */
-const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
+/** GNIS text is UTF-8 (an invalid byte stops the build); its BOM is kept for formerPlaces to strip. */
+const utf8 = new TextDecoder("utf-8", { ignoreBOM: true, fatal: true });
 /** Buffer's latin1 maps bytes 1:1 (TextDecoder's is windows-1252). @param {Uint8Array} b */
 const bytesText = (b) => Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString("latin1");
 

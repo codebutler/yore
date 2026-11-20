@@ -6,6 +6,13 @@ import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { getPackage } from "../../sdk/system/packages/internal/registry.ts";
 import { manifest } from "../../apps/atlas/manifest.ts";
+import {
+  appPackages,
+  bindAppRuntime,
+  ownerOfPackage,
+  type AppFactoryContext,
+} from "../../sdk/system/apps.ts";
+import { createAppRuntime } from "../../sdk/system/apps/internal/app-runtime.ts";
 import { openHistory, type FormerPlace } from "../../apps/atlas/history/format.ts";
 import { isoMeta, isoReader } from "./tiger/iso-files.ts";
 import { buildHistoryDisc, CT_FIXTURE_DIR } from "./build-history-disc.mjs";
@@ -162,8 +169,28 @@ describe("the atlas-history package", () => {
   });
 
   test("Atlas offers it, optional", () => {
-    // appPackages("atlas") is this list normalized (app-runtime.ts); the
-    // runtime is not bound under bun test.
-    expect(manifest.packages).toContainEqual({ id: "atlas-history", optional: true });
+    // A runtime whose one app is Atlas, as sdk/wren/modules.test.ts binds one.
+    const release = bindAppRuntime(
+      createAppRuntime({
+        catalog: { atlas: manifest },
+        events: { processesChanged() {}, servicesChanged() {}, onWindowClosed: () => () => {} },
+        scheduling: {
+          setTimeout,
+          clearTimeout,
+          setInterval,
+          clearInterval,
+          scheduleFrame: () => () => {},
+        },
+        windows: { showHideMilliseconds: 0, close: () => Promise.resolve(true) },
+        createFactoryContext: (scope) => ({ appId: scope.appId }) as AppFactoryContext,
+        loadDevelopmentHost: () => Promise.reject(new Error("No development host")),
+      }),
+    );
+    try {
+      expect(appPackages("atlas")).toContainEqual({ id: "atlas-history", optional: true });
+      expect(ownerOfPackage("atlas-history")).toBe("atlas");
+    } finally {
+      release();
+    }
   });
 });

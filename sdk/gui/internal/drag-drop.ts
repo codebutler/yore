@@ -44,7 +44,7 @@ export const DRAG_DEBUG = "yore.gui.dragDebug";
 const dbg = (...values: unknown[]) => {
   flagLog(DRAG_DEBUG, "gui-drag", ...values);
 };
-const who = (w: Widget | null) => (w ? `${w.constructor.name}#${String(w.id)}` : "null");
+const who = (w: Widget | null) => (w ? `${w.kind}#${String(w.id)}` : "null");
 
 /** A drag of the widget began (it was pressed and moved). */
 export interface DragStartSample {

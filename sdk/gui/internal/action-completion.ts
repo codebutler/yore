@@ -24,7 +24,8 @@ export function withCommandCompletionOwner(
 
 // Host loggers can have an opaque completion. Adopt it and contain secondary
 // diagnostic failures so reporting cannot create another unhandled rejection.
-declare const console: Omit<typeof globalThis.console, "error"> & {
+// Only this operation is used; do not require a browser/Node Console type.
+declare const console: {
   error(...args: unknown[]): unknown;
 };
 const observed = new WeakSet<Promise<unknown>>();

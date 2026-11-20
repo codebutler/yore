@@ -82,3 +82,86 @@ A smaller diagnostic count would have been the wrong success criterion here.
 The useful result is a clean architectural boundary: layout can be checked
 without loading an editor's collaboration types. The next native experiment
 can now investigate layout itself.
+
+
+## Keeping layout policy while replacing the loader
+
+The next experiment tested the exact pinned Yoga source and grid patch through
+its C API. Flex percentages, grid tracks, and resize results matched the
+browser engine; the native probe also passed address/undefined-behavior
+sanitizers. That established an engine route, not a working native toolkit.
+The JavaScript wrapper's factory calls remained outside the compiler's supported
+surface.
+
+The layout class now separates its engine dependency from its retained-layout
+policy. The existing browser entry supplies the Wasm implementation. A loader-free
+core owns the same sizing, grid, measurement, tree, and disposal behavior and
+accepts a private engine contract. Temporary trees for intrinsic measurements
+use that same engine, and a tree cannot accidentally combine nodes from two
+engines. The public widget API is unchanged.
+
+This also made two overly broad implementation types visible. The grid tracks
+we emit contain scalar breadths or one min/max pair, while the vendor declaration
+allows recursively nested tracks. The private contract now describes the actual
+output. The cloning helper likewise keeps its generic type API but performs its
+recursive traversal on `unknown` values, so the compiler need not narrow a type
+parameter intersected with an array. Existing mutation and equality behavior is
+unchanged.
+
+A frontend-only probe now lowers the reachable shared core, including its update,
+measurement, and disposal methods, with the unchanged pinned compiler. Its
+throwing diagnostic engine is deliberately never executed: this result does not
+stand in for a native adapter or a rendered application. Browser layout tests and
+Calc's canvas renderer exercise the actual Wasm engine through the new boundary.
+
+The callback experiment also caught a detail worth preserving in the evidence:
+the browser bridge compares cached constraints with strict equality, so an
+undefined (`NaN`) height causes a second measurement call when it reads the other
+size component. The direct C callback returns both components once. Sizes,
+exception identity, cleanup, and recovery agreed; callback counts did not. A
+native integration must respect the renderer's pure-measurement contract rather
+than pretend that these two bridges have identical invocation behavior.
+
+## The shared core reaches a native executable
+
+The next step replaced the diagnostic engine with actual static Yoga calls.
+The same retained layout core now runs in a scriptc executable using the existing
+compiler pin. Its Wasm reference and native run agree on grid resizing and child
+reordering, changed text measurements, intrinsic minimum sizes, and a mixture of
+fixed, calculated, and fractional tracks. An intentionally thrown measurement
+error comes back as the original object, and the same layout object recovers.
+
+The interesting boundary was the callback, not the ordinary setters. Scriptc
+borrows a callback for one synchronous calculation. The adapter catches a thrown
+TypeScript value before returning through FFI; a small C++ bridge then unwinds
+Yoga and returns a status. TypeScript can rethrow the original value after the
+native traversal has ended. Disposal, mutation, and recursive layout during a
+measurement are refused before they can invalidate that traversal.
+
+This experiment is now a repository probe with a fresh-source build recipe.
+It checks the exact source archive and patch, builds Yoga and the bridge, and
+compares the shared scenario against Wasm. Both the ordinary build and a build
+with the whole engine, bridge, and executable instrumented for address and
+undefined-behavior checks passed. The live-box counter returns to its starting
+value; that is an ownership check, not a claim of exhaustive leak detection.
+
+There is still no scriptc desktop or Calc screenshot to present. The useful
+advance is narrower and concrete: the application no longer needs a different
+layout policy merely because its host cannot load the JavaScript Yoga wrapper.
+The remaining work is to supply this engine through the scene and host
+composition paths while keeping that single policy implementation.
+
+The first retained-scene compilation then stopped before reaching layout: an
+action reporter's declaration borrowed every property of the host `Console`
+type, although it only called `error`. A focused declaration removes that type
+world dependency without changing error reporting. The next environment leak
+was more direct: optional text-measure diagnostics reached for `localStorage`
+in shared renderer code. They now read the same flag from the already-bound
+storage host, with tests for enabled, disabled, and unbound hosts. The browser's
+existing diagnostic console hook remains available.
+
+That cleanup exposes ordinary compiler lowering restrictions in the larger
+scene graph, including heterogeneous records, map views, and union conversion.
+It does not make the scene compile yet. Keeping the native layout proof separate
+from those remaining restrictions gives the next step a concrete boundary to
+work from instead of another claim based on a shrinking diagnostic count.

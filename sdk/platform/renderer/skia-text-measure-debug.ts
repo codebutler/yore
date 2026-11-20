@@ -1,3 +1,5 @@
+import { storageHost } from "../storage-host.ts";
+
 /** Opt-in counters for synchronous SkParagraph work, grouped by renderer frame. */
 let enabled = false;
 let initialized = false;
@@ -11,22 +13,14 @@ function initialize(): void {
   if (initialized) return;
   initialized = true;
   try {
-    enabled =
-      (
-        globalThis as { localStorage?: { getItem(key: string): string | null } }
-      ).localStorage?.getItem("yore.skia.textMeasureDebug") === "1";
+    enabled = storageHost().local.get("yore.skia.textMeasureDebug") === "1";
   } catch {
     enabled = false;
   }
   if (!enabled) return;
   Object.assign(globalThis, {
     yoreTextMeasure: {
-      dump: () => ({
-        frame,
-        totalLayouts,
-        worstFrameLayouts: Math.max(worstFrameLayouts, layouts),
-        worstLayoutMs,
-      }),
+      dump: textMeasureStats,
       reset: () => {
         layouts = 0;
         worstFrameLayouts = 0;
@@ -35,6 +29,21 @@ function initialize(): void {
       },
     },
   });
+}
+
+/** Private diagnostic values are available to either host, without a browser global. */
+export function textMeasureStats(): {
+  frame: number;
+  totalLayouts: number;
+  worstFrameLayouts: number;
+  worstLayoutMs: number;
+} {
+  return {
+    frame,
+    totalLayouts,
+    worstFrameLayouts: Math.max(worstFrameLayouts, layouts),
+    worstLayoutMs,
+  };
 }
 
 /** Flag is read once; reload after toggling it. Nothing is installed per frame. */

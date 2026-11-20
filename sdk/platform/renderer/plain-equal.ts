@@ -36,10 +36,14 @@ export function plainEqual(a: unknown, b: unknown): boolean {
  * always compare equal to itself.
  */
 export function plainClone<T>(value: T): T {
+  return clonePlainValue(value) as T;
+}
+
+function clonePlainValue(value: unknown): unknown {
   if (typeof value !== "object" || value === null) return value;
-  if (Array.isArray(value)) return value.map(plainClone) as T;
+  if (Array.isArray(value)) return value.map(clonePlainValue);
   const copy: Record<string, unknown> = {};
   for (const key in value as Record<string, unknown>)
-    copy[key] = plainClone((value as Record<string, unknown>)[key]);
-  return copy as T;
+    copy[key] = clonePlainValue((value as Record<string, unknown>)[key]);
+  return copy;
 }

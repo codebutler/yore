@@ -69,6 +69,9 @@ export interface ListViewRowRequest<K extends ListKey = ListKey> {
   readonly row: ListViewRow;
 }
 
+/** Constructs a string-keyed list for a palette with its row template installed. */
+export let makePaletteList: (fill: (request: ListViewRowRequest) => void) => ListView<string>;
+
 /** Above this many rows a list windows itself: only the rows near the
  *  view are built (below it every row is, laid out in flow). */
 export const AUTO_VIRTUAL_ROWS = 400;
@@ -287,9 +290,16 @@ const LIST_VIEW_KEYS: readonly string[] = [
  * @wren-container
  */
 export class ListView<K extends ListKey = ListKey> extends Repeater {
-  protected override defaultWidgetKind(): "list" {
-    return "list";
+  static {
+    makePaletteList = (fill) => {
+      const list = new ListView<string>();
+      list.#setRowTemplate(fill);
+      return list;
+    };
   }
+
+  /** The widget kind of a list view. */
+  override readonly kind = "list";
   // The items behind the rows.
   #items: readonly ListViewItem[] = [];
   /** The picked key, kept while its key is out of the rows (it is picked
@@ -399,12 +409,12 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
    * @wren-template default=defaultRow
    */
   override onRowNeeded(handler: (request: ListViewRowRequest) => void): this {
-    this.setRowTemplate(handler);
+    this.#setRowTemplate(handler);
     return this;
   }
 
   /** Installs the template that fills visible rows. */
-  protected setRowTemplate(handler: (request: ListViewRowRequest) => void): void {
+  #setRowTemplate(handler: (request: ListViewRowRequest) => void): void {
     this.#fillRow = handler;
     // The 16px list-box face is the default row's; a program's rows read
     // the size their window gives them, as the standalone rows they replaced did.

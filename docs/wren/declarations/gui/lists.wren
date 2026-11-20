@@ -642,6 +642,9 @@ class ListView is Repeater {
   // Makes a list of those items.
   construct new(items as List(of ListViewItem))
 
+  // The widget kind of a list view.
+  kind as String // read-only
+
   // Replaces the rows: items the default row draws.
   rows as List(of ListViewItem)
 

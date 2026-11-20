@@ -25,7 +25,7 @@ import { widgetKernel } from "../widget-kernel-access.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
 import { Popover, type PopoverOptions } from "./popover.ts";
-import { type ListViewItem, ListView } from "./list-view.ts";
+import { type ListViewItem, type ListView, makePaletteList } from "./list-view.ts";
 import type { ListViewRow } from "./list-view-row.ts";
 import { Text } from "./text.ts";
 import {
@@ -285,20 +285,17 @@ export function quickOpenFrame(width: number, label: string, input: Input, list:
  *  an empty list of no height. */
 const QUICK_OPEN_LIST_MIN_HEIGHT = 32;
 
-/** A palette's result list fills its rows with matched commands or items. */
-class QuickOpenList extends ListView<string> {
-  constructor(fill: (index: number, row: ListViewRow) => void) {
-    super();
-    this.setRowTemplate(({ index, row }) => {
-      fill(index, row);
-    });
-    this.noBorder().size(16).maxH(320).scrollY().thinScrollbar().minH(QUICK_OPEN_LIST_MIN_HEIGHT);
-  }
-}
-
-/** Makes the result list shared by Quick Open and the command palette. */
+/** The palette's list, as tall as 320px and tall enough for its empty note. */
 export function quickOpenList(fill: (index: number, row: ListViewRow) => void): ListView<string> {
-  return new QuickOpenList(fill);
+  return makePaletteList(({ index, row }) => {
+    fill(index, row);
+  })
+    .noBorder()
+    .size(16)
+    .maxH(320)
+    .scrollY()
+    .thinScrollbar()
+    .minH(QUICK_OPEN_LIST_MIN_HEIGHT);
 }
 
 /** The width a palette takes over a box: `width`, narrowed to fit. */

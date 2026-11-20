@@ -239,7 +239,7 @@ export class Repeater extends Widget {
 
   /** Makes an empty list. */
   constructor() {
-    super();
+    super("box");
     this.#emptyNote = new EmptyNote(
       () => {
         // Both read every time: which one counts changes with the mode, and a

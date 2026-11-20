@@ -14,7 +14,9 @@ import Yoga, {
   Wrap,
   type Node,
 } from "../../../vendor/yoga/yoga.mjs";
-import type { LayoutState, Length, PaintState, Rect } from "./types.ts";
+import type { LayoutState, Length } from "./layout-state.ts";
+import type { PaintState } from "./paint-contract.ts";
+import type { Rect } from "./geometry-contract.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { NO_SCROLLBAR_GUTTER, type ScrollbarGutter } from "./box-geometry.ts";
 

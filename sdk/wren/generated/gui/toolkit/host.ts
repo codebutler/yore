@@ -21,7 +21,7 @@ import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
 import { Font as T_Font } from "../../../../std/font.ts";
 import type { AxisSizing as S_AxisSizing } from "../../../../gui/sizing.ts";
-import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
+import type { Length as U_Length } from "../../../../platform/renderer/layout-state.ts";
 import type { WindowFrameRect as U_WindowFrameRect } from "../../../../platform/renderer/window-frame-contract.ts";
 import { membersWidgetNode } from "../widget-kernel/host.ts";
 import { wrapCommand } from "../commands/host.ts";

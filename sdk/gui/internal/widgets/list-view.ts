@@ -86,6 +86,9 @@ function labelRuns(label: string, marks: readonly number[]): { text: string; mar
   return runs;
 }
 
+/** The most of a row's width its detail may take (the label keeps the rest). */
+const MAX_DETAIL = "60%";
+
 /** How much more readily a row's detail shrinks than its label. */
 const DETAIL_SHRINK = 12;
 
@@ -148,8 +151,9 @@ class ItemRow<K extends ListKey> extends ListViewRow {
         .ellipsis()
         .minW(0)
         .nowrap()
-        // A long detail gives up width long before the label does: shrink is
-        // weighted by size, so the label keeps nearly all of its own.
+        // A long detail gives up width before the label does: it never takes
+        // more than MAX_DETAIL of the row, so the label keeps the rest.
+        .maxW(MAX_DETAIL)
         .shrink(DETAIL_SHRINK);
       this.#label.growAuto();
       const hint = this.#shortcut ? this.childNodes.indexOf(this.#shortcut) : -1;

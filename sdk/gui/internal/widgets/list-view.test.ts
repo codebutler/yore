@@ -510,6 +510,7 @@ test("layout: a long detail ellipsizes and gives up width before the label does"
   expect(long.label).toBeGreaterThanOrEqual(60);
   expect(long.detail).toBeGreaterThan(0);
   expect(long.label + long.detail).toBeLessThanOrEqual(270);
+  expect(long.detail).toBeLessThanOrEqual(0.6 * 270);
   // A short detail is not shrunk at all.
   const short = measure({ id: "b", label: "Phoenix", detail: "AZ" });
   expect(short.detail).toBe(20);

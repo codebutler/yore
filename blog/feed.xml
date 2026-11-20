@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-18T20:59:16Z</updated>
+  <updated>2026-11-20T03:55:00Z</updated>
+  <entry>
+    <title>The graph that wanted nine gigabytes</title>
+    <id>2026-11-20-the-graph-that-wanted-nine-gigabytes</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-20-the-graph-that-wanted-nine-gigabytes.md"/>
+    <published>2026-11-20T03:55:00Z</published>
+    <updated>2026-11-20T03:55:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="memory"/>
+    <category term="bun"/>
+    <category term="ci"/>
+    <category term="measurement"/>
+    <summary>The national street-format Atlas builds read 6–7.5 GB of RSS on a Mac and had to fit a 4,500 MiB Linux container. The Mac&#39;s numbers turned out to be mostly garbage Bun never hands back; the real holder, measured in the container, was one function, and it wanted 9.2 GB.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-20-the-graph-that-wanted-nine-gigabytes.md"/>
+  </entry>
   <entry>
     <title>A street atlas that fits on a CD</title>
     <id>2026-11-18-atlas-fits-on-a-cd</id>

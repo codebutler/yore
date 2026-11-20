@@ -371,8 +371,10 @@ export function openDialog({
         // renders for confirm/custom unless the caller opts out (`cancel:
         // false`) — e.g. an auto-apply dialog with a single "Done" button (the
         // changes already committed live, so there's nothing to cancel).
-        const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
-        if (edgeToEdge) btnsBox.padT(12).borderTop(accentColor(0.35));
+        // Inset as far from the frame as the body is, so the buttons line up
+        // with what the body holds (a tab control's edge, a field's).
+        const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(16).padB(16);
+        if (edgeToEdge) btnsBox.padX(12).padT(12).padB(12).borderTop(accentColor(0.35));
         if (mobile) {
           btnsBox.padT(12).padX(16).padBSafeArea(12).gap(10);
         }

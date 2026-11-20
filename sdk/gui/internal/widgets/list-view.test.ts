@@ -10,6 +10,11 @@ import { setWidgetDesignRows } from "./widget.ts";
 import { Repeater } from "./repeater.ts";
 import { RepeaterRow } from "./repeater-row.ts";
 import { ListViewRow } from "./list-view-row.ts";
+import { RetainedScene } from "../../../platform/renderer/retained-scene.ts";
+import {
+  SceneLayout,
+  type SceneLayoutEnvironment,
+} from "../../../platform/renderer/scene-layout.ts";
 
 test("lists have a border by default and embedded lists can remove and restore it", () => {
   const list = new ListView([
@@ -459,4 +464,53 @@ test("a designer's template rows take the window's text size, as a program's row
   const sized = new ListView().size(20);
   setWidgetDesignRows(sized, { kind: "template", rows: [new Text("slot")] });
   expect(sized.state.paint.typography?.size).toBe(20);
+});
+
+// A long detail must not squeeze the label out of a narrow row.
+test("layout: a long detail ellipsizes and gives up width before the label does", () => {
+  const environment: SceneLayoutEnvironment = {
+    metrics: {
+      viewportWidth: 800,
+      viewportHeight: 600,
+      containingWidth: 800,
+      containingHeight: 600,
+      fontSize: 20,
+      characterWidth: 10,
+      safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+    },
+    typography: { family: "ui", size: 20 },
+    intrinsicText: (text) => ({ minWidth: 0, maxWidth: text.length * 10 }),
+    measureText: (text, _style, width) => ({
+      width: Math.min(width ?? Infinity, text.length * 10),
+      height: 20,
+    }),
+  };
+  const measure = (item: { id: string; label: string; detail?: string }) => {
+    const list = new ListView([item]).w(270).h(100);
+    const scene = new RetainedScene(widgetKernel(list).snapshot());
+    const layout = new SceneLayout();
+    try {
+      layout.flush(scene, environment);
+      const row = list.childNodes[0] as ListViewRow;
+      const [label, detail] = row.childNodes;
+      return {
+        label: layout.get(requiredFixtureValue(label, "label").id).rect.width,
+        detail: detail ? layout.get(detail.id).rect.width : 0,
+      };
+    } finally {
+      layout.dispose();
+    }
+  };
+  const long = measure({
+    id: "a",
+    label: "Phoenix",
+    detail: "Military · AZ · Maricopa County — Active during World War II",
+  });
+  // "Phoenix" is 70px: it keeps (nearly) all of it.
+  expect(long.label).toBeGreaterThanOrEqual(60);
+  expect(long.detail).toBeGreaterThan(0);
+  expect(long.label + long.detail).toBeLessThanOrEqual(270);
+  // A short detail is not shrunk at all.
+  const short = measure({ id: "b", label: "Phoenix", detail: "AZ" });
+  expect(short.detail).toBe(20);
 });

@@ -1,8 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { historyFrame, type HistoryFrameInput } from "./history-frame.ts";
-import type { HistoryView } from "./history-source.ts";
-import { HISTORY_LAYERS, type HistoryLayer, type HistoryLines } from "./history/format.ts";
-import { must } from "./must.ts";
+import { linesForYear, type HistoryView } from "./history-source.ts";
+import { openHistoryDrawer } from "./history-worker.ts";
+import {
+  HISTORY_LAYERS,
+  historyPlan,
+  type HistoryLayer,
+  type HistoryLines,
+} from "./history/format.ts";
+import { atIndex, must } from "./must.ts";
 
 function batch(layer: HistoryLayer, from: number, until = 0, building = 0): HistoryLines {
   return {
@@ -136,4 +143,86 @@ describe("historyFrame", () => {
     expect(f.under).toEqual([]);
     expect(f.counts).toEqual({ linesIn: 1, linesDrawn: 0 });
   });
+});
+
+describe("historyFrame filters and projects in one walk", () => {
+  // The path it replaced: history-source.ts `linesForYear`, then each kept
+  // line projected (building Interstates into the dashed step).
+  function reference(i: HistoryFrameInput & { view: HistoryView; year: number }) {
+    const shown = new Set<HistoryLayer>(historyPlan(i.z, i.on).layers);
+    const out: Record<string, number[][]> = {};
+    for (const b of linesForYear(i.view, i.year)) {
+      if (!shown.has(b.layer)) continue;
+      const key = b.layer === "interstate" && b.state === "building" ? "building" : b.layer;
+      const into = (out[key] ??= []);
+      for (let k = 0; k + 1 < b.starts.length; k++) {
+        const a = atIndex(b.starts, k);
+        const z = atIndex(b.starts, k + 1);
+        if (z - a < 2) continue;
+        const line: number[] = [];
+        for (let p = a; p < z; p++) {
+          const [x, y] = i.project(
+            atIndex(b.coords, 2 * p) / 1e6,
+            atIndex(b.coords, 2 * p + 1) / 1e6,
+          );
+          line.push(x, y);
+        }
+        into.push(line);
+      }
+    }
+    return out;
+  }
+  const inkKey: Record<string, string> = {
+    rail: "rail",
+    canal: "canal",
+    steamboat: "steamboat",
+    historyCounty: "county",
+  };
+  function drawn(f: ReturnType<typeof historyFrame>): Record<string, number[][]> {
+    const out: Record<string, number[][]> = {};
+    for (const s of f.under) if (s.op === "line") out[must(inkKey[s.ink])] = s.lines;
+    for (const s of f.over) if (s.op === "line") out[s.dash ? "building" : "interstate"] = s.lines;
+    return out;
+  }
+
+  test("the same lines, in the same order, as linesForYear then project, every year 1790–1993 of the CT disc", async () => {
+    const { isoReader } = await import("../../scripts/atlas/tiger/iso-files.ts");
+    const file = await isoReader(
+      new Uint8Array(readFileSync("test-fixtures/atlas-history-ct.iso")),
+    );
+    const blob = (path: string) => new Blob([file(path).slice()]);
+    const drawer = await openHistoryDrawer({
+      history: blob("/history.bin"),
+      places: blob("/history/places.json.gz"),
+    });
+    const box = [-74, 40.9, -71.7, 42.1] as const;
+    const project = (lon: number, lat: number): [number, number] => [lon * 100, -lat * 100];
+    for (const z of [7, 9]) {
+      const plan = historyPlan(z, ALL);
+      const a = must(await drawer.view(box, z, plan.layers, plan.placeDots));
+      const v: HistoryView = { lines: a.lines, places: a.places };
+      // The view holds the boundaries Review Focus 2 names: a canal's
+      // closing year, an Interstate's opening year, and a segment that was
+      // being built before it opened.
+      const canal = must(a.lines.find((b) => b.layer === "canal"));
+      const closing = [...canal.until].filter((u) => u !== 0);
+      expect(closing.length).toBeGreaterThan(0);
+      const ist = must(a.lines.find((b) => b.layer === "interstate"));
+      const builtFirst = [...ist.building].filter((y, k) => y !== 0 && y < atIndex(ist.from, k));
+      expect(builtFirst.length).toBeGreaterThan(0);
+      const years = new Set<number>();
+      for (let y = 1790; y <= 1993; y++) years.add(y);
+      for (const y of [...closing, ...ist.from, ...builtFirst]) expect(years.has(y)).toBe(true);
+      for (const year of years) {
+        const i = { view: v, year, on: ALL, project, z };
+        const f = historyFrame(i);
+        const want = reference(i);
+        expect(drawn(f)).toEqual(want);
+        const kept = linesForYear(v, year)
+          .filter((b) => plan.layers.includes(b.layer))
+          .reduce((s, b) => s + b.starts.length - 1, 0);
+        expect(f.counts.linesDrawn).toBe(kept);
+      }
+    }
+  }, 30000);
 });

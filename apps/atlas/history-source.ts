@@ -2,8 +2,9 @@
 // history-worker.ts, attached to the map as a streamed overlay
 // (data-source.ts `openOverlaySource`). `view` is the worker's last answer:
 // lines with their years, and former places. The year is not the worker's:
-// `linesForYear` filters the view for a year, so scrubbing the timeline posts
-// nothing; the engine calls it through history-frame.ts.
+// history-frame.ts filters the view for a year as it projects it, so
+// scrubbing the timeline posts nothing. `linesForYear` is that filter as
+// copied batches, the form its tests and history-frame.test.ts check against.
 //
 // `refresh` asks for the screen box grown by the engine's build margin,
 // snapped outward to 1/8 of the screen at the integer zoom, with the layers
@@ -388,7 +389,7 @@ export async function openHistorySource(
   return src;
 }
 
-/** The frame filter: the lines of `v` drawn in `year`, by layer and state. Pure. */
+/** The year filter: the lines of `v` drawn in `year`, by layer and state, as copied batches. Pure. */
 export function linesForYear(v: HistoryView, year: number): YearLines[] {
   const out: YearLines[] = [];
   for (const b of v.lines) {

@@ -2,7 +2,7 @@
 // (.claude/rules/workers.md). A module worker: it owns the disc's history.bin
 // and former-places Blobs, decodes and simplifies what a view draws, and
 // answers with transferred typed arrays that carry each line's years. The
-// year filter is the page's (history-source.ts `linesForYear`): scrubbing the
+// year filter is the page's (history-frame.ts `historyFrame`): scrubbing the
 // timeline sends this worker nothing. history-source.ts is the page side.
 //
 // Protocol (plain values):

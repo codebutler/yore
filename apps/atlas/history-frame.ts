@@ -6,8 +6,8 @@
 
 import type { MapStep } from "./map-frame.ts";
 import { HISTORY_STROKES } from "./map-inks.ts";
-import { linesForYear, type HistoryView } from "./history-source.ts";
-import { historyPlan, type HistoryLayer } from "./history/format.ts";
+import type { HistoryView } from "./history-source.ts";
+import { historyPlan, historyState, type HistoryLayer } from "./history/format.ts";
 import { atIndex } from "./must.ts";
 
 export interface HistoryFrameInput {
@@ -43,25 +43,23 @@ function empty(): HistoryFrame {
   };
 }
 
-/** Each line of a batch as a flat screen x, y list. */
-function project(
+/** Line i of a batch (points starts[i] .. starts[i + 1]) as a flat screen x, y list. */
+function projectLine(
   coords: Int32Array,
   starts: Uint32Array,
+  i: number,
   proj: HistoryFrameInput["project"],
   out: number[][],
 ): void {
-  const n = starts.length - 1;
-  for (let i = 0; i < n; i++) {
-    const a = atIndex(starts, i);
-    const b = atIndex(starts, i + 1);
-    if (b - a < 2) continue;
-    const line: number[] = [];
-    for (let p = a; p < b; p++) {
-      const [x, y] = proj(atIndex(coords, 2 * p) / 1e6, atIndex(coords, 2 * p + 1) / 1e6);
-      line.push(x, y);
-    }
-    out.push(line);
+  const a = atIndex(starts, i);
+  const b = atIndex(starts, i + 1);
+  if (b - a < 2) return;
+  const line: number[] = [];
+  for (let p = a; p < b; p++) {
+    const [x, y] = proj(atIndex(coords, 2 * p) / 1e6, atIndex(coords, 2 * p + 1) / 1e6);
+    line.push(x, y);
   }
+  out.push(line);
 }
 
 export function historyFrame(i: HistoryFrameInput): HistoryFrame {
@@ -80,11 +78,29 @@ export function historyFrame(i: HistoryFrameInput): HistoryFrame {
   // zoom, or switched off, draws nothing at once, before the next answer.
   const plan = historyPlan(i.z, i.on);
   const shown = new Set<HistoryLayer>(plan.layers);
-  for (const b of linesForYear(i.view, i.year)) {
+  // The year filter and the projection in one walk over each batch (the
+  // lines history-source.ts `linesForYear` keeps, in its order: a batch's
+  // open lines, then its building ones), with no copy of the kept lines: a
+  // scrub rebuilds this every year change, and at national zoom the view
+  // holds ~100,000 lines (Task 12's measurement).
+  const year = i.year;
+  for (const b of i.view.lines) {
     if (!shown.has(b.layer)) continue;
-    f.counts.linesDrawn += b.starts.length - 1;
-    const into = b.layer === "interstate" && b.state === "building" ? building : lines[b.layer];
-    project(b.coords, b.starts, i.project, into);
+    const open = lines[b.layer];
+    const built: number[][] = b.layer === "interstate" ? building : [];
+    const n = b.starts.length - 1;
+    for (let k = 0; k < n; k++) {
+      const st = historyState(
+        atIndex(b.from, k),
+        atIndex(b.until, k),
+        atIndex(b.building, k),
+        year,
+      );
+      if (st === null) continue;
+      f.counts.linesDrawn++;
+      projectLine(b.coords, b.starts, k, i.project, st === "open" ? open : built);
+    }
+    if (built !== building) for (const l of built) open.push(l);
   }
   const S = HISTORY_STROKES;
   for (const layer of UNDER) {

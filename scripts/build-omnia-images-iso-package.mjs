@@ -32,9 +32,10 @@ import {
   rmSync,
   statSync,
   createReadStream,
+  constants as fsConstants,
 } from "node:fs";
 import { createHash } from "node:crypto";
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Each entry is a section dir holding the section's image files (flat): the
@@ -78,12 +79,18 @@ for (const section of SECTIONS) {
       missing++;
       continue;
     }
+    // A plate name from the manifest is one plain file name; anything that
+    // could leave the staging tree is refused rather than written.
+    if (name !== basename(name) || name === "." || name === ".." || name.includes("\0")) {
+      console.error(`refusing plate name ${JSON.stringify(name)}`);
+      process.exit(1);
+    }
     const dest = `${stage}/${section}/${name}`;
     mkdirSync(dirname(dest), { recursive: true });
     try {
       linkSync(path, dest);
     } catch {
-      copyFileSync(path, dest);
+      copyFileSync(path, dest, fsConstants.COPYFILE_EXCL);
     }
     count++;
   }

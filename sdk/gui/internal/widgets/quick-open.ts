@@ -285,18 +285,20 @@ export function quickOpenFrame(width: number, label: string, input: Input, list:
  *  an empty list of no height. */
 const QUICK_OPEN_LIST_MIN_HEIGHT = 32;
 
-/** The palette's list: rows filled by `fill`, as tall as 320px, scrolling;
- *  never so short its empty note cannot show. */
+/** A palette's result list fills its rows with matched commands or items. */
+class QuickOpenList extends ListView<string> {
+  constructor(fill: (index: number, row: ListViewRow) => void) {
+    super();
+    this.setRowTemplate(({ index, row }) => {
+      fill(index, row);
+    });
+    this.noBorder().size(16).maxH(320).scrollY().thinScrollbar().minH(QUICK_OPEN_LIST_MIN_HEIGHT);
+  }
+}
+
+/** Makes the result list shared by Quick Open and the command palette. */
 export function quickOpenList(fill: (index: number, row: ListViewRow) => void): ListView<string> {
-  return new ListView<string>([], ({ index, row }) => {
-    fill(index, row);
-  })
-    .noBorder()
-    .size(16)
-    .maxH(320)
-    .scrollY()
-    .thinScrollbar()
-    .minH(QUICK_OPEN_LIST_MIN_HEIGHT);
+  return new QuickOpenList(fill);
 }
 
 /** The width a palette takes over a box: `width`, narrowed to fit. */

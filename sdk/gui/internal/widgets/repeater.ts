@@ -16,7 +16,6 @@ import {
 import { ListTypeAhead } from "../list-typeahead.ts";
 import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
-import type { WidgetKind } from "../../../platform/renderer/types.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
@@ -238,11 +237,9 @@ export class Repeater extends Widget {
   /** "No items" while it has no rows. */
   readonly #emptyNote: EmptyNote;
 
-  /** Makes an empty list.
-   * @wren-hidden kind
-   */
-  constructor(kind: WidgetKind = "box") {
-    super(kind);
+  /** Makes an empty list. */
+  constructor() {
+    super();
     this.#emptyNote = new EmptyNote(
       () => {
         // Both read every time: which one counts changes with the mode, and a

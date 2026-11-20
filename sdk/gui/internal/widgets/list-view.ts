@@ -287,6 +287,9 @@ const LIST_VIEW_KEYS: readonly string[] = [
  * @wren-container
  */
 export class ListView<K extends ListKey = ListKey> extends Repeater {
+  protected override defaultWidgetKind(): "list" {
+    return "list";
+  }
   // The items behind the rows.
   #items: readonly ListViewItem[] = [];
   /** The picked key, kept while its key is out of the rows (it is picked
@@ -311,14 +314,9 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
    *  AUTO_VIRTUAL_ROWS (it stays windowed). */
   #windowed = false;
 
-  /** Makes a list of those items.
-   * @wren-hidden fillRow
-   */
-  constructor(
-    items: readonly ListViewItem<K>[] = [],
-    fillRow?: (request: ListViewRowRequest) => void,
-  ) {
-    super("list");
+  /** Makes a list of those items. */
+  constructor(items: readonly ListViewItem<K>[] = []) {
+    super();
     this.setRowBehavior({
       makeRow: (index, key) => this.#makeListRow(index, key),
       // Default rows have a label even offscreen. Program rows use their rendered text.
@@ -341,7 +339,6 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
     this.onSelectionChange(() => {
       this.#picked();
     });
-    if (fillRow) this.#setRowTemplate(fillRow);
     this.#setItems(items);
   }
 
@@ -402,11 +399,12 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
    * @wren-template default=defaultRow
    */
   override onRowNeeded(handler: (request: ListViewRowRequest) => void): this {
-    this.#setRowTemplate(handler);
+    this.setRowTemplate(handler);
     return this;
   }
 
-  #setRowTemplate(handler: (request: ListViewRowRequest) => void): void {
+  /** Installs the template that fills visible rows. */
+  protected setRowTemplate(handler: (request: ListViewRowRequest) => void): void {
     this.#fillRow = handler;
     // The 16px list-box face is the default row's; a program's rows read
     // the size their window gives them, as the standalone rows they replaced did.

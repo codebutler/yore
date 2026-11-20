@@ -971,7 +971,12 @@ export class WidgetNode {
     { capture: WidgetEventHandler[]; bubble: WidgetEventHandler[] }
   >();
 
-  protected constructor(readonly kind: WidgetKind) {
+  /** Supplies a constant kind when the constructor omits one. Subclass fields initialize later. */
+  protected defaultWidgetKind(): WidgetKind {
+    return "box";
+  }
+
+  protected constructor(readonly kind: WidgetKind = this.defaultWidgetKind()) {
     if (ownsPointer(kind)) merge<InteractionState>(this.state.interactions, { dragBlock: true });
   }
 

@@ -642,7 +642,7 @@ export class Widget extends WidgetNode {
   #reorderRegistered = false;
   #reorderDragWired = false;
 
-  protected constructor(kind: WidgetKind, recipe: PaintRecipe = "plain") {
+  protected constructor(kind?: WidgetKind, recipe: PaintRecipe = "plain") {
     super(kind);
     this.own(() => this.#cancelMotion?.());
     this.own(() => this.#cancelKeyframes?.());

@@ -540,6 +540,9 @@ const WRENCH_DEFAULT_LAYOUT = [
 /** How long the project must be still before every file's problems are
  *  asked again (the tab being typed in asks about itself sooner). */
 const PROBLEMS_DELAY_MS = 600;
+/** The tallest the component tray grows before it scrolls: about three
+ *  lines of chips. */
+const TRAY_MAX_HEIGHT = 96;
 /** The language service's id for the Immediate window's prompt. */
 const IMMEDIATE_UNIT = "*immediate";
 /** The Watches panel's expression line, and Quick Watch's: scratch units
@@ -2612,7 +2615,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .children([
         designerToolbar(),
         stage,
-        buildTrayStrip(formId, form, chips, cords.connect, cords.chipTargets),
+        buildTrayStrip(formId, form, chips, cords.connect, cords.chipTargets, cords.relayout),
         cords.canvas,
         cords.labels,
       ]);
@@ -2681,6 +2684,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     labels: Box;
     connect: ConnectDriver;
     chipTargets: ReadSignal<ConnectTargets>;
+    /** Re-measures the cords' anchors (the tray strip scrolled or grew). */
+    relayout: () => void;
   } {
     const canvas = new Canvas().absolute().inset(0).noPointer().z(5);
     // A painter worker needs the desktop; a headless view (the tests'
@@ -3469,7 +3474,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     canvas.own(() => {
       if (cordsLayers.get(formId) === layer) cordsLayers.delete(formId);
     });
-    return { canvas, labels, connect, chipTargets };
+    return { canvas, labels, connect, chipTargets, relayout: bump };
   }
 
   // ── The component tray (F16 § 4): a strip of chips under the form ─────────
@@ -3485,6 +3490,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     chipWidgets?: Map<string, Widget>,
     connect?: ConnectDriver,
     connectTargets?: ReadSignal<ConnectTargets>,
+    relayout?: () => void,
   ): Box {
     const ids = computed(() => (form.doc.get().tray ?? []).map((t) => t.id));
     const rename = async (id: string): Promise<void> => {
@@ -3685,59 +3691,82 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           }
           return { type: "prevent-default" };
         });
+      // The selected chip shows in the strip once it scrolls (a component
+      // just added is selected; a new chip mounts after this runs).
+      const reveal = () => {
+        if (button.lifecycle === "mounted" && untrack(() => selected.get()))
+          button.scrollIntoView("nearest");
+      };
+      button.own(
+        effect(() => {
+          if (!selected.get()) return;
+          if (button.lifecycle === "mounted") reveal();
+          else setTimeout(reveal, 0);
+        }),
+      );
       return button;
     };
     const hint = new Text("No components")
       .foreground(fg(0.5))
       .size(12)
       .padX(8)
+      .minH(24)
+      .verticalAlignment("middle")
       .bindVisible(computed(() => ids.get().length === 0));
-    const chips = each(ids, chip).flexRow().items("center").gap(4);
-    return new Box()
-      .flexRow()
-      .items("center")
+    // The chips wrap onto more lines and the strip grows with them, up to
+    // TRAY_MAX_HEIGHT (about three lines); past that it scrolls up and down
+    // with the thin scrollbar — the tray is chrome, not the form.
+    const chips = each(ids, chip).flexRow().wrap().items("center").gap(4);
+    const strip = new Box()
+      .flexCol()
       .flexNone()
       .minH(30)
+      .maxH(TRAY_MAX_HEIGHT)
       .padX(4)
       .padY(3)
-      .gap(4)
-      .scrollX()
+      .scrollY()
+      .thinScrollbar()
       .borderTop(accent(0.15))
       .ariaLabel("Component tray")
       .bindInert(locked)
-      .children([hint, chips])
-      .onKeyStroke((sample) => {
-        // Left/Right/Home/End walk the chips; F2 renames and Delete removes
-        // the selected one.
-        const id = form.selectedTray.get();
-        if (id === null) return;
-        const list = ids.get();
-        const at = list.indexOf(id);
-        const go = (index: number) => {
-          const next = itemAt(list, Math.max(0, Math.min(list.length - 1, index)));
-          if (next !== undefined) form.selectObject(next);
-          return { type: "consume" as const };
-        };
-        switch (sample.key) {
-          case "ArrowLeft":
-            return go(at - 1);
-          case "ArrowRight":
-            return go(at + 1);
-          case "Home":
-            return go(0);
-          case "End":
-            return go(list.length - 1);
-          case "F2":
-            void rename(id);
-            return { type: "consume" };
-          case "Delete":
-          case "Backspace":
-            remove(id);
-            return { type: "consume" };
-          default:
-            return;
-        }
-      });
+      .children([hint, chips]);
+    // A chip's cord anchors move when the strip scrolls or grows a line.
+    strip.onOwnScroll(() => relayout?.());
+    strip.onResize((sample) => {
+      if (sample.id === strip.id) relayout?.();
+    });
+    return strip.onKeyStroke((sample) => {
+      // Left/Right/Home/End walk the chips; F2 renames and Delete removes
+      // the selected one.
+      const id = form.selectedTray.get();
+      if (id === null) return;
+      const list = ids.get();
+      const at = list.indexOf(id);
+      const go = (index: number) => {
+        const next = itemAt(list, Math.max(0, Math.min(list.length - 1, index)));
+        if (next !== undefined) form.selectObject(next);
+        return { type: "consume" as const };
+      };
+      switch (sample.key) {
+        case "ArrowLeft":
+          return go(at - 1);
+        case "ArrowRight":
+          return go(at + 1);
+        case "Home":
+          return go(0);
+        case "End":
+          return go(list.length - 1);
+        case "F2":
+          void rename(id);
+          return { type: "consume" };
+        case "Delete":
+        case "Backspace":
+          remove(id);
+          return { type: "consume" };
+        default:
+          return;
+      }
+    });
   }
 
   /** The Design tab's own toolbar: the designer's commands that have no

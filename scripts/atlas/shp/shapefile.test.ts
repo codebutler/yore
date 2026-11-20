@@ -30,7 +30,7 @@ describe("readShapefile", () => {
     ).toThrow(/src\.cpg/);
   });
   test("the canals fixture reads 155 PolyLines in Albers", () => {
-    const d = "test-fixtures/atlas-history/canals/canals";
+    const d = "test-fixtures/atlas-history/ct/canals";
     const sf = readShapefile(
       {
         shp: new Uint8Array(readFileSync(`${d}.shp`)),

@@ -124,3 +124,27 @@ export function writeShp(type: ShapeType, records: readonly ShpRecord[]): Uint8A
   });
   return out;
 }
+
+/**
+ * A dBase table holding only the given rows (0-based, in the order given),
+ * each record copied byte for byte with the source's header. The fixture
+ * clipper uses this rather than writeDbf, which would re-render N/F cells
+ * with toFixed (Atack's Miles carries 12 decimals in an F19.11 field) and
+ * cannot write every windows-1252 character.
+ */
+export function clipDbf(bytes: Uint8Array, rows: readonly number[]): Uint8Array {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const count = dv.getUint32(4, true);
+  const headerLength = dv.getUint16(8, true);
+  const recordLength = dv.getUint16(10, true);
+  const out = new Uint8Array(headerLength + rows.length * recordLength + 1);
+  out.set(bytes.subarray(0, headerLength));
+  new DataView(out.buffer).setUint32(4, rows.length, true);
+  rows.forEach((r, i) => {
+    if (r < 0 || r >= count) throw new Error(`clipDbf: row ${String(r)} of ${String(count)}`);
+    const from = headerLength + r * recordLength;
+    out.set(bytes.subarray(from, from + recordLength), headerLength + i * recordLength);
+  });
+  out[out.length - 1] = 0x1a;
+  return out;
+}

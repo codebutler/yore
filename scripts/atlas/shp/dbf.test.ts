@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { assertFields, encodingFromCpg, readDbf, type DbfField, type DbfValue } from "./dbf.ts";
-import { writeDbf } from "./testing.ts";
+import { readFileSync } from "node:fs";
+import {
+  assertFields,
+  encodingFromCpg,
+  readDbf,
+  type DbfEncoding,
+  type DbfField,
+  type DbfValue,
+} from "./dbf.ts";
+import { clipDbf, writeDbf } from "./testing.ts";
 
 const FIELDS: DbfField[] = [
   { name: "NAME", type: "C", length: 12, decimals: 0 },
@@ -114,7 +122,28 @@ describe("readDbf", () => {
       assertFields(t, ["InOpBy"], "rail");
     }).toThrow(/rail: missing field InOpBy/);
   });
-  test.todo(
-    "real headers: canals 155×175, CT Newberry 140×761, railroads CT clip ×187 (Task 3 fixtures)",
-  );
+  test("real headers: canals 155×175, CT Newberry 140×761, railroads CT clip 309×187", () => {
+    const d = "test-fixtures/atlas-history/ct";
+    const head = (name: string, encoding: DbfEncoding) => {
+      const t = readDbf(new Uint8Array(readFileSync(`${d}/${name}.dbf`)), {
+        encoding,
+        what: name,
+      });
+      return [t.count, 1 + t.fields.reduce((n, f) => n + f.length, 0)];
+    };
+    expect(head("canals", "windows-1252")).toEqual([155, 175]);
+    expect(head("newberry", "latin1")).toEqual([140, 761]);
+    expect(head("rail", "utf-8")).toEqual([309, 187]);
+    expect(head("nhpn", "latin1")).toEqual([852, 96]);
+    expect(head("nhpn-t01", "latin1")).toEqual([852, 91]);
+  });
+  test("clipDbf copies the chosen records byte for byte", () => {
+    const b = make();
+    const all = read(b);
+    const clip = read(clipDbf(b, [1]));
+    expect(clip.count).toBe(1);
+    expect(clip.fields).toEqual(all.fields);
+    expect(clip.row(0)).toEqual(all.row(1));
+    expect(() => clipDbf(b, [all.count])).toThrow(/clipDbf: row/);
+  });
 });

@@ -2,7 +2,6 @@ import { promiseFrom } from "../../../../sdk/std/promise.ts";
 import { Engine } from "../../../../apps/calc/engine.ts";
 import { CALC_FRAME_OPTIONS, mountCalc } from "../../../../apps/calc/view.ts";
 import { Window } from "../../../../sdk/gui/internal/widgets/window.ts";
-import { widgetKernel } from "../../../../sdk/gui/internal/widget-kernel-access.ts";
 import { windowSystem } from "../../../../sdk/gui/internal/window-system.ts";
 import {
   loadCoreFontAssets,
@@ -20,6 +19,7 @@ import {
 import {
   SkiaWidgetRenderer,
   type SkiaLayoutProvider,
+  type SkiaTarget,
 } from "../../../../sdk/platform/renderer/skia-renderer-core.ts";
 import { SkiaText } from "../../../../sdk/platform/renderer/skia-text.ts";
 import { themePalette } from "../../../../sdk/platform/theme-palette.ts";
@@ -74,23 +74,29 @@ export async function runCalc(
       return new Uint8Array(bytes);
     },
   };
-  const target = {
+  let surface = newSurface();
+  const layoutEnvironment = {
+    metrics: metrics(status.geometry.geometry.width, status.geometry.geometry.height),
+    typography: WINDOW_TYPOGRAPHY,
+  };
+  const target: SkiaTarget = {
     assets,
     kit: native.kit,
-    surface: newSurface(),
+    get surface() {
+      return surface;
+    },
     pictureContext: native.kit,
     text,
     palette,
     colorScheme: "light" as const,
     clock: scheduler,
     reducedMotion: true,
-    scale: status.geometry.geometry.scale,
+    get scale() {
+      return status.geometry.geometry.scale;
+    },
     left: 16,
     top: 16,
-    environment: {
-      metrics: metrics(status.geometry.geometry.width, status.geometry.geometry.height),
-      typography: WINDOW_TYPOGRAPHY,
-    },
+    environment: layoutEnvironment,
     invalidate() {
       dirty = true;
     },
@@ -118,7 +124,7 @@ export async function runCalc(
         },
       },
     },
-    (widget, owner, options) => widgetKernel(widget).mount(renderer, target, owner, options),
+    (widget, owner, options) => widget._mountAsRoot(renderer, target, owner, options),
   );
   const root = new Window({ frame: CALC_FRAME_OPTIONS });
   const engine = new Engine();
@@ -136,10 +142,9 @@ export async function runCalc(
       if (next.revision !== status.revision) {
         status = next;
         const replacement = newSurface();
-        const previous = target.surface;
-        target.surface = replacement;
-        target.scale = status.geometry.geometry.scale;
-        target.environment.metrics = metrics(
+        const previous = surface;
+        surface = replacement;
+        layoutEnvironment.metrics = metrics(
           status.geometry.geometry.width,
           status.geometry.geometry.height,
         );
@@ -219,7 +224,7 @@ export async function runCalc(
           const frame = peer.acquireFrame(status.geometry);
           try {
             renderer.draw(tree);
-            const image = target.surface.makeImageSnapshot();
+            const image = surface.makeImageSnapshot();
             try {
               frame.surface.getCanvas().drawImage(image, 0, 0);
             } finally {
@@ -240,7 +245,7 @@ export async function runCalc(
     policy?.dispose();
     environment.dispose();
     await environment.retirement.settled();
-    target.surface.dispose();
+    surface.dispose();
     peer.dispose();
     scheduler.dispose();
     keyboard.dispose();

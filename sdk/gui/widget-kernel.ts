@@ -579,7 +579,7 @@ function leftoverWindowStateTransition(): MountedWindowStateTransition {
 function merge<T extends object>(target: T, changes: Partial<T>): void {
   for (const [key, value] of Object.entries(changes) as Array<[keyof T, T[keyof T] | undefined]>) {
     if (value === undefined) {
-      if (!Reflect.deleteProperty(target, key))
+      if (Object.hasOwn(target, key) && !Reflect.deleteProperty(target, key))
         throw new TypeError(`Cannot remove retained state property ${String(key)}`);
     } else target[key] = value;
   }
@@ -667,6 +667,39 @@ function renderStatePatch(id: WidgetId, patch: StatePatch): StateRenderPatch {
       return { type: patch.type, id, changes: patch.changes };
     case "interactions":
       return { type: patch.type, id, changes: patch.changes };
+  }
+}
+
+function coalesceStatePatch(
+  previous: PendingRenderPatch | undefined,
+  patch: StateRenderPatch,
+): StateRenderPatch {
+  if (!previous) return patch;
+  switch (patch.type) {
+    case "layout":
+      return previous.type === "layout"
+        ? { ...patch, changes: { ...previous.changes, ...patch.changes } }
+        : patch;
+    case "paint":
+      return previous.type === "paint"
+        ? { ...patch, changes: { ...previous.changes, ...patch.changes } }
+        : patch;
+    case "content":
+      return previous.type === "content"
+        ? { ...patch, changes: { ...previous.changes, ...patch.changes } }
+        : patch;
+    case "control":
+      return previous.type === "control"
+        ? { ...patch, changes: { ...previous.changes, ...patch.changes } }
+        : patch;
+    case "semantics":
+      return previous.type === "semantics"
+        ? { ...patch, changes: { ...previous.changes, ...patch.changes } }
+        : patch;
+    case "interactions":
+      return previous.type === "interactions"
+        ? { ...patch, changes: { ...previous.changes, ...patch.changes } }
+        : patch;
   }
 }
 
@@ -4331,13 +4364,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       patch.type === "interactions"
     ) {
       const key = `${String(patch.id)}:${patch.type}`;
-      const previous = this.#coalesced.get(key);
-      this.#coalesced.set(
-        key,
-        previous && previous.type === patch.type
-          ? ({ ...patch, changes: { ...previous.changes, ...patch.changes } } as RenderPatch)
-          : patch,
-      );
+      this.#coalesced.set(key, coalesceStatePatch(this.#coalesced.get(key), patch));
     } else if (patch.type === "snapshotChildren" || patch.type === "children") {
       this.#coalesced.set(`${String(patch.id)}:children`, patch);
     } else {

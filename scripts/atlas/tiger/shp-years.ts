@@ -54,7 +54,7 @@ export interface ShpYearSpec {
   fields: ShpFields;
   /** The county holding Haddam, the fixture town (ruling 12): its EDGES file is the Census oracle's first sample. */
   haddam: string;
-  /** The shipped Douglas-Peucker tolerance (ruling 11); 4 until measured. */
+  /** The shipped Douglas-Peucker tolerance (ruling 11): 4, or 8 where the national disc measured over the CD at 4. */
   dpMeters: number;
   released: string | null;
 }
@@ -81,7 +81,9 @@ export const SHP_YEARS: Partial<Record<ShpYear, ShpYearSpec>> = {
       county: { state: "STATEFP10", county: "COUNTYFP10", name: "NAME10" },
     },
     haddam: "09007",
-    dpMeters: 4,
+    // Measured nationally (Task 8): 707,330,048 bytes at 4 m, over the CD;
+    // 666,173,440 at 8 m.
+    dpMeters: 8,
     released: null,
   },
   2020: {

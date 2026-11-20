@@ -44,8 +44,10 @@ describe("shp-years", () => {
       expect(s.tree).toBe("flat");
       expect(s.root).toBe(`TIGER${String(y)}/`);
       expect(s.prefix).toBe(`tl_${String(y)}`);
-      expect([s.tnid, s.uchicago, s.dpMeters]).toEqual([true, true, 4]);
+      expect([s.tnid, s.uchicago]).toEqual([true, true]);
     }
+    // Ruling 11's lever, as measured nationally: 2010 is over the CD at 4 m.
+    expect([shpYear(2010).dpMeters, shpYear(2020).dpMeters]).toEqual([8, 4]);
     expect(Object.keys(SHP_YEARS)).toEqual(["2010", "2020"]);
   });
 

@@ -11,13 +11,13 @@ interface Bounds {
 
 /** One active selection drag owns this work. Hosts scroll, hit-test the new
  * viewport, and invalidate normally; this helper never paints or edits text. */
-export class EditorDragScroll {
+export class EditorDragScroll<TBounds extends Bounds = Bounds> {
   #point: Point | null = null;
   #cancel: (() => void) | null = null;
   #generation = 0;
   #disposed = false;
   constructor(
-    private readonly bounds: () => Bounds,
+    private readonly bounds: () => TBounds,
     private readonly step: (point: Point, dx: number, dy: number) => boolean,
     private readonly schedule: (callback: () => void) => () => void = (callback) => {
       const timer = setTimeout(callback, 16);

@@ -263,7 +263,7 @@ export class SkiaEditorSurface {
   #reveal = true;
   #executionRevealRevision = 0;
   #dragging = false;
-  readonly #dragScroll: EditorDragScroll;
+  readonly #dragScroll: EditorDragScroll<Rect>;
   /** A filled right-pointing triangle centred in a 16px gutter cell. */
   #drawPlay(canvas: SkiaCanvas, paint: SkiaPaint, left: number, top: number, height: number) {
     const middle = top + height / 2;

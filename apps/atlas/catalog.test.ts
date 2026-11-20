@@ -221,7 +221,7 @@ test("Help's History layers section names each layer's source and years", () => 
     "Steamboat rivers, with the years each was navigated",
     "County lines in force on 1 January of the year (Newberry Atlas of Historical County Boundaries)",
     "Places that no longer exist (no dates)",
-    "Interstates as they opened, from FHWA PR-511 (to 1990)",
+    "Interstates as they opened, from FHWA PR-511 (1936–1993)",
     "Some Interstate segments could not be placed on the map and are left out.",
     "Railroads are shown as of 1916, the last year of the data.",
   ])

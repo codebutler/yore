@@ -732,3 +732,35 @@ No workflow is added in this phase.
 ## Results
 
 (Task 12 appends its measured numbers here.)
+
+**Task 12, national build (2026-11-20, local, not published).** `bun scripts/atlas/build-history-disc.mjs --mirror /Volumes/mediaz/Data/GIS/history-sources --out /Volumes/mediaz/Data/GIS/atlas-builds/history/atlas-history.iso`. Measured on an M1 Pro (10 cores) with Bun 1.4.2.
+
+- **Disc:** 18,743,296 bytes (18.7 MB), sha256 `ce661a89710c1c2e156fb20d517dd20289b874386f95a6e9c15322549c93d154`, the same bytes Task 8 built. Parts: history.bin 15,234,654 bytes and places 3,058,958.
+- **Wall time:** 18 s.
+- **Memory:** peak RSS 1,717 MB is **macOS** max RSS (`/usr/bin/time -l`), with a peak footprint of 1,347 MB. That is under the 4,000 MB bar. A Linux container `anon` figure was not taken: Docker Desktop wedged on a NAS bind mount.
+- **Years:** `railYears` 1830–1916 and `interstateYears` 1936–1993. Help's Interstate line now reads "(1936–1993)".
+- **Counts:**
+  - rail 84,609 lines (111 degenerate parts), canal 155 (154 on the disc; one 1847 canal opened and closed in the same year), steamboat 255;
+  - county versions 17,727 (1,946 span no 1 January), drawn as 37,521 lines;
+  - former places 129,648 (39,025 rows without coordinates).
+- **Interstates:** 14,624 of 16,198 PR-511 segments placed (90.3%), 93.84% of miles placed with a year (41,412 of 44,132). The 1,574 unplaced segments, by reason:
+  - mileage 1,109 (1,851 mi);
+  - ring 172 (319 mi);
+  - no geometry 146 (105 mi);
+  - past end 142 (364 mi);
+  - route code 5 (2 mi).
+- **Scrub:** agent-browser, DOM renderer, headless Chromium, dpr 1, 1440×900 viewport. Every layer was on, at 1850 By year. `liveYear` was stepped 1790→1980 once per animation frame over 10 s (189 year changes). No history-worker `view` message was posted during any scrub. The table gives page-side frame rebuild p95 (`[atlas-perf]` main) per year change, with the fused filter.
+
+  | View | Main p95 (before) | Worker paint p95 | Ask→painted p95 |
+  |---|---|---|---|
+  | National, z4 | 19.8 ms (22.0) | 47 ms | 124 ms |
+  | Northeast, z6 | 12.8 ms (13.0) | 29 ms | 48 ms |
+  | Northeast, z7 | 6.4 ms (7.2) | 21 ms | 30 ms |
+  | Northeast, z8 | 4.4 ms (5.2) | 16 ms | 23 ms |
+
+  - **The fused filter:** `history-frame.ts` now filters by year as it projects, with no copy. A Bun bench over the real worker drawer and frame builder gives national z4 22.1 → 16.9 ms with pre-sized arrays, but pre-sized arrays were reverted. In Chrome they are holey, and structured-clone posting got slower: `post` went from 0.9 to 2.2 ms, and main p95 rose to 29.9 ms. With `push` the bench gives 19.5 ms. The bench's z9 and z11 views (former places drawn) were 2.4 and 0.8 ms.
+  - **Paint at national zoom is not met.** The painter worker's paint is 47 ms p95, so the map trails the thumb by about 120 ms. The cause is 99,647 lines of about 2 points each (rail is 84,609 lines, 171k points). The lever is chaining the Atack segments at build time or a coarser level 0. Neither is done here, since both change the disc.
+- **Former places sent to the page:** each Find `index` answer carries all 129,648 entries, 18.4 MB as JSON and 7.9 M characters of text. That is a ~100 ms main-thread task each time it lands, once per edition switch.
+  - Find's search runs on the page over those entries: "l" took 49 ms, "li" 152 ms, "lit" 213 ms, and "literary" 17 ms (Bun, median of 5).
+  - Directions stop suggestions ranked them too and then discarded them. With the disc installed, a short query filled `search()`'s room of 1,000 before the pins, so a matching pushpin was not offered. Fixed: `candidates` no longer ranks former places (test added).
+  - Moving Find's search (or its former-places half) into the route worker, which already holds the list, is left as a follow-up.

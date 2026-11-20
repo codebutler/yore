@@ -376,7 +376,7 @@ is no road map, they are the map. Each one has its own switch under **Show**.
 - Steamboat rivers, with the years each was navigated
 - County lines in force on 1 January of the year (Newberry Atlas of Historical County Boundaries)
 - Places that no longer exist (no dates)
-- Interstates as they opened, from FHWA PR-511 (to 1990)
+- Interstates as they opened, from FHWA PR-511 (1936–1993)
 
 A line is drawn in the years it was open. An Interstate that was still being
 built is dashed. Former places have no dates: they are drawn in every year,

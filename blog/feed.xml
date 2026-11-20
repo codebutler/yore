@@ -140,6 +140,21 @@
     <content type="text/markdown" src="2026-11-17-atlas-reads-the-1992-census.md"/>
   </entry>
   <entry>
+    <title>Why a layout box needed Yjs types</title>
+    <id>2026-11-15-layout-types-without-an-editor</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-15-layout-types-without-an-editor.md"/>
+    <published>2026-11-16T01:42:08Z</published>
+    <updated>2026-11-16T01:42:08Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="typescript"/>
+    <category term="architecture"/>
+    <category term="native"/>
+    <category term="toolkit"/>
+    <summary>A small Yoga layout probe reached browser-only declarations through shared renderer types. Separating value contracts removed that accidental dependency and exposed the actual native compiler boundaries.</summary>
+    <link rel="related" href="null" title="Session"/>
+    <content type="text/markdown" src="2026-11-15-layout-types-without-an-editor.md"/>
+  </entry>
+  <entry>
     <title>Linting the contract, not the warning</title>
     <id>2026-11-14-linting-the-contract-not-the-warning</id>
     <link rel="alternate" type="text/markdown" href="2026-11-14-linting-the-contract-not-the-warning.md"/>

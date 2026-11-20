@@ -160,6 +160,52 @@ describe("matchInterstates (synthetic)", () => {
     expect((line[line.length - 1] as [number, number])[1]).toBeGreaterThan(30000000);
   });
 
+  test("a ring (a beltway closing on itself) is unplaced as such", () => {
+    const corners: [number, number][] = [
+      [-81, 40],
+      [-80.8, 40],
+      [-80.8, 40.15],
+      [-81, 40.15],
+    ];
+    const ring: NhpnLink[] = corners.map((p, i) => ({
+      linkId: 10 + i,
+      state: 2,
+      signs: ["I270"],
+      miles: 10,
+      line: [p, corners[(i + 1) % corners.length] as [number, number]],
+    }));
+    let around = 0;
+    for (const l of ring)
+      around += ellipsoidMiles(l.line[0] as [number, number], l.line[1] as [number, number]);
+    const s = seg({ state: 2, route: "270", startHundredths: 0, lengthHundredths: 500 });
+    const r = matchInterstates(ring, [s], [{ state: 2, route: "270", miles: around }]);
+    expect(r.unplaced).toEqual([{ segment: s, reason: "ring" }]);
+    expect(r.features).toEqual([]);
+    expect(route(r, 2, "270").placed).toBe(false);
+  });
+
+  test("a loop whose ends nearly meet (no closing link) is a ring too", () => {
+    // A 72-gon of radius 0.1° with the last side missing: the ends are ~0.6 mi apart.
+    const pts: [number, number][] = [];
+    for (let k = 0; k < 72; k++) {
+      const t = (k / 72) * 2 * Math.PI;
+      pts.push([-90 + 0.1 * Math.cos(t), 35 + 0.1 * Math.sin(t)]);
+    }
+    const loop: NhpnLink[] = pts.slice(0, -1).map((p, i) => ({
+      linkId: 100 + i,
+      state: 3,
+      signs: ["I240"],
+      miles: 1,
+      line: [p, pts[i + 1] as [number, number]],
+    }));
+    let around = 0;
+    for (const l of loop)
+      around += ellipsoidMiles(l.line[0] as [number, number], l.line[1] as [number, number]);
+    const s = seg({ state: 3, route: "240" });
+    const r = matchInterstates(loop, [s], [{ state: 3, route: "240", miles: around }]);
+    expect(r.unplaced).toEqual([{ segment: s, reason: "ring" }]);
+  });
+
   test("an unreadable route code is unplaced as such", () => {
     const s = seg({ state: 1, route: "03SW" });
     expect(matchInterstates(north, [s], synthLog).unplaced).toEqual([

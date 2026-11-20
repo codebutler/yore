@@ -7,7 +7,8 @@
 // route numbers) or west→east (even), the way the mileposts run (checked on CT
 // I-95, I-84 and I-91). The path's miles are the pieces' ellipsoidal lengths
 // plus the straight gaps between them. When those miles and routelog's
-// differ by more than MILEAGE_TOLERANCE the route is not placed at all (it is
+// differ by more than MILEAGE_TOLERANCE, or a piece closes on itself (a ring,
+// with no verifiable milepost origin), the route is not placed at all (it is
 // listed, never stretched). Otherwise each segment's miles, scaled by
 // pathMiles / logMiles, cut a sub-line from the path. A cut that spans a gap
 // between pieces gives one feature per piece it touches: nothing is drawn
@@ -19,7 +20,7 @@ import type { Pr511Segment, RouteLog } from "./pr511.ts";
 
 export type Unplaced = {
   segment: Pr511Segment;
-  reason: "route code" | "no geometry" | "mileage" | "past end";
+  reason: "route code" | "no geometry" | "ring" | "mileage" | "past end";
 };
 export interface InterstateResult {
   features: HistoryFeature[];
@@ -29,6 +30,26 @@ export interface InterstateResult {
 export const MILEAGE_TOLERANCE = 0.05;
 /** How far a scaled segment end may run past the path's end (rounding of hundredths). */
 export const END_SLACK_MILES = 0.05;
+/**
+ * A piece whose two ends lie within this many miles of each other (and within
+ * RING_SHARE of its length) is a ring: a beltway has no verifiable milepost
+ * origin, so its route is left unplaced rather than drawn at the wrong place.
+ */
+export const RING_MILES = 1;
+export const RING_SHARE = 0.05;
+
+/**
+ * True when one of the path's pieces closes on itself (a beltway): its ends
+ * are joined by a link the path left out, or lie within the tolerance.
+ */
+export function isRing(path: RoutePath): boolean {
+  return path.pieces.some(({ line, at, closed }) => {
+    if (closed) return true;
+    const len = (at[at.length - 1] as number) - (at[0] as number);
+    const gap = ellipsoidMiles(line[0] as Pt, line[line.length - 1] as Pt);
+    return len > 0 && gap <= RING_MILES && gap <= RING_SHARE * len;
+  });
+}
 /** A longest-path search that would take more steps than this throws (it never guesses). */
 const SEARCH_BUDGET = 5_000_000;
 
@@ -70,7 +91,7 @@ interface Edge {
 }
 
 /** The longest simple path (by miles) through one connected piece, as one line. */
-function longestPath(edges: readonly Edge[], what: string): Pt[] {
+function longestPath(edges: readonly Edge[], what: string): { line: Pt[]; closed: boolean } {
   const adj = new Map<string, number[]>();
   for (let i = 0; i < edges.length; i++) {
     const e = edges[i] as Edge;
@@ -119,13 +140,21 @@ function longestPath(edges: readonly Edge[], what: string): Pt[] {
     }
     at = e.a === at ? e.b : e.a;
   }
-  return out;
+  // Closed: a link the path left out joins its two ends (a ring minus one link).
+  const used = new Set(best.path);
+  const closed = edges.some(
+    (e, i) =>
+      !used.has(i) && ((e.a === best.start && e.b === at) || (e.b === best.start && e.a === at)),
+  );
+  return { line: out, closed };
 }
 
 interface Piece {
   line: Pt[];
   /** Cumulative miles at each point, from the path's start (gaps included). */
   at: number[];
+  /** A link left off the longest path joins its two ends. */
+  closed: boolean;
 }
 interface RoutePath {
   pieces: Piece[];
@@ -176,24 +205,24 @@ export function routePath(links: readonly NhpnLink[], route: string, what: strin
   const even = Number(/^\d+/.exec(route)?.[0] ?? "1") % 2 === 0;
   const axis = even ? 0 : 1; // west→east by longitude, south→north by latitude
   const lines = [...groups.values()].map((g, i) => {
-    const line = longestPath(g, `${what} piece ${String(i + 1)}`);
+    const { line, closed } = longestPath(g, `${what} piece ${String(i + 1)}`);
     const first = line[0] as Pt;
     const last = line[line.length - 1] as Pt;
-    return first[axis] <= last[axis] ? line : [...line].reverse();
+    return { line: first[axis] <= last[axis] ? line : [...line].reverse(), closed };
   });
-  lines.sort((p, q) => (p[0] as Pt)[axis] - (q[0] as Pt)[axis]);
+  lines.sort((p, q) => (p.line[0] as Pt)[axis] - (q.line[0] as Pt)[axis]);
 
   const pieces: Piece[] = [];
   let miles = 0;
   let prev: Pt | null = null;
-  for (const line of lines) {
+  for (const { line, closed } of lines) {
     if (prev) miles += ellipsoidMiles(prev, line[0] as Pt);
     const at = [miles];
     for (let i = 1; i < line.length; i++) {
       miles += ellipsoidMiles(line[i - 1] as Pt, line[i] as Pt);
       at.push(miles);
     }
-    pieces.push({ line, at });
+    pieces.push({ line, at, closed });
     prev = line[line.length - 1] as Pt;
   }
   return { pieces, miles };
@@ -281,6 +310,11 @@ export function matchInterstates(
       continue;
     }
     const path = routePath(ls, route, `state ${String(state)} I-${route}`);
+    if (isRing(path)) {
+      routes.push({ state, route, pathMiles: path.miles, logMiles: lm, placed: false });
+      for (const s of segs) unplaced.push({ segment: s, reason: "ring" });
+      continue;
+    }
     const ok = lm > 0 && Math.abs(path.miles / lm - 1) <= MILEAGE_TOLERANCE;
     routes.push({ state, route, pathMiles: path.miles, logMiles: lm, placed: ok });
     if (!ok) {

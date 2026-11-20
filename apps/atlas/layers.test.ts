@@ -3,6 +3,7 @@ import { root } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import {
   DEFAULT_LAYERS,
+  historyLayersOn,
   createLayerVisibility,
   asksDirections,
   editionLine,
@@ -40,6 +41,12 @@ describe("layer visibility", () => {
       route: true,
       scaleBar: true,
       terrainOpacity: 0.6,
+      rail: true,
+      canals: true,
+      steamboats: true,
+      historicCounties: true,
+      formerPlaces: true,
+      interstatesByYear: true,
     });
     expect(v).toEqual(DEFAULT_LAYERS);
   });
@@ -73,6 +80,38 @@ describe("layer visibility", () => {
     expect(v.terrainOpacity).toBe(1);
     expect(v.pins).toBe(false);
     expect(loadLayers(memoryStore([1, 2]))).toEqual(DEFAULT_LAYERS);
+  });
+});
+
+describe("history switches", () => {
+  test("saved and loaded with the others", () => {
+    const store = memoryStore();
+    const { layers, dispose } = root((dispose) => {
+      const layers = createLayerVisibility(store);
+      persistLayers(layers, store);
+      return { layers, dispose };
+    });
+    layers.canals.set(false);
+    layers.historicCounties.set(false);
+    dispose();
+    const again = layerValues(createLayerVisibility(store));
+    expect(again.canals).toBe(false);
+    expect(again.historicCounties).toBe(false);
+    expect(again.rail).toBe(true);
+    expect(loadLayers(memoryStore({ formerPlaces: "x" })).formerPlaces).toBe(true);
+  });
+
+  test("historyLayersOn maps the switches to the disc's layers", () => {
+    expect([...historyLayersOn(DEFAULT_LAYERS)].sort()).toEqual([
+      "canal",
+      "county",
+      "interstate",
+      "places",
+      "rail",
+      "steamboat",
+    ]);
+    const off = { ...DEFAULT_LAYERS, rail: false, formerPlaces: false, interstatesByYear: false };
+    expect([...historyLayersOn(off)].sort()).toEqual(["canal", "county", "steamboat"]);
   });
 });
 

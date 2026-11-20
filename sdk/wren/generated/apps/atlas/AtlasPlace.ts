@@ -15,7 +15,7 @@ export const AtlasPlace = defineValue("AtlasPlace", {
     detail: t.string,
     lon: t.num,
     lat: t.num,
-    kind: t.enum(["city", "highway", "address", "pin", "coordinates"]),
+    kind: t.enum(["city", "highway", "former", "address", "pin", "coordinates"]),
   },
   fieldDocs: {
     name: 'Its name as Find lists it ("Denver", "I-25", "42 Elm St").',

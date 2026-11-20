@@ -86,6 +86,7 @@ function cities(
   list: [number, number, boolean, string][],
   budget: number,
   [ox, oy]: [number, number],
+  labels: readonly [number, number, string][] = [],
 ): void {
   const ink = fill(INKS.ink);
   const occupied: [number, number, number, number][] = [];
@@ -98,6 +99,21 @@ function cities(
     p.drawCircle(x, y, cap ? 3 : 2, ink);
     if (cap) p.drawCircle(x, y, 5, new Paint().stroke(1).color(INKS.ink));
     if (labeled >= budget) continue;
+    const tw = p.measureText(name, LABEL);
+    const lx = x + 6;
+    const ly = y - 8;
+    const box: [number, number, number, number] = [lx - 2, ly - 7, tw + 4, 14];
+    if (occupied.some((o) => boxesOverlap(o, box))) continue;
+    occupied.push(box);
+    labeled++;
+    plateText(p, name, lx, ly);
+  }
+  // Labels with no dot of their own, after every city.
+  for (const [cx, cy, name] of labels) {
+    if (labeled >= budget) break;
+    const x = cx + ox;
+    const y = cy + oy;
+    if (x < 0 || x > p.width || y < 0 || y > p.height) continue;
     const tw = p.measureText(name, LABEL);
     const lx = x + 6;
     const ly = y - 8;
@@ -307,7 +323,7 @@ canvas
         case "cities":
           p.save();
           p.translate(-offset[0], -offset[1]);
-          cities(p, step.cities, step.budget, offset);
+          cities(p, step.cities, step.budget, offset, step.labels);
           p.restore();
           break;
         case "pins":

@@ -86,6 +86,12 @@ function labelRuns(label: string, marks: readonly number[]): { text: string; mar
   return runs;
 }
 
+/** The most of a row's width its detail may take (the label keeps the rest). */
+const MAX_DETAIL = "60%";
+
+/** How much more readily a row's detail shrinks than its label. */
+const DETAIL_SHRINK = 12;
+
 /** The default row: a compact one-line row for a ListViewItem or a string. */
 class ItemRow<K extends ListKey> extends ListViewRow {
   readonly #item = signal<ListViewItem<K>>({ id: "" as K, label: "" });
@@ -142,9 +148,14 @@ class ItemRow<K extends ListKey> extends ListViewRow {
         .style("inline")
         .size(12)
         .foreground(foregroundColor(0.5))
-        .flexNone()
-        .nowrap();
-      this.#label.grow();
+        .ellipsis()
+        .minW(0)
+        .nowrap()
+        // A long detail gives up width before the label does: it never takes
+        // more than MAX_DETAIL of the row, so the label keeps the rest.
+        .maxW(MAX_DETAIL)
+        .shrink(DETAIL_SHRINK);
+      this.#label.growAuto();
       const hint = this.#shortcut ? this.childNodes.indexOf(this.#shortcut) : -1;
       if (hint >= 0) this.insert(this.#detail, hint);
       else this.child(this.#detail);
@@ -166,7 +177,7 @@ class ItemRow<K extends ListKey> extends ListViewRow {
         .flexNone()
         .nowrap()
         .mL(8);
-      this.#label.grow();
+      this.#label.growAuto();
       this.child(this.#shortcut);
     }
     this.#shortcut.text(text);

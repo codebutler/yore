@@ -24,6 +24,8 @@ import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
 import { readBlob, stat as vfsStat } from "../../sdk/system/files.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { openStreetSource, type StreetSource } from "./street-source.ts";
+import { openHistorySource, type HistorySource } from "./history-source.ts";
+import { discIdentityOf, pickOverlay } from "./overlay-merge.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
@@ -118,6 +120,14 @@ export const LAYER_SOURCES: LayerSource[] = [
     region: "United States",
     provides: ["water", "rivers"],
   },
+  {
+    id: "atlas-history",
+    overlay: true,
+    label: "History",
+    sub: "Atack · Newberry · GNIS · PR-511",
+    region: "United States",
+    provides: ["history"],
+  },
 ];
 export const ROAD_SOURCES = LAYER_SOURCES.filter((s): s is RoadSource => s.group === "roads");
 export const OVERLAY_SOURCES = LAYER_SOURCES.filter((s): s is OverlaySource => s.overlay === true);
@@ -210,7 +220,9 @@ async function readShard(base: string, path: string): Promise<JsonValue> {
 interface OverlayRecord {
   id: string;
   provides: string[];
-  src: TiledSource;
+  /** The disc it was opened on (overlay-merge.ts `discIdentityOf`): a later load reuses `src` only for this disc. */
+  disc: string;
+  src: TiledSource | HistorySource;
 }
 
 // The shape every backing (disc/base/tiled) resolves to — see the file header
@@ -373,28 +385,62 @@ export function overlayEnabled(id: string) {
 function setOverlayEnabled(id: string, on: boolean) {
   writeSetting(overlayKey(id), on ? "1" : "0");
 }
-const overlayInstalled = (id: string) => editionInstalled(id);
+/** The installed disc's identity (package, installed version, stored .iso), or null when none is installed. */
+async function overlayIdentity(id: string): Promise<string | null> {
+  const file = await vfsStat(isoPathOf(id));
+  return file ? discIdentityOf(id, file) : null;
+}
 
-// Open an overlay's disc as a streaming TiledSource (instant when already
-// installed; ensureDisc runs the Setup wizard otherwise).
-async function openOverlaySource(id: string) {
+// Open an overlay's disc (instant when already installed; ensureDisc runs
+// the Setup wizard otherwise): the history disc (meta.format "history") as a
+// HistorySource with its own worker, any other as a streaming TiledSource.
+// `localStorage["yore.atlas.historyDebug"]="1"` logs the history source's
+// views, cell decodes, year filter passes and respawns (`[atlas-history]`).
+async function openOverlaySource(id: string): Promise<TiledSource | HistorySource> {
   const base = await ensureDisc(id);
   const meta = mapMetadata(await readShard(base, "/meta.json"));
+  if (meta.format === "history") {
+    const h = mapMetadata(meta.history);
+    const at = (path: unknown, what: string): Promise<Blob> => {
+      if (typeof path !== "string" || path === "")
+        throw new TypeError(`atlas: ${id} meta.history has no ${what}`);
+      return readBlob(`${base}/${path.replace(/^\/+/, "")}`);
+    };
+    const [history, places] = await Promise.all([at(h.file, "file"), at(h.places, "places")]);
+    return openHistorySource({ history, places }, undefined, {
+      debug: storage.getBool("yore.atlas.historyDebug"),
+    });
+  }
   const blob = await readBlob(`${base}${tilePath(meta.tiles, "/terrain.pmtiles")}`);
   return openTiledSource(blob);
 }
 
+/** An overlay the map already shows, by id: a new dataset takes its source
+ *  instead of opening the disc again (the map engine owns its lifetime). */
+export type ReuseOverlay = (id: string) => OverlayRecord | undefined;
+
 // Attach every enabled+installed overlay to a dataset — silent no-op for ones
-// that aren't (never triggers an install/wizard).
-async function attachOverlays(ds: AtlasDataset): Promise<AtlasDataset> {
+// that aren't (never triggers an install/wizard). The record `reuse` returns
+// is attached as it is only when its source is alive and was opened on the
+// disc installed now (overlay-merge.ts `pickOverlay`); else the disc is
+// opened afresh, and a disc no longer installed is skipped.
+async function attachOverlays(ds: AtlasDataset, reuse?: ReuseOverlay): Promise<AtlasDataset> {
   ds.overlays = [];
   for (const o of OVERLAY_SOURCES) {
     if (!overlayEnabled(o.id)) continue;
-    if (!(await overlayInstalled(o.id))) continue;
+    const disc = await overlayIdentity(o.id);
+    const kept = reuse?.(o.id);
+    const pick = pickOverlay(kept, disc);
+    if (pick === "skip" || disc === null) continue;
+    if (pick === "reuse" && kept) {
+      ds.overlays.push(kept);
+      continue;
+    }
     try {
       ds.overlays.push({
         id: o.id,
         provides: o.provides,
+        disc,
         src: await openOverlaySource(o.id),
       });
     } catch (err) {
@@ -414,7 +460,7 @@ export async function installOverlay(id: string) {
   if (!o) throw new Error(`atlas: unknown overlay "${id}"`);
   const src = await openOverlaySource(id);
   setOverlayEnabled(id, true);
-  return { id, provides: o.provides, src };
+  return { id, provides: o.provides, disc: (await overlayIdentity(id)) ?? id, src };
 }
 export function disableOverlay(id: string) {
   setOverlayEnabled(id, false);
@@ -490,11 +536,11 @@ export async function currentEditions(): Promise<Set<string>> {
  * as the user's choice: call it only for "base" or a disc `editionCurrent`
  * says is current (ensureDisc then mounts it at once).
  */
-export async function loadInstalledEdition(id: string) {
-  if (id === "base") return attachOverlays(await loadBase());
-  if (id === NO_ROADS) return attachOverlays(await loadRoadless());
+export async function loadInstalledEdition(id: string, reuse?: ReuseOverlay) {
+  if (id === "base") return attachOverlays(await loadBase(), reuse);
+  if (id === NO_ROADS) return attachOverlays(await loadRoadless(), reuse);
   const base = await ensureDisc(id);
-  return attachOverlays(await loadFromDisc(base, id));
+  return attachOverlays(await loadFromDisc(base, id), reuse);
 }
 
 /**
@@ -504,9 +550,9 @@ export async function loadInstalledEdition(id: string) {
  * Remembers nothing (the caller saves the map choice). Rejects with CancelError
  * if the user cancels.
  */
-export async function loadEdition(id: string) {
-  if (id === "base") return attachOverlays(await loadBase());
-  if (id === NO_ROADS) return attachOverlays(await loadRoadless());
+export async function loadEdition(id: string, reuse?: ReuseOverlay) {
+  if (id === "base") return attachOverlays(await loadBase(), reuse);
+  if (id === NO_ROADS) return attachOverlays(await loadRoadless(), reuse);
   const base = await ensureDisc(id);
-  return attachOverlays(await loadFromDisc(base, id));
+  return attachOverlays(await loadFromDisc(base, id), reuse);
 }

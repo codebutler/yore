@@ -147,6 +147,46 @@ describe("route client", () => {
     expect(isSuperseded(requiredFixtureValue(await again, "expected (await again)"))).toBe(false);
   });
 
+  test("former places are posted once, withdrawn with null, and re-sent to a respawned worker", () => {
+    const workers: FakeWorker[] = [];
+    const c = createRouteClient(() => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    });
+    const places = new Blob(["[]"]);
+    c.setHistoryPlaces(places); // no worker yet: nothing spawned
+    expect(workers.length).toBe(0);
+    void c.index().catch(() => undefined);
+    const w0 = requiredFixtureValue(workers[0], "expected workers[0]");
+    expect(w0.sent.map((m) => m.type)).toEqual(["history", "index"]);
+    c.setHistoryPlaces(places); // unchanged: not posted again
+    expect(w0.sent.length).toBe(2);
+    c.setHistoryPlaces(null);
+    expect(w0.sent.at(-1)).toEqual({ type: "history", places: null } as never);
+    c.setHistoryPlaces(places);
+    w0.onerror?.({ message: "boom" });
+    void c.index().catch(() => undefined);
+    const w1 = requiredFixtureValue(workers[1], "expected workers[1]");
+    expect(w1.sent[0]).toEqual({ type: "history", places } as never);
+  });
+
+  test("a former places query is superseded by the next in its lane, not by others", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(() => w);
+    const a = c.former("li", 50);
+    const s = c.former("li", 50, "script");
+    const b = c.former("lit", 50);
+    expect(isSuperseded(requiredFixtureValue(await a, "expected a") as object)).toBe(true);
+    const sent = w.sent.filter((m) => m.type === "former");
+    expect(sent.map((m) => (m as unknown as { query: string }).query)).toEqual(["li", "li", "lit"]);
+    const answer = { hits: [], total: 7 };
+    w.reply(requiredFixtureValue(sent[2], "expected sent[2]").id, answer);
+    w.reply(requiredFixtureValue(sent[1], "expected sent[1]").id, null);
+    expect(await b).toEqual(answer);
+    expect(await s).toBeNull();
+  });
+
   test("an error reply rejects only that request", async () => {
     const w = new FakeWorker();
     const c = createRouteClient(() => w);

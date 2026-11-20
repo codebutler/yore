@@ -123,3 +123,23 @@ test("needTiger row on base", () => {
     ).label,
   ).toBe("The installed 2000 disc has no street addresses.");
 });
+
+test("Former places is a group after Highways", () => {
+  const rows = findRows({
+    total: 3,
+    groups: [
+      { kind: "cities", items: [hit("a")] },
+      { kind: "highways", items: [hit("c")] },
+      { kind: "former", items: [hit("former:1")] },
+    ],
+  });
+  expect(rows.map((r) => r.id)).toEqual([
+    "hdr:cities",
+    "a",
+    "hdr:highways",
+    "c",
+    "hdr:former",
+    "former:1",
+  ]);
+  expect(rows.find((r) => r.id === "hdr:former")?.label).toBe("Former places");
+});

@@ -4,7 +4,10 @@
 // combobox; Enter and double-click go to the place, so does the button.
 // An address-shaped query is also sent to the routing worker
 // (RouteClient.address, the shown edition); its Addresses group, or the dim
-// row saying why there is none, joins the list when the answer lands.
+// row saying why there is none, joins the list when the answer lands. While
+// the history overlay shows, every query is also sent there for the former
+// places (RouteClient.former): their group joins the list, after the
+// highways, when the answer lands.
 
 import { must } from "../must.ts";
 import {
@@ -28,7 +31,7 @@ import {
   moveSelection,
 } from "../find-model.ts";
 import { isSuperseded } from "../route-client.ts";
-import { search, type Hit } from "../search-index.ts";
+import { FIND_LIMIT, search, type FormerAnswer, type Hit } from "../search-index.ts";
 import { looksLikeAddress } from "../tiger/address.ts";
 
 const HINT = "Type a city, a highway, an address, or lat, lon.";
@@ -37,13 +40,39 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
   const query = ctx.findQuery;
   const selected = signal<string | null>(null);
 
+  // The worker's former places for the query and places file it was asked
+  // about; a stale one is not shown, and a failed one shows none.
+  const former = signal<{ query: string; places: Blob; answer: FormerAnswer | null } | null>(null);
+  effect(() => {
+    const q = query.get().trim();
+    const places = ctx.historyPlaces.get();
+    if (!q || !places) return;
+    untrack(() => {
+      ctx.routeClient
+        .former(q, FIND_LIMIT)
+        .then((a) => {
+          if (a === null || !isSuperseded(a)) former.set({ query: q, places, answer: a });
+        })
+        .catch((err: unknown) => {
+          console.warn("atlas: former places lookup failed", err);
+          former.set({ query: q, places, answer: null });
+        });
+    });
+  });
+  const formerAnswer = computed((): FormerAnswer | null => {
+    const f = former.get();
+    return f && f.query === query.get().trim() && f.places === ctx.historyPlaces.get()
+      ? f.answer
+      : null;
+  });
+
   // null while the index has not arrived and there is something to look for.
   const result = computed(() => {
     const q = query.get().trim();
     const idx = ctx.index.get();
     if (!q) return { loading: false, found: null };
     if (!idx) return { loading: true, found: null };
-    return { loading: false, found: search(idx, q) };
+    return { loading: false, found: search(idx, q, FIND_LIMIT, formerAnswer.get()) };
   });
   // The worker's answer for the query and edition it was asked about; a
   // stale one (the query or the edition moved on) is not shown.

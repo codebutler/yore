@@ -33,7 +33,7 @@ export interface AtlasPlace {
   /** Latitude, in degrees north. */
   lat: number;
   /** Which of Find's groups it is in. */
-  kind: "city" | "highway" | "address" | "pin" | "coordinates";
+  kind: "city" | "highway" | "former" | "address" | "pin" | "coordinates";
 }
 
 /** One row of a route's directions. */

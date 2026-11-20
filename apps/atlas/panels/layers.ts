@@ -49,6 +49,7 @@ import {
   LAYERS_TRACK_PX,
   createYearCursor,
   editionCard,
+  historyDrawYear,
   RAIL_AS_OF,
   RAIL_LAST_YEAR,
   timelineMarks,
@@ -501,10 +502,12 @@ function historyRows(ctx: AtlasContext, historyOn: ReadSignal<boolean>): Widget[
       .foreground(foregroundColor(0.6))
       .bindVisible(
         computed(() => {
-          const c = ctx.mapChoice.get();
-          return (
-            historyOn.get() && c.map === "year" && (ctx.liveYear.get() ?? c.year) > RAIL_LAST_YEAR
+          const year = historyDrawYear(
+            ctx.mapChoice.get(),
+            ctx.play.year.get(),
+            ctx.liveYear.get(),
           );
+          return historyOn.get() && year !== null && year > RAIL_LAST_YEAR;
         }),
       ),
   ];

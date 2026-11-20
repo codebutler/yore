@@ -74,7 +74,7 @@ export interface FormerPlace {
 //   uvarint length, uvarint features, u8 layer mask (bit i = HISTORY_LAYERS[i]),
 //   then the extent: svarint west and south from the cell's south-west
 //   corner, uvarint width and height (µdeg). The extent covers every
-//   feature's full line and every stored point, so `inBox` finds a long line
+//   feature's full line and every stored point, so `cellsIn` finds a long line
 //   filed in a cell outside the box. Cells are sorted (cx, cy).
 // Cell block, per feature: u8 layer index, uvarint from, until and building
 //   (0 none, else year − 1500), then per level: uvarint point count and each
@@ -99,7 +99,7 @@ const YEAR_BASE = 1500;
 /** The fewest bytes a feature record can take: layer, three years, three levels of two one-byte points. */
 const MIN_RECORD = 1 + 3 + 3 * (1 + 4);
 
-/** One layer's lines from `inBox`; line i is points starts[i] .. starts[i + 1], its years at [i] (0 = none). */
+/** One layer's lines from `cellLines`; line i is points starts[i] .. starts[i + 1], its years at [i] (0 = none). */
 export interface HistoryLines {
   layer: HistoryLayer;
   coords: Int32Array;
@@ -110,23 +110,11 @@ export interface HistoryLines {
 }
 
 export interface HistoryReader {
-  /**
-   * Every line of `layers` whose stored points' bounding box meets `box`
-   * ([west, south, east, north], µdeg), whichever cell it is filed in; one
-   * batch per layer in `layers` order (empty ones left out), lines in cell
-   * then record order. A cell whose layer mask meets none of `layers` is
-   * never read.
-   */
-  inBox(
-    box: [number, number, number, number],
-    level: 0 | 1 | 2,
-    layers: readonly HistoryLayer[],
-  ): Promise<HistoryLines[]>;
   /** Cells decoded so far (cache misses), for a debug line's numbers. */
   cellsDecoded(): number;
   /**
    * The cells (directory indices, in directory order) whose extent meets
-   * `box` (µdeg) and whose layer mask meets `layers`: what `inBox` reads.
+   * `box` (µdeg) and whose layer mask meets `layers`: the cells a view of the box reads.
    */
   cellsIn(box: [number, number, number, number], layers: readonly HistoryLayer[]): number[];
   /**
@@ -412,7 +400,7 @@ function decodeCell(raw: Uint8Array, c: DirCell): DecodedCell {
 /** Decoded cells kept, and their bytes (lines.ts's sizing: a national disc's every cell). */
 export const HISTORY_CELL_CACHE = 2048;
 export const HISTORY_CELL_CACHE_BYTES = 64_000_000;
-/** Cells one `inBox` reads and inflates at once. */
+/** Cells a caller reads and inflates at once (the history worker's lanes). */
 export const HISTORY_DECODE_CONCURRENCY = 8;
 
 /** Cache limits; the defaults are HISTORY_CELL_CACHE and HISTORY_CELL_CACHE_BYTES (tests shrink them). */
@@ -564,79 +552,6 @@ export async function openHistory(
         const building = new Int16Array(picks.length);
         let at = 0;
         picks.forEach((i, j) => {
-          const pts = atIndex(d.levels[level], i);
-          starts[j] = at / 2;
-          coords.set(pts, at);
-          at += pts.length;
-          from[j] = atIndex(d.from, i);
-          until[j] = atIndex(d.until, i);
-          building[j] = atIndex(d.building, i);
-        });
-        starts[picks.length] = at / 2;
-        out.push({ layer, coords, starts, from, until, building });
-      }
-      return out;
-    },
-    async inBox(box, level, layers) {
-      // A worker message is untyped at run time: check the level it names.
-      const lv: number = level;
-      if (lv !== 0 && lv !== 1 && lv !== 2)
-        throw new RangeError(`${F}: level ${String(level)} is not 0, 1 or 2`);
-      let want = 0;
-      for (const l of layers) want |= 1 << layerIndex(l, F);
-      const [w, s, e, n] = box;
-      const hits: number[] = [];
-      dir.forEach((c, ci) => {
-        if ((c.mask & want) === 0) return;
-        if (c.box[0] <= e && c.box[2] >= w && c.box[1] <= n && c.box[3] >= s) hits.push(ci);
-      });
-      // At most HISTORY_DECODE_CONCURRENCY cells read and inflated at once
-      // (a national z4 view meets every cell). Each decoded cell is held by
-      // reference here until the batches are built, so the cache evicting
-      // it meanwhile only costs the next view a decode, never this result.
-      const decoded: DecodedCell[] = [];
-      let next = 0;
-      const lane = async (): Promise<void> => {
-        while (next < hits.length) {
-          const j = next++;
-          decoded[j] = await cell(atIndex(hits, j));
-        }
-      };
-      await Promise.all(
-        Array.from({ length: Math.min(HISTORY_DECODE_CONCURRENCY, hits.length) }, lane),
-      );
-      interface Pick {
-        d: DecodedCell;
-        i: number;
-      }
-      const byLayer: Pick[][] = HISTORY_LAYERS.map(() => []);
-      for (const d of decoded) {
-        const b = d.boxes[level];
-        d.levels[level].forEach((_pts, i) => {
-          const k = atIndex(d.layer, i);
-          if ((want & (1 << k)) === 0) return;
-          if (atIndex(b, 4 * i) > e || atIndex(b, 4 * i + 2) < w) return;
-          if (atIndex(b, 4 * i + 1) > n || atIndex(b, 4 * i + 3) < s) return;
-          atIndex(byLayer, k).push({ d, i });
-        });
-      }
-      const out: HistoryLines[] = [];
-      const done = new Set<number>();
-      for (const layer of layers) {
-        const k = layerIndex(layer, F);
-        if (done.has(k)) continue;
-        done.add(k);
-        const picks = atIndex(byLayer, k);
-        if (picks.length === 0) continue;
-        let total2 = 0;
-        for (const { d, i } of picks) total2 += atIndex(d.levels[level], i).length;
-        const coords = new Int32Array(total2);
-        const starts = new Uint32Array(picks.length + 1);
-        const from = new Int16Array(picks.length);
-        const until = new Int16Array(picks.length);
-        const building = new Int16Array(picks.length);
-        let at = 0;
-        picks.forEach(({ d, i }, j) => {
           const pts = atIndex(d.levels[level], i);
           starts[j] = at / 2;
           coords.set(pts, at);

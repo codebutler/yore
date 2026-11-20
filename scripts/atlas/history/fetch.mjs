@@ -48,6 +48,7 @@ import {
   expectedBytes,
   extractMember,
   fetchUrl,
+  finalUrlAllowed,
   memberRange,
   mirrorPath,
   refuseHtml,
@@ -61,7 +62,7 @@ const ARCHIVE_PAUSE_MS = 5000;
 
 /**
  * GETs `url` into `file` (an HTTP range when given): the status, 0 when the
- * transfer failed. No retries.
+ * transfer failed. No retries. A redirect off the request's host throws.
  * @param {string} url
  * @param {string} file
  * @param {string} [range]
@@ -69,11 +70,17 @@ const ARCHIVE_PAUSE_MS = 5000;
 async function curlGet(url, file, range) {
   mkdirSync(dirname(file), { recursive: true });
   rmSync(file, { force: true });
-  const args = ["-sSL", "--max-time", "600", "-A", HISTORY_USER_AGENT];
+  const args = ["-sSL", "--proto-redir", "=https", "--max-time", "600", "-A", HISTORY_USER_AGENT];
   if (range) args.push("-r", range);
-  args.push("-o", file, "-w", "%{http_code}", url);
+  args.push("-o", file, "-w", "%{http_code} %{url_effective}", url);
   const r = await run("download", "curl", args, { ok: () => true });
-  return r.code === 0 ? Number(r.stdout.trim()) || 0 : 0;
+  if (r.code !== 0) return 0;
+  const [code = "", final = ""] = r.stdout.trim().split(" ");
+  if (!finalUrlAllowed(url, final)) {
+    rmSync(file, { force: true });
+    throw new Error(`refusing ${url}: it redirected to ${final}, off its own host`);
+  }
+  return Number(code) || 0;
 }
 
 /** @param {string[]} argv */

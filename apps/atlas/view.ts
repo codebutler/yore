@@ -58,6 +58,7 @@ import { describePlace } from "./nearest.ts";
 import { discMeta, editionData, getMapChoice } from "./data-source.ts";
 import { NO_ROADS, editionById, type EditionDetail } from "./catalog.ts";
 import { editionInEffect, statusText, type MapChoice } from "./map-choice.ts";
+import { historyDrawYear } from "./timeline.ts";
 import { createPlayback, discPlayable, playYears, playableYears } from "./play.ts";
 import { batch, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { wireMapMenu } from "./map-menu.ts";
@@ -777,9 +778,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   // an opened trip move it through `mapChoice` alone.
   const liveYear = signal<number | null>(null);
   const historyYear = computed(() =>
-    mapChoice.get().map === "year"
-      ? (playback.year.get() ?? liveYear.get() ?? mapChoice.get().year)
-      : null,
+    historyDrawYear(mapChoice.get(), playback.year.get(), liveYear.get()),
   );
   effect(() => {
     const year = historyYear.get();

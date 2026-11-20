@@ -111,6 +111,19 @@ export interface EditionCard {
 /** The last year of the railroad data (Atack): later years draw the 1916 lines. */
 export const RAIL_LAST_YEAR = 1916;
 
+/**
+ * The year the History layers draw: Play's year first, else the cursor's
+ * (a drag in progress), else the trip's; none off a year's map (Built-in and
+ * Detailed are modern maps). The map and the railroad note both read this.
+ */
+export function historyDrawYear(
+  choice: { map: string; year: number },
+  playYear: number | null,
+  liveYear: number | null,
+): number | null {
+  return choice.map === "year" ? (playYear ?? liveYear ?? choice.year) : null;
+}
+
 /** Said wherever a year past the railroad data is shown (the card, the legend). */
 export const RAIL_AS_OF = `Railroads are shown as of ${String(RAIL_LAST_YEAR)}, the last year of the data.`;
 

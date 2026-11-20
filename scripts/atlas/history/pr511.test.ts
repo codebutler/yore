@@ -10,7 +10,8 @@ import {
 } from "./pr511.ts";
 
 const FIXTURE = "test-fixtures/atlas-history/ct";
-const MIRROR = "/Volumes/mediaz/Data/GIS/history-sources/history";
+/** Set ATLAS_HISTORY_MIRROR=<dir> (the mirror's `history` folder) to run the full-file tests; never probed otherwise. */
+const MIRROR = process.env["ATLAS_HISTORY_MIRROR"] ?? "";
 
 const fixtureText = readFileSync(`${FIXTURE}/pr511.csv`, "latin1");
 const fixture = parsePr511([{ name: "pr511.csv", text: fixtureText }]);
@@ -220,10 +221,11 @@ describe("routelog", () => {
   });
 });
 
-const haveMirror = [1, 2, 3].every((n) => existsSync(`${MIRROR}/nber-roads${String(n)}`));
+const haveMirror =
+  MIRROR !== "" && [1, 2, 3].every((n) => existsSync(`${MIRROR}/nber-roads${String(n)}`));
 describe("the full NBER files", () => {
   if (!haveMirror) {
-    test.skip(`mirror absent at ${MIRROR}: skipped`, () => {});
+    test.skip("set ATLAS_HISTORY_MIRROR to run the full NBER files", () => {});
     return;
   }
   const files = [1, 2, 3].map((n) => ({

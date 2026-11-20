@@ -14,6 +14,7 @@ import {
 } from "../../sdk/system/apps.ts";
 import { createAppRuntime } from "../../sdk/system/apps/internal/app-runtime.ts";
 import { openHistory, type FormerPlace } from "../../apps/atlas/history/format.ts";
+import { readBox } from "../../apps/atlas/history/read-box.testing.ts";
 import { isoMeta, isoReader } from "./tiger/iso-files.ts";
 import { buildHistoryDisc, CT_FIXTURE_DIR } from "./build-history-disc.mjs";
 
@@ -61,7 +62,7 @@ describe("the CT history disc", () => {
     const bin = file("/history.bin");
     expect(bin.length).toBe(report.parts["history.bin"]);
     const reader = await openHistory(new Blob([bin.slice()]));
-    const lines = await reader.inBox([-180e6, -90e6, 180e6, 90e6], 0, ["canal"]);
+    const lines = await readBox(reader, [-180e6, -90e6, 180e6, 90e6], 0, ["canal"]);
     expect(lines[0]?.starts.length).toBe(report.onDisc.canal + 1);
     const places = JSON.parse(
       gunzipSync(file("/history/places.json.gz")).toString(),
@@ -143,6 +144,11 @@ describe("the CT history disc", () => {
     expect(existsSync(target)).toBe(false);
     expect(existsSync(target + ".json")).toBe(false);
     expect(existsSync(target + ".tmp")).toBe(false);
+  });
+
+  test("a fresh build equals the committed fixture, byte for byte", () => {
+    const committed = readFileSync("test-fixtures/atlas-history-ct.iso");
+    expect(Buffer.from(iso).equals(committed)).toBe(true);
   });
 
   test("the committed fixture matches its committed report", () => {

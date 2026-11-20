@@ -6,6 +6,7 @@ import {
   expectedBytes,
   extractMember,
   fetchUrl,
+  finalUrlAllowed,
   memberRange,
   mirrorPath,
   refuseHtml,
@@ -158,5 +159,26 @@ describe("refuseHtml", () => {
   test("passes a ZIP and a CSV", () => {
     refuseHtml(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0]), "zip");
     refuseHtml(bytes("statenm,intst,mpost\n"), "csv");
+  });
+});
+
+describe("finalUrlAllowed", () => {
+  const wb = "https://web.archive.org/web/20200101000000id_/https://data.nber.org/x.zip";
+  test("the same host, over https, is kept (a Wayback capture may move)", () => {
+    expect(
+      finalUrlAllowed(
+        wb,
+        "https://web.archive.org/web/20200102000000id_/https://data.nber.org/x.zip",
+      ),
+    ).toBe(true);
+  });
+  test("a redirect to another host, or to http, is refused", () => {
+    expect(finalUrlAllowed(wb, "https://data.nber.org/x.zip")).toBe(false);
+    expect(finalUrlAllowed(wb, "http://web.archive.org/x")).toBe(false);
+    expect(finalUrlAllowed(wb, "not a url")).toBe(false);
+  });
+  test("no NBER source is ever requested from data.nber.org itself", () => {
+    for (const s of HISTORY_SOURCES.filter((x) => new URL(x.url).host === "data.nber.org"))
+      expect(new URL(fetchUrl(s)).host).toBe("web.archive.org");
   });
 });

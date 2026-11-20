@@ -108,6 +108,21 @@ export function fetchUrl(spec: HistorySourceSpec): string {
   return spec.wayback ? `https://web.archive.org/web/${spec.wayback}id_/${spec.url}` : spec.url;
 }
 
+/**
+ * Whether a download that ended at `finalUrl` may be kept: the request's own
+ * host, over https. A redirect anywhere else (an archive answer that points at
+ * data.nber.org, say) is refused.
+ */
+export function finalUrlAllowed(requestUrl: string, finalUrl: string): boolean {
+  try {
+    const a = new URL(requestUrl);
+    const b = new URL(finalUrl);
+    return b.protocol === "https:" && b.host === a.host;
+  } catch {
+    return false;
+  }
+}
+
 /** A source's file name in the mirror: the member it reads, else the URL's last segment. */
 export function mirrorFileName(spec: HistorySourceSpec): string {
   return spec.member?.name ?? spec.url.slice(spec.url.lastIndexOf("/") + 1);

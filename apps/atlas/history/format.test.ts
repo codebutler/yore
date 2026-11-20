@@ -3,11 +3,11 @@
 
 import { describe, expect, test } from "bun:test";
 import { deflateRawSync } from "node:zlib";
+import { readBox } from "./read-box.testing.ts";
 import {
   encodeHistory,
   HISTORY_HEADER_BYTES,
   HISTORY_LAYERS,
-  HISTORY_DECODE_CONCURRENCY,
   HISTORY_LEVELS,
   historyPlan,
   historyState,
@@ -82,7 +82,7 @@ describe("encodeHistory / openHistory", () => {
   test("three features round-trip: points exact at level 2 after the q50 rule, years exact", async () => {
     const bytes = encodeHistory([undated, canal, interstate], deflate);
     const reader = await openHistory(blobOf(bytes));
-    const got = await reader.inBox(WORLD, 2, ALL);
+    const got = await readBox(reader, WORLD, 2, ALL);
     expect(got.map((b) => b.layer)).toEqual(["canal", "steamboat", "interstate"]);
     const q = HISTORY_LEVELS[2].q;
     for (const f of [undated, canal, interstate]) {
@@ -100,7 +100,7 @@ describe("encodeHistory / openHistory", () => {
     const reader = await openHistory(blobOf(encodeHistory([interstate], deflate)));
     for (const level of [0, 1, 2] as const) {
       const { q } = HISTORY_LEVELS[level];
-      const [b] = await reader.inBox(WORLD, level, ["interstate"]);
+      const [b] = await readBox(reader, WORLD, level, ["interstate"]);
       if (!b) throw new Error("no interstate");
       const l = lineOf(b, 0);
       expect(l[0]).toEqual([atQ(-72_700_001, q), atQ(41_700_003, q)]);
@@ -132,7 +132,7 @@ describe("encodeHistory / openHistory", () => {
     const box: [number, number, number, number] = [
       -71_000_000, 41_000_000, -70_000_000, 42_000_000,
     ];
-    const got = await reader.inBox(box, 0, ALL);
+    const got = await readBox(reader, box, 0, ALL);
     expect(got.map((b) => b.layer)).toEqual(["rail"]);
     const [rail] = got;
     if (!rail) throw new Error("no rail");
@@ -141,9 +141,9 @@ describe("encodeHistory / openHistory", () => {
 
   test("a request for rail decodes no cell whose mask lacks rail", async () => {
     const reader = await openHistory(blobOf(encodeHistory([undated, canal, interstate], deflate)));
-    expect(await reader.inBox(WORLD, 1, ["rail"])).toEqual([]);
+    expect(await readBox(reader, WORLD, 1, ["rail"])).toEqual([]);
     expect(reader.cellsDecoded()).toBe(0);
-    await reader.inBox(WORLD, 1, ["canal"]);
+    await readBox(reader, WORLD, 1, ["canal"]);
     expect(reader.cellsDecoded()).toBeGreaterThan(0);
   });
 
@@ -152,21 +152,21 @@ describe("encodeHistory / openHistory", () => {
     const box: [number, number, number, number] = [
       -72_950_000, 41_250_000, -72_750_000, 41_400_000,
     ];
-    expect((await reader.inBox(box, 2, ALL)).map((b) => b.layer)).toEqual(["canal"]);
-    expect(await reader.inBox(WORLD, 2, ["county"])).toEqual([]);
+    expect((await readBox(reader, box, 2, ALL)).map((b) => b.layer)).toEqual(["canal"]);
+    expect(await readBox(reader, WORLD, 2, ["county"])).toEqual([]);
   });
 
   test("NEVER round-trips", async () => {
     const f: HistoryFeature = { ...interstate, from: NEVER, building: 1990 };
     const reader = await openHistory(blobOf(encodeHistory([f], deflate)));
-    const [b] = await reader.inBox(WORLD, 0, ALL);
+    const [b] = await readBox(reader, WORLD, 0, ALL);
     expect(b?.from[0]).toBe(NEVER);
     expect(b?.building[0]).toBe(1990);
   });
 
   test("an empty file round-trips", async () => {
     const reader = await openHistory(blobOf(encodeHistory([], deflate)));
-    expect(await reader.inBox(WORLD, 0, ALL)).toEqual([]);
+    expect(await readBox(reader, WORLD, 0, ALL)).toEqual([]);
   });
 
   test("the encoder rejects what the decoder would", () => {
@@ -206,20 +206,20 @@ describe("encodeHistory / openHistory", () => {
     const ended: HistoryFeature = { ...canal, from: null, until: 1848 };
     const abandoned: HistoryFeature = { ...interstate, from: NEVER, building: 1961, until: 1970 };
     const reader = await openHistory(blobOf(encodeHistory([ended, abandoned], deflate)));
-    const got = await reader.inBox(WORLD, 0, ALL);
+    const got = await readBox(reader, WORLD, 0, ALL);
     expect(got.map((b) => [b.layer, b.from[0], b.until[0], b.building[0]])).toEqual([
       ["canal", 0, 1848, 0],
       ["interstate", NEVER, 1970, 1961],
     ]);
   });
 
-  test("inBox returns one batch per layer in the order asked, not HISTORY_LAYERS order", async () => {
+  test("a read returns one batch per layer in the order asked, not HISTORY_LAYERS order", async () => {
     const rail: HistoryFeature = { ...canal, layer: "rail", from: 1840, until: null };
     const reader = await openHistory(
       blobOf(encodeHistory([undated, canal, interstate, rail], deflate)),
     );
     const order = async (layers: HistoryLayer[]) =>
-      (await reader.inBox(WORLD, 1, layers)).map((b) => b.layer);
+      (await readBox(reader, WORLD, 1, layers)).map((b) => b.layer);
     expect(await order(["interstate", "rail", "steamboat", "canal"])).toEqual([
       "interstate",
       "rail",
@@ -234,7 +234,7 @@ describe("encodeHistory / openHistory", () => {
   });
 });
 
-describe("inBox cell reads", () => {
+describe("cell reads", () => {
   // One feature per 1° cell, 40 cells across the country.
   const many: HistoryFeature[] = Array.from({ length: 40 }, (_, i) => ({
     layer: "rail",
@@ -247,53 +247,23 @@ describe("inBox cell reads", () => {
     ],
   }));
 
-  /** A Blob whose range reads resolve a turn later, counting the most in flight. */
-  function countingBlob(bytes: Uint8Array): { blob: Blob; peak: () => number } {
-    const inner = blobOf(bytes);
-    let now = 0;
-    let peak = 0;
-    const blob = {
-      size: inner.size,
-      slice: (a?: number, b?: number) => ({
-        arrayBuffer: async () => {
-          now++;
-          peak = Math.max(peak, now);
-          await new Promise((r) => setTimeout(r, 1));
-          const buf = await inner.slice(a, b).arrayBuffer();
-          now--;
-          return buf;
-        },
-      }),
-    };
-    return { blob: blob as unknown as Blob, peak: () => peak };
-  }
-
-  test(`at most ${String(HISTORY_DECODE_CONCURRENCY)} cells are read at once`, async () => {
-    const { blob, peak } = countingBlob(encodeHistory(many, deflate));
-    const reader = await openHistory(blob);
-    const [rail] = await reader.inBox(WORLD, 0, ["rail"]);
-    expect(rail?.from.length).toBe(40);
-    expect(reader.cellsDecoded()).toBe(40);
-    expect(peak()).toBe(HISTORY_DECODE_CONCURRENCY);
-  });
-
   test("a cache smaller than the view still returns every cell's lines", async () => {
     const reader = await openHistory(blobOf(encodeHistory(many, deflate)), { cacheCells: 2 });
-    const [rail] = await reader.inBox(WORLD, 2, ["rail"]);
+    const [rail] = await readBox(reader, WORLD, 2, ["rail"]);
     expect(Array.from(rail?.from ?? [])).toEqual(many.map((f) => f.from));
     // The cache kept only the last two: a second view decodes the rest again.
-    await reader.inBox(WORLD, 2, ["rail"]);
+    await readBox(reader, WORLD, 2, ["rail"]);
     expect(reader.cellsDecoded()).toBeGreaterThan(40);
   });
 });
 
 describe("cellsIn / cellLines", () => {
-  test("the cells inBox reads, and per cell every line of the asked layers", async () => {
+  test("the cells a box meets, and per cell every line of the asked layers", async () => {
     const reader = await openHistory(blobOf(encodeHistory([undated, canal, interstate], deflate)));
     const cells = reader.cellsIn(WORLD, ALL);
     expect(cells.length).toBeGreaterThan(0);
     const per = await Promise.all(cells.map((ci) => reader.cellLines(ci, 1, ALL)));
-    const whole = await reader.inBox(WORLD, 1, ALL);
+    const whole = await readBox(reader, WORLD, 1, ALL);
     const count = (bs: HistoryLines[], layer: HistoryLayer) =>
       bs.filter((b) => b.layer === layer).reduce((n, b) => n + b.from.length, 0);
     for (const layer of ALL)
@@ -364,13 +334,13 @@ describe("openHistory guards", () => {
     b[HISTORY_HEADER_BYTES] = 0xff;
     b[HISTORY_HEADER_BYTES + 1] = 0xff;
     const reader = await openHistory(blobOf(b));
-    await rejects(reader.inBox(WORLD, 0, ALL), /history\.bin cell -73,41/);
+    await rejects(readBox(reader, WORLD, 0, ALL), /history\.bin cell -73,41/);
   });
 
   test("bad requests throw", async () => {
     const reader = await openHistory(blobOf(good()));
-    await rejects(reader.inBox(WORLD, 3 as 0, ALL), /level 3/);
-    await rejects(reader.inBox(WORLD, 0, ["road" as HistoryLayer]), /layer road/);
+    await rejects(readBox(reader, WORLD, 3 as 0, ALL), /level 3/);
+    await rejects(readBox(reader, WORLD, 0, ["road" as HistoryLayer]), /layer road/);
   });
 });
 

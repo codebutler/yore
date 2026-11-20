@@ -363,6 +363,7 @@ describe("history worker", () => {
     const { readFileSync } = await import("node:fs");
     const { isoReader } = await import("../../scripts/atlas/tiger/iso-files.ts");
     const { openHistory } = await import("./history/format.ts");
+    const { readBox } = await import("./history/read-box.testing.ts");
     const file = await isoReader(
       new Uint8Array(readFileSync("test-fixtures/atlas-history-ct.iso")),
     );
@@ -370,7 +371,7 @@ describe("history worker", () => {
     let before = 0;
     let after = 0;
     for (const level of [0, 1, 2] as const)
-      for (const b of await reader.inBox([-74e6, 40e6, -71e6, 43e6], level, HISTORY_LAYERS)) {
+      for (const b of await readBox(reader, [-74e6, 40e6, -71e6, 43e6], level, HISTORY_LAYERS)) {
         const j = joinLines(b);
         expect(segments(j)).toEqual(segments(b));
         before += b.starts.length - 1;

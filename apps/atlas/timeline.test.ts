@@ -21,6 +21,8 @@ import {
   createYearCursor,
   LAYERS_TRACK_PX,
   editionCard,
+  historyDrawYear,
+  RAIL_LAST_YEAR,
   slotWidthPx,
   supportsLine,
   timelineMarks,
@@ -465,4 +467,16 @@ test("past the railroad data the card says railroads are shown as of 1916", () =
   expect(editionCard({ map: "year", year: 1930 }, () => missingAll()).overlays).not.toContain(
     "1916",
   );
+});
+
+test("the History layers and the 1916 railroad note draw the same year, Play's first", () => {
+  const year = { map: "year", year: 1900 };
+  // Play from a pre-1917 trip year through the later editions: the map is
+  // at 1950 and the note (year > RAIL_LAST_YEAR) must show with it.
+  expect(historyDrawYear(year, 1950, null)).toBe(1950);
+  expect(historyDrawYear(year, 1950, 1910)).toBe(1950);
+  expect(historyDrawYear(year, 1950, null)).toBeGreaterThan(RAIL_LAST_YEAR);
+  expect(historyDrawYear(year, null, 1920)).toBe(1920);
+  expect(historyDrawYear(year, null, null)).toBe(1900);
+  expect(historyDrawYear({ map: "detailed", year: 1950 }, 1950, 1950)).toBeNull();
 });

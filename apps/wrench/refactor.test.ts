@@ -100,10 +100,10 @@ describe("the designer's renames go through the engine", () => {
     expect(
       requiredFixtureValue(
         book.doc.get().controls.find((c) => c.id === "c_names"),
-        '(Name) on a control: every use follows, its handlers keep their names; one undo restores all requires book.doc.get().controls.find((c) => c.id === "c_names")',
+        'refactor.test.ts:100: expected book.doc.get().controls.find((c) => c.id === "c_names")',
       ).name,
     ).toBe("people");
-    expect(codeOf("f_book")).toContain("people.options = Contacts.all");
+    expect(codeOf("f_book")).toContain("people.items(Contacts.all");
     expect(codeOf("f_book")).toContain("namesItemDoubleClick(e as");
     expect(codeOf("f_book")).not.toMatch(/\bnames\b/);
     expect(book.history.timeline().steps.at(-1)?.label).toBe("Rename names → people");
@@ -118,7 +118,7 @@ describe("the designer's renames go through the engine", () => {
     ).toBe("names");
     expect(codeOf("f_book")).toBe(before);
     undo.redo();
-    expect(codeOf("f_book")).toContain("people.options = Contacts.all");
+    expect(codeOf("f_book")).toContain("people.items(Contacts.all");
     // M2's rules still refuse, and nothing changes.
     expect(book.renameObject("c_names", "status")).toBe(
       "There is already a control named status on Book.",
@@ -385,7 +385,7 @@ describe("two peers (YoreLink)", () => {
         'a rename reaches the other peer whole, and so does its undo requires peer .storeOf("f_book")! .doc.get() .controls.find((c) => c.id === "c_names")',
       ).name,
     ).toBe("people");
-    expect(peerCode("f_book")).toContain("people.options");
+    expect(peerCode("f_book")).toContain("people.items(");
 
     host.linked.wrap(book.history).undo();
     expect(
@@ -400,7 +400,7 @@ describe("two peers (YoreLink)", () => {
       ).name,
     ).toBe("names");
     expect(peerCode("f_book")).toBe(host.codeOf("f_book"));
-    expect(peerCode("f_book")).toContain("names.options");
+    expect(peerCode("f_book")).toContain("names.items(");
     expect(peer.serialize()).toBe(host.project.serialize());
   });
 });

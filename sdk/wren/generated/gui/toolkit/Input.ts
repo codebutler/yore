@@ -21,6 +21,7 @@ export const Input = defineClass("Input", {
   props: {
     password: prop(t.bool, "Hides what is typed (or, given false, shows it again).", {
       wren: { get: "return this.isPassword()", set: "this.password(value)" },
+      reads: t.bool,
     }),
   },
   methods: {

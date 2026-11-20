@@ -402,7 +402,7 @@ export function openQuickOpen(options: QuickOpenOptions, environment: UiEnvironm
     const now = chosen.get() ?? -1;
     const next = Math.max(0, Math.min(count - 1, now + by));
     chosen.set(next);
-    list.childNodes[next]?.scrollIntoView();
+    list.revealIndex(next);
   };
   const offKeys = environment.services.keyboard.push("quick-open", (e) => {
     if (e.kind !== "down") return;

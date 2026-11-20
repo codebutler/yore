@@ -3,11 +3,16 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
+record BadgeOptions {
+  spoken as String or Null
+  labelColor as Color or Null
+}
+
 // Styled text: runs of text with their own weight, style, colour and size,
 // inline icons and links — composed like widgets and shown by any text widget
 // (`label.text = [...]`).
 class StyledText {
-  // The character an inline icon occupies in a run's text.
+  // The character an inline icon (or badge) occupies in a run's text.
   static ICON_CHARACTER = "￼"
 
   // A run of text and nested runs: `run("very ", run("big").bold(), "
@@ -22,7 +27,22 @@ class StyledText {
   // are the desktop's icon names, never emoji.
   static icon(name as String) as Run
 
-  // The plain text of some content, icons left out.
+  // An icon with a short label set inside it — a road shield with its number,
+  // a numbered marker — inline in the text. The icon is as tall as the line
+  // and tinted with the run's colour; the label is set in the run's font at
+  // the size that fits inside the icon (never below 8 pixels). A screen
+  // reader says `spoken`, or the label; the plain text is the label.
+  static badge(icon as String, label as String) as Run
+
+  // An icon with a short label set inside it — a road shield with its number,
+  // a numbered marker — inline in the text. The icon is as tall as the line
+  // and tinted with the run's colour; the label is set in the run's font at
+  // the size that fits inside the icon (never below 8 pixels). A screen
+  // reader says `spoken`, or the label; the plain text is the label.
+  static badge(icon as String, label as String, options as BadgeOptions) as Run
+
+  // The plain text of some content, icons left out and badges as their
+  // labels.
   static plainText(content as String or Run or List(of String or Run)) as String
 
   // Markdown's inline formatting as runs: `**bold**`, `*italic*`,
@@ -42,7 +62,8 @@ class Run {
   // Run.new("big").bold())`.
   construct new(parts as String or Run or List(of String or Run))
 
-  // The run's text; icons read as their names in brackets.
+  // The run's text; icons read as their names in brackets, badges as their
+  // labels.
   toString as String // read-only
 
   // The run's text, with U+FFFC where an icon sits.
@@ -138,6 +159,10 @@ class TextRangeState {
 
   // The pixel icon the range draws in place of its one U+FFFC.
   icon as String or Null
+
+  // A label set inside the icon (a badge run): the icon sized to the line,
+  // the label fitted inside it.
+  badge as TextBadgeState or Null
 }
 
 // A link inside styled text: where it goes and how it looks while the pointer
@@ -193,4 +218,17 @@ class TextRangeFormat {
 
   // The range is raised ("super") or lowered ("sub").
   baseline as "super" or "sub" or Null
+}
+
+// A badge's label: what it shows inside its icon, what it reads as aloud, and
+// its colour (the range's foreground when absent).
+class TextBadgeState {
+  // The short text set inside the icon.
+  label as String
+
+  // What the badge reads as aloud.
+  spoken as String
+
+  // The label's colour; the range's foreground when absent.
+  labelColor as ThemeColor or Null
 }

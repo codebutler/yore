@@ -28,6 +28,9 @@
     "**/*.html",
     "**/*.md",
     "apps/help/sdk-index.json",
+    // Generated compactly by scripts/build-mapdata.mjs (pretty-printed it is 1.8 MB, not 1.0).
+    "apps/atlas/us.json",
+    "apps/atlas/us-routing.json",
     // Generated compactly from theme-palette.ts; typecheck verifies freshness.
     "sdk/platform/renderer/dom/theme-vars.js"
   ]

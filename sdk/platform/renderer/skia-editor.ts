@@ -1,10 +1,11 @@
 import { EditingGeometryPending, hasLongEditorLine } from "./skia-editing-proxy.ts";
+import { flagLog } from "../perf-debug.ts";
 import type { EditorChrome } from "./editor-chrome-contract.ts";
 import { EditorInputPending, EditorInputQueue } from "./editor-input-queue.ts";
 import { EditingNavigationCancelled } from "./editing-contract.ts";
 import type { EditingPointerRun } from "./editing-contract.ts";
 import { editorPointerHit } from "./editor-pointer-hit.ts";
-import { editorKey, type EditorKeyboardPlatform } from "./editor-key.ts";
+import { editorAltGr, editorKey, type EditorKeyboardPlatform } from "./editor-key.ts";
 import { EditorOffsetMap } from "./editor-offset-map.ts";
 import {
   SkiaEditorParagraphs,
@@ -55,6 +56,28 @@ const INLINE_BREAKS = new Set(["\v", "\f", "\u2028", "\u2029"]);
 
 /** Projection only: the toolkit session supplied through execute owns text,
  * selection, composition and undo. This object owns viewport and shaping. */
+
+const graphemes = new Intl.Segmenter();
+/** Whether a key types its character: one character (a key name such as
+ *  "Enter" is longer), with no Ctrl or Meta (a command chord), and Alt only
+ *  on a Mac (Option types a character there; elsewhere Alt+letter types
+ *  nothing) — except AltGr, Ctrl+Alt off a Mac, which types `{ } [ ] \ @ |`
+ *  on many European layouts. */
+function typesText(
+  key: string,
+  modifiers: EventModifiers,
+  platform: EditorKeyboardPlatform | undefined,
+): boolean {
+  if (!key) return false;
+  if (
+    !editorAltGr(modifiers, platform) &&
+    (modifiers.ctrl || modifiers.meta || (modifiers.alt && platform !== "mac"))
+  )
+    return false;
+  const first = graphemes.segment(key)[Symbol.iterator]().next();
+  return !first.done && first.value.segment === key;
+}
+
 export class SkiaEditorSurface {
   keyboardPlatform?: EditorKeyboardPlatform;
   /** The host clipboard a recognized clipboard chord reads and writes. */
@@ -505,6 +528,23 @@ export class SkiaEditorSurface {
   }
 
   key(key: string, modifiers: EventModifiers): EditingPresentation {
+    // A character key that comes while earlier input waits (a press still
+    // placing the caret while the text shapes) is left to the host: its text
+    // input follows and waits in the queue in its place. Claimed here, it
+    // was lost, since its turn as a key types nothing (the host's own text
+    // was suppressed by the claim).
+    if (!this.#replayingInput && this.#inputQueue.pending) {
+      const leave = typesText(key, modifiers, this.keyboardPlatform);
+      // localStorage["yore.codeEditor.inputDebug"]="1" (`[code-editor-input]`).
+      flagLog(
+        "yore.codeEditor.inputDebug",
+        "code-editor-input",
+        "waiting",
+        JSON.stringify(key),
+        leave ? "left to the host's text" : "queued",
+      );
+      if (leave) return { ...this.#applyNow({ type: "read" }), handled: false };
+    }
     let result = this.#applyNow({ type: "read" });
     let prepared = false;
     let preparedRevision = -1;

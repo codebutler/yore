@@ -42,7 +42,7 @@ import {
   ensureDisc as ensureDiscCore,
   ensurePackage as ensurePackageCore,
 } from "./packages/internal/install.ts";
-import { loadPackageRows } from "./packages/internal/status.ts";
+import { loadPackageRows, publishedOf } from "./packages/internal/status.ts";
 import {
   installPackage,
   ownerLabel,
@@ -77,6 +77,12 @@ export interface PackageInfo {
   readonly state: string;
   /** Why an "unavailable" package cannot be installed here, else null. */
   readonly unavailableReason: string | null;
+  /** Whether it is published. False when there is nothing to install: a
+   *  channel package whose host answered that it has no latest.json, with no
+   *  disc installed here and an empty registry seed (the "not yet published"
+   *  row). Null when that is not known: the host could not be reached and no
+   *  disc is installed. True otherwise (always true once installed). */
+  readonly published: boolean | null;
   /** The version installed, or null when none is. */
   readonly installedVersion: string | null;
   /** The app that uses it (an app id), or null. */
@@ -99,6 +105,7 @@ export async function packages(): Promise<PackageInfo[]> {
     version: String(pkg.version ?? ""),
     state,
     unavailableReason: reason ?? null,
+    published: publishedOf(state, pkg),
     installedVersion:
       state !== "missing" && rec?.pkgVersion != null ? String(rec.pkgVersion) : null,
     owner: ownerOfPackage(pkg.pkgId) ?? null,

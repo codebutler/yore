@@ -227,6 +227,9 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       .flexCol()
       .gap(2)
       .wFull()
+      // The ListView inside is `.grow()`: it only gets height if this box grows
+      // to fill the page, otherwise it collapses to the box's 6px padding.
+      .grow()
       .minH(0)
       .border(fg(0.3))
       .background(bgInput())

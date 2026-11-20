@@ -1,5 +1,4 @@
-import { defined } from "../../invariants.ts";
-import { BUILTIN_DESIGNS, OTHER_SHAPE } from "./catalog.ts";
+import { BUILTIN_DESIGNS, CONTAINER_DESIGN, OTHER_SHAPE } from "./catalog.ts";
 export { controlShape, type ControlShape } from "./catalog.ts";
 // Control registry — every control the Toolbox offers, as a generic control
 // type over a toolkit widget's generated designer metadata
@@ -13,6 +12,7 @@ import { Command } from "../../generated/gui/commands/Command.ts";
 import { Menu } from "../../generated/gui/toolkit/Menu.ts";
 import type { ControlType } from "./types.ts";
 import { widgetControlType } from "./widget-control.ts";
+import { defined } from "../../invariants.ts";
 
 export { effectiveDefaults } from "./types.ts";
 export type {
@@ -31,7 +31,9 @@ export const MENU_DESCRIPTION = Menu.description;
 /** What a command is (a form's commands are toolkit Commands): its hover text. */
 export const COMMAND_DESCRIPTION = Command.description;
 
-const BUILTIN_TYPES: readonly ControlType[] = BUILTIN_DESIGNS.map(widgetControlType);
+const BUILTIN_TYPES: readonly ControlType[] = BUILTIN_DESIGNS.map((design) =>
+  widgetControlType(design),
+);
 
 /** The controls offered for new placement in Wrench. */
 export const CONTROL_TYPES: readonly ControlType[] = BUILTIN_TYPES.filter(
@@ -41,6 +43,14 @@ export const CONTROL_TYPES: readonly ControlType[] = BUILTIN_TYPES.filter(
 /** A Toolbox control, or null for any other type name. */
 export function builtinControlType(type: string): ControlType | null {
   return BUILTIN_TYPES.find((k) => k.type === type) ?? null;
+}
+
+/** The plain container's control type (`@wren-role container`). */
+export function containerControlType(): ControlType {
+  return defined(
+    builtinControlType(CONTAINER_DESIGN.widget),
+    "required builtinControlType(CONTAINER_DESIGN.widget)",
+  );
 }
 
 /**
@@ -93,7 +103,7 @@ const placeholders = new Map<string, ControlType>();
 function placeholderType(type: string): ControlType {
   let found = placeholders.get(type);
   if (found) return found;
-  const box = defined(builtinControlType("Box"), 'builtinControlType("Box") must exist');
+  const box = containerControlType();
   const missing = () =>
     new Error(`${type} is not a control this project has: no UserControl or library provides it.`);
   found = {

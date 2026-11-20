@@ -25,7 +25,7 @@ import { itemAt } from "../../../std/array.ts";
  * System.print(folders.folder) //> /Home
  * ```
  *
- * @wren-control icon=wrench-dirlist size=160x120 min=30x30 event=Change
+ * @wren-control icon=wrench-dirlist size=160x120 min=30x30 event=Change order=140
  * @wren-category Lists
  */
 export class FolderList extends Widget {

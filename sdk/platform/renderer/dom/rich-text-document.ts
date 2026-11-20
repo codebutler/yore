@@ -63,7 +63,9 @@ export function inlineHtml(state: StyledTextState): string {
         openLink = range.link;
       }
     }
-    if (!range.icon) html += wrapRange(state.text.slice(range.start, range.end), range.format);
+    // An icon has no place in the document; a badge leaves its label.
+    if (range.badge) html += wrapRange(range.badge.label, range.format);
+    else if (!range.icon) html += wrapRange(state.text.slice(range.start, range.end), range.format);
     at = range.end;
   }
   closeLink();

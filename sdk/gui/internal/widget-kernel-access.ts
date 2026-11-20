@@ -15,6 +15,7 @@ import type {
   LayoutState,
   NamedPaintStates,
   PaintState,
+  PrintOptions,
   RenderSnapshot,
   SemanticsState,
   WidgetEvent,
@@ -80,6 +81,9 @@ export interface WidgetKernel<N extends WidgetNode = WidgetNode> {
   noteWindowPressActivation(pointerId: number, activated: boolean): void;
   releaseInputRouteFocus(): N;
   whenReady(): Promise<void>;
+  /** `print()`, and when the print has ended (the live UI restored); null
+   *  when the renderer cannot tell. */
+  printTask(options?: PrintOptions): Promise<void> | null;
   mount<TTarget, TTree>(
     renderer: WidgetRenderer<TTarget, TTree>,
     target: TTarget,

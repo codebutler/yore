@@ -1,14 +1,45 @@
 import { defined as checkedInvariant } from "../invariants.ts";
-// The Repeater control (F16 § 6): a container whose controls are a ROW
-// TEMPLATE. Pure and a leaf (the prelude imports it, so it must not import
-// form-model): which controls of a form are template controls, the extent
-// one row takes, and the synthetic form document the run builds one row
-// from. Template controls are ordinary controls with `parent` set to the
-// Repeater; they are NOT members of the form's class (a row's control exists
-// once per item), so everything that lists a form's members skips them.
+// Row templates (F16 § 6): a control whose widget declares `@wren-template`
+// (the toolkit's Repeater, and any subclass) is a container whose controls
+// are a ROW TEMPLATE. Pure and a leaf (the prelude imports it, so it must
+// not import form-model): which controls of a form are template controls,
+// the extent one row takes, and the synthetic form document the run builds
+// one row from. Template controls are ordinary controls with `parent` set
+// to their template container; they are NOT members of the form's class (a
+// row's control exists once per item), so everything that lists a form's
+// members skips them. Which types hold a template is the generated designer
+// metadata's answer (its `template`), never a type name.
 
-/** The control type that repeats its template (the toolkit's Repeater). */
-export const REPEATER_TYPE = "Repeater";
+import type { DesignTemplate } from "../bindings/designer.ts";
+import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
+import { isTrayFieldKey, trayKind, trayRowWith } from "./tray-model.ts";
+
+const TEMPLATES = new Map<string, DesignTemplate>(
+  DESIGNER_CONTROLS.flatMap((d) => (d.template ? [[d.widget, d.template] as const] : [])),
+);
+
+/** The row template a control type's widget declares (`@wren-template`):
+ *  the generated members its rows and pick go through; null when it holds
+ *  none (a plain control, a UserControl). */
+export function templateOf(type: string): DesignTemplate | null {
+  return TEMPLATES.get(type) ?? null;
+}
+
+/** Whether a template control's rows run across (each row one template
+ *  wide, the list's height tall) rather than down: its template's `across`
+ *  row holds the value that says so (a Repeater's Direction "row"). */
+export function rowsRunAcross(control: {
+  readonly type: string;
+  readonly props?: Readonly<Record<string, unknown>>;
+}): boolean {
+  const across = templateOf(control.type)?.across;
+  return across !== undefined && control.props?.[across.key] === across.value;
+}
+
+/** Whether a control type's controls are a row template. */
+export function holdsTemplate(type: string): boolean {
+  return TEMPLATES.has(type);
+}
 
 /** The Repeater's rows that are not widget properties: Items (`=`, the list
  *  of items, required), Selected (`=`, a cell of the item type, two-way) and
@@ -35,11 +66,15 @@ interface Placed extends Nested {
   readonly height: number;
 }
 
-/** Each template control's Repeater (the nearest one above it), by id;
- *  a control under no Repeater is absent. A parent that is not on the form
- *  counts as the form (the form model lifts those; this is the leaf's
- *  reading of the same list). */
-export function templateMap(controls: readonly Nested[]): Map<string, string> {
+/** Each template control's template container (the nearest one above
+ *  it), by id; a control under none is absent. A parent that is not on the
+ *  form counts as the form (the form model lifts those; this is the leaf's
+ *  reading of the same list). `isTemplate` says which types hold a template
+ *  (by default, the generated metadata's `template`). */
+export function templateMap(
+  controls: readonly Nested[],
+  isTemplate: (type: string) => boolean = holdsTemplate,
+): Map<string, string> {
   const byId = new Map(controls.map((c) => [c.id, c]));
   const out = new Map<string, string>();
   for (const c of controls) {
@@ -48,7 +83,7 @@ export function templateMap(controls: readonly Nested[]): Map<string, string> {
       seen.add(up);
       const container = byId.get(up);
       if (!container) break;
-      if (container.type === REPEATER_TYPE) {
+      if (isTemplate(container.type)) {
         out.set(c.id, container.id);
         break;
       }
@@ -100,6 +135,7 @@ export function repeaterItemType(
       readonly kind?: string;
       readonly type?: string;
       readonly of?: string;
+      readonly props?: Readonly<Record<string, unknown>>;
     }[];
   },
   repeaterId: string,
@@ -114,7 +150,16 @@ export function repeaterItemType(
   if (!head) return null;
   const item = doc.tray?.find((t) => t.name === head);
   if (!item) return null;
-  if (item.kind === "Store") return item.of?.trim() || null;
+  // A kind whose rows are a member (#items) of the Record its record row
+  // names (a Store's Of) holds that Record's records.
+  const kind = trayKind(item.kind ?? "");
+  const record = trayRowWith(kind, "record");
+  if (kind?.items && record) {
+    const name = isTrayFieldKey(record.key)
+      ? (item as Readonly<Record<string, unknown>>)[record.key]
+      : item.props?.[record.key];
+    return (typeof name === "string" && name.trim()) || null;
+  }
   if (head !== formula) return null;
   const type = item.type?.replace(/\s+/g, " ").trim();
   if (!type) return null;

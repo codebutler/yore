@@ -55,6 +55,9 @@ export interface WrenType<V = unknown> extends TypeSpec {
    *  Signal or Computed of it, or a block returning it. Type information
    *  for the editor; the wire is `type`'s (any). */
   readonly follows?: WrenType;
+  /** With `follows`: the `follows` value itself is taken too (`t.follows(of,
+   *  { orValue: true })`, a list's `items(source)`). */
+  readonly orValue?: true;
   /** A std/signal Signal holding `cell` (`t.cell`): a cell a `link` writes
    *  back to. Type information for the editor; the wire is `type`'s (any). */
   readonly cell?: WrenType;
@@ -213,9 +216,12 @@ export const t = {
 
   /** A value that follows changes to an `of` (`bindText(signal)`,
    *  `each(items)`): a Signal or Computed of it, or a block giving it.
-   *  Any value on the wire; the VM member reads it. */
-  follows(of: WrenType): WrenType {
-    return { type: "any", follows: of };
+   *  Any value on the wire; the VM member reads it. `orValue` takes an
+   *  `of` itself too (a list's `items(source)` reads a bare List). */
+  follows(of: WrenType, options?: { readonly orValue?: true }): WrenType {
+    return options?.orValue
+      ? { type: "any", follows: of, orValue: true }
+      : { type: "any", follows: of };
   },
 
   /** A cell: a std/signal Signal holding an `of`, which a two-way link

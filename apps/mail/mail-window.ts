@@ -104,10 +104,12 @@ export async function pubkeyDialog(
   saveRow.child(nameInputWidget);
   body.child(saveRow);
 
-  setTimeout(() => inputWidget.focus(), 0);
+  // The dialog focuses the field itself once it is mounted (a focus from a
+  // timer could run before the sheet mounts: "widget is not mounted").
   const ok = await customDialog({
     parent,
     title: "Add recipient by pubkey",
+    initialFocus: inputWidget,
     body,
     okLabel: "Add",
     cancelLabel: "Cancel",
@@ -134,10 +136,10 @@ export async function newCardDialog(
   nameInputWidget.spellcheck(false);
   nameRow.child(nameInputWidget);
   body.child(nameRow);
-  setTimeout(() => nameInputWidget.focus(), 0);
   const ok = await customDialog({
     parent,
     title: "New card",
+    initialFocus: nameInputWidget,
     body,
     okLabel: "Open Card",
     cancelLabel: "Cancel",

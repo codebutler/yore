@@ -3,12 +3,10 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { IndexRange } from "./IndexRange.ts";
 import { ListViewChangeEvent } from "./ListViewChangeEvent.ts";
-import { ListViewContentHeightChangeEvent } from "./ListViewContentHeightChangeEvent.ts";
 import { ListViewItem } from "./ListViewItem.ts";
 import { ListViewItemDoubleClickEvent } from "./ListViewItemDoubleClickEvent.ts";
-import { ListViewRowRequest } from "./ListViewRowRequest.ts";
+import { Repeater } from "./Repeater.ts";
 import { Widget } from "../toolkit/Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 
@@ -16,9 +14,9 @@ export const ListView = defineClass("ListView", {
   module: "gui/lists",
   wire: "gui/lists.ListView",
   description:
-    "A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, a glyph, a dim detail, a key hint and marked characters), a plain string, or a row the program fills itself (`onRowNeeded`). One row is the `value` (its key), moved by click or the arrow keys and reported by `onChange`; `onItemDoubleClick` reports a double-click. A long list windows its rows (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps `scrollToIndex`, `visibleRange` and `restoreTop` for a transcript that follows its tail. The string-options members (`options`, `addOption`, `sorted`, `selectedIndex`, …) are the classic list-box face over string items, whose keys are their indexes.",
-  docs: '```wren\nimport "gui/lists" for ListView\nvar fruit = ListView.new().options(["pear", "apple"]).sorted(true).addOption("fig")\nfruit.selectedOption = "fig"\nSystem.print(fruit.options) //> [apple, fig, pear]\nSystem.print(fruit.selectedIndex) //> 1\n```\n\n```wren\nimport "gui/toolkit" for Text\nimport "gui/lists" for ListView\nvar people = {"ada": "Ada Lovelace", "grace": "Grace Hopper"}\nvar list = ListView.new([{"id": "ada", "label": "Ada"}, {"id": "grace", "label": "Grace"}])\nlist.onRowNeeded {|e| e.row.rule().child(Text.new(people[e.key])) }\n```',
-  extends: Widget,
+    "A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, a glyph, a dim detail, a key hint and marked characters) that the default row draws, or a row the program fills itself (`onRowNeeded`). In Wren a list is filled from any items with `items(source)`: each row shows the item's text, or is the row a block makes. One row is the `value` (its key), moved by click or the arrow keys and reported by `onChange`; `onItemDoubleClick` reports a double-click or Enter. It is a Repeater with the ListViewItem row: rows are kept by key, and a long list windows its rows (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps `scrollToIndex`, `visibleRange` and `restoreTop` for a transcript that follows its tail.",
+  docs: '```wren\nimport "gui/lists" for ListView\nimport "std/signal" for Signal\nvar fruit = Signal.new(["pear", "apple", "fig"])\nvar list = ListView.new().items(fruit)\nlist.selectedItem = "fig"\nSystem.print(list.selectedItem) //> fig\nSystem.print(list.selectedIndex) //> 2\n```\n\n```wren\nimport "gui/toolkit" for Text\nimport "gui/lists" for ListView\nvar people = {"ada": "Ada Lovelace", "grace": "Grace Hopper"}\nvar list = ListView.new([{"id": "ada", "label": "Ada"}, {"id": "grace", "label": "Grace"}])\nlist.onRowNeeded {|e| e.row.rule().child(Text.new(people[e.key])) }\n```',
+  extends: Repeater,
   constructors: {
     new: ctor(
       {
@@ -39,7 +37,7 @@ export const ListView = defineClass("ListView", {
           ),
         ),
       },
-      "Makes a list of those items (ListViewItems; strings go in with `options`).",
+      "Makes a list of those items.",
       { host: true },
     ),
   },
@@ -60,34 +58,28 @@ export const ListView = defineClass("ListView", {
         ),
       ),
       "Replaces the rows: items the default row draws.",
-      { wren: { get: "return this.getRows()", set: "this.rows(value)" }, bind: "bindRows" },
+      {
+        wren: { get: "return this.getRows()", set: "this.rows(value)" },
+        bind: "bindRows",
+        reads: t.list(t.value(ListViewItem)),
+      },
     ),
     value: prop(
       t.optional(t.oneOf(t.string, t.num)),
       "Selects the row with key `id` (null for none).",
-      { wren: { get: "return this.getValue()", set: "this.value(value)" }, bind: "bindValue" },
+      {
+        wren: {
+          get: 'Signal.live_(this, "value") {|fn| this.onChange(fn) }\nreturn this.getValue()',
+          set: "this.value(value)",
+        },
+        bind: "bindValue",
+      },
     ),
     bordered: prop(
       t.bool,
       "Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.",
-      { wren: { get: "return this.isBordered()", set: "this.bordered(value)" } },
+      { wren: { get: "return this.isBordered()", set: "this.bordered(value)" }, reads: t.bool },
     ),
-    empty: prop(t.string, "The text shown when there are no items.", {
-      wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
-      bind: "bindEmpty",
-    }),
-    options: prop(t.list(t.string), "Replaces the options (the selection is cleared).", {
-      wren: { get: "return this.getOptions()", set: "this.options(value)" },
-    }),
-    sorted: prop(t.bool, "Shows the options in alphabetical order.", {
-      wren: { get: "return this.isSorted()", set: "this.sorted(value)" },
-    }),
-    selectedIndex: prop(t.optional(t.num), "Selects the option at an index (null for none).", {
-      wren: { get: "return this.getSelectedIndex()", set: "this.selectedIndex(value)" },
-    }),
-    selectedOption: prop(t.optional(t.string), "Selects an option by its text (null for none).", {
-      wren: { get: "return this.getSelectedOption()", set: "this.selectedOption(value)" },
-    }),
   },
   methods: {
     rows: method(
@@ -145,6 +137,14 @@ export const ListView = defineClass("ListView", {
       "`rows()` that follows a signal.",
       { wren: 'Signal.bind_(this, "rows", signal) {|v| this.rows(v) }\nreturn this', fluent: true },
     ),
+    defaultRow: method(
+      { label: t.string },
+      t.handle(Widget),
+      "The row a list shows for an item when it is given no row of its own: the item's text, as the default row draws a label.",
+      {
+        docs: '```wren\nimport "gui/lists" for ListView\nvar list = ListView.new()\nSystem.print(list.defaultRow("Ada").text) //> Ada\n```',
+      },
+    ),
     keyAt: method(
       { index: t.num },
       t.optional(t.oneOf(t.string, t.num)),
@@ -190,115 +190,31 @@ export const ListView = defineClass("ListView", {
       { fluent: true, nowait: true },
     ),
     isBordered: method({}, t.bool, "Whether the list draws its border."),
-    empty: method({ text: t.string }, t.void, "The text shown when there are no items.", {
-      fluent: true,
-      nowait: true,
-    }),
-    getEmpty: method({}, t.string, "The text shown when there are no items."),
-    bindEmpty: method({ signal: t.follows(t.string) }, t.void, "`empty()` that follows a signal.", {
-      wren: 'Signal.bind_(this, "empty", signal) {|v| this.empty(v) }\nreturn this',
-      fluent: true,
-    }),
-    options: method(
-      { options: t.list(t.string) },
+    linkValue: method(
+      { cell: t.cell(t.oneOf(t.string, t.num)) },
       t.void,
-      "Replaces the options (the selection is cleared).",
-      { fluent: true, nowait: true },
-    ),
-    getOptions: method({}, t.list(t.string), "The options, in the order shown."),
-    getOptionCount: method({}, t.num, "How many options there are."),
-    getOption: method({ index: t.num }, t.string, "The option at an index."),
-    indexOfOption: method({ option: t.string }, t.num, "The index of an option, or -1."),
-    addOption: method(
-      { option: t.string },
-      t.void,
-      "Adds an option at the end (in order, when sorted).",
-      { fluent: true, nowait: true },
-    ),
-    insertOption: method(
-      { index: t.num, option: t.string },
-      t.void,
-      "Adds an option at an index.",
-      { fluent: true, nowait: true },
-    ),
-    setOption: method(
-      { index: t.num, option: t.string },
-      t.void,
-      "Changes the option at an index.",
-      { fluent: true, nowait: true },
-    ),
-    removeOptionAt: method({ index: t.num }, t.void, "Removes the option at an index.", {
-      fluent: true,
-      nowait: true,
-    }),
-    clearOptions: method({}, t.void, "Removes every option.", { fluent: true, nowait: true }),
-    sorted: method(
-      { value: t.optional(t.bool) },
-      t.void,
-      "Shows the options in alphabetical order.",
-      { fluent: true, nowait: true },
-    ),
-    isSorted: method({}, t.bool, "Whether the options are shown sorted."),
-    selectedIndex: method(
-      { index: t.optional(t.num) },
-      t.void,
-      "Selects the option at an index (null for none).",
-      { fluent: true, nowait: true },
-    ),
-    getSelectedIndex: method({}, t.optional(t.num), "The selected option's index, or null."),
-    selectedOption: method(
-      { option: t.optional(t.string) },
-      t.void,
-      "Selects an option by its text (null for none).",
-      { fluent: true, nowait: true },
-    ),
-    getSelectedOption: method({}, t.optional(t.string), "The selected option's text, or null."),
-    virtual: method(
+      "Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.",
       {
-        opts: t.record(
-          { estimateSize: t.num, overscan: t.optional(t.num), measureRows: t.optional(t.bool) },
-          "ListVirtualOptions",
-        ),
+        wren: 'Signal.link_(this, "value", cell, Fn.new {|v| this.value(v) }, Fn.new { this.getValue() }) {|fn| this.onChange(fn) }\nreturn this',
+        fluent: true,
       },
+    ),
+    items: method(
+      { source: t.follows(t.list(t.any), { orValue: true }) },
       t.void,
-      "Windows the rows: only the ones near the viewport exist.",
-      { fluent: true, nowait: true },
-    ),
-    scrollToIndex: method(
-      { index: t.num },
-      t.bool,
-      "Scrolls so the row at `index` is at the top; true when it moved.",
-    ),
-    restoreTop: method(
-      { index: t.num, heights: t.list(t.num) },
-      t.void,
-      "Puts the row at `index` under the top edge again, with the heights the rows had, after the list was rebuilt (a transcript that keeps its place).",
-    ),
-    visibleRange: method(
-      {},
-      t.value(IndexRange),
-      "The rows that exist now (a windowed list; every row otherwise).",
+      "Keeps one row per item of a List (or a Signal, Computed or Fn holding one), each the row defaultRow makes from the item's text: items with a block gives the rows of your own.",
+      {
+        wren: "if (source is String) return super.items(source)\nreturn Signal.rows_(this, source, Fn.new {|item, index| defaultRow(item.toString).bindText(Fn.new { item.toString }) })",
+        fluent: true,
+        docs: 'A String is still the alignment of the children (`items("center")`).',
+      },
     ),
   },
   events: {
-    RowNeeded: event(
-      { e: t.value(ListViewRowRequest) },
-      "Draws the rows as the program's own: for each row it shows, the list hands the program a `ListViewRow` to fill (`e.row`, with the row's `key` and `index`), and keeps it while the row's item says the same. A long list asks only for the rows in view (`virtual`). A row whose item changes — another label, detail, key hint, mark or glyph — is asked for again; content that follows the program's own data can bind to it.",
-      {
-        docs: '```wren\nimport "gui/toolkit" for Text\nimport "gui/lists" for ListView\nvar list = ListView.new([{"id": 1, "label": "One"}, {"id": 2, "label": "Two"}])\nlist.onRowNeeded {|e| e.row.child(Text.new("Row %(e.key)")) }\n```',
-      },
-    ),
-    Change: event(
-      { e: t.value(ListViewChangeEvent) },
-      "The user picked a row: its key (an options list's index).",
-    ),
+    Change: event({ e: t.value(ListViewChangeEvent) }, "The user picked a row: its key."),
     ItemDoubleClick: event(
       { e: t.value(ListViewItemDoubleClickEvent) },
-      "The user double-clicked a row: its key.",
-    ),
-    ContentHeightChange: event(
-      { e: t.value(ListViewContentHeightChangeEvent) },
-      "Reports the rows' total height when it changes (a windowed list).",
+      "The user double-clicked a row, or pressed Enter on the picked one: its key.",
     ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

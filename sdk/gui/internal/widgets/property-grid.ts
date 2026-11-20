@@ -115,6 +115,10 @@ interface PropertySpecBase {
   readonly ariaLabel?: string;
   /** An opt-in value shown as a child of another property row. */
   readonly indent?: boolean;
+  /** Shows a link button on the selected or hovered row (filled while the
+   *  row is bound): one press asks the host to edit the row's formula, the
+   *  same request as `editFormula(key)`. Needs `onEditFormula`. */
+  readonly bindable?: boolean;
 }
 
 /** A free-text row — a bare field that previews every keystroke. */
@@ -986,7 +990,11 @@ export class PropertyGrid extends Widget {
         .borderBottom(gridline()),
     )
       .semantics({ role: "gridcell" })
-      .children([editor, this.#boundCell(key, binding)]);
+      .children([
+        editor,
+        this.#boundCell(key, binding),
+        ...(spec.bindable ? [this.#bindButton(key, selected, binding)] : []),
+      ]);
     this.#cells.set(key, value);
     if (spec.kind !== "readonly" && spec.kind !== "formula") {
       const candidate: unknown = Array.isArray(control) ? control[0] : control;
@@ -1292,6 +1300,39 @@ export class PropertyGrid extends Widget {
       }),
     );
     return cell.children([glyph, text]);
+  }
+
+  /** The row's visible way to bind it: a link glyph, shown on the selected
+   *  or hovered row and filled while the row is bound. */
+  #bindButton(
+    key: string,
+    selected: ReadSignal<boolean>,
+    binding: ReadSignal<PropertyBinding | null>,
+  ): Button {
+    const bound = computed(() => binding.get() !== null);
+    const button = new Button()
+      .look("ghost")
+      .flexNone()
+      .minW(0)
+      .w(ROW_HEIGHT - 4)
+      .h(ROW_HEIGHT - 4)
+      .padX(0)
+      .padY(0)
+      .m(1)
+      .noBorder()
+      .bindOpacity(computed(() => (selected.get() ? 1 : 0)))
+      .bindBackground(computed(() => (bound.get() ? accentColor(0.85) : transparentColor())))
+      .bindForeground(computed(() => (bound.get() ? windowColor() : foregroundColor(0.7))))
+      .hover(new Style().background(accentColor(0.2)))
+      .bindTooltip(computed(() => (bound.get() ? "Edit binding" : "Bind to…")))
+      .bindAriaLabel(computed(() => (bound.get() ? "Edit binding" : "Bind to…")))
+      .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
+      .onClick(() => {
+        this.editFormula(key);
+      })
+      .child(new Icon("link").w(13).h(13));
+    button.parentHover(new Style().opacity(1));
+    return button;
   }
 
   /** A formula-only row at rest: a dim hint that a formula goes here; a

@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { required } from "../../../std/testing/required.ts";
@@ -14,6 +15,10 @@ import {
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import type { ToolkitAppWindowContext } from "../toolkit-context.ts";
+import { makeDocumentKind, type KindDeps } from "../../../lib/documents/internal/kind.ts";
+import { installKindWindow } from "../../../lib/documents/internal/install.ts";
+import { makeProgram } from "../../program/internal/program.ts";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -655,5 +660,116 @@ test("sheet owner retirement cancels mounting without hiding a presentation fail
       system.dispose();
       host.environment.dispose();
     }
+  }
+});
+
+test("a window mounted with a document gets the chrome once", async () => {
+  // The chrome's installer and the kind's own install both count, so a
+  // document's chrome reaching the window twice (or never) fails here.
+  let legacyInstalls = 0;
+  const host = recordingEnvironment();
+  const system = new DesktopWindowSystem(host.scheduler, {
+    windowsChanged: () => {},
+    windowOpened: () => {},
+    windowClosing: () => {},
+    windowClosed: () => {},
+  });
+  const mounts = createSemanticWindowMounts(
+    environmentDesktopWindowComposition(host.environment, {
+      install: () => {
+        legacyInstalls++;
+        return () => {};
+      },
+    }),
+    system,
+    () => {},
+  );
+  const owner = processScope("jotter");
+  const windows: ToolkitAppWindowContext = createAppWindowContext(owner.scope, {
+    mounts,
+    windowSystem: system,
+    show: (win) => system.show(win),
+    hide: (win) => {
+      system.hide(win);
+    },
+    close: (win) => system.close(win),
+    onBeforeClose: () => () => {},
+  });
+  const files = new Map([["/Home/Documents/Jots/A.jot", { id: "1", body: "hi" }]]);
+  const pathOf = (id: string) => [...files].find(([, f]) => f.id === id)?.[0] ?? null;
+  let kindInstalls = 0;
+  const deps: KindDeps = {
+    readById: (id) => Promise.resolve({ body: files.get(pathOf(id) ?? "")?.body ?? "" }),
+    writeById: () => Promise.resolve(),
+    pathFor: (id) => Promise.resolve(pathOf(id)),
+    follow: () => () => {},
+    isWritable: () => true,
+    markEdited: () => {},
+    isEdited: () => false,
+    setTimeout: (fn) => (queueMicrotask(fn), null),
+    clearTimeout: () => {},
+    inodeOf: (p) => Promise.resolve(files.get(p)?.id ?? null),
+    createDraft: () => Promise.reject(new Error("no drafts here")),
+    restoreDrafts: () => Promise.resolve(0),
+    isDraftPath: () => false,
+    removeDraft: () => Promise.resolve(),
+    // The desktop's own install (lib/documents): the chrome's configuration
+    // and the file, for the mount to install the document chrome with.
+    install: (win, doc) => {
+      kindInstalls++;
+      installKindWindow(win, doc);
+    },
+    instanceKey: () => null,
+    onDesktop: () => true,
+    onLeave: () => {},
+    pressCloseBox: () => {},
+    reshow: () => {},
+    host: () => Promise.reject(new Error("no sessions here")),
+    join: () => Promise.reject(new Error("no sessions here")),
+    noteParticipants: () => {},
+    showInvite: () => Promise.resolve(),
+    toggleInvite: () => {},
+    answersExport: () => false,
+    askExport: () => Promise.resolve(null),
+    pdf: () => Promise.resolve(null),
+    report: () => {},
+  };
+  const program = makeProgram({ title: "Jotter", path: "", app: "jotter", end() {} });
+  const kind = makeDocumentKind(
+    program,
+    { type: "jot", label: "Jots", icon: "note" },
+    new AbortController().signal,
+    deps,
+  );
+  const shown: Window[] = [];
+  const pending: { second: Promise<Window> | null } = { second: null };
+  kind.onOpen(async (e) => {
+    const win = await windows.mount({ app: "jotter", title: "jot", document: e.document });
+    shown.push(win);
+    const second = windows.mount({ app: "jotter", title: "jot", document: e.document });
+    pending.second = second;
+    await second.catch(() => {});
+  });
+  try {
+    expect(await kind.open("/Home/Documents/Jots/A.jot")).toBe(true);
+    expect(shown).toHaveLength(1);
+    const win = requiredFixtureValue(shown[0], "shown[0]");
+    expect(win.document?.path).toBe("/Home/Documents/Jots/A.jot");
+    expect([win.getTitle(), windowSystem(win).isDocument()]).toEqual(["A", true]);
+    expect(kindInstalls).toBe(1);
+    // The mount installs the document chrome (doc.* commands, close prompt)
+    // once, keyed by the file's inode.
+    expect(legacyInstalls).toBe(1);
+    expect(windowSystem(win).instanceKey()).toBe("1");
+    const refused = await requiredFixtureValue(pending.second, "the second mount").then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(refused).toMatchObject({ code: "DOCUMENT_SHOWN" });
+    expect(system.windows()).toEqual([win]);
+  } finally {
+    mounts.dispose();
+    system.dispose();
+    host.environment.dispose();
   }
 });

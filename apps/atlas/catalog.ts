@@ -1,0 +1,157 @@
+// apps/atlas/catalog.ts
+// The edition catalog: every road map Atlas knows by year, and the years it
+// does not have, with the honest reason. The single source of truth — the
+// edition lists (editions.ts), the Layers panel's road rows (data-source.ts)
+// and the manifest's packages derive from it, and catalog.test.ts holds the
+// package registry and Help to it. Headless: no storage, no DOM.
+
+/** How an edition's source files are laid out. */
+export type EditionKind = "tiger-rt" | "tiger-shp" | "dime" | "nhpn";
+
+/** What an edition draws: every street, or the major roads only. */
+export type EditionDetail = "streets" | "major";
+
+/** One road map edition, as its card and the timeline describe it. */
+export interface EditionSpec {
+  /** "atlas-<year>": the edition id and its disc package id. */
+  readonly id: string;
+  readonly year: number;
+  /** "1992 Edition". */
+  readonly label: string;
+  readonly kind: EditionKind;
+  /** "TIGER/Line 1992". */
+  readonly source: string;
+  /** "Census". */
+  readonly publisher: string;
+  /** The release date, from the release's own documentation; null until read. */
+  readonly released: string | null;
+  /** The datum the source was filed in. */
+  readonly datum: "NAD27" | "NAD83";
+  readonly routable: boolean;
+  readonly addresses: boolean;
+  readonly detail: EditionDetail;
+  /** "Every county". */
+  readonly coverage: string;
+  /** The card's one catalog note line. */
+  readonly note: string | null;
+}
+
+/** A year Atlas has no edition for, and why. */
+export interface MissingEdition {
+  readonly year: number;
+  readonly label: string;
+  readonly reason: string;
+}
+
+/** A road map that is not a year: the built-in highways and Detailed. */
+export interface BaseMap {
+  readonly id: "base" | "atlas-data";
+  readonly label: string;
+  readonly sub: string;
+  readonly builtin?: true;
+}
+
+/** The road-less map: land, water and state lines, no roads. */
+export const NO_ROADS = "none";
+
+/** The maps that are not years. */
+export const BASE_MAPS: readonly BaseMap[] = Object.freeze([
+  Object.freeze({ id: "base", label: "Built-in highways", sub: "Natural Earth", builtin: true }),
+  Object.freeze({ id: "atlas-data", label: "Detailed", sub: "Natural Earth" }),
+] as const);
+
+const tigerRt = (
+  year: number,
+  source: string,
+  datum: "NAD27" | "NAD83",
+  note: string | null,
+  released: string | null = null,
+): EditionSpec =>
+  Object.freeze({
+    id: `atlas-${String(year)}`,
+    year,
+    label: `${String(year)} Edition`,
+    kind: "tiger-rt",
+    source,
+    publisher: "Census",
+    released,
+    datum,
+    routable: true,
+    addresses: true,
+    detail: "streets",
+    coverage: "Every county",
+    note,
+  });
+
+/** Every edition, ascending by year. */
+export const EDITIONS: readonly EditionSpec[] = Object.freeze([
+  tigerRt(1992, "TIGER/Line 1992", "NAD27", "Hawaii is drawn as filed and may sit a little off."),
+  // `released` is each release's documentation, verbatim
+  // (scripts/atlas/tiger/dictionaries/<year>.json `source.released`).
+  // 1999's Nebraska 31137–31185 survive nowhere (scripts/atlas/tiger/
+  // expected-counties.ts ARCHIVE_GAPS); Help carries this note verbatim.
+  tigerRt(
+    1999,
+    "TIGER/Line 1999",
+    "NAD83",
+    "Western Nebraska (25 counties) is missing from every surviving copy of this release.",
+    "Issued June 2000",
+  ),
+  tigerRt(2000, "TIGER/Line 2000", "NAD83", null),
+  tigerRt(2002, "TIGER/Line 2002", "NAD83", null, "Issued January 2003"),
+  tigerRt(2003, "TIGER/Line 2003", "NAD83", null, "Issued March 2004"),
+  tigerRt(2005, "TIGER/Line 2005 Second Edition", "NAD83", null, "Issued May 2006"),
+  tigerRt(2006, "TIGER/Line 2006 Second Edition", "NAD83", null),
+]);
+
+/** The years Atlas does not have, ascending; Help carries each reason verbatim. */
+export const MISSING_EDITIONS: readonly MissingEdition[] = Object.freeze(
+  [
+    {
+      year: 1990,
+      label: "1990",
+      reason:
+        "The first TIGER/Line files. A complete copy survives only in a research archive that needs an account; Atlas does not use logins.",
+    },
+    { year: 1994, label: "1994", reason: "No copy of the 1994 edition can be downloaded today." },
+    { year: 1995, label: "1995", reason: "No copy of the 1995 edition can be downloaded today." },
+    {
+      year: 1997,
+      label: "1997",
+      reason:
+        "The only copy online was re-packaged and corrected by a third party, so it is not the map the Census Bureau published.",
+    },
+    { year: 1998, label: "1998", reason: "No copy of the 1998 edition can be downloaded today." },
+    {
+      year: 2004,
+      label: "2004 (both editions)",
+      reason: "Both 2004 editions survive only in a research archive that needs an account.",
+    },
+    {
+      year: 2005,
+      label: "2005 First Edition",
+      reason: "The 2005 First Edition survives only in a research archive that needs an account.",
+    },
+  ].map((m) => Object.freeze(m)),
+);
+
+/** The edition with this id, or null. */
+export function editionById(id: string): EditionSpec | null {
+  return EDITIONS.find((e) => e.id === id) ?? null;
+}
+
+/** A Layers road row: the base maps, then the editions newest first. */
+export interface RoadRow {
+  readonly id: string;
+  readonly label: string;
+  readonly sub: string;
+  readonly builtin?: true;
+}
+
+/** The Layers panel's road rows (data-source.ts's LAYER_SOURCES takes them). */
+export const ROAD_ROWS: readonly RoadRow[] = Object.freeze([
+  ...BASE_MAPS,
+  ...[...EDITIONS]
+    .reverse()
+    .map((e): RoadRow => Object.freeze({ id: e.id, label: e.label, sub: "TIGER/Line" })),
+]);

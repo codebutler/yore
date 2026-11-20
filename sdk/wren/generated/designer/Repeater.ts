@@ -224,4 +224,13 @@ export const RepeaterDesign: DesignerControl = {
       sample: "MouseSample",
     },
   ],
+  template: {
+    items: "items",
+    selected: "selectedItem",
+    across: {
+      key: "direction",
+      value: "row",
+    },
+    picks: "rowsSelectable",
+  },
 };

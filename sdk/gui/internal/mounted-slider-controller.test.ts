@@ -68,12 +68,15 @@ class SliderHarness implements MountedSliderHooks {
       publish: () => this.events.push(`publish:${this.semantic.value}:${this.projected.value}`),
     };
   };
-  dispatchInput = (): WidgetEventResponse => {
+  causes: string[] = [];
+  dispatchInput = (_value: SliderProjectionValue, cause: string): WidgetEventResponse => {
+    this.causes.push(`input:${cause}`);
     this.events.push(`input:${this.semantic.value}:${this.projected.value}`);
     this.onInput?.();
     return { type: "ignored" };
   };
-  dispatchChange = (): WidgetEventResponse => {
+  dispatchChange = (_value: SliderProjectionValue, cause: string): WidgetEventResponse => {
+    this.causes.push(`change:${cause}`);
     this.events.push(
       `change:${this.semantic.value}:${this.projected.value}:${String(this.active)}`,
     );
@@ -105,6 +108,23 @@ const startShared = (controller: MountedSliderController) => {
 };
 
 describe("MountedSliderController", () => {
+  test("reports what moved the slider: the pointer or a key", () => {
+    const hooks = new SliderHarness();
+    const controller = new MountedSliderController(id, hooks);
+    startShared(controller);
+    controller.receive({ type: "user-input", operation: 1, value: 60 });
+    controller.receive({
+      type: "pointer-end",
+      operation: 1,
+      value: 60,
+      executor: "shared",
+      canceled: false,
+    });
+    controller.receive({ type: "key-start", operation: 2 });
+    controller.receive({ type: "commit", operation: 2, value: 61, notification: "change" });
+    expect(hooks.causes).toEqual(["input:pointer", "change:pointer", "change:key"]);
+  });
+
   test("commits semantic and projection before input and stores dirty first", () => {
     const hooks = new SliderHarness();
     const controller = new MountedSliderController(id, hooks);
@@ -410,5 +430,74 @@ describe("MountedSliderController", () => {
     expect(controller.pendingRouteCount).toBe(0);
     expect(hooks.releases).toEqual([{ operation: 1, pointerId: 7 }]);
     expect(hooks.alive).toBeFalse();
+  });
+
+  test("page keys step between page-stop marks, skipping the rest", () => {
+    const hooks = new SliderHarness();
+    const controller = new MountedSliderController(id, hooks);
+    hooks.semantic = { id, value: "1992", min: 1790, max: 2025, step: 1 };
+    const control = hooks.control;
+    hooks.control = () => ({
+      ...control(),
+      marks: [
+        { value: 1992 },
+        { value: 2000, tone: "hatched", pageStop: false },
+        { value: 2006 },
+        { value: 1850, tone: "none", label: "1850", pageStop: false },
+      ],
+    });
+    expect(controller.pagesThroughPolicy()).toBe(true);
+    expect(controller.ownsKeys()).toBe(false);
+    expect(controller.valueForKey("PageUp")).toBe(2006);
+    expect(controller.valueForKey("PageDown")).toBe(1992);
+    hooks.semantic = { ...hooks.semantic, value: "2006" };
+    // No page stop beyond: no change.
+    expect(controller.valueForKey("PageUp")).toBe(2006);
+    expect(controller.valueForKey("PageDown")).toBe(1992);
+    hooks.semantic = { ...hooks.semantic, value: "1993" };
+    expect(controller.valueForKey("PageDown")).toBe(1992);
+    // Arrows and Home/End still move by value.
+    expect(controller.valueForKey("ArrowRight")).toBe(1994);
+    expect(controller.valueForKey("ArrowLeft")).toBe(1992);
+    expect(controller.valueForKey("Home")).toBe(1790);
+    expect(controller.valueForKey("End")).toBe(2025);
+    // A mark off the step grid compares as the value it would snap to.
+    hooks.semantic = { id, value: "10", min: 0, max: 100, step: 10 };
+    hooks.control = () => ({ ...control(), marks: [{ value: 14 }, { value: 36 }] });
+    expect(controller.valueForKey("PageUp")).toBe(40);
+    // A mark outside the range is no stop.
+    hooks.control = () => ({ ...control(), marks: [{ value: -20 }, { value: 36 }] });
+    expect(controller.valueForKey("PageDown")).toBe(10);
+    hooks.control = () => ({ ...control(), marks: [{ value: -20 }] });
+    expect(controller.pagesThroughPolicy()).toBe(false);
+    // No page-stop marks: the page step as before.
+    hooks.control = () => ({ ...control(), marks: [{ value: 14, pageStop: false }] });
+    expect(controller.pagesThroughPolicy()).toBe(false);
+    expect(controller.valueForKey("PageUp")).toBe(20);
+  });
+
+  test("a drag fraction maps through the scale and snaps to step", () => {
+    const hooks = new SliderHarness();
+    const controller = new MountedSliderController(id, hooks);
+    hooks.semantic = { id, value: "1992", min: 1790, max: 2025, step: 1 };
+    const control = hooks.control;
+    hooks.control = () => ({
+      ...control(),
+      scale: [
+        { from: 1790, to: 1980, share: 0.2 },
+        { from: 1980, to: 1992, share: 0.4 },
+        { from: 1992, to: 2025, share: 0.4 },
+      ],
+    });
+    expect(controller.ownsKeys()).toBe(true);
+    expect(controller.valueForFraction(0)).toBe(1790);
+    expect(controller.valueForFraction(0.2)).toBe(1980);
+    expect(controller.valueForFraction(0.6)).toBe(1992);
+    expect(controller.valueForFraction(1)).toBe(2025);
+    // 0.41 is just past 1986 (0.4): snapped to the whole year.
+    expect(controller.valueForFraction(0.41)).toBe(1986);
+    expect(controller.valueForFraction(0.1)).toBe(1885);
+    // Arrows move one value unit whatever the scale.
+    expect(controller.valueForKey("ArrowRight")).toBe(1993);
   });
 });

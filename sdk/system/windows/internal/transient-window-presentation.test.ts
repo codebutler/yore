@@ -1,6 +1,7 @@
 import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
-import { Box, Button, Input, Window } from "../../../gui/toolkit.ts";
+import { Box, Button, Input, Surface, Window } from "../../../gui/toolkit.ts";
+import { SHEET_DIM_FADE_MS, SHEET_DIM_OPACITY } from "../../../platform/renderer/dialog-layout.ts";
 import { Form } from "../../../gui/form.ts";
 import { attachHostServices } from "../../../gui/internal/host-services.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
@@ -14,8 +15,14 @@ import { closeWindowPresentation, setDialogDismiss } from "./window-presentation
 import { setWindowHistory } from "./window-policy-state.ts";
 import { environmentRootHost, type DesktopRootHost } from "./semantic-window-mounts.ts";
 
-function fixture(peer?: DesktopRootHost["presentWindow"], options: { ownHost?: boolean } = {}) {
-  const host = recordingWindowEnvironment(1024, 720, options.ownHost ? { host: null } : {});
+function fixture(
+  peer?: DesktopRootHost["presentWindow"],
+  options: { ownHost?: boolean; motion?: boolean } = {},
+) {
+  const host = recordingWindowEnvironment(1024, 720, {
+    ...(options.ownHost ? { host: null } : {}),
+    ...(options.motion ? { reducedMotion: false } : {}),
+  });
   const system = new DesktopWindowSystem(host.scheduler, {
     windowsChanged() {},
     windowOpened() {},
@@ -164,6 +171,43 @@ test("a screen modal and its nested sheets keep ordered semantic z slots through
       modalPolicyCount: 0,
       sheetPolicyCount: 0,
     });
+  } finally {
+    host.dispose();
+  }
+});
+
+test("a sheet's retained dim fades in as it opens and out before it goes", async () => {
+  const host = fixture(undefined, { motion: true });
+  try {
+    const parent = await host.mount("Parent");
+    const roots: unknown[] = [];
+    const mount = host.environment.mount.bind(host.environment);
+    host.environment.mount = (root, options) => {
+      roots.push(root);
+      return mount(root, options);
+    };
+    const sheet = await host.mounts.mountWindow(
+      { app: "dialog", title: "Sheet", sheet: parent, body: new Box() },
+      null,
+    );
+    const dim = requireFixture(
+      roots.find((root): root is Surface => root instanceof Surface),
+      "transient-window-presentation.test.ts: expected the sheet's dim Surface",
+    );
+    // A declared opacity motion the renderer runs, from clear to the dim.
+    host.scheduler.advance(16);
+    expect(dim.state.paint.opacity).toBe(SHEET_DIM_OPACITY);
+    expect(dim.state.paint.motion?.properties).toContain("opacity");
+    expect(dim.state.paint.motion?.durationMs).toBe(SHEET_DIM_FADE_MS);
+    // Dismissing fades it out first; the dim stays up until the fade is done.
+    const closing = closeWindowPresentation(sheet);
+    await Promise.resolve();
+    host.scheduler.advance(16);
+    expect(dim.state.paint.opacity).toBe(0);
+    expect(dim.lifecycle).not.toBe("disposed");
+    host.scheduler.advance(SHEET_DIM_FADE_MS + 500);
+    await closing;
+    expect(sheet.lifecycle).toBe("disposed");
   } finally {
     host.dispose();
   }

@@ -14,6 +14,29 @@ record DataTableColumn {
   align as "left" or "right" or "center" or Null
 }
 
+record DataTableDesign {
+  source as "static" or "items"
+  persistKey as String or Null
+  columns as List(of DataTableDesignColumn)
+  rows as List(of DataTableDesignRow)
+}
+
+record DataTableDesignColumn {
+  id as String
+  header as String
+  cell as String or Null
+  sort as String or Null
+  width as Num
+  align as "left" or "right" or "center"
+  sortable as Bool
+  valueType as "text" or "number" or Null
+}
+
+record DataTableDesignRow {
+  id as String
+  cells as Map(of String, String or Num)
+}
+
 record DataTableRow {
   id as String
   cells as List(of String or Num or Widget)
@@ -72,6 +95,14 @@ record ListVirtualOptions {
   measureRows as Bool or Null
 }
 
+record RepeaterKeySample {
+  key as String
+  shift as Bool
+  alt as Bool
+  ctrl as Bool
+  meta as Bool
+}
+
 record SidebarGroup {
   header as String or Null
   items as List(of SidebarItemSpec)
@@ -127,7 +158,8 @@ record TreeSortOptions {
 // Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… —
 // the Toolbox's Lists group.
 class Lists {
-  // Above this many rows a list of default rows windows itself.
+  // Above this many rows a list windows itself: only the rows near the view
+  // are built (below it every row is, laid out in flow).
   static AUTO_VIRTUAL_ROWS = 400
 
   // The ids of every node with children, at any depth (for a tree opened all
@@ -216,21 +248,44 @@ class ColumnBrowser is Widget {
 
 // A table of rows under sortable, resizable, reorderable column headers —
 // Filer's list view, Mail's message list. Rows are values (`data`): an id and
-// cells. The app keeps the selection (a row's `selected`); clicks and the
-// arrow keys report a row through `onRowClick`, Enter and a double-click
-// through `onRowDblClick`. `persist(key)` remembers the columns' order,
-// widths and sorting. Past 400 rows only the rows near the view exist
-// (`rowWidget` and `onRowBuilt` cover those), so a printed long table shows
-// only them.
+// cells. The app keeps the selection (a row's `selected`), or the table keeps
+// one pick by row id (`selectedKey`, `onSelectionChange`); `items` fills it
+// from a list, one row value per item. Clicks and the arrow keys report a row
+// through `onRowClick`, Enter and a double-click through `onRowDblClick`.
+// `persist(key)` remembers the columns' order, widths and sorting. Past 400
+// rows only the rows near the view exist (`rowWidget` and `onRowBuilt` cover
+// those), so a printed long table shows only them.
 class DataTable is Widget {
   // Makes an empty table (no columns, no rows).
   construct new()
+
+  // The item whose row is picked (null: none), of the rows `items` keeps;
+  // setting it picks the row holding that item.
+  selectedItem as Any
+
+  // The item whose row is picked (null: none), of the rows `items` keeps;
+  // setting it picks the row holding that item.
+  selectedItem=(value as Any or Signal(of Any) or Computed(of Any) or (Fn() as Any))
 
   // The note shown while it has no rows ("" shows none).
   empty as String
 
   // The note shown while it has no rows ("" shows none).
   empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
+
+  // Picks the row with this id (null: none), as a click would, and keeps the
+  // pick: the row shows selected whatever its own `selected` says, the pick
+  // follows its id through new data (new data without it drops it, reported
+  // as null), and a click or the arrow keys pick (reported through
+  // `onSelectionChange`). A pick made here is not reported.
+  selectedKey as String or Null
+
+  // Picks the row with this id (null: none), as a click would, and keeps the
+  // pick: the row shows selected whatever its own `selected` says, the pick
+  // follows its id through new data (new data without it drops it, reported
+  // as null), and a click or the arrow keys pick (reported through
+  // `onSelectionChange`). A pick made here is not reported.
+  selectedKey=(value as String or Null)
 
   // The note shown while it has no rows ("" shows none).
   empty(text as String) as DataTable
@@ -249,6 +304,29 @@ class DataTable is Widget {
 
   // `data()` that follows a signal.
   bindData(signal as Signal(of List(of DataTableRow)) or Computed(of List(of DataTableRow)) or (Fn() as List(of DataTableRow))) as DataTable
+
+  // Lays the table out as a designer stores it: its columns, the key they are
+  // kept under and, for a static table, its rows (a column whose `valueType`
+  // is "number" gives numbers). An items table keeps its rows: a program
+  // fills them in.
+  design(spec as DataTableDesign) as DataTable
+
+  // Picks the row with this id (null: none), as a click would, and keeps the
+  // pick: the row shows selected whatever its own `selected` says, the pick
+  // follows its id through new data (new data without it drops it, reported
+  // as null), and a click or the arrow keys pick (reported through
+  // `onSelectionChange`). A pick made here is not reported.
+  selectedKey() as DataTable
+
+  // Picks the row with this id (null: none), as a click would, and keeps the
+  // pick: the row shows selected whatever its own `selected` says, the pick
+  // follows its id through new data (new data without it drops it, reported
+  // as null), and a click or the arrow keys pick (reported through
+  // `onSelectionChange`). A pick made here is not reported.
+  selectedKey(key as String) as DataTable
+
+  // The id of the picked row (see `selectedKey`), or null.
+  getSelectedKey() as String or Null
 
   // Remembers the columns' order, widths and sorting under `key`.
   persist(key as String) as DataTable
@@ -274,6 +352,26 @@ class DataTable is Widget {
 
   // The rows' ids in the order shown (sorted).
   visibleRowIds() as List(of String)
+
+  // Keeps one row per item of a List (or a Signal, Computed or Fn holding
+  // one): render gives an item's row as a value (a Map of the row's fields),
+  // and every row goes to data with the item's key as its id, kept as long as
+  // the item is (by identity) wherever it moves.
+  items(of T)(source as List(of T) or Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num)) as DataTable
+
+  // Links selectedItem both ways to a cell (a Signal): the cell picks the row
+  // holding its item, a pick (the user's, or one made in code with
+  // selectedKey) writes the row's item, and an item that leaves the list
+  // clears the cell.
+  linkSelectedItem(cell as Signal(of Any)) as DataTable
+
+  // Follows a Signal, Computed or Fn with the picked item: the row holding it
+  // is picked (none when the list does not hold it).
+  bindSelectedItem(source as Signal(of Any) or Computed(of Any) or (Fn() as Any)) as DataTable
+
+  // The user picked a row (a click, or the arrow keys): its id. The table
+  // keeps the pick from then on (see `selectedKey`).
+  onSelectionChange(fn as Fn(DataTableSelectionChangeEvent))
 
   // Runs when a row is clicked, or reached by the arrow keys.
   onRowClick(fn as Fn(DataTableRowClick))
@@ -527,22 +625,21 @@ class IconGrid is Widget {
 }
 
 // A list of rows, one per item: a `ListViewItem` (an id, a label and, when
-// given, a glyph, a dim detail, a key hint and marked characters), a plain
-// string, or a row the program fills itself (`onRowNeeded`). One row is the
-// `value` (its key), moved by click or the arrow keys and reported by
-// `onChange`; `onItemDoubleClick` reports a double-click. A long list windows
-// its rows (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps
+// given, a glyph, a dim detail, a key hint and marked characters) that the
+// default row draws, or a row the program fills itself (`onRowNeeded`). In
+// Wren a list is filled from any items with `items(source)`: each row shows
+// the item's text, or is the row a block makes. One row is the `value` (its
+// key), moved by click or the arrow keys and reported by `onChange`;
+// `onItemDoubleClick` reports a double-click or Enter. It is a Repeater with
+// the ListViewItem row: rows are kept by key, and a long list windows its
+// rows (`virtual`, or by itself past `AUTO_VIRTUAL_ROWS` rows) and keeps
 // `scrollToIndex`, `visibleRange` and `restoreTop` for a transcript that
-// follows its tail. The string-options members (`options`, `addOption`,
-// `sorted`, `selectedIndex`, …) are the classic list-box face over string
-// items, whose keys are their indexes.
-class ListView is Widget {
-  // Makes a list of those items (ListViewItems; strings go in with
-  // `options`).
+// follows its tail.
+class ListView is Repeater {
+  // Makes a list of those items.
   construct new()
 
-  // Makes a list of those items (ListViewItems; strings go in with
-  // `options`).
+  // Makes a list of those items.
   construct new(items as List(of ListViewItem))
 
   // Replaces the rows: items the default row draws.
@@ -564,36 +661,6 @@ class ListView is Widget {
   // Shows the list's border (the default). Turn it off inside an already
   // framed pane or when using the list to lay out a transcript.
   bordered=(value as Bool)
-
-  // The text shown when there are no items.
-  empty as String
-
-  // The text shown when there are no items.
-  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
-
-  // Replaces the options (the selection is cleared).
-  options as List(of String)
-
-  // Replaces the options (the selection is cleared).
-  options=(value as List(of String))
-
-  // Shows the options in alphabetical order.
-  sorted as Bool
-
-  // Shows the options in alphabetical order.
-  sorted=(value as Bool)
-
-  // Selects the option at an index (null for none).
-  selectedIndex as Num or Null
-
-  // Selects the option at an index (null for none).
-  selectedIndex=(value as Num or Null)
-
-  // Selects an option by its text (null for none).
-  selectedOption as String or Null
-
-  // Selects an option by its text (null for none).
-  selectedOption=(value as String or Null)
 
   // Replaces the rows: items the default row draws.
   rows(value as List(of ListViewItem)) as ListView
@@ -617,6 +684,10 @@ class ListView is Widget {
 
   // `rows()` that follows a signal.
   bindRows(signal as Signal(of List(of ListViewItem)) or Computed(of List(of ListViewItem)) or (Fn() as List(of ListViewItem))) as ListView
+
+  // The row a list shows for an item when it is given no row of its own: the
+  // item's text, as the default row draws a label.
+  defaultRow(label as String) as Widget
 
   // The key of the item at `index`.
   keyAt(index as Num) as String or Num or Null
@@ -656,106 +727,27 @@ class ListView is Widget {
   // Whether the list draws its border.
   isBordered() as Bool
 
-  // The text shown when there are no items.
-  empty(text as String) as ListView
+  // Links value both ways to a cell (a Signal): the cell drives it, and its
+  // Change writes the cell.
+  linkValue(cell as Signal(of String or Num)) as ListView
 
-  // The text shown when there are no items.
-  getEmpty() as String
+  // Keeps one row per item of a List (or a Signal, Computed or Fn holding
+  // one), each the row defaultRow makes from the item's text: items with a
+  // block gives the rows of your own.
+  items(source as List(of Any) or Signal(of List(of Any)) or Computed(of List(of Any)) or (Fn() as List(of Any))) as ListView
 
-  // `empty()` that follows a signal.
-  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as ListView
-
-  // Replaces the options (the selection is cleared).
-  options(options as List(of String)) as ListView
-
-  // The options, in the order shown.
-  getOptions() as List(of String)
-
-  // How many options there are.
-  getOptionCount() as Num
-
-  // The option at an index.
-  getOption(index as Num) as String
-
-  // The index of an option, or -1.
-  indexOfOption(option as String) as Num
-
-  // Adds an option at the end (in order, when sorted).
-  addOption(option as String) as ListView
-
-  // Adds an option at an index.
-  insertOption(index as Num, option as String) as ListView
-
-  // Changes the option at an index.
-  setOption(index as Num, option as String) as ListView
-
-  // Removes the option at an index.
-  removeOptionAt(index as Num) as ListView
-
-  // Removes every option.
-  clearOptions() as ListView
-
-  // Shows the options in alphabetical order.
-  sorted() as ListView
-
-  // Shows the options in alphabetical order.
-  sorted(value as Bool) as ListView
-
-  // Whether the options are shown sorted.
-  isSorted() as Bool
-
-  // Selects the option at an index (null for none).
-  selectedIndex() as ListView
-
-  // Selects the option at an index (null for none).
-  selectedIndex(index as Num) as ListView
-
-  // The selected option's index, or null.
-  getSelectedIndex() as Num or Null
-
-  // Selects an option by its text (null for none).
-  selectedOption() as ListView
-
-  // Selects an option by its text (null for none).
-  selectedOption(option as String) as ListView
-
-  // The selected option's text, or null.
-  getSelectedOption() as String or Null
-
-  // Windows the rows: only the ones near the viewport exist.
-  virtual(opts as ListVirtualOptions) as ListView
-
-  // Scrolls so the row at `index` is at the top; true when it moved.
-  scrollToIndex(index as Num) as Bool
-
-  // Puts the row at `index` under the top edge again, with the heights the
-  // rows had, after the list was rebuilt (a transcript that keeps its place).
-  restoreTop(index as Num, heights as List(of Num))
-
-  // The rows that exist now (a windowed list; every row otherwise).
-  visibleRange() as IndexRange
-
-  // Draws the rows as the program's own: for each row it shows, the list
-  // hands the program a `ListViewRow` to fill (`e.row`, with the row's `key`
-  // and `index`), and keeps it while the row's item says the same. A long
-  // list asks only for the rows in view (`virtual`). A row whose item changes
-  // — another label, detail, key hint, mark or glyph — is asked for again;
-  // content that follows the program's own data can bind to it.
-  onRowNeeded(fn as Fn(ListViewRowRequest))
-
-  // The user picked a row: its key (an options list's index).
+  // The user picked a row: its key.
   onChange(fn as Fn(ListViewChangeEvent))
 
-  // The user double-clicked a row: its key.
+  // The user double-clicked a row, or pressed Enter on the picked one: its
+  // key.
   onItemDoubleClick(fn as Fn(ListViewItemDoubleClickEvent))
-
-  // Reports the rows' total height when it changes (a windowed list).
-  onContentHeightChange(fn as Fn(ListViewContentHeightChangeEvent))
 }
 
 // A ListView's row around a program's content: `leading`/`trailing` widgets,
-// a `rule` under it, the hover and selected wash.
-class ListViewRow is Widget {
+// a `rule` under it, the hover and selected wash. It is a Repeater's row of
+// ListView's own kind.
+class ListViewRow is RepeaterRow {
   // A widget at the row's start (a glyph, a checkbox).
   leading() as ListViewRow
 
@@ -780,16 +772,26 @@ class ListViewRow is Widget {
   rule(on as Bool) as ListViewRow
 }
 
-// A drop-down list: the user picks one of its entries. Its entries are values
-// with labels (`entries`), or one-line texts through the classic options face
-// (`options`, `addOption`, `sorted`, `selectedIndex`, …), whose values are
-// their indexes.
+// A drop-down list: the user picks one of its items. In Wren it is filled
+// from any items with `items(source)`, as a ListView is: each row shows the
+// item's text (or is the row a block makes), the picked item is
+// `selectedItem`, and the closed list shows the picked item's row. A
+// TypeScript caller may give it entries instead (`entries`: values with
+// labels, and headers), whose pick is `value`.
 class Select is Widget {
-  // Makes a drop-down list of options.
+  // Makes a drop-down list of entries.
   construct new()
 
-  // Makes a drop-down list of options.
+  // Makes a drop-down list of entries.
   construct new(entries as List(of SelectEntry))
+
+  // The item whose row is picked (null: none), of the rows `items` keeps;
+  // setting it picks the row holding that item.
+  selectedItem as Any
+
+  // The item whose row is picked (null: none), of the rows `items` keeps;
+  // setting it picks the row holding that item.
+  selectedItem=(value as Any or Signal(of Any) or Computed(of Any) or (Fn() as Any))
 
   // Shows the disclosure chevron (true, the default) or hides it. A dense
   // inspector (PropertyGrid) shows it on the row the user is on and nowhere
@@ -809,37 +811,59 @@ class Select is Widget {
   // headers.
   entries=(value as List(of SelectEntry) or Signal(of List(of SelectEntry)) or Computed(of List(of SelectEntry)) or (Fn() as List(of SelectEntry)))
 
-  // Picks the option with this value.
+  // Picks the entry with this value.
   value as String
 
-  // Picks the option with this value.
+  // Picks the entry with this value.
   value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
-  // Replaces the options with one-line texts (the selection is cleared); an
-  // option's value is its index.
-  options as List(of String)
+  // Fills the list with one row per key, as a ListView's rows on request: the
+  // program fills each row it is asked for (`onRowNeeded`), the closed list
+  // shows the picked key's row, and the pick follows its key and clears when
+  // the key leaves. Each key appears once. A list bound to Items
+  // (`items(source)`) owns its keys: keys given here (or entries) replace
+  // them until the items next change, when the list sends its own again.
+  rowKeys as List(of String or Num)
 
-  // Replaces the options with one-line texts (the selection is cleared); an
-  // option's value is its index.
-  options=(value as List(of String))
+  // Fills the list with one row per key, as a ListView's rows on request: the
+  // program fills each row it is asked for (`onRowNeeded`), the closed list
+  // shows the picked key's row, and the pick follows its key and clears when
+  // the key leaves. Each key appears once. A list bound to Items
+  // (`items(source)`) owns its keys: keys given here (or entries) replace
+  // them until the items next change, when the list sends its own again.
+  rowKeys=(value as List(of String or Num))
 
-  // Shows the options in alphabetical order.
-  sorted as Bool
+  // Picks the row with that key (null: none). A key no row has yet waits for
+  // it, and a change of keys without it clears it silently. A pick made in
+  // code is not reported.
+  selectedKey as String or Num or Null
 
-  // Shows the options in alphabetical order.
-  sorted=(value as Bool)
+  // Picks the row with that key (null: none). A key no row has yet waits for
+  // it, and a change of keys without it clears it silently. A pick made in
+  // code is not reported.
+  selectedKey=(value as String or Num or Null)
 
-  // Selects the option at an index (null for none).
+  // Picks the row at that index (null: none). A pick made in code is not
+  // reported. A place the list does not have (past its rows, or any place
+  // before it has rows) is refused with an error; a pick made before its row
+  // arrives is `selectedKey`'s.
   selectedIndex as Num or Null
 
-  // Selects the option at an index (null for none).
+  // Picks the row at that index (null: none). A pick made in code is not
+  // reported. A place the list does not have (past its rows, or any place
+  // before it has rows) is refused with an error; a pick made before its row
+  // arrives is `selectedKey`'s.
   selectedIndex=(value as Num or Null)
 
-  // Selects an option by its text (null for none).
-  selectedOption as String or Null
+  // The height of a row of the open list not yet shown, in pixels: a long
+  // list shows only the rows near the view, and measures those. 24 by
+  // default.
+  estimatedRowSize as Num
 
-  // Selects an option by its text (null for none).
-  selectedOption=(value as String or Null)
+  // The height of a row of the open list not yet shown, in pixels: a long
+  // list shows only the rows near the view, and measures those. 24 by
+  // default.
+  estimatedRowSize=(value as Num)
 
   // Open 11px disclosure chevron used by low-emphasis form selectors.
   subtleCaret() as Select
@@ -869,79 +893,121 @@ class Select is Widget {
   // Follows a signal with the entries the list offers.
   bindEntries(signal as Signal(of List(of SelectEntry)) or Computed(of List(of SelectEntry)) or (Fn() as List(of SelectEntry))) as Select
 
-  // Picks the option with this value.
+  // Picks the entry with this value.
   value(value as String) as Select
 
-  // Follows a signal with the picked option.
+  // Follows a signal with the picked entry.
   bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Select
 
-  // The picked option's value.
+  // The picked entry's value.
   getValue() as String
 
-  // Replaces the options with one-line texts (the selection is cleared); an
-  // option's value is its index.
-  options(options as List(of String)) as Select
+  // Fills the list with one row per key, as a ListView's rows on request: the
+  // program fills each row it is asked for (`onRowNeeded`), the closed list
+  // shows the picked key's row, and the pick follows its key and clears when
+  // the key leaves. Each key appears once. A list bound to Items
+  // (`items(source)`) owns its keys: keys given here (or entries) replace
+  // them until the items next change, when the list sends its own again.
+  rowKeys(keys as List(of String or Num)) as Select
 
-  // The options, in the order shown.
-  getOptions() as List(of String)
+  // Changes the keys in one place: the `removed` keys from `at` go and `keys`
+  // take their place, as `rowKeys` with the whole list would. The list must
+  // have keys already (`rowKeys`), and `expected` is how many the caller last
+  // gave it: a list whose keys someone else changed since (another `rowKeys`,
+  // or entries) refuses the splice rather than splicing keys it does not
+  // hold. A list bound to Items (`items(source)`) owns its keys and splices
+  // them itself.
+  spliceRowKeys(at as Num, removed as Num, keys as List(of String or Num), expected as Num) as Select
 
-  // How many options there are.
-  getOptionCount() as Num
+  // The key of each row, in order (none while it is filled by entries).
+  getRowKeys() as List(of String or Num)
 
-  // The option at an index.
-  getOption(index as Num) as String
+  // How many rows it has.
+  getRowCount() as Num
 
-  // The index of an option, or -1.
-  indexOfOption(option as String) as Num
+  // Picks the row with that key (null: none). A key no row has yet waits for
+  // it, and a change of keys without it clears it silently. A pick made in
+  // code is not reported.
+  selectedKey() as Select
 
-  // Adds an option at the end (in order, when sorted).
-  addOption(option as String) as Select
+  // Picks the row with that key (null: none). A key no row has yet waits for
+  // it, and a change of keys without it clears it silently. A pick made in
+  // code is not reported.
+  selectedKey(key as String or Num) as Select
 
-  // Adds an option at an index.
-  insertOption(index as Num, option as String) as Select
+  // The key of the picked row (or of a pick waiting for its row), or null.
+  getSelectedKey() as String or Num or Null
 
-  // Changes the option at an index.
-  setOption(index as Num, option as String) as Select
-
-  // Removes the option at an index.
-  removeOptionAt(index as Num) as Select
-
-  // Removes every option.
-  clearOptions() as Select
-
-  // Shows the options in alphabetical order.
-  sorted() as Select
-
-  // Shows the options in alphabetical order.
-  sorted(value as Bool) as Select
-
-  // Whether the options are shown sorted.
-  isSorted() as Bool
-
-  // Selects the option at an index (null for none).
+  // Picks the row at that index (null: none). A pick made in code is not
+  // reported. A place the list does not have (past its rows, or any place
+  // before it has rows) is refused with an error; a pick made before its row
+  // arrives is `selectedKey`'s.
   selectedIndex() as Select
 
-  // Selects the option at an index (null for none).
+  // Picks the row at that index (null: none). A pick made in code is not
+  // reported. A place the list does not have (past its rows, or any place
+  // before it has rows) is refused with an error; a pick made before its row
+  // arrives is `selectedKey`'s.
   selectedIndex(index as Num) as Select
 
-  // The selected option's index, or null.
+  // The index of the picked row, or null.
   getSelectedIndex() as Num or Null
 
-  // Selects an option by its text (null for none).
-  selectedOption() as Select
+  // The height of a row of the open list not yet shown, in pixels: a long
+  // list shows only the rows near the view, and measures those. 24 by
+  // default.
+  estimatedRowSize(size as Num) as Select
 
-  // Selects an option by its text (null for none).
-  selectedOption(option as String) as Select
+  // The height of a row of the open list not yet shown.
+  getEstimatedRowSize() as Num
 
-  // The selected option's text, or null.
-  getSelectedOption() as String or Null
+  // The rows the open list shows now (none while it is closed).
+  getRowWidgets() as List(of WidgetNode)
+
+  // The row a list shows for an item when it is given no row of its own: the
+  // item's text, as a ListView's default row draws a label.
+  defaultRow(label as String) as Widget
+
+  // Keeps one row per item of a List (or a Signal, Computed or Fn holding
+  // one): render makes an item's row, built only while the list shows it, and
+  // an item kept by identity keeps its row wherever it moves. With no block
+  // each row is the one defaultRow makes from the item's text.
+  items(of T)(source as List(of T) or Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T))) as Select
+
+  // Keeps one row per item of a List (or a Signal, Computed or Fn holding
+  // one): render makes an item's row, built only while the list shows it, and
+  // an item kept by identity keeps its row wherever it moves. With no block
+  // each row is the one defaultRow makes from the item's text.
+  items(of T)(source as List(of T) or Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num)) as Select
+
+  // Links selectedItem both ways to a cell (a Signal): the cell picks the row
+  // holding its item, a pick (the user's, or one made in code with
+  // selectedIndex or selectedKey) writes the row's item, and an item that
+  // leaves the list clears the cell.
+  linkSelectedItem(cell as Signal(of Any)) as Select
+
+  // Follows a Signal, Computed or Fn with the picked item: the row holding it
+  // is picked (none when the list does not hold it).
+  bindSelectedItem(source as Signal(of Any) or Computed(of Any) or (Fn() as Any)) as Select
 
   // Links value both ways to a cell (a Signal): the cell drives it, and its
   // Change writes the cell.
   linkValue(cell as Signal(of String)) as Select
 
-  // The user picked an option: its value.
+  // The user picked an item: an entry's value, or (rows by key) the picked
+  // key's text.
   onChange(fn as Fn(SelectChangeEvent))
+
+  // A row is needed: the closed list's face for the picked key, or a row of
+  // the open list. Put its content in `e.row`; the row is the program's until
+  // `onRowReleased` gives it back.
+  onRowNeeded(fn as Fn(RepeaterRowRequest))
+
+  // A row the program filled is no longer shown: the program disposes it.
+  onRowReleased(fn as Fn(RepeaterRowRequest))
+
+  // The user picked a row (or the picked row's key left): its index, or null.
+  onSelectionChange(fn as Fn(SelectSelectionChangeEvent))
 }
 
 // A tree of rows: branches open and close, one row (or, with `multiSelect`,
@@ -1097,6 +1163,14 @@ class Repeater is Widget {
   // Makes an empty list.
   construct new()
 
+  // The item whose row is picked (null: none), of the rows `items` keeps;
+  // setting it picks the row holding that item.
+  selectedItem as Any
+
+  // The item whose row is picked (null: none), of the rows `items` keeps;
+  // setting it picks the row holding that item.
+  selectedItem=(value as Any or Signal(of Any) or Computed(of Any) or (Fn() as Any))
+
   // Builds its rows as they come into view: the list has `count` rows, and
   // for each one it shows it hands the program an empty row to fill
   // (`onRowNeeded`), which it gives back when the row leaves the view
@@ -1112,6 +1186,26 @@ class Repeater is Widget {
   // keeps the rows already shown below it; the program refills a row whose
   // item changed. Picking, the keys and the empty note work as for any rows.
   rowCount=(value as Num)
+
+  // Builds its rows as they come into view, one for each key (`rowCount` with
+  // a key per row): the program keys its items, and a row stands for its key,
+  // not its place. When the keys change, a row whose key is still there moves
+  // with it and is not asked for again; a row whose key left goes back to the
+  // program (`onRowReleased`). The pick follows its key, and clears when the
+  // key leaves. Each key appears once. A list bound to Items
+  // (`items(source)`) owns its keys: keys given here replace them until the
+  // items next change, when the list sends its own again.
+  rowKeys as List(of String or Num)
+
+  // Builds its rows as they come into view, one for each key (`rowCount` with
+  // a key per row): the program keys its items, and a row stands for its key,
+  // not its place. When the keys change, a row whose key is still there moves
+  // with it and is not asked for again; a row whose key left goes back to the
+  // program (`onRowReleased`). The pick follows its key, and clears when the
+  // key leaves. Each key appears once. A list bound to Items
+  // (`items(source)`) owns its keys: keys given here replace them until the
+  // items next change, when the list sends its own again.
+  rowKeys=(value as List(of String or Num))
 
   // The size of a row not yet shown, in pixels (a column's row height, a
   // row's row width): rows shown are measured. 24 by default.
@@ -1144,16 +1238,44 @@ class Repeater is Widget {
   rowsSelectable=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves. With rows on request
-  // (`rowCount`) the pick is a place: it clears only past a new count, and a
-  // program whose items move sets it again.
+  // the rows reorder, and clears when the row leaves. With keyed rows
+  // (`rowKeys`) the pick is the key at that index and follows it; with only a
+  // count (`rowCount`) the pick is a place: it clears only past a new count,
+  // and a program whose items move sets it again. A place the list does not
+  // have (past its rows, or any place before it has rows) is refused with an
+  // error; a pick made before its row arrives is `selectedKey`'s.
   selectedIndex as Num or Null
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves. With rows on request
-  // (`rowCount`) the pick is a place: it clears only past a new count, and a
-  // program whose items move sets it again.
+  // the rows reorder, and clears when the row leaves. With keyed rows
+  // (`rowKeys`) the pick is the key at that index and follows it; with only a
+  // count (`rowCount`) the pick is a place: it clears only past a new count,
+  // and a program whose items move sets it again. A place the list does not
+  // have (past its rows, or any place before it has rows) is refused with an
+  // error; a pick made before its row arrives is `selectedKey`'s.
   selectedIndex=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))
+
+  // Picks the row with that key (`rowKeys`; null: none). The pick stays on
+  // the key when the rows move, and clears when the key leaves. A key no row
+  // has yet waits for it: the index is null until a row with that key
+  // arrives, and a change of keys without it clears it silently. A list with
+  // only a count, or rows of its own, keys each row by its index.
+  selectedKey as String or Num or Null
+
+  // Picks the row with that key (`rowKeys`; null: none). The pick stays on
+  // the key when the rows move, and clears when the key leaves. A key no row
+  // has yet waits for it: the index is null until a row with that key
+  // arrives, and a change of keys without it clears it silently. A list with
+  // only a count, or rows of its own, keys each row by its index.
+  selectedKey=(value as String or Num or Null)
+
+  // Moves the pick as the list's own keys would — Up/Down/Home/End/PageUp/
+  // PageDown (a page is the rows in view), or characters typed (the next row
+  // whose text starts with them) — and scrolls the row into view, as a pick
+  // made in code: it is not reported. For a list another control drives (a
+  // drop-down's open list follows the keys its button holds). A chord is not
+  // the list's. True when the key is the list's.
+  moveByKey(sample as RepeaterKeySample) as Bool
 
   // Builds its rows as they come into view: the list has `count` rows, and
   // for each one it shows it hands the program an empty row to fill
@@ -1162,6 +1284,30 @@ class Repeater is Widget {
   // keeps the rows already shown below it; the program refills a row whose
   // item changed. Picking, the keys and the empty note work as for any rows.
   rowCount(count as Num) as Repeater
+
+  // Builds its rows as they come into view, one for each key (`rowCount` with
+  // a key per row): the program keys its items, and a row stands for its key,
+  // not its place. When the keys change, a row whose key is still there moves
+  // with it and is not asked for again; a row whose key left goes back to the
+  // program (`onRowReleased`). The pick follows its key, and clears when the
+  // key leaves. Each key appears once. A list bound to Items
+  // (`items(source)`) owns its keys: keys given here replace them until the
+  // items next change, when the list sends its own again.
+  rowKeys(keys as List(of String or Num)) as Repeater
+
+  // The key of each row, in order (a list with only a count: its indexes).
+  getRowKeys() as List(of String or Num)
+
+  // Changes the keys of the rows on request in one place: the `removed` keys
+  // from `at` go and `keys` take their place, as `rowKeys` with the whole
+  // list would. A program whose items changed in one place (an append, a
+  // removal, an insert) sends only the keys that came or went, not every key.
+  // The rows must have keys already (`rowKeys`), and `expected` is how many
+  // the caller last gave them: a list whose keys someone else changed since
+  // (another `rowKeys` or `rowCount`) refuses the splice rather than splicing
+  // keys it does not hold. A list bound to Items (`items(source)`) owns its
+  // keys and splices them itself.
+  spliceRowKeys(at as Num, removed as Num, keys as List(of String or Num), expected as Num) as Repeater
 
   // How many rows it has (built or not).
   getRowCount() as Num
@@ -1172,6 +1318,30 @@ class Repeater is Widget {
 
   // The size of a row not yet shown.
   getEstimatedRowSize() as Num
+
+  // Windows the rows: only the ones near the view exist. `estimateSize` is a
+  // row's size until it is shown; with `measureRows` each row shown is
+  // measured (rows of varying size), else every row is that size. `overscan`
+  // rows are kept ready beyond each edge of the view (8 by default).
+  virtual(options as ListVirtualOptions) as Repeater
+
+  // Scrolls so the row at `index` is at the top (as far as the rows go); true
+  // when the list moved.
+  scrollToIndex(index as Num) as Bool
+
+  // Scrolls the row at `index` into view by the nearest edge (no scroll when
+  // it is in view already), whether or not it is built now: a program's
+  // keyboard choice (a palette's arrow keys) follows it.
+  revealIndex(index as Num)
+
+  // Puts the row at `index` under the top edge again, with the sizes the rows
+  // had (`sizes`, by index), after the list was built anew: a transcript that
+  // keeps its place. The row stays there while rows above it are measured,
+  // until the reader scrolls.
+  restoreTop(index as Num, sizes as List(of Num))
+
+  // The rows that exist now (a windowed list; every row otherwise).
+  visibleRange() as IndexRange
 
   // Which way the rows stack: top to bottom ("column") or left to right
   // ("row").
@@ -1207,27 +1377,65 @@ class Repeater is Widget {
   bindRowsSelectable(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Repeater
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves. With rows on request
-  // (`rowCount`) the pick is a place: it clears only past a new count, and a
-  // program whose items move sets it again.
+  // the rows reorder, and clears when the row leaves. With keyed rows
+  // (`rowKeys`) the pick is the key at that index and follows it; with only a
+  // count (`rowCount`) the pick is a place: it clears only past a new count,
+  // and a program whose items move sets it again. A place the list does not
+  // have (past its rows, or any place before it has rows) is refused with an
+  // error; a pick made before its row arrives is `selectedKey`'s.
   selectedIndex() as Repeater
 
   // Picks the row at that index (null: none). The pick stays on the row when
-  // the rows reorder, and clears when the row leaves. With rows on request
-  // (`rowCount`) the pick is a place: it clears only past a new count, and a
-  // program whose items move sets it again.
+  // the rows reorder, and clears when the row leaves. With keyed rows
+  // (`rowKeys`) the pick is the key at that index and follows it; with only a
+  // count (`rowCount`) the pick is a place: it clears only past a new count,
+  // and a program whose items move sets it again. A place the list does not
+  // have (past its rows, or any place before it has rows) is refused with an
+  // error; a pick made before its row arrives is `selectedKey`'s.
   selectedIndex(index as Num) as Repeater
 
-  // Its rows, in order: every one it holds, whether or not it is drawn now (a
-  // long list draws only the rows near the view). Rows on request
+  // Its row widgets, in order: every one it holds, whether or not it is drawn
+  // now (a long list draws only the rows near the view). Rows on request
   // (`rowCount`) are only the ones built now, near the view.
-  getRows() as List(of WidgetNode)
+  getRowWidgets() as List(of WidgetNode)
 
   // The index of the picked row, or null.
   getSelectedIndex() as Num or Null
 
+  // Picks the row with that key (`rowKeys`; null: none). The pick stays on
+  // the key when the rows move, and clears when the key leaves. A key no row
+  // has yet waits for it: the index is null until a row with that key
+  // arrives, and a change of keys without it clears it silently. A list with
+  // only a count, or rows of its own, keys each row by its index.
+  selectedKey() as Repeater
+
+  // Picks the row with that key (`rowKeys`; null: none). The pick stays on
+  // the key when the rows move, and clears when the key leaves. A key no row
+  // has yet waits for it: the index is null until a row with that key
+  // arrives, and a change of keys without it clears it silently. A list with
+  // only a count, or rows of its own, keys each row by its index.
+  selectedKey(key as String or Num) as Repeater
+
+  // The key of the picked row (or of a pick waiting for its row), or null.
+  getSelectedKey() as String or Num or Null
+
   // Follows a signal with the picked row's index.
   bindSelectedIndex(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num)) as Repeater
+
+  // Keeps one row per item of a List (or a Signal, Computed or Fn holding
+  // one): render makes an item's row, built only while the list shows it, and
+  // an item kept by identity keeps its row wherever it moves.
+  items(of T)(source as List(of T) or Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T, Num)) as Repeater
+
+  // Links selectedItem both ways to a cell (a Signal): the cell picks the row
+  // holding its item, a pick (the user's, or one made in code with
+  // selectedIndex or selectedKey) writes the row's item, and an item that
+  // leaves the list clears the cell.
+  linkSelectedItem(cell as Signal(of Any)) as Repeater
+
+  // Follows a Signal, Computed or Fn with the picked item: the row holding it
+  // is picked (none when the list does not hold it).
+  bindSelectedItem(source as Signal(of Any) or Computed(of Any) or (Fn() as Any)) as Repeater
 
   // Links selectedIndex both ways to a cell (a Signal): the cell drives it,
   // and its SelectionChange writes the cell.
@@ -1240,6 +1448,10 @@ class Repeater is Widget {
   // dispose with whatever it built for it.
   onRowReleased(fn as Fn(RepeaterRowRequest))
 
+  // The rows' total size changed (a windowed list): its height in a column,
+  // its width in a row.
+  onContentHeightChange(fn as Fn(RepeaterContentHeightChangeEvent))
+
   // The user picked a row (a click, or a navigation key), or the picked row
   // left: its index, or null.
   onSelectionChange(fn as Fn(RepeaterSelectionChangeEvent))
@@ -1251,7 +1463,8 @@ class Repeater is Widget {
 // One row of a Repeater whose rows are built as they come into view
 // (`rowCount` with `onRowNeeded`): an empty box the program fills. While the
 // list's rows may be picked it wears the desktop's hover and selected washes,
-// as a ListView's rows do.
+// as a ListView's rows do (a ListView's rows are RepeaterRows of their own
+// kind, `ListViewRow`).
 class RepeaterRow is Widget {
 }
 
@@ -1535,29 +1748,21 @@ class ListViewItem {
   marks as List(of Num) or Null
 }
 
-// A row a list asks its program to fill (`onRowNeeded`).
-class ListViewRowRequest(of T as ListView) {
-  // The row's key: its item's `id`.
-  key as String or Num
-
-  // Where the row is in the list when it is asked for.
+// A row a Repeater asks its program to fill (`onRowNeeded`), or gives back
+// (`onRowReleased`).
+class RepeaterRowRequest(of T as Widget) {
+  // Where the row is in the list.
   index as Num
 
-  // The row to fill: its content goes in with `child`, and it has
-  // `leading`/`trailing` slots and a `rule`.
-  row as ListViewRow
+  // The key of the item the row stands for (its index when the list has only
+  // a count).
+  key as String or Num
+
+  // The row: an empty box the program puts the row's content in (`child`).
+  row as RepeaterRow
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
-}
-
-// The rows that exist now: from `start` up to (not including) `end`.
-class IndexRange {
-  // The first row's index.
-  start as Num
-
-  // One past the last row's index.
-  end as Num
 }
 
 // A multi-select tree's proposed selection (`multiSelect()`). `values` keeps
@@ -1632,17 +1837,13 @@ class TreeReorder(of T as Tree) {
   source as T or Null
 }
 
-// A row a Repeater asks its program to fill (`onRowNeeded`), or gives back
-// (`onRowReleased`).
-class RepeaterRowRequest(of T as Repeater) {
-  // Where the row is in the list.
-  index as Num
+// The rows that exist now: from `start` up to (not including) `end`.
+class IndexRange {
+  // The first row's index.
+  start as Num
 
-  // The row: an empty box the program puts the row's content in (`child`).
-  row as RepeaterRow
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
+  // One past the last row's index.
+  end as Num
 }
 
 // Where a sidebar row was right-clicked: its id and the pointer's position.
@@ -1691,6 +1892,16 @@ class ColumnBrowserColumnPressEvent(of T as ColumnBrowser) {
 class ColumnBrowserFocusRequestEvent(of T as ColumnBrowser) {
   // An arrow key moved to an entry (`handleKey`); the program focuses it.
   id as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a DataTable's SelectionChange event carries.
+class DataTableSelectionChangeEvent(of T as DataTable) {
+  // The user picked a row (a click, or the arrow keys): its id. The table
+  // keeps the pick from then on (see `selectedKey`).
+  key as String or Null
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
@@ -1786,8 +1997,8 @@ class IconGridOpenEvent(of T as IconGrid) {
 
 // What a ListView's Change event carries.
 class ListViewChangeEvent(of T as ListView) {
-  // The user picked a row: its key (an options list's index).
-  id as String or Num
+  // The user picked a row: its key.
+  value as String or Num
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
@@ -1795,17 +2006,9 @@ class ListViewChangeEvent(of T as ListView) {
 
 // What a ListView's ItemDoubleClick event carries.
 class ListViewItemDoubleClickEvent(of T as ListView) {
-  // The user double-clicked a row: its key.
-  id as String or Num
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a ListView's ContentHeightChange event carries.
-class ListViewContentHeightChangeEvent(of T as ListView) {
-  // Reports the rows' total height when it changes (a windowed list).
-  height as Num
+  // The user double-clicked a row, or pressed Enter on the picked one: its
+  // key.
+  value as String or Num
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
@@ -1813,8 +2016,18 @@ class ListViewContentHeightChangeEvent(of T as ListView) {
 
 // What a Select's Change event carries.
 class SelectChangeEvent(of T as Select) {
-  // The user picked an option: its value.
+  // The user picked an item: an entry's value, or (rows by key) the picked
+  // key's text.
   value as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Select's SelectionChange event carries.
+class SelectSelectionChangeEvent(of T as Select) {
+  // The user picked a row (or the picked row's key left): its index, or null.
+  selectedIndex as Num or Null
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
@@ -1916,6 +2129,16 @@ class TreeRowToggleEvent(of T as Tree) {
 
   // A row toggle was pressed: `on` is the state it asks for.
   on as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Repeater's ContentHeightChange event carries.
+class RepeaterContentHeightChangeEvent(of T as Repeater) {
+  // The rows' total size changed (a windowed list): its height in a column,
+  // its width in a row.
+  height as Num
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

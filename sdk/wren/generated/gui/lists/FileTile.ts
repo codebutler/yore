@@ -15,11 +15,12 @@ export const FileTile = defineClass("FileTile", {
   props: {
     title: prop(t.string, "The file's name, under its glyph.", {
       wren: { get: "return this.getTitle()", set: "this.title(value)" },
+      reads: t.string,
     }),
     iconSize: prop(
       t.num,
       "The size of the file's picture, in pixels (24 by default): its glyph or thumbnail, and the room its name has under it.",
-      { wren: { get: "return this.getIconSize()", set: "this.iconSize(value)" } },
+      { wren: { get: "return this.getIconSize()", set: "this.iconSize(value)" }, reads: t.num },
     ),
   },
   methods: {

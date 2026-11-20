@@ -14,6 +14,13 @@ import { propertyAt } from "../../std/record.ts";
 //
 // Pure: parses tag text handed in by the program walk (program.ts).
 
+/** What `@wren-template` declares (see `Tags.template`). */
+export interface TemplateTag {
+  readonly default?: string;
+  readonly across?: { readonly key: string; readonly value: string };
+  readonly picks?: string;
+}
+
 /** Where a tag was written. */
 export type TagSite = "module" | "class" | "member" | "field";
 
@@ -112,7 +119,99 @@ export interface Tags {
    *  host's call target. The program walk (program.ts) checks the rest of
    *  its shape: one required index, a result. */
   readonly operator?: "[]";
+  /** `@wren-template [default=<member>] [across=<setter>:<value>]
+   *  [picks=<setter>]` (the hook that asks for rows, `onRowNeeded`): a
+   *  designer's row template fills the class's rows on request. `default`
+   *  names a public member whose rows the class shows when no template is
+   *  given; `across` the enum setter whose value `value` lays the rows out
+   *  across (a row each column wide) rather than down; `picks` the boolean
+   *  setter that says whether the user may pick a row. */
+  readonly template?: TemplateTag;
+  /** `@wren-exclusive-group <setter>` (a control class): the control is one
+   *  of a set of exclusive options (a Radio). A designer names each set
+   *  through the fluent one-string `setter`, one set per form and
+   *  container. A subclass inherits it. */
+  readonly exclusiveGroup?: string;
+  /** `@wren-placed <call> …` (a control class): the fluent calls a designer
+   *  makes on the control when it sits in a fixed box on a form, in order
+   *  (`minW=0 overflow=hidden nowrap`: `name` with no arguments, or
+   *  `name=arg[,arg…]`, a number when it reads as one). A subclass
+   *  inherits them; its own list replaces them. */
+  readonly placed?: readonly PlacedCall[];
+  /** `@wren-design-outline <reader>` (a control class): the reader whose
+   *  falsy answer means the control shows nothing of itself, so a designer
+   *  outlines it. A subclass inherits it. */
+  readonly designOutline?: string;
+  /** `@wren-role container` (a control class): the one plain container a
+   *  designer makes when it needs a box (a slot's, a stand-in for a missing
+   *  control, Wrap in Box). Not inherited. */
+  readonly role?: "container";
+  /** `@wren-paint-surface [event=<Event> painter=<field> [update=<Event>]]`
+   *  (a control class): the control shows a picture. With `event`, a
+   *  program paints it in that event, drawing with the sample's `painter`
+   *  field, and `update` is the event that starts each animated frame;
+   *  bare, it paints itself. A subclass inherits it, through a private
+   *  ancestor too. */
+  readonly paintSurface?: PaintSurfaceTag;
+  /** `@wren-spec <key>` (a fluent method of one record parameter): the
+   *  record is a structured design property a designer stores under `key`
+   *  (a table's columns) and hands the method whole. Its field types are
+   *  the schema; `@wren-default` on the method is its JSON default. */
+  readonly spec?: string;
+  /** `@wren-editor <id>` (a `@wren-spec` method): the designer edits the
+   *  spec with the editor registered under `id`, never by the widget's name. */
+  readonly editor?: string;
+  /** `@wren-formula [<target>] [or=<field>]` (a String field of a spec's
+   *  record): the field is a Wren formula a designer evaluates per item
+   *  (`item`, `index`). With `target`, each result goes, in list order,
+   *  into that list field of the row a `@wren-rows` setter takes; an empty
+   *  formula falls back to the `or` field's (else gives ""). */
+  readonly formula?: FormulaTag;
+  /** `@wren-rows-from <value>` (a top-level enum field of a spec's record):
+   *  the control's rows come from its Items (`@wren-rows`) while the field
+   *  holds `value`, and from the spec itself otherwise. */
+  readonly rowsFrom?: string;
+  /** `@wren-rows [dim=<field>]` (a fluent setter of one List of records with an `id`):
+   *  `items(source) {|item, index| row }` keeps one row value per item,
+   *  kept by identity like the on-request rows, and hands them all to this
+   *  setter, each with its key as `id`; the class's keyed pick
+   *  (`selectedKey`, `onSelectionChange`) gives `selectedItem`. `dim` names
+   *  the row's boolean a designer sets on the copies it sketches. */
+  readonly rows?: { readonly dim?: string };
+  /** `@wren-ts-only <reason>` / `@wren-after-release <reason>` (a class, a
+   *  member, a field, a module export): the declaration is public in
+   *  TypeScript and left out of Wren, by design or until the work lands.
+   *  The reason is a sentence a program's author reads in Help. */
+  readonly notInWren?: NotInWrenTag;
+  /** `@wren-tray-dispose <member>` (a `@wren-tray` class): the public
+   *  instance method, taking nothing, that lets an item go when its form
+   *  unloads (a Timer's `cancel`). */
+  readonly trayDispose?: string;
 }
+
+/** What `@wren-ts-only` / `@wren-after-release` declare. */
+export interface NotInWrenTag {
+  /** "ts-only": Wren cannot have it, by design; "after-release": Wren gets
+   *  it when the work lands. */
+  readonly kind: "ts-only" | "after-release";
+  readonly reason: string;
+}
+
+/** What `@wren-formula` declares. */
+export interface FormulaTag {
+  readonly target?: string;
+  readonly or?: string;
+}
+
+/** What `@wren-paint-surface` declares. */
+export interface PaintSurfaceTag {
+  readonly event?: string;
+  readonly painter?: string;
+  readonly update?: string;
+}
+
+/** One `@wren-placed` call: a fluent member and its arguments. */
+export type PlacedCall = readonly [string, ...(string | number)[]];
 
 interface TagSpec {
   readonly sites: readonly TagSite[];
@@ -150,6 +249,20 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-default": { sites: ["member"], arg: "text" },
   "wren-tray": { sites: ["class"], arg: "text" },
   "wren-operator": { sites: ["member"], arg: "text" },
+  "wren-template": { sites: ["member"], arg: "text" },
+  "wren-exclusive-group": { sites: ["class"], arg: "word" },
+  "wren-placed": { sites: ["class"], arg: "text" },
+  "wren-design-outline": { sites: ["class"], arg: "word" },
+  "wren-role": { sites: ["class"], arg: "word" },
+  "wren-paint-surface": { sites: ["class"], arg: "text" },
+  "wren-spec": { sites: ["member"], arg: "word" },
+  "wren-editor": { sites: ["member"], arg: "word" },
+  "wren-formula": { sites: ["field"], arg: "text" },
+  "wren-rows": { sites: ["member"], arg: "text" },
+  "wren-rows-from": { sites: ["field"], arg: "word" },
+  "wren-ts-only": { sites: ["class", "member", "field"], arg: "text" },
+  "wren-after-release": { sites: ["class", "member", "field"], arg: "text" },
+  "wren-tray-dispose": { sites: ["class"], arg: "word" },
 };
 
 /** Tags a subscript operator cannot carry, and why: each would make it
@@ -337,6 +450,158 @@ export function readTags(
             `takes "[]" (the subscript, object[index]), got "${text}"; no other operator is generated.`,
           );
         break;
+      case "wren-template": {
+        const tag: { default?: string; across?: { key: string; value: string }; picks?: string } =
+          {};
+        let bad = false;
+        for (const word of words) {
+          const m = /^(default|across|picks)=([A-Za-z_]\w*)(?::([A-Za-z_][\w-]*))?$/.exec(word);
+          const [, key, member, value] = m ?? [];
+          if (!key || !member || key in tag || (key === "across") !== (value !== undefined)) {
+            bad = true;
+            break;
+          }
+          if (key === "across")
+            tag.across = { key: member, value: checkedInvariant(value, "value") };
+          else tag[key as "default" | "picks"] = member;
+        }
+        if (bad)
+          fail(
+            `takes default=<member> (the rows shown with no template), across=<setter>:<value> (the enum value that lays the rows out across) and picks=<setter> (whether a row may be picked), each at most once, got "${text}".`,
+          );
+        else t.template = tag;
+        break;
+      }
+      case "wren-exclusive-group":
+      case "wren-design-outline": {
+        const w = word();
+        if (w) t[name === "wren-exclusive-group" ? "exclusiveGroup" : "designOutline"] = w;
+        break;
+      }
+      case "wren-paint-surface": {
+        const given = new Map<string, string>();
+        let bad = false;
+        for (const w of words) {
+          const m = /^(event|painter|update)=([A-Za-z_]\w*)$/.exec(w);
+          if (!m || given.has(checkedInvariant(m[1], "required m[1]"))) {
+            bad = true;
+            break;
+          }
+          given.set(
+            checkedInvariant(m[1], "required m[1]"),
+            checkedInvariant(m[2], "required m[2]"),
+          );
+        }
+        if (
+          bad ||
+          given.has("event") !== given.has("painter") ||
+          (given.has("update") && !given.has("event"))
+        )
+          fail(
+            `takes nothing (it paints itself), or event=<Event> painter=<field> [update=<Event>] (a program paints it), got "${text}".`,
+          );
+        else
+          t.paintSurface = {
+            ...(given.has("event")
+              ? { event: checkedInvariant(given.get("event"), 'required given.get("event")') }
+              : {}),
+            ...(given.has("painter")
+              ? { painter: checkedInvariant(given.get("painter"), 'required given.get("painter")') }
+              : {}),
+            ...(given.has("update")
+              ? { update: checkedInvariant(given.get("update"), 'required given.get("update")') }
+              : {}),
+          };
+        break;
+      }
+      case "wren-spec": {
+        const w = word();
+        if (w) t.spec = w;
+        break;
+      }
+      case "wren-editor":
+        if (
+          words.length === 1 &&
+          /^[a-z][a-z0-9-]*$/.test(checkedInvariant(words[0], "required words[0]"))
+        )
+          t.editor = checkedInvariant(words[0], "required words[0]");
+        else fail(`takes an editor id (lowercase words joined by -), got "${text}".`);
+        break;
+      case "wren-formula": {
+        const formula: { -readonly [K in keyof FormulaTag]: FormulaTag[K] } = {};
+        let bad = words.length > 2;
+        for (const w of words) {
+          const or = /^or=([A-Za-z_]\w*)$/.exec(w);
+          if (or && formula.or === undefined)
+            formula.or = checkedInvariant(or[1], "required or[1]");
+          else if (IDENT.test(w) && formula.target === undefined && formula.or === undefined)
+            formula.target = w;
+          else bad = true;
+        }
+        if (bad)
+          fail(
+            `takes nothing, a row field the results go into, and/or or=<field> (the formula used when this one is empty), got "${text}".`,
+          );
+        else t.formula = formula;
+        break;
+      }
+      case "wren-rows-from": {
+        const w = word();
+        if (w) t.rowsFrom = w;
+        break;
+      }
+      case "wren-ts-only":
+      case "wren-after-release": {
+        const kind = name === "wren-ts-only" ? "ts-only" : "after-release";
+        if (t.notInWren)
+          fail(
+            t.notInWren.kind === kind
+              ? `is given twice.`
+              : `contradicts @wren-${t.notInWren.kind}: a declaration is left out of Wren for one reason.`,
+          );
+        else if (!/^[A-Z].*\.$/s.test(text))
+          fail(
+            `takes the reason Wren does not have it, a sentence a program's author reads in Help (a capital first, a full stop last), got "${text}".`,
+          );
+        else t.notInWren = { kind, reason: text.replace(/\s+/g, " ") };
+        break;
+      }
+      case "wren-tray-dispose": {
+        const w = word();
+        if (w) t.trayDispose = w;
+        break;
+      }
+      case "wren-rows": {
+        const dim = /^dim=([A-Za-z_]\w*)$/.exec(words[0] ?? "");
+        if (words.length > 1 || (words.length === 1 && !dim))
+          fail(
+            `takes nothing, or dim=<field> (the row's boolean a designer sets on its sketched copies), got "${text}".`,
+          );
+        else t.rows = dim ? { dim: checkedInvariant(dim[1], "required dim[1]") } : {};
+        break;
+      }
+      case "wren-role":
+        if (text === "container") t.role = "container";
+        else fail(`takes "container" (the designer's plain container), got "${text}".`);
+        break;
+      case "wren-placed": {
+        const calls: PlacedCall[] = [];
+        for (const w of words) {
+          const m = /^([A-Za-z_]\w*)(?:=([^=,\s]+(?:,[^=,\s]+)*))?$/.exec(w);
+          if (!m) {
+            fail(`takes fluent calls, each name or name=arg[,arg…], got "${w}".`);
+            break;
+          }
+          const args = m[2] === undefined ? [] : m[2].split(",");
+          calls.push([
+            checkedInvariant(m[1], "required m[1]"),
+            ...args.map((a) => (/^-?\d+(?:\.\d+)?$/.test(a) ? Number(a) : a)),
+          ]);
+        }
+        if (!words.length) fail(`needs at least one fluent call.`);
+        t.placed = calls;
+        break;
+      }
       case "wren-event": {
         const w = word();
         if (w) t.event = w;
@@ -418,6 +683,10 @@ export function readTags(
   }
   if (t.value && t.handle) errors.push(`${where}: @wren-value and @wren-handle contradict.`);
   if (t.instance && t.static) errors.push(`${where}: @wren-instance and @wren-static contradict.`);
+  if (t.notInWren && t.hidden)
+    errors.push(
+      `${where}: @wren-${t.notInWren.kind} and @wren-hidden contradict: a declaration is left out of Wren for one reason.`,
+    );
   // After every tag is read, so their order cannot change the answer.
   if (t.operator) {
     for (const [tag, has, why] of OPERATOR_CONFLICTS)
@@ -453,6 +722,7 @@ export function readTags(
       local: t.local ?? false,
       ...(t.localThen !== undefined ? { localThen: t.localThen } : {}),
       ...(t.tray !== undefined ? { tray: t.tray } : {}),
+      ...(t.template !== undefined ? { template: t.template } : {}),
     },
     errors,
   };

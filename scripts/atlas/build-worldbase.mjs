@@ -23,12 +23,15 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { lineGeometry } from "./build-tiger-edition.mjs";
 const position = z.tuple([z.number(), z.number()]).rest(z.number());
 const polygon = z.array(z.array(position));
 const polygonGeometry = z.discriminatedUnion("type", [
   z.object({ type: z.literal("Polygon"), coordinates: polygon }),
   z.object({ type: z.literal("MultiPolygon"), coordinates: z.array(polygon) }),
+]);
+const lineGeometry = z.discriminatedUnion("type", [
+  z.looseObject({ type: z.literal("LineString"), coordinates: z.array(position) }),
+  z.looseObject({ type: z.literal("MultiLineString"), coordinates: z.array(z.array(position)) }),
 ]);
 const collection = z.object({ features: z.array(z.object({ geometry: z.unknown() })).optional() });
 /** @typedef {[number,number,...number[]]} Position */

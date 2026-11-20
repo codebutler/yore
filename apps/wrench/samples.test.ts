@@ -8,6 +8,7 @@ import { required as requiredFixtureValue } from "../../sdk/std/testing/required
 
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { RichTextEditor } from "../../sdk/gui/content.ts";
+import type { DataTable } from "../../sdk/gui/lists.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { Color } from "../../sdk/std/color.ts";
 import {
@@ -39,7 +40,7 @@ import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { manifest as wrenchManifest } from "./manifest.ts";
 import type { AppWindow } from "../../sdk/system/scripting/apps.ts";
 
-import { Button, Checkbox, Input, Text } from "../../sdk/gui/toolkit.ts";
+import { Button, Checkbox, Input, Text, type ListView } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { PainterCommand } from "../../sdk/platform/drawing/recording-surface.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
@@ -330,8 +331,27 @@ describe("Address Book: Store", () => {
       expect(sample.get("status", "text")).toBe("1 contacts · 0 note words");
       await sample.input("search", "missing");
       expect(await addressBookLabels(sample)).toEqual([]);
+      // The picked contact filtered out of the table's Items: the table's
+      // linked Selected lets go of it, as every list's does when its item
+      // leaves (the Store's selection is what Selected links), so Delete
+      // is off until a row is picked again.
+      await sample.vm.interpret("System.print(Forms.Book.rolodex.selection.value)", {
+        library: true,
+      });
+      expect(sample.vm.output().trim().split("\n").at(-1)).toBe("null");
+      expect(sample.get("deleteButton", "enabled")).toBe(false);
       await sample.input("search", "");
       expect(await addressBookLabels(sample)).toEqual(["Ada"]);
+      // The user picks Ada's row: the click reaches the Store's selection.
+      const table = (sample as TestRun & { widget(name: string): DataTable }).widget("contacts");
+      await sample.click(
+        requiredFixtureValue(
+          table.rowWidget(table.visibleRowIds()[0]),
+          "samples.test.ts:350: expected table.rowWidget(table.visibleRowIds()[0]!)",
+        ),
+        true,
+      );
+      expect(sample.get("deleteButton", "enabled")).toBe(true);
       sample.modalDo(() => {
         sample.type("emailText", "value", "ada@lovelace.net");
       });
@@ -870,6 +890,12 @@ describe("Drag and Drop", () => {
       const data = sample.get(source, "dragData");
       return { x: 300, y: 250, dragSource: ref(source), data, paths: [] };
     };
+    // The text each row of a list shows.
+    const listed = (name: string) =>
+      (sample.widget(name) as ListView)
+        .getRowWidgets()
+        .map((row) => row.childNodes[0]?.state.content.text)
+        .join("\n");
     // Banana, pressed and dragged into the Basket.
     sample.type("fruit", "selectedIndex", 1);
     await sample.fire("fruit", "DragStart", { x: 5, y: 5, serial: 1 });
@@ -882,8 +908,8 @@ describe("Drag and Drop", () => {
     await sample.fire("basket", "Drop", from("fruit"));
     await sample.fire("fruit", "DragEnd", { dropped: true, target: ref("basket") });
     expect(sample.get("basket", "background")).toBe(null);
-    expect(sample.get("basket", "options")).toBe("Banana");
-    expect(sample.get("fruit", "options")).toBe("Apple\nCherry\nGrape\nMango\nPear");
+    expect(listed("basket")).toBe("Banana");
+    expect(listed("fruit")).toBe("Apple\nCherry\nGrape\nMango\nPear");
     expect(sample.get("status", "text")).toBe("Moved Banana to basket");
     // Apple back over its own list (no highlight), then dropped on it: the
     // Drop handler declines, so it stays put.
@@ -895,7 +921,7 @@ describe("Drag and Drop", () => {
     expect(sample.get("fruit", "background")).toBe(null);
     await sample.fire("fruit", "Drop", from("fruit"));
     await sample.fire("fruit", "DragEnd", { dropped: true, target: ref("fruit") });
-    expect(sample.get("fruit", "options")).toBe("Apple\nCherry\nGrape\nMango\nPear");
+    expect(listed("fruit")).toBe("Apple\nCherry\nGrape\nMango\nPear");
     // Nothing picked: DragStart stops the drag.
     sample.type("basket", "selectedIndex", null);
     await sample.fire("basket", "DragStart", { x: 5, y: 5, serial: 3 });
@@ -906,15 +932,15 @@ describe("Drag and Drop", () => {
     expect([sample.get("sticker", "left"), sample.get("sticker", "top")]).toEqual([245, 235]);
     await sample.fire("basket", "Drop", { ...from("sticker"), x: 10, y: 10 });
     expect([sample.get("sticker", "left"), sample.get("sticker", "top")]).toEqual([145, 33]);
-    expect(sample.get("basket", "options")).toBe("Banana");
+    expect(listed("basket")).toBe("Banana");
     // Files from Filer: on the form and on the Files list.
     const files = (paths: string[]) => ({ x: 1, y: 1, dragSource: null, data: null, paths });
     await sample.fire("Form", "Drop", files(["/Home/Documents/a.txt", "/Home/b.png"]));
-    expect(sample.get("files", "options")).toBe("/Home/Documents/a.txt\n/Home/b.png");
+    expect(listed("files")).toBe("/Home/Documents/a.txt\n/Home/b.png");
     expect(sample.get("status", "text")).toBe("2 files dropped");
     await sample.fire("files", "Drop", files(["/Home/c.txt"]));
     expect(sample.get("status", "text")).toBe("1 file dropped");
-    expect(sample.get("files", "options")).toBe("/Home/Documents/a.txt\n/Home/b.png\n/Home/c.txt");
+    expect(listed("files")).toBe("/Home/Documents/a.txt\n/Home/b.png\n/Home/c.txt");
     expect(sample.vm.errors()).toEqual([]);
     await sample.vm.dispose();
   });

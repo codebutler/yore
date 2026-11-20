@@ -3,6 +3,7 @@
 
 import { defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { TextBadgeState } from "./TextBadgeState.ts";
 import { TextRangeFormat } from "./TextRangeFormat.ts";
 
 export const TextRangeState = defineValue("TextRangeState", {
@@ -17,6 +18,7 @@ export const TextRangeState = defineValue("TextRangeState", {
     format: t.value(TextRangeFormat),
     link: t.optional(t.num),
     icon: t.optional(t.string),
+    badge: t.optional(t.value(TextBadgeState)),
   },
   fieldDocs: {
     start: "Where the range starts: a UTF-16 offset into the text.",
@@ -24,5 +26,7 @@ export const TextRangeState = defineValue("TextRangeState", {
     format: "How the range differs from the widget's own typography.",
     link: "The link the range belongs to: an index into `links`.",
     icon: "The pixel icon the range draws in place of its one U+FFFC.",
+    badge:
+      "A label set inside the icon (a badge run): the icon sized to the line, the label fitted inside it.",
   },
 });

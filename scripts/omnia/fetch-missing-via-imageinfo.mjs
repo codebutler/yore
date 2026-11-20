@@ -29,6 +29,34 @@ const HEADERS = {
 /** @param {number} ms */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// A plain request, the way Wikimedia's User-Agent policy asks for: an honest
+// tool name and no browser-imitating headers or tracking query. A few plates
+// were refused (HTTP 429) on every run with the browser-like headers while a
+// plain request for the same file was served at once.
+const PLAIN_HEADERS = { "User-Agent": "YoreOmniaBuilder/1.0 (https://yore.computer)" };
+
+/**
+ * Fetch one original. The browser-like request first; if it is refused for
+ * any reason but 404, plain requests without the query string, up to three,
+ * honouring Retry-After (capped at 30 s).
+ * @param {string} url
+ * @returns {Promise<Response>}
+ */
+async function fetchOriginal(url) {
+  let res = await fetch(url, { headers: HEADERS });
+  if (res.ok || res.status === 404) return res;
+  const bare = url.split("?")[0] ?? url;
+  let wait = 5000;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const ra = Number(res.headers.get("retry-after"));
+    await sleep(Number.isFinite(ra) && ra > 0 ? Math.min(ra, 30) * 1000 : wait);
+    wait = Math.min(wait * 2, 30000);
+    res = await fetch(bare, { headers: PLAIN_HEADERS });
+    if (res.ok || res.status === 404) return res;
+  }
+  return res;
+}
+
 /** @param {string} path */
 function loadManifest(path) {
   let raw = readFileSync(path);
@@ -137,7 +165,7 @@ for (const { dir, path } of sources) {
         continue;
       }
       try {
-        const res = await fetch(url, { headers: HEADERS });
+        const res = await fetchOriginal(url);
         if (res.status === 404) {
           // The API's own authoritative URL 404s — the file is gone, not throttled.
           missing++;

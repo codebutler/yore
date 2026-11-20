@@ -1,3 +1,4 @@
+import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { rejects } from "node:assert/strict";
 import { promiseFrom } from "../../../std/promise.ts";
 import { valueText } from "../../../std/value-text.ts";
@@ -24,7 +25,9 @@ import {
   type DocumentKindSpec,
   type KindDeps,
 } from "./kind.ts";
+import type { DocumentHistory } from "./value-document.ts";
 import { createTestSessionHub } from "../../../wren/runtime/test-session.ts";
+import { YoreError } from "../../../std/errors.ts";
 
 const SPEC: DocumentKindSpec = { type: "jot", label: "Jots", icon: "note", content: "text" };
 
@@ -32,7 +35,12 @@ interface Fake {
   readonly deps: KindDeps;
   /** Files by path: their inode and body. */
   readonly files: Map<string, { id: string; body: string }>;
-  readonly installed: { win: Window; cfg: DocumentCfg; inode: string }[];
+  readonly installed: {
+    win: Window;
+    cfg: DocumentCfg;
+    inode: string;
+    history: DocumentHistory;
+  }[];
   readonly removed: { path: string; edited: boolean }[];
   readonly reported: string[];
   readonly reshown: Window[];
@@ -110,7 +118,7 @@ function fake(files: Record<string, string> = {}): Fake {
         }),
       install: (win, doc) => {
         keys.set(win, doc.inode);
-        f.installed.push({ win, cfg: doc.cfg, inode: doc.inode });
+        f.installed.push({ win, cfg: doc.cfg, inode: doc.inode, history: doc.history });
       },
       instanceKey: (win) => keys.get(win) ?? null,
       onDesktop: (win) => f.onDesktop.has(win),
@@ -182,6 +190,21 @@ describe("opening a file", () => {
     expect(await kind.open("/Home/Documents/Jots/Shopping.jot")).toBe(true);
     expect(windows).toHaveLength(1);
     expect(f.reshown).toEqual([win]);
+  });
+
+  test("coalesce: false makes every set its own Undo step; the default merges a quick same-label pair", async () => {
+    for (const coalesce of [false, true]) {
+      const f = fake({ "/a.jot": "x" });
+      const { kind, windows } = kindWith(f, { ...SPEC, coalesce });
+      expect(await kind.open("/a.jot")).toBe(true);
+      const doc = requiredFixtureValue(windows[0], "windows[0]").doc;
+      doc.set("xy", "Add");
+      doc.set("xyz", "Add");
+      const steps = requiredFixtureValue(f.installed[0], "f.installed[0]")
+        .history.timeline()
+        .steps.map((s) => s.label);
+      expect(steps).toEqual(coalesce ? ["Add"] : ["Add", "Add"]);
+    }
   });
 
   test("two asks at once for one file make one window", async () => {
@@ -345,6 +368,99 @@ describe("the launch", () => {
   });
 });
 
+describe("a new document", () => {
+  test("create opens a new draft through onOpen", async () => {
+    const f = fake({ "/Home/Documents/Jots/Old.jot": "x" });
+    const { kind, windows } = kindWith(f);
+    expect(await kind.create()).toBe(true);
+    expect(f.drafts).toBe(1);
+    expect(windows).toHaveLength(1);
+    expect(requiredFixtureValue(windows[0], "windows[0]").doc.isDraft).toBe(true);
+    expect(requiredFixtureValue(windows[0], "windows[0]").doc.path).toBe(
+      "/Home/Library/Jots/Drafts/Draft 1",
+    );
+    expect(f.installed).toHaveLength(1);
+  });
+
+  test("create's opened callback hears only the draft that create made", async () => {
+    const f = fake({ "/a.jot": "x" });
+    const { kind, windows } = kindWith(f);
+    const heard: string[][] = [[], []];
+    const one = kind.create(
+      (e) => void requiredFixtureValue(heard[0], "heard[0]").push(e.document.path),
+    );
+    const file = kind.open("/a.jot");
+    const two = kind.create(
+      (e) => void requiredFixtureValue(heard[1], "heard[1]").push(e.document.path),
+    );
+    expect(await Promise.all([one, file, two])).toEqual([true, true, true]);
+    expect(windows).toHaveLength(3);
+    // Each call heard exactly its own draft, never the file or the other draft.
+    expect(heard.map((h) => h.length)).toEqual([1, 1]);
+    expect(requiredFixtureValue(heard[0], "heard[0]")[0]).not.toBe(
+      requiredFixtureValue(heard[1], "heard[1]")[0],
+    );
+    for (const h of heard) expect(h[0]).toContain("/Drafts/");
+  });
+
+  test("create's opened callback is not called when onOpen fails", async () => {
+    const f = fake();
+    const kind = makeDocumentKind(program(), SPEC, new AbortController().signal, f.deps);
+    kind.onOpen(() => {
+      throw new Error("no window");
+    });
+    let called = 0;
+    const failure = await kind
+      .create(() => void called++)
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+    expect(failure).toMatchObject({ message: "no window" });
+    expect(called).toBe(0);
+  });
+
+  test("a throwing opened callback is logged and create still succeeds", async () => {
+    const f = fake();
+    const { kind, windows } = kindWith(f);
+    const err = console.warn;
+    const logged: unknown[][] = [];
+    console.warn = (...a: unknown[]) => void logged.push(a);
+    try {
+      expect(
+        await kind.create(() => {
+          throw new Error("boom");
+        }),
+      ).toBe(true);
+    } finally {
+      console.warn = err;
+    }
+    expect(windows).toHaveLength(1);
+    expect(logged.length).toBeGreaterThan(0);
+  });
+
+  test("create after the signal aborts opens nothing", async () => {
+    const f = fake();
+    const life = new AbortController();
+    const { kind, windows } = kindWith(f, SPEC, program(), life);
+    life.abort();
+    expect(await kind.create()).toBe(false);
+    expect(f.drafts).toBe(0);
+    expect(windows).toHaveLength(0);
+  });
+
+  test("create with nothing answering onOpen fails at once and makes no draft", async () => {
+    const f = fake();
+    const kind = makeDocumentKind(program(), SPEC, new AbortController().signal, f.deps);
+    const failure = await kind.create().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(failure).toMatchObject({ code: "NO_HANDLER" });
+    expect(f.drafts).toBe(0);
+  });
+});
+
 describe("Export ▸", () => {
   test("the program's onExport answer, or a text document's own text", async () => {
     const f = fake({ "/a.jot": "hello" });
@@ -397,6 +513,89 @@ describe("YoreLink", () => {
     expect(peerDoc.value).toBe("draft one");
     expect(documentTitle(peerDoc.path)).toBe("Plan");
   });
+
+  test("one session, one window: a second open of an invite brings its window forward", async () => {
+    const hub = createTestSessionHub();
+    const ada = { pubkey: "a".repeat(64), screenName: "Ada" };
+    const bob = { pubkey: "b".repeat(64), screenName: "Bob" };
+    const share: DocumentKindSpec = { ...SPEC, share: true, scheme: "jot" };
+    const hostFake = fake({ "/Home/Documents/Jots/Plan.jot": "draft one" });
+    (hostFake.deps as { host: KindDeps["host"] }).host = (o) =>
+      promiseFrom(() => hub.sessions(ada).host(o));
+    const host = kindWith(hostFake, share);
+    await host.kind.open("/Home/Documents/Jots/Plan.jot");
+    requiredFixtureValue(
+      requiredFixtureValue(host.windows[0], "host.windows[0]").win.command(DOCUMENT_SHARE_COMMAND),
+      'requiredFixtureValue(host.windows[0], "host.windows[0]").win.command(DOCUMENT_SHARE_COMMAND)',
+    ).run();
+    await tick();
+    await tick();
+    const invite = requiredFixtureValue(hub.hostedBy(ada.pubkey)[0], "hub.hostedBy(ada.pubkey)[0]");
+
+    const peerFake = fake();
+    let joins = 0;
+    (peerFake.deps as { join: KindDeps["join"] }).join = (i) => {
+      joins++;
+      return promiseFrom(() => hub.sessions(bob).join(i));
+    };
+    const peer = kindWith(peerFake, share);
+    // Two at once, then one more: one join, one window, brought forward.
+    const both = await Promise.all([peer.kind.join(invite), peer.kind.join(invite)]);
+    expect(both).toEqual([true, true]);
+    expect(await peer.kind.join(invite)).toBe(true);
+    expect(joins).toBe(1);
+    expect(peer.windows).toHaveLength(1);
+    expect(peerFake.reshown).toEqual([
+      requiredFixtureValue(peer.windows[0], "peer.windows[0]").win,
+    ]);
+    // The host opening its own invite brings its document's window forward.
+    expect(await host.kind.join(invite)).toBe(true);
+    expect(host.windows).toHaveLength(1);
+    expect(hostFake.reshown).toEqual([
+      requiredFixtureValue(host.windows[0], "host.windows[0]").win,
+    ]);
+  });
+
+  test("an invite whose window's session died joins afresh", async () => {
+    const hub = createTestSessionHub();
+    const ada = { pubkey: "a".repeat(64), screenName: "Ada" };
+    const bob = { pubkey: "b".repeat(64), screenName: "Bob" };
+    const share: DocumentKindSpec = { ...SPEC, share: true, scheme: "jot" };
+    const hostFake = fake({ "/Home/Documents/Jots/Plan.jot": "draft one" });
+    (hostFake.deps as { host: KindDeps["host"] }).host = (o) =>
+      promiseFrom(() => hub.sessions(ada).host(o));
+    const host = kindWith(hostFake, share);
+    await host.kind.open("/Home/Documents/Jots/Plan.jot");
+    const command = requiredFixtureValue(
+      requiredFixtureValue(host.windows[0], "host.windows[0]").win.command(DOCUMENT_SHARE_COMMAND),
+      'requiredFixtureValue(host.windows[0], "host.windows[0]").win.command(DOCUMENT_SHARE_COMMAND)',
+    );
+    command.run();
+    await tick();
+    await tick();
+    const invite = requiredFixtureValue(hub.hostedBy(ada.pubkey)[0], "hub.hostedBy(ada.pubkey)[0]");
+    const peerFake = fake();
+    let joins = 0;
+    (peerFake.deps as { join: KindDeps["join"] }).join = (i) => {
+      joins++;
+      return promiseFrom(() => hub.sessions(bob).join(i));
+    };
+    const peer = kindWith(peerFake, share);
+    expect(await peer.kind.join(invite)).toBe(true);
+    await hub.drain();
+    await tick();
+    // The host stops: the peer's session is dead.
+    command.run();
+    await hub.drain();
+    await tick();
+    const dead = requiredFixtureValue(peer.windows[0], "peer.windows[0]");
+    expect(dead.doc.editable).toBe(false);
+    expect(await peer.kind.join(invite)).toBe(true);
+    expect(joins).toBe(2);
+    expect(peerFake.closeBoxes).toEqual([dead.win]);
+    expect(peerFake.reshown).toEqual([]);
+    expect(peer.windows).toHaveLength(2);
+  });
 });
 
 describe("one document, one window", () => {
@@ -428,6 +627,75 @@ describe("one document, one window", () => {
 });
 
 describe("telling the user", () => {
+  test("a file the handler refuses on a system open (Recents, the Open dialog) is told as the file opener tells it", async () => {
+    const f = fake({ "/Home/Library/Jots/Drafts/Future.jot": "x" });
+    const kind = makeDocumentKind(program(), SPEC, new AbortController().signal, f.deps);
+    kind.onOpen(() => {
+      throw new Error("This jot was saved by a newer Jotter.");
+    });
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      // The launch reopens the draft through the cfg's open, as Recents does.
+      await kind.start({ drafts: true });
+    } finally {
+      console.warn = warn;
+    }
+    expect(f.reported[0]).toBe("Can’t open “Future.jot” — This jot was saved by a newer Jotter.");
+    // open() is the caller's: it hears the error and nothing is shown twice.
+    f.reported.length = 0;
+    await kind.open("/Home/Library/Jots/Drafts/Future.jot").catch(() => {});
+    expect(f.reported).toEqual([]);
+  });
+
+  test("two system opens of one refused file at once tell the user once", async () => {
+    const path = "/Home/Library/Jots/Drafts/Future.jot";
+    const f = fake({ [path]: "x" });
+    // Two system opens of the same file at once (Recents and the Open dialog).
+    f.deps.restoreDrafts = async (cfg) => {
+      await Promise.all([cfg.open(path), cfg.open(path)]);
+      return 1;
+    };
+    const kind = makeDocumentKind(program(), SPEC, new AbortController().signal, f.deps);
+    let asked = 0;
+    kind.onOpen(async () => {
+      asked++;
+      await Promise.resolve();
+      throw new Error("This jot was saved by a newer Jotter.");
+    });
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      await kind.start({ drafts: true });
+    } finally {
+      console.warn = warn;
+    }
+    expect(asked).toBe(1);
+    expect(f.reported).toEqual(["Can’t open “Future.jot” — This jot was saved by a newer Jotter."]);
+  });
+
+  test("a refusal is told once: not over a shown window, not after a block reported it", async () => {
+    const f = fake({
+      "/Home/Library/Jots/Drafts/Shown.jot": "x",
+      "/Home/Library/Jots/Drafts/Wren.jot": "y",
+    });
+    const kind = makeDocumentKind(program(), SPEC, new AbortController().signal, f.deps);
+    kind.onOpen((e) => {
+      if (e.document.path.endsWith("Wren.jot"))
+        throw new YoreError("DocumentKind.Open failed", "BLOCK_FAILED");
+      new Window({ frame: { name: "jot" }, document: e.document });
+      throw new Error("the form failed after showing");
+    });
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      await kind.start({ drafts: true });
+    } finally {
+      console.warn = warn;
+    }
+    expect(f.reported).toEqual([]);
+  });
+
   test("a file that cannot be opened is told plainly; the error itself goes to the console", async () => {
     const f = fake({ "/Home/Documents/Jots/Broken.jot": "{oops" });
     const { kind } = kindWith(f, { ...SPEC, content: "json" });

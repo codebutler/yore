@@ -90,9 +90,33 @@ class Tagged {}
         { name: "deprecated", value: "use b", runtime: false },
       ],
     ],
-    ["b", [{ name: "group", value: null, runtime: false }]],
+    ["b", [{ name: "group", value: null, runtime: false, entries: [{ key: "key", value: "v" }] }]],
   ]);
   expect(tagged.attributes.map((a) => a.name)).toEqual(["tag"]);
+});
+
+test("a group's entries in order, its strings read as the VM reads them", () => {
+  const source = `#trayRow(
+  key = "value",
+  bare,
+  count = 3,
+  description = "a \\"cell\\" {|t| t } (x)\\n50\\% done"
+)
+#trayRow(key = "type")
+class Cell {}
+`;
+  const [cell] = outline(source).classes;
+  expect(
+    requireFixture(cell, "outline.test.ts:109: expected cell").attributes.map((a) => a.entries),
+  ).toEqual([
+    [
+      { key: "key", value: "value" },
+      { key: "bare", value: null },
+      { key: "count", value: "3" },
+      { key: "description", value: 'a "cell" {|t| t } (x)\n50% done' },
+    ],
+    [{ key: "key", value: "type" }],
+  ]);
 });
 
 test("outline rows keep their ids when lines are added above them", () => {

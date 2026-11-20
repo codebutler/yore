@@ -1,6 +1,7 @@
 import { promiseFrom } from "../../../std/promise.ts";
 import { currentSkiaFrameStart, noteSkiaGpuTime, profileSkiaPhase } from "../skia-performance.ts";
 import { storageHost } from "../../storage-host.ts";
+import { flagLog } from "../../perf-debug.ts";
 import { browserVideoSurfaces } from "./browser-video-surface.ts";
 import { createBrowserCanvasKitLoader, createCanvasPresentation } from "./canvas-presentation.ts";
 import type { GpuFrameTimer } from "./gpu-frame-timer.ts";
@@ -784,6 +785,26 @@ export async function createBrowserSkiaDesktop(
         // Input.dispatchKeyEvent without either sends one): nothing to route,
         // and the router refuses a sample without an identity.
         if (!event.key && !event.code) return;
+        // localStorage["yore.codeEditor.inputDebug"]="1": each key, where the
+        // browser sent it, and whether the text field (the editor's input) has
+        // the focus that text needs (`[code-editor-input]`).
+        flagLog(
+          "yore.codeEditor.inputDebug",
+          "code-editor-input",
+          "key",
+          event.type,
+          JSON.stringify(event.key),
+          "target",
+          target === field
+            ? "field"
+            : target === canvas
+              ? "canvas"
+              : target === view
+                ? "view"
+                : "page",
+          "editing",
+          editing,
+        );
         const sample: DesktopKeySample = {
           kind: event.type === "keydown" ? "down" : "up",
           key: event.key,
@@ -811,6 +832,13 @@ export async function createBrowserSkiaDesktop(
         delivering = native ? null : event;
         try {
           const result = input.key(sample);
+          flagLog(
+            "yore.codeEditor.inputDebug",
+            "code-editor-input",
+            "routed",
+            JSON.stringify(event.key),
+            JSON.stringify(result ?? null),
+          );
           if (native) return;
           if (result?.nativeDefault === "suppress") event.preventDefault();
           if (result?.propagation === "stop") event.stopPropagation();

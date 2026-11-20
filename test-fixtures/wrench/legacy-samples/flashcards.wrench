@@ -94,6 +94,8 @@ forms:
         tabIndex: 4
         handlers:
           Change: deckChange
+        binds:
+          items: questions
         props: {}
       - id: c_q
         type: Input
@@ -138,6 +140,12 @@ forms:
         tabIndex: 8
         props:
           text: ""
+    tray:
+      - id: t_questions
+        kind: Signal
+        name: questions
+        type: List(of String)
+        value: "[]"
     commands:
       - id: m_print
         name: printCards
@@ -175,14 +183,14 @@ forms:
           show_(0)
         }
 
-        // The list shows every question; `index` is the open card, which the
-        // player shows too.
+        // The list shows every question (its Items: the questions cell);
+        // `index` is the open card, which the player shows too.
         show_(index as Num or Null) {
           var value = document.value
           var ids = Deck.ids(value)
           if (index != null && index >= ids.count) index = ids.count - 1
           if (ids.count == 0) index = null
-          deck.options = ids.map {|id as String| value[id]["q"] }.toList
+          questions.value = ids.map {|id as String| value[id]["q"] }.toList
           open_(index)
           player.document = Deck.stack(value)
           player.activeCard = index == null ? 0 : index * 2
@@ -235,7 +243,7 @@ forms:
           var value = document.value
           value[Deck.ids(value)[index]][field] = text
           document.set(value, "Typing")
-          deck.options = Deck.ids(value).map {|id as String| value[id]["q"] }.toList
+          questions.value = Deck.ids(value).map {|id as String| value[id]["q"] }.toList
           deck.selectedIndex = index
           player.document = Deck.stack(value)
         }
@@ -347,6 +355,9 @@ tests:
           Expect.value(form.documentValue["c4"]["n"]).toEqual(4)
           form.type("questionText", "Who wrote Wren?")
           Expect.value(form["questionText"].value).toEqual("Who wrote Wren?")
+          // The list shows the new question, and its row stays picked.
+          Expect.value(form["deck"].getRowWidgets()[3].childNodes[0].text).toEqual("Who wrote Wren?")
+          Expect.value(form["deck"].selectedIndex).toEqual(3)
           Expect.value(form.documentValue["c4"]["q"]).toEqual("Who wrote Wren?")
           form.click("deleteButton")
           Expect.value(form["status"].text).toEqual("3 cards")

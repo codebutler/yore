@@ -25,9 +25,11 @@ export const FileList = defineClass("FileList", {
   props: {
     folder: prop(t.string, "Lists the files in that folder.", {
       wren: { get: "return this.getFolder()", set: "this.folder(value)" },
+      reads: t.string,
     }),
     pattern: prop(t.string, "Lists only the files that match (`*.txt;*.md`; `*.*` lists all).", {
       wren: { get: "return this.getPattern()", set: "this.pattern(value)" },
+      reads: t.string,
     }),
     value: prop(
       t.optional(t.string),

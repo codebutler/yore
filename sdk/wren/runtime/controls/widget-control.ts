@@ -1,6 +1,7 @@
 import { valueText } from "../../value-text.ts";
 import { defined } from "../../invariants.ts";
 import { propertyAt } from "../../../std/record.ts";
+import { CONTAINER_DESIGN } from "./catalog.ts";
 import { controlMetadata, wrenchRows } from "./metadata.ts";
 // The one generic control (plan 2026-09-25-wrench-g1.md § G1.3c-2b): a
 // Wrench control IS a toolkit widget. Its type comes from the widget's
@@ -9,26 +10,13 @@ import { controlMetadata, wrenchRows } from "./metadata.ts";
 // setter; `get` reads it back through the row's reader, so a value the user
 // changed (typed, ticked, picked) is live. Wrench adds only what is the
 // designer's own: its rows (WRENCH_ROWS below), where a widget sits on a
-// fixed-size form (PLACED), and the keys it replays after a held KeyDown
-// (run-bridge's M1.7).
+// fixed-size form (the widget's `@wren-placed` calls), and the keys it
+// replays after a held KeyDown (run-bridge's M1.7).
 
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
-import { setWidgetDesignMode } from "../../../gui/internal/widgets/widget.ts";
+import { setWidgetDesignMode, setWidgetDesignRows } from "../../../gui/internal/widgets/widget.ts";
 import * as Toolkit from "../../../gui/toolkit.ts";
-import {
-  Box,
-  Button,
-  Checkbox,
-  Color,
-  Image,
-  Input,
-  Radio,
-  Select,
-  Text,
-  TextArea,
-  foregroundColor,
-  type Widget,
-} from "../../../gui/toolkit.ts";
+import { Color, foregroundColor, type Widget } from "../../../gui/toolkit.ts";
 import { Font } from "../../../std/font.ts";
 import { storage } from "../../../system/prefs/app-state.ts";
 import { validateArgs } from "../../../system/scripting/dictionary.ts";
@@ -39,6 +27,7 @@ import type { WrenType } from "../../bindings/types.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
+import { sketchRows } from "../spec-model.ts";
 import { wrenLiteral, wrenString } from "../wren-literal.ts";
 import { stateStyles } from "./state-styles.ts";
 import type {
@@ -63,6 +52,16 @@ const WIDGETS: Readonly<Record<string, new () => Widget>> = Object.fromEntries(
     return typeof cls === "function" ? [[design.widget, cls as new () => Widget]] : [];
   }),
 );
+
+/** A fresh widget of the plain container (`@wren-role container`): the box
+ *  the designer puts placed controls in when a control gives them a slot. */
+export function containerWidget(): Widget {
+  const Container = defined(
+    WIDGETS[CONTAINER_DESIGN.widget],
+    "required WIDGETS[CONTAINER_DESIGN.widget]",
+  );
+  return new Container();
+}
 
 /** The design type of a widget a program made (`Button.new()`): the most
  *  specific designer class it is an instance of, or null. */
@@ -112,50 +111,48 @@ export const ROUTED_EVENTS: ReadonlySet<string> = new Set([
 /** One fluent call: a member and its arguments. */
 type FluentCall = readonly [string, ...(string | number)[]];
 
-/** How a widget sits in a fixed-size box on a form: what its own defaults
- *  would do differently in a flowing layout (a Button's dialog min-width,
- *  a caption that would wrap past its box). One list of fluent calls: the
- *  designer applies it to the widgets it builds, and a running form's Wren
- *  emits it (`sourceCalls`). */
-function placedCalls(widget: Widget): readonly FluentCall[] {
-  if (widget instanceof Button)
-    return [["minW", 0], ["minH", 0], ["overflow", "hidden"], ["nowrap"]];
-  if (widget instanceof Checkbox || widget instanceof Radio)
-    return [["overflow", "hidden"], ["nowrap"]];
-  if (widget instanceof Text) return [["overflow", "hidden"], ["preWrap"], ["lineHeight", 1.2]];
-  if (widget instanceof Select || widget instanceof Input) return [["minW", 0]];
-  if (widget instanceof TextArea)
-    return [
-      ["minH", 0],
-      ["resizable", "none"],
-    ];
-  return [];
-}
-
-function placed(widget: Widget): void {
+/** Applies a control's `@wren-placed` calls (designer metadata `placed`):
+ *  how its widget sits in a fixed-size box on a form, where its own defaults
+ *  would do differently in a flowing layout (a Button's dialog min-width, a
+ *  caption that would wrap past its box). The designer applies them to the
+ *  widgets it builds, and a running form's Wren emits them (`sourceCalls`). */
+function placed(widget: Widget, calls: readonly FluentCall[]): void {
   const methods = widget as unknown as Record<string, (...a: unknown[]) => unknown>;
-  for (const [member, ...args] of placedCalls(widget))
+  for (const [member, ...args] of calls)
     defined(methods[member], "required methods[member]").apply(widget, args);
 }
 
 /** What would be invisible in the designer is outlined dashed so it can be
- *  found and grabbed — a Row or Box without a border, an Image with no
- *  picture (VB6 outlines an empty Image the same way). An outline takes no
- *  space, so the layout is the running form's. */
-function designOutline(widget: Widget): void {
+ *  found and grabbed. A control that declares `@wren-design-outline` shows
+ *  itself while its reader answers something truthy (a Box's border, an
+ *  Image's picture; VB6 outlines an empty Image the same way). A placed
+ *  container (`@wren-container`) whose children sit where they were put
+ *  also shows itself by anything it paints, its children or a background
+ *  included; one that lays them out (a row, a column, a grid) shows itself
+ *  only by its reader. Any other control is outlined when it paints nothing
+ *  of its own (a Spacer). An outline takes no space, so the layout is the
+ *  running form's. */
+function designOutline(widget: Widget, design: DesignerControl): void {
+  const state = widgetKernel(widget).state;
+  // No recipe face, border, background, text or children.
+  const paintsNothing = (): boolean =>
+    (state.paint.recipe ?? "plain") === "plain" &&
+    !state.paint.border &&
+    !state.paint.background &&
+    widget.getText() === "" &&
+    widget.childNodes.length === 0;
+  const reader = design.designOutline;
   let invisible: boolean;
-  if (widget instanceof Box && widget.getFlow() !== "free") invisible = !widget.isBordered();
-  else if (widget instanceof Image) invisible = !widget.getFile();
+  if (reader === undefined) invisible = paintsNothing();
   else {
-    // Any other control that draws nothing of its own (an empty Box, a
-    // Spacer): no recipe face, border, background, text or children.
-    const paint = widgetKernel(widget).state.paint;
-    invisible =
-      (paint.recipe ?? "plain") === "plain" &&
-      !paint.border &&
-      !paint.background &&
-      widget.getText() === "" &&
-      widget.childNodes.length === 0;
+    const shown = Boolean(
+      defined(
+        (widget as unknown as Record<string, () => unknown>)[reader],
+        "required (widget as unknown as Record<string, () => unknown>)[reader]",
+      ).call(widget),
+    );
+    const placesFreely = design.container === "place" && (state.layout.mode ?? "block") === "block";
+    invisible = !shown && (!placesFreely || paintsNothing());
   }
   if (invisible) widget.outline(foregroundColor(0.35), 1, -1, "dashed");
   else widget.noOutline();
@@ -189,13 +186,18 @@ function warnRefused(type: string, key: string, value: PropValue, error: unknown
     console.debug("[wrench-props]", `${said} refused:`, error);
 }
 
-/** A control type for one widget's designer metadata. */
-export function widgetControlType(design: DesignerControl): ControlType {
-  const Cls = propertyAt(WIDGETS, design.widget);
+/** A control type for one widget's designer metadata. Its widget class and
+ *  generated class are found by the design's name; a test hands in a
+ *  fixture class under another name to show nothing here reads the name. */
+export function widgetControlType(
+  design: DesignerControl,
+  Cls: (new () => Widget) | undefined = WIDGETS[design.widget],
+  desc: ClassDesc | undefined = GENERATED_CLASSES.get(design.widget) as ClassDesc | undefined,
+): ControlType {
   if (!Cls) throw new Error(`Wrench: no widget class ${design.widget}.`);
-  const desc = GENERATED_CLASSES.get(design.widget) as ClassDesc | undefined;
   if (!desc) throw new Error(`Wrench: no generated class for ${design.widget}.`);
   const own = wrenchRows(design);
+  const placedCalls: readonly FluentCall[] = design.placed ?? [];
   /** A keyed slot's making (a TabbedPane's pages), if it has one. */
   const keyedVia = design.slots
     .map((s) => s.via)
@@ -250,9 +252,16 @@ export function widgetControlType(design: DesignerControl): ControlType {
     context?: BuildContext,
   ): AnyControlInstance => {
     if (mode === "design") setWidgetDesignMode(widget, true);
-    placed(widget);
-    if (widget instanceof Radio)
-      widget.group(
+    placed(widget, placedCalls);
+    // One of a set of exclusive options (`@wren-exclusive-group`): its
+    // form's set at run time; in the designer a set of its own, so placing
+    // one never turns another off.
+    if (design.exclusiveGroup !== undefined)
+      defined(
+        (widget as unknown as Record<string, (name: string) => unknown>)[design.exclusiveGroup],
+        `required the @wren-exclusive-group method ${design.exclusiveGroup}`,
+      ).call(
+        widget,
         mode === "run"
           ? (context?.group ?? "wrench-form")
           : `wrench-design-${Math.random().toString(36).slice(2, 10)}`,
@@ -274,7 +283,11 @@ export function widgetControlType(design: DesignerControl): ControlType {
       const setter = (widget as unknown as Record<string, (v: unknown) => unknown>)[row.setter];
       defined(setter, "required setter").call(widget, live(kindOf.get(row.key) ?? "text", value));
     };
+    /** The rows put on this widget: a later value equal to a fresh
+     *  widget's own is then put too (it moves the widget back). */
+    const putKeys = new Set<string>();
     const put = (key: string, value: PropValue) => {
+      putKeys.add(key);
       const row = rows.get(key);
       // The designer always shows a control, and never drags or takes drops:
       // Visible, Draggable and AllowDrop are for run time.
@@ -297,7 +310,13 @@ export function widgetControlType(design: DesignerControl): ControlType {
       // widget reads now): a later look or glyph must not take it back.
       if (!row || row.derived || key in values || (mode === "design" && RUN_ONLY.has(key)))
         return false;
-      return read(row) === value;
+      if (read(row) === value) return true;
+      // A value at what a widget built from nothing reads, never put on this
+      // one, is left alone as the run's source leaves it out (sourceCalls):
+      // the widget may have moved off that default since by itself (a list
+      // whose rows are a template takes its window's text size), and the
+      // designer draws what the run draws.
+      return !putKeys.has(key) && freshWidget().values.get(key) === value;
     };
     // A stored value its setter refuses (a hand-edited file, an older save, a
     // mobile override) leaves that row at the widget's own value; the rest of
@@ -310,7 +329,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
         warnRefused(design.widget, key, value, error);
       }
     }
-    if (mode === "design") designOutline(widget);
+    if (mode === "design") designOutline(widget, design);
     const states = stateStyles(widget, String(props.name ?? "?"));
     const handle = wrapWidget.wrap(widget);
     return {
@@ -320,7 +339,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
           ? (key, value) => {
               if (unchanged(key, value)) return;
               put(key, value);
-              designOutline(widget);
+              designOutline(widget, design);
             }
           : put,
       setStates: states.set,
@@ -344,6 +363,33 @@ export function widgetControlType(design: DesignerControl): ControlType {
       press: () => {
         if (widget.isEnabled()) widget.activate();
       },
+      ...(mode === "design" && design.template
+        ? {
+            designRows: (rows) => {
+              setWidgetDesignRows(widget, rows);
+            },
+          }
+        : {}),
+      ...(mode === "design" && (design.specs?.length || design.rowValues)
+        ? {
+            designSpecs: (specs, itemsBound) => {
+              for (const spec of design.specs ?? []) {
+                const value = specs?.[spec.key];
+                if (value !== undefined)
+                  defined(methods[spec.member], "required methods[spec.member]").call(
+                    widget,
+                    value,
+                  );
+              }
+              const sketch = sketchRows(design, specs, itemsBound);
+              if (design.rowValues && sketch)
+                defined(
+                  methods[design.rowValues.setter],
+                  "required methods[design.rowValues.setter]",
+                ).call(widget, sketch);
+            },
+          }
+        : {}),
       dispose: () => {
         widget.dispose();
       },
@@ -356,7 +402,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
    *  content the widget puts in a box it sizes itself (an Artboard's
    *  surface, a block box): it fills that box. */
   const slotBox = (part: boolean) => {
-    const box = new Box().relative().overflow("hidden");
+    const box = containerWidget().relative().overflow("hidden");
     if (part) box.grow().minW(0).minH(0);
     else box.widthSizing("fill").heightSizing("fill");
     return box;
@@ -431,7 +477,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
           stored(defined(methods[row.reader], "required methods[row.reader]").call(probe.widget)),
         ]),
       ),
-      calls: placedCalls(probe.widget),
+      calls: placedCalls,
     };
     probe.dispose();
     return fresh;

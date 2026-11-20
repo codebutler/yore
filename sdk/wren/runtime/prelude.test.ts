@@ -1,6 +1,8 @@
 import { required as requireFixture } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
+import { containerNames } from "./controls/catalog.ts";
+import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import {
   bootClassSource,
@@ -67,6 +69,12 @@ describe("prelude source", () => {
     });
     expect(source).toContain('WrenchHost_.wire_(this, "button1", "Click", "button1Click"');
     expect(preludeSource([], [], [])).not.toContain("wrench.wiring");
+  });
+  test("a control code adds to something that holds none names the containers marked @wren-container", () => {
+    const names = containerNames(DESIGNER_CONTROLS).slice(0, 4).join(", ");
+    expect(preludeSource([], [], [])).toContain(
+      `"A control goes inside a container on the form (a ${names}…)."`,
+    );
   });
   test("controls are toolkit widgets: each form's base class has a getter per control", () => {
     // The base classes compile with the project's text (formBasesSource,
@@ -247,7 +255,7 @@ class Form1 is Form {
     await run.vm.dispose();
   });
 
-  test("a ListBox's options and selection; null for none; tag holds any value", async () => {
+  test("a ListView's items and selection; null for none; tag holds any value", async () => {
     const run = await startTestRun(
       project(`import "gui/form" for Form
 class Form1 is Form {}`),
@@ -255,35 +263,23 @@ class Form1 is Form {}`),
     run.type("listView1", "tag", "start");
     expect(
       await run.vm.interpret(`var list = Forms.Form1.listView1
-System.print([list.getOptionCount(), list.selectedIndex, list.selectedOption])
-list.options = ["pear", "fig"]
-list.addOption("apple")
-list.insertOption(0, "kiwi")
-System.print([list.getOptionCount(), list.getOption(0), list.indexOfOption("fig")])
-list.selectedOption = "fig"
-System.print([list.selectedIndex, list.selectedOption])
-list.removeOptionAt(0)
-System.print([list.selectedIndex, list.options])
-list.selectedIndex = null
-System.print(list.selectedOption)
+System.print([list.rowCount, list.selectedIndex, list.selectedItem])
+list.items(["kiwi", "pear", "fig", "apple"])
+System.print(list.rowCount)
+list.selectedItem = "fig"
+System.print([list.selectedIndex, list.selectedItem])
+list.items(["pear", "fig", "apple"])
+System.print([list.selectedIndex, list.selectedItem])
+list.selectedItem = null
+System.print([list.selectedIndex, list.selectedItem])
 System.print(list.tag)
 list.tag = {"row": 2}
 System.print(list.tag["row"])`),
     ).toBe(0);
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe(
-      [
-        "[0, null, null]",
-        "[4, kiwi, 2]",
-        "[2, fig]",
-        "[1, [pear, fig, apple]]",
-        "null",
-        "start",
-        "2",
-        "",
-      ].join("\n"),
+      ["[0, null, null]", "4", "[2, fig]", "[1, fig]", "[null, null]", "start", "2", ""].join("\n"),
     );
-    expect(run.get("listView1", "options")).toBe("pear\nfig\napple");
     await run.vm.dispose();
   });
 

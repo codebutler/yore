@@ -914,6 +914,7 @@ export class WidgetNode {
           },
           releaseInputRouteFocus: () => node.releaseInputRouteFocus(),
           whenReady: () => node.whenReady(),
+          printTask: (options) => node.#print(options ?? {}),
           mount: (renderer, target, environment, options) =>
             node.mount(renderer, target, environment, options),
         }),
@@ -2273,10 +2274,15 @@ export class WidgetNode {
     return this._root.whenReady(this.id);
   }
 
-  /** Gives the widget the keyboard focus (it must be on screen). */
+  /** Gives the widget the keyboard focus. A widget not mounted yet (a
+   *  dialog's field asked for before its sheet is on screen) takes it once
+   *  it mounts; one disposed first never does. */
   focus(preventScroll = false): this {
     if (!live(this)) return this;
-    if (!this._root) throw new Error("widget is not mounted");
+    if (!this._root) {
+      this.afterMount(() => this.focus(preventScroll));
+      return this;
+    }
     this._root.command({ type: "focus", id: this.id, preventScroll });
     return this;
   }
@@ -2426,12 +2432,20 @@ export class WidgetNode {
    *  ```
    */
   print(options: PrintOptions = {}): this {
-    if (!live(this)) return this;
+    // A print's end only settles (it never rejects); this form does not wait.
+    void this.#print(options);
+    return this;
+  }
+
+  /** Prints, and says when the print has ended: null when the renderer
+   *  cannot tell. */
+  #print(options: PrintOptions): Promise<void> | null {
+    if (!live(this)) return null;
     if (!this._root) throw new Error("widget is not mounted");
     // The nearest ancestor's defaults win over farther ones; `options` over all.
     const merged: PrintOptions = { ...this.inheritedPrintDefaults(), ...options };
-    this._root.command({ type: "print", id: this.id, options: merged });
-    return this;
+    const result = this._root.command({ type: "print", id: this.id, options: merged });
+    return result.type === "print-task" ? result.value : null;
   }
 
   private inheritedPrintDefaults(): PrintOptions {
@@ -3607,6 +3621,9 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       } else if (node.kind === "slider") {
         const slider = this.#sliders.get(node.id)?.controller;
         if (slider) {
+          attempt(() => {
+            this.#settleSliderHolds(node.id);
+          });
           const operations = slider.liveOperations();
           attempt(() => {
             slider.suspend();
@@ -4078,10 +4095,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           },
           prepareProjection: (revision, value) =>
             this.renderer.prepareSliderProjection(this.#tree, revision, value),
-          dispatchInput: (value) =>
-            this.#dispatch({ type: "input", id, value: value.value }, false),
-          dispatchChange: (value) =>
-            this.#dispatch({ type: "change", id, value: value.value, checked: null }, false),
+          dispatchInput: (value, cause) =>
+            this.#dispatch({ type: "input", id, value: value.value, cause }, false),
+          dispatchChange: (value, cause) =>
+            this.#dispatch({ type: "change", id, value: value.value, checked: null, cause }, false),
           projectActive: (active) => {
             if (
               node._root === this &&
@@ -4132,6 +4149,16 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       shortcutConsumed,
       this.#sliderInputHooks(),
     );
+  }
+
+  /** A held slider key cut off (focus lost, disabled, hidden, suspended)
+   *  settles its moved value once, as its key-up would have. Every caller
+   *  must run it BEFORE the controller's suspend()/cancel()/cancelKeyboard():
+   *  it runs the app's onChange through the hold's live operation, and once
+   *  that operation is retired the settle is silently skipped. */
+  #settleSliderHolds(id: WidgetId): void {
+    if (this.#sliderInput.heldKeyCount === 0) return;
+    this.#sliderInput.settleHeldKeys(id, this.#sliderInputHooks());
   }
 
   #sliderInputHooks(): MountedSliderInputHooks {
@@ -4255,6 +4282,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       (patch.type === "paint" && patch.changes.visibility === "hidden");
     if (!becameUnavailable) return;
     if (node.kind === "slider") {
+      this.#settleSliderHolds(node.id);
       this.#sliders.get(node.id)?.controller.cancel();
       this.#sliderInput.cancelControl(node.id);
       return;
@@ -4265,6 +4293,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       let current: WidgetNode | null = slider.node.parent;
       while (current && current !== node) current = current.parent;
       if (current !== node) continue;
+      this.#settleSliderHolds(id);
       slider.controller.cancel();
       this.#sliderInput.cancelControl(id);
     }
@@ -4641,6 +4670,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
               phase: "cancel",
             });
       }
+      // A held key cut off by the focus leaving settles first.
+      this.#settleSliderHolds(id);
       this.#sliders.get(id)?.controller.cancelKeyboard();
       this.#sliderInput.cancelControl(id);
     }

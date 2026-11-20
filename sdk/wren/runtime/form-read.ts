@@ -5,7 +5,7 @@ import { checkShortcut } from "./command-shortcut.ts";
 import { commandParents } from "./command-tree.ts";
 import { parentMap, slotNames } from "./control-tree.ts";
 import { builtinControlMetadata, controlShape } from "./controls/catalog.ts";
-import { newDataTableSpec, parseDataTableSpec } from "./datatable-model.ts";
+import { parseSpecs, type ControlSpecs } from "./spec-model.ts";
 import { FORM_MEMBER_NAMES } from "./form-members.ts";
 import type {
   BindSpec,
@@ -124,8 +124,9 @@ export function slotOf(
  *  a placed container and any other control. */
 export function flowOfControl(control: ControlSpec | undefined): FlowProps | null {
   if (!control) return null;
-  const direction = controlShape(control.type).flow ?? flowDirection(control.props);
-  return direction ? flowOf(direction, control.props) : null;
+  const shape = controlShape(control.type);
+  const direction = shape.flow ?? flowDirection(control.props, shape.flowBy);
+  return direction ? flowOf(direction, control.props, shape.flowBy) : null;
 }
 
 /** A UserControl's `exposed`, `raises` and `icon` off its spec's record. */
@@ -340,9 +341,38 @@ export function objectId(raw: unknown, what: string): string {
   return id;
 }
 
+/** Every field a stored control has (form-model's `controlRecord` writes
+ *  them). Any other is refused, naming it: a field this reader does not know
+ *  would be dropped on the next save, taking what it held with it. */
+const CONTROL_FIELDS: ReadonlySet<string> = new Set([
+  "id",
+  "type",
+  "name",
+  "x",
+  "y",
+  "width",
+  "height",
+  "tabIndex",
+  "locked",
+  "hidden",
+  "parent",
+  "slot",
+  "handlers",
+  "binds",
+  "specs",
+  "props",
+  "mobile",
+  "states",
+]);
+
 export function parseControl(raw: unknown, index: number): ControlSpec {
   const at = `controls[${String(index)}]`;
   if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
+  for (const key of Object.keys(raw))
+    if (!CONTROL_FIELDS.has(key))
+      throw new FormParseError(
+        `${at}.${key} is not a control field (${[...CONTROL_FIELDS].join(", ")}); a structured design property goes under specs.`,
+      );
   const type = str(raw.type, `${at}.type`);
   // A type that is not a Toolbox control is kept as it is (F15): a
   // UserControl of the project or a library, resolved by the project's
@@ -375,17 +405,24 @@ export function parseControl(raw: unknown, index: number): ControlSpec {
     ...(typeof raw.slot === "string" ? { slot: raw.slot } : {}),
     ...parseHandlers(raw.handlers, `${at}.handlers`),
     ...parseBinds(raw.binds, `${at}.binds`),
-    ...(type === "DataTable" && raw.table !== undefined
-      ? { table: parseDataTableSpec(raw.table, `${at}.table`) }
-      : type === "DataTable"
-        ? { table: newDataTableSpec() }
-        : {}),
+    ...specsRecord(type, raw.specs, `${at}.specs`),
     props: builtin
       ? { ...builtin.defaultProps(name), widthSizing: "fixed", heightSizing: "fixed", ...props }
       : props,
     ...parseMobile(raw.mobile, `${at}.mobile`, colors),
     ...parseStates(raw.states, `${at}.states`),
   };
+}
+
+/** `specs:` — the control's structured design properties, each checked by
+ *  the schema its type declares (a left-out one is its default). */
+function specsRecord(type: string, raw: unknown, at: string): { specs?: ControlSpecs } {
+  try {
+    const specs = parseSpecs(type, raw, at);
+    return specs ? { specs } : {};
+  } catch (error) {
+    throw new FormParseError(error instanceof Error ? error.message : String(error));
+  }
 }
 
 /** `binds:` — a one-way formula as a string, a two-way one as a map. */

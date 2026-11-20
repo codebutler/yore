@@ -107,12 +107,14 @@ export async function showDocumentDialog(
       .flexCol()
       .grow()
       .minH(0)
-      .gap(6)
       .children([
         new Box().flexCol().grow().minH(0).child(grid),
+        // A hairline parts the scrolling grid from the description under it.
         // Two lines' room, so a longer line wraps instead of being cut.
         new Text()
-          .h(40)
+          .borderTop(fg(0.15))
+          .h(47)
+          .padT(6)
           .padX(8)
           .lineHeight(1.25)
           .foreground(fg(0.8))

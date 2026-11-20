@@ -1,6 +1,6 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
-import { pkgStatus } from "./status.ts";
+import { pkgStatus, publishedOf } from "./status.ts";
 import { NO_FILE_STORE, bindPackageFileStore, requirePackageFileStore } from "./file-store.ts";
 import type { Pkg } from "./status.ts";
 
@@ -33,4 +33,15 @@ test("a bound store is the one status and install use, until it is unbound", () 
   expect(requirePackageFileStore()).toBe(store);
   unbind();
   expect(() => requirePackageFileStore()).toThrow(NO_FILE_STORE);
+});
+
+test("published: known true or false only from the host; unknown is null", () => {
+  expect(publishedOf("missing", {})).toBe(true);
+  expect(publishedOf("missing", { unpublished: true })).toBe(false);
+  expect(publishedOf("missing", { unreachable: true })).toBe(null);
+  // Installed: published as far as this desktop is concerned.
+  for (const state of ["current", "stale"] as const) {
+    expect(publishedOf(state, { unpublished: true })).toBe(true);
+    expect(publishedOf(state, { unreachable: true })).toBe(true);
+  }
 });

@@ -555,6 +555,7 @@ const CONTAINING_RECIPES: ReadonlySet<PaintRecipe> = new Set([
 let setDesign: (widget: Widget, value: boolean) => void;
 let readDesign: (widget: Widget) => boolean;
 let runEdit: (widget: Widget, operation: EditOperation) => void;
+let showDesignRows: (widget: Widget, rows: DesignRows | null) => void;
 
 /** A standard editing operation: what the system's Edit commands (Undo,
  *  Redo, Cut, Copy, Paste, Select All) ask the focused widget to do. */
@@ -577,6 +578,20 @@ export function widgetDesignMode(widget: Widget): boolean {
   return readDesign(widget);
 }
 
+/** What a designer sketches inside a widget whose rows a row template
+ *  fills (`@wren-template`): the template's `rows` (its slot first, then
+ *  faded copies, widgets the designer made and disposes), or, with no
+ *  template, the `labels` of the widget's own default rows. */
+export type DesignRows =
+  | { readonly kind: "template"; readonly rows: readonly Widget[] }
+  | { readonly kind: "default"; readonly labels: readonly string[] };
+
+/** Internal (the designer): sketches `rows` inside `widget` on an inert
+ *  design surface (null: none). Programs never call it. */
+export function setWidgetDesignRows(widget: Widget, rows: DesignRows | null): void {
+  showDesignRows(widget, rows);
+}
+
 /**
  * The base of every widget: its text, children, layout, colours and input events.
  *
@@ -589,6 +604,9 @@ export class Widget extends WidgetNode {
       widget.designModeChanged(value);
     };
     readDesign = (widget) => widget.#designMode;
+    showDesignRows = (widget, rows) => {
+      widget.designRowsChanged(rows);
+    };
     runEdit = (widget, operation) => {
       for (const handler of widget.#editHandlers.slice()) handler(operation);
     };
@@ -638,6 +656,13 @@ export class Widget extends WidgetNode {
    *  (`setWidgetDesignMode`). A widget with live behaviour a designer must
    *  stop (a blinking cursor, input) answers here. */
   protected designModeChanged(_value: boolean): void {}
+
+  /** A designer sketched rows inside the widget (`setWidgetDesignRows`):
+   *  a template's rows become its children; a widget with default rows of
+   *  its own shows them (ListView, Select). */
+  protected designRowsChanged(rows: DesignRows | null): void {
+    this.replaceChildren(rows?.kind === "template" ? [...rows.rows] : []);
+  }
 
   /** Authored paint stays separate from the currently presented animation pose. */
   protected override paint(changes: Partial<PaintState>): this {

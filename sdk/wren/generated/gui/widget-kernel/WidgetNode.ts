@@ -76,7 +76,7 @@ export const WidgetNode = defineClass("WidgetNode", {
     focus: method(
       { preventScroll: t.optional(t.bool) },
       t.void,
-      "Gives the widget the keyboard focus (it must be on screen).",
+      "Gives the widget the keyboard focus. A widget not mounted yet (a dialog's field asked for before its sheet is on screen) takes it once it mounts; one disposed first never does.",
       { fluent: true, nowait: true },
     ),
     blur: method({}, t.void, "Takes the keyboard focus away from the widget.", {

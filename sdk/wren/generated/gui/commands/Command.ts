@@ -25,6 +25,7 @@ export const Command = defineClass("Command", {
     label: prop(t.string, 'Sets the text the command shows ("Save").', {
       wren: { get: "return this.getLabel()", set: "this.label(value)" },
       bind: "bindLabel",
+      reads: t.string,
     }),
     icon: prop(
       t.optional(t.string),
@@ -38,14 +39,16 @@ export const Command = defineClass("Command", {
     group: prop(
       t.string,
       'Sets where a palette files the command ("View ▸ Panels"); empty for the top.',
-      { wren: { get: "return this.getGroup()", set: "this.group(value)" } },
+      { wren: { get: "return this.getGroup()", set: "this.group(value)" }, reads: t.string },
     ),
     tooltip: prop(t.optional(t.string), "Sets the text a tooltip shows; null shows the label.", {
       wren: { get: "return this.getTooltip()", set: "this.tooltip(value)" },
+      reads: t.string,
     }),
     enabled: prop(t.bool, "Lets the command run, or greys it out.", {
       wren: { get: "return this.isEnabled()", set: "this.enabled(value)" },
       bind: "bindEnabled",
+      reads: t.bool,
     }),
     checked: prop(
       t.optional(t.bool),
@@ -57,19 +60,24 @@ export const Command = defineClass("Command", {
       'Shows the checked state as a check mark ("check", the default: a toggle) or as a radio dot ("radio": one of a set of choices, as a level or a mode), in a menu row and in the title palette.',
       {
         wren: { get: "return this.getIndicator()", set: "this.indicator(value)" },
+        reads: t.enum(["check", "radio"]),
         docs: '```wren\nimport "gui/commands" for Command\nvar strict = Command.new("strict", "Strict").indicator("radio").checked(true)\nSystem.print(strict.indicator) //> radio\n```',
       },
     ),
     submenu: prop(
       t.optional(t.oneOf(t.handle(Menu), t.list(t.handle(self)))),
       "Gives the command a submenu: child commands (a fixed list), or a `Menu` that fills itself as it opens (Recents); null for none.",
-      { wren: { get: "return this.getSubmenu()", set: "this.submenu(value)" } },
+      {
+        wren: { get: "return this.getSubmenu()", set: "this.submenu(value)" },
+        reads: t.optional(t.handle(Menu)),
+      },
     ),
     tag: prop(
       t.any,
       "Keeps a value of your own with the command (the toolkit never reads it), so one handler shared by several commands can tell which ran.",
       {
         wren: { get: "return this.getTag()", set: "this.tag(value)" },
+        reads: t.any,
         docs: '```wren\nimport "gui/commands" for Command\nvar open = Command.new("open", "Open").tag("a.txt")\nopen.onRun {|e| System.print(e.command.tag) }\nopen.run() //> a.txt\n```',
       },
     ),

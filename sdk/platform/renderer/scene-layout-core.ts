@@ -37,6 +37,7 @@ import {
   widgetPaintContext,
 } from "./widget-defaults.ts";
 import type {
+  ControlState,
   LayoutState,
   PaintState,
   Rect,
@@ -798,7 +799,10 @@ export class EngineSceneLayout implements LaidOutScene {
                   }
                 : node.kind === "slider"
                   ? {
-                      layout: sliderLayout(node.state.control.orientation),
+                      layout: sliderLayout(
+                        node.state.control.orientation,
+                        node.state.control.marks,
+                      ),
                       paint:
                         node.state.control.enabled === false
                           ? {
@@ -2807,8 +2811,11 @@ export function textFieldLineStyle(
   return lineHeight === undefined || lineHeight === "normal" ? type : { ...type, lineHeight };
 }
 
-function sliderLayout(orientation: "horizontal" | "vertical" | undefined) {
-  const { width, height, margin } = sliderIntrinsicSize(orientation);
+function sliderLayout(
+  orientation: "horizontal" | "vertical" | undefined,
+  marks: ControlState["marks"],
+) {
+  const { width, height, margin } = sliderIntrinsicSize(orientation, marks);
   return {
     width: { unit: "px" as const, value: width },
     height: { unit: "px" as const, value: height },

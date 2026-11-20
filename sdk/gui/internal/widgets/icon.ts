@@ -89,7 +89,7 @@ export class Icon extends Widget {
   }
 
   /** The named icon in either look (setting it replaces a composite picture).
-   * @wren-design label=Icon
+   * @wren-design label=Icon format=icon
    * @wren-default "star"
    */
   iconName(value: string): this {

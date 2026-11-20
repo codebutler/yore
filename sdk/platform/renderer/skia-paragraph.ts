@@ -17,6 +17,7 @@ import { skiaColor, skiaRect } from "./skia-values.ts";
 import { fauxBold, isBoldWeight } from "../font-assets.ts";
 import { storageHost } from "../storage-host.ts";
 import { wrapSegments, type WrapBand, type WrapLine, type WrapSegment } from "./float-wrap.ts";
+import { badgeBox, badgeInner, badgeLabelPx } from "./badge-layout.ts";
 import type {
   StyledTextState,
   TextRangeState,
@@ -98,6 +99,9 @@ export interface StyledParagraphPaint {
     name: string,
     rect: { left: number; top: number; width: number; height: number },
     color: InputColor,
+    /** A badge's glyph: its label is drawn over it, so a host that draws
+     *  icons after the text (the tiles) draws this one before. */
+    badge?: boolean,
   ) => void;
 }
 
@@ -1954,6 +1958,7 @@ export class SkiaParagraphText {
           const end = start + pieceLength(piece);
           if (end <= from || start >= to) return;
           if (piece.kind === "text") out += piece.text.slice(Math.max(0, from - start), to - start);
+          else if (piece.kind === "icon" && piece.range?.badge) out += piece.range.badge.label;
           else if (piece.kind !== "icon" && piece.kind !== "box") out += piece.text;
         });
         return out;
@@ -2313,6 +2318,18 @@ export class SkiaParagraphText {
         );
         continue;
       }
+      if (piece.kind === "icon" && piece.range?.badge) {
+        // A badge: the shared badge square (badge-layout.ts), as the DOM's.
+        const box = badgeBox(size);
+        builder.addPlaceholder(
+          box.size,
+          box.size,
+          this.kit.PlaceholderAlignment.Baseline,
+          this.kit.TextBaseline.Alphabetic,
+          box.baseline,
+        );
+        continue;
+      }
       if (piece.kind === "icon") {
         // Like `.px-icon`: a 1em square sitting 0.125em below the baseline.
         builder.addPlaceholder(
@@ -2402,7 +2419,11 @@ export class SkiaParagraphText {
           piece.range.icon,
           { left: x + l, top: y + t, width: r - l, height: b - t },
           tint,
+          !!piece.range.badge,
         );
+        const badge = piece.range.badge;
+        if (badge)
+          this.#drawBadgeLabel(canvas, badge, style, effective, paint, tint, x + l, y + t, r - l);
         return;
       }
       const size = (typeof style.size === "number" ? style.size : 16) * (effective.scale ?? 1);
@@ -2416,6 +2437,55 @@ export class SkiaParagraphText {
         tint,
       );
     });
+  }
+
+  /** A badge's label, set inside its glyph by the shared rule
+   *  (badge-layout.ts): as tall as the inner box, shrunk to its width. Drawn
+   *  after the glyph, so a filled glyph never covers it. */
+  #drawBadgeLabel(
+    canvas: Canvas,
+    badge: NonNullable<ParagraphRangeState["badge"]>,
+    style: ParagraphTypography,
+    range: ParagraphRangeFormat,
+    paint: StyledParagraphPaint,
+    tint: InputColor,
+    left: number,
+    top: number,
+    size: number,
+  ): void {
+    let color = tint;
+    if (badge.labelColor) {
+      const [r, g, b, a] = skiaColor(paint.color(badge.labelColor));
+      const opacity = range.opacity ?? 1;
+      color = this.kit.Color4f(r, g, b, a * opacity);
+    }
+    const label = (px: number): ParagraphTypography => ({
+      ...this.#shiftTypography(style, range, px),
+      lineHeight: 1,
+      letterSpacing: 0,
+      underline: false,
+      strike: false,
+    });
+    const widthPerPx = this.measure(badge.label, label(100)).width / 100;
+    const px = badgeLabelPx(size, widthPerPx);
+    const metrics = this.measure(badge.label, label(px));
+    const inner = badgeInner(size);
+    canvas.save();
+    try {
+      // A label too long even at the minimum size is clipped to the glyph.
+      canvas.clipRect(this.kit.XYWHRect(left, top, size, size), this.kit.ClipOp.Intersect, true);
+      this.draw(
+        canvas,
+        badge.label,
+        label(px),
+        left + (size - metrics.width) / 2,
+        top + inner.top + (inner.height - metrics.height) / 2,
+        metrics.width + 1,
+        color,
+      );
+    } finally {
+      canvas.restore();
+    }
   }
 
   dispose(): void {

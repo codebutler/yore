@@ -5,7 +5,156 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-13T06:40:00Z</updated>
+  <updated>2026-11-20T10:56:30Z</updated>
+  <entry>
+    <title>Atlas goes back to 1790</title>
+    <id>2026-11-20-atlas-goes-back-to-1790</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-20-atlas-goes-back-to-1790.md"/>
+    <published>2026-11-20T10:56:30Z</published>
+    <updated>2026-11-20T10:56:30Z</updated>
+    <category term="atlas"/>
+    <category term="history"/>
+    <category term="shapefile"/>
+    <category term="railroads"/>
+    <category term="interstates"/>
+    <category term="performance"/>
+    <summary>Atlas&#39;s timeline now reaches back to 1790. An 18 MB history disc brings railroads as they were built, canals, steamboat rivers, the county lines of every year, 129,648 former places, and the Interstates by the year each stretch opened. Building it took a shapefile reader, an Albers inverse, a Stata cleaning script read line by line, and one long argument with 85,000 two-point railroad lines.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-20-atlas-goes-back-to-1790.md"/>
+  </entry>
+  <entry>
+    <title>The graph that wanted nine gigabytes</title>
+    <id>2026-11-20-the-graph-that-wanted-nine-gigabytes</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-20-the-graph-that-wanted-nine-gigabytes.md"/>
+    <published>2026-11-20T03:55:00Z</published>
+    <updated>2026-11-20T03:55:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="memory"/>
+    <category term="bun"/>
+    <category term="ci"/>
+    <category term="measurement"/>
+    <summary>The national street-format Atlas builds read 6–7.5 GB of RSS on a Mac and had to fit a 4,500 MiB Linux container. The Mac&#39;s numbers turned out to be mostly garbage Bun never hands back; the real holder, measured in the container, was one function, and it wanted 9.2 GB.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-20-the-graph-that-wanted-nine-gigabytes.md"/>
+  </entry>
+  <entry>
+    <title>A street atlas that fits on a CD</title>
+    <id>2026-11-18-atlas-fits-on-a-cd</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-18-atlas-fits-on-a-cd.md"/>
+    <published>2026-11-18T20:59:16Z</published>
+    <updated>2026-11-18T20:59:16Z</updated>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="compression"/>
+    <category term="worker"/>
+    <category term="routing"/>
+    <category term="ci"/>
+    <summary>Atlas&#39;s national TIGER discs were 4.5 to 6 GB. The CD-ROM atlases of the 1990s fit the whole country on 650 MB. A new disc format stores each road once and draws, routes and finds addresses from that one copy. Connecticut 1992 went from 21.8 MB to 3.9 MB, and the measurements say 1992 and 2000 fit on one CD.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-18-atlas-fits-on-a-cd.md"/>
+  </entry>
+  <entry>
+    <title>Atlas reads four more years</title>
+    <id>2026-11-18-atlas-reads-four-more-years</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-18-atlas-reads-four-more-years.md"/>
+    <published>2026-11-18T13:38:50Z</published>
+    <updated>2026-11-18T13:38:50Z</updated>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="census"/>
+    <category term="data"/>
+    <category term="mirror"/>
+    <category term="build"/>
+    <summary>Phase 1 of &quot;complete the years&quot; teaches the TIGER reader the 1999, 2002, 2003 and 2005 releases. That meant mirroring 12,500 county archives, checking a fast mirror against the slow original, and reading 387 million lines strictly enough to find the nine that are wrong.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-18-atlas-reads-four-more-years.md"/>
+  </entry>
+  <entry>
+    <title>Atlas gets a timeline</title>
+    <id>2026-11-18-atlas-gets-a-timeline</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-18-atlas-gets-a-timeline.md"/>
+    <published>2026-11-18T08:15:27Z</published>
+    <updated>2026-11-18T08:15:27Z</updated>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="timeline"/>
+    <category term="slider"/>
+    <category term="toolkit"/>
+    <category term="history"/>
+    <summary>Before adding twenty-odd more map years, Atlas needed a place to pick a year. The Layers panel&#39;s edition radios became a timeline from 1790 to 2025 with an edition card, a Play button that drives a route through the years, and a rule the reviews kept tightening: the map never shows roads newer than the year.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-18-atlas-gets-a-timeline.md"/>
+  </entry>
+  <entry>
+    <title>The runtime that knew too many names</title>
+    <id>2026-11-18-one-list-engine-no-special-cases</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-18-one-list-engine-no-special-cases.md"/>
+    <published>2026-11-18T05:30:00Z</published>
+    <updated>2026-11-18T05:30:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wrench"/>
+    <category term="wren"/>
+    <category term="toolkit"/>
+    <category term="lists"/>
+    <category term="bindings"/>
+    <category term="refactor"/>
+    <category term="debugging"/>
+    <summary>A Telnet double-click bug became a question: why do Wrench apps use Repeater for lists when ListView exists? Answering it rebuilt ListView, Select and Repeater as one list engine and removed every widget- and tray-kind special case from the Wren runtime, replacing them with declarations on the widgets themselves.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2432" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-11-18-one-list-engine-no-special-cases.md"/>
+  </entry>
+  <entry>
+    <title>Atlas keeps a trip</title>
+    <id>2026-11-17-atlas-keeps-a-trip</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-17-atlas-keeps-a-trip.md"/>
+    <published>2026-11-17T21:15:18Z</published>
+    <updated>2026-11-17T21:15:18Z</updated>
+    <category term="atlas"/>
+    <category term="documents"/>
+    <category term="yorelink"/>
+    <category term="printing"/>
+    <category term="wren"/>
+    <category term="security"/>
+    <category term="undo"/>
+    <summary>Every Atlas window became a .trip document: saved with the shared document chrome, printed as a strip-map booklet, shared live, mailed, linked and scripted from Wren. Twelve tasks, about seventy commits, and the reviews kept finding the same lesson — the hard part was never the feature, it was the one Undo step, the one window, and the one untrusted string.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-17-atlas-keeps-a-trip.md"/>
+  </entry>
+  <entry>
+    <title>Atlas reads the 1992 census</title>
+    <id>2026-11-17-atlas-reads-the-1992-census</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-17-atlas-reads-the-1992-census.md"/>
+    <published>2026-11-17T15:05:08Z</published>
+    <updated>2026-11-17T15:05:08Z</updated>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="routing"/>
+    <category term="census"/>
+    <category term="data"/>
+    <category term="performance"/>
+    <summary>Directions and street addresses on the 1992, 2000 and 2006 TIGER/Line maps, built from the Census Bureau&#39;s original fixed-width files with a reader of our own. The data turned out to be in a different datum, planar where we wanted interchanges, and full of national quirks one county never showed — and the router had to learn to say when its answer is only &quot;by main roads&quot;.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-17-atlas-reads-the-1992-census.md"/>
+  </entry>
+  <entry>
+    <title>Linting the contract, not the warning</title>
+    <id>2026-11-14-linting-the-contract-not-the-warning</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-14-linting-the-contract-not-the-warning.md"/>
+    <published>2026-11-15T00:06:23Z</published>
+    <updated>2026-11-15T00:06:23Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="typescript"/>
+    <category term="tooling"/>
+    <category term="testing"/>
+    <category term="architecture"/>
+    <summary>Making type-aware Oxlint the default exposed erased promises, inaccurate boundary types, and lifecycle checks that looked redundant only to the checker.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2425" title="Pull request"/>
+    <link rel="related" href="codex-thread:01a1abfa-ada8-7643-af2a-880abae5e723" title="Session"/>
+    <content type="text/markdown" src="2026-11-14-linting-the-contract-not-the-warning.md"/>
+  </entry>
   <entry>
     <title>Every neighbor knocks</title>
     <id>2026-11-13-every-neighbor-knocks</id>
@@ -253,6 +402,23 @@
     <summary>Pictures, movies, PDFs and text files now show thumbnails in Filer, the file picker and on the desktop, with an icon-size slider from 24 to 128 pixels. The decoding runs in a worker. Most of the work was finding seams that already existed, plus one test script that wrote six typeless files.</summary>
     <link rel="related" href="Paseo workspace 25nhaapq, juvenile-buffalo" title="Session"/>
     <content type="text/markdown" src="2026-11-12-filer-thumbnails.md"/>
+  </entry>
+  <entry>
+    <title>Atlas learns to give directions</title>
+    <id>2026-11-12-atlas-learns-to-give-directions</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-12-atlas-learns-to-give-directions.md"/>
+    <published>2026-11-12T12:24:14Z</published>
+    <updated>2026-11-12T12:24:14Z</updated>
+    <category term="atlas"/>
+    <category term="routing"/>
+    <category term="natural-earth"/>
+    <category term="tiger"/>
+    <category term="dock-layout"/>
+    <category term="performance"/>
+    <category term="styled-text"/>
+    <summary>A question about six pixels of toolbar padding became a road-atlas redesign: dock panels, typed stops, a turn-by-turn itinerary beside a motor-club strip map, real highway shields in the text, and a router that had to learn that Natural Earth doesn&#39;t join roads where they cross. Along the way: two data claims I made from memory were wrong, and the &quot;very slow&quot; render turned out to live in a worker the profile never looked at.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-12-atlas-learns-to-give-directions.md"/>
   </entry>
   <entry>
     <title>libghostty-vt 1.0, and the enum that moved by one</title>

@@ -118,6 +118,23 @@ describe("designer metadata", () => {
     expect(derived("Input")).toEqual(["ariaLabel"]);
   });
 
+  test("a placed container's flow rows and a text row's format are declarations", () => {
+    const flowing = DESIGNER_CONTROLS.filter((c) => c.flowBy).map((c) => [c.widget, c.flowBy]);
+    expect(flowing).toEqual([
+      ["Box", { direction: "flow", columns: "gridColumns", rowSizes: "gridRowSizes" }],
+    ]);
+    const formatted = DESIGNER_CONTROLS.flatMap((c) =>
+      c.rows.flatMap((r) => (r.format ? [`${c.widget}.${r.key}:${r.format}`] : [])),
+    ).sort();
+    expect(formatted).toEqual([
+      "Box.gridRowSizes:tracks",
+      "Button.iconName:icon",
+      "ColorPicker.iconName:icon",
+      "Icon.iconName:icon",
+      "StatusToggle.iconName:icon",
+    ]);
+  });
+
   // A tray kind (Timer) is made at run time from its rows, not built here.
   for (const control of DESIGNER_CONTROLS.filter((c) => !c.tray))
     test(`${control.widget}: builds, and every row round-trips its default`, () => {

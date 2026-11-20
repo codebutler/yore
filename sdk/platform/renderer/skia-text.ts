@@ -336,6 +336,11 @@ export class SkiaText {
             if (value !== undefined)
               colors[JSON.stringify(value)] = Array.from(styledPaint.color(value));
         }
+        for (const range of styled.state.ranges)
+          if (range.badge?.labelColor)
+            colors[JSON.stringify(range.badge.labelColor)] = Array.from(
+              styledPaint.color(range.badge.labelColor),
+            );
       }
       this.#tiles.draw(
         canvas,
@@ -598,8 +603,13 @@ export class SkiaText {
       tiles = this.#tiles;
     if (!raster || !tiles) throw new Error("Text raster worker is not initialized");
     const colors: Record<string, readonly number[]> = {};
-    for (const { format } of styled?.state.ranges ?? [])
-      for (const value of [format.foreground, format.background, format.decorationColor])
+    for (const { format, badge } of styled?.state.ranges ?? [])
+      for (const value of [
+        format.foreground,
+        format.background,
+        format.decorationColor,
+        badge?.labelColor,
+      ])
         if (value !== undefined && paint)
           colors[JSON.stringify(value)] = Array.from(paint.color(value));
     const input: RasterParagraphInput = {

@@ -28,7 +28,7 @@ forms:
       // Run the library on its own: it lists what Contacts knows.
       class Try is Form {
         formLoad(e as FormLoadEvent) {
-          cards.options = Contacts.all.map {|c| Contacts.card(c) }.toList
+          cards.items(Contacts.all.map {|c| Contacts.card(c) }.toList)
         }
       }
 modules:

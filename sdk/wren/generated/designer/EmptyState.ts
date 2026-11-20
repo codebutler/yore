@@ -345,4 +345,5 @@ export const EmptyStateDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  placed: [["overflow", "hidden"], ["preWrap"], ["lineHeight", 1.2]],
 };

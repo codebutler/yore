@@ -52,10 +52,8 @@ import {
   markDocumentEdited,
   noteDocumentParticipants,
   restoreDrafts,
-  setDocumentHistory,
-  setDocumentRevert,
 } from "../system/documents.ts";
-import { setDocumentWindowConfig } from "../system/documents/internal/document-window-config.ts";
+import { installKindWindow } from "./documents/internal/install.ts";
 import { alertDialog } from "../system/dialog.ts";
 import { answersAsk, askProgram, type Program } from "../system/program/internal/program.ts";
 import { host as hostSession, join as joinSession } from "../net/yorelink.ts";
@@ -130,11 +128,7 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
       if (edited) await files.moveToTrash(path);
       else await files.remove(path);
     },
-    install(win, doc) {
-      setDocumentWindowConfig(win, { cfg: doc.cfg, file: doc.inode });
-      setDocumentHistory(win, doc.history);
-      setDocumentRevert(win, doc.revert);
-    },
+    install: installKindWindow,
     instanceKey: (win) => {
       const key = windowSystem(win).instanceKey();
       return key === null ? null : String(key);
@@ -165,9 +159,9 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     askExport: (format, value: JsonValue) => askProgram(program, "export", format, value),
     pdf: (text) => pdfFromText(text),
     // Told to the user while the program runs: the alert goes with it.
-    report: (message, win) =>
+    report: (message, win, title) =>
       void alertDialog(message, {
-        title: spec.label,
+        title: title ?? spec.label,
         signal,
         ...(win ? { parent: win } : {}),
       }).catch(() => {}),

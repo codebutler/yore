@@ -44,8 +44,18 @@ export interface DrawingSurfaceEvents {
   committed(): void;
   picture(value: DrawingPicture): void;
   /** The thread finished a piece of work (an event handler ran): a frame
-   *  the canvas asked for is done, drawn or not. */
-  idle(): void;
+   *  the canvas asked for is done, drawn or not. A thread that times its
+   *  frames says how long this one took. */
+  idle(timing?: DrawingFrameTiming): void;
+}
+
+/** A drawing thread's own timing of one frame (painter-worker-runtime.ts):
+ *  the program's messages handled since its previous frame, the handlers,
+ *  and the surface flush (which submits GPU work and does not wait for it). */
+export interface DrawingFrameTiming {
+  readonly messageMs: number;
+  readonly runMs: number;
+  readonly flushMs: number;
 }
 
 /** A frame the canvas asks a thread that runs its own handlers for. */

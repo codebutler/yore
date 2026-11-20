@@ -26,10 +26,12 @@ export const Menu = defineClass("Menu", {
     text: prop(t.text, "Sets what the item shows.", {
       wren: { get: "return this.getText()", set: "this.text(value)" },
       bind: "bindText",
+      reads: t.string,
     }),
     checked: prop(t.bool, "Shows or clears the item's check mark.", {
       wren: { get: "return this.isChecked()", set: "this.checked(value)" },
       bind: "bindChecked",
+      reads: t.bool,
     }),
     indicator: prop(
       t.optional(t.enum(["check", "radio"])),
@@ -42,11 +44,16 @@ export const Menu = defineClass("Menu", {
     enabled: prop(t.bool, "Lets the item be picked, or greys it out.", {
       wren: { get: "return this.isEnabled()", set: "this.enabled(value)" },
       bind: "bindEnabled",
+      reads: t.bool,
     }),
     visible: prop(
       t.bool,
       "Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.",
-      { wren: { get: "return this.isVisible()", set: "this.visible(value)" }, bind: "bindVisible" },
+      {
+        wren: { get: "return this.isVisible()", set: "this.visible(value)" },
+        bind: "bindVisible",
+        reads: t.bool,
+      },
     ),
     icon: prop(
       t.optional(t.string),
@@ -66,16 +73,20 @@ export const Menu = defineClass("Menu", {
     keepOpen: prop(
       t.bool,
       "Keeps the menu open when the item is picked (a setting to try in place).",
-      { wren: { get: "return this.isKeepOpen()", set: "this.keepOpen(value)" } },
+      { wren: { get: "return this.isKeepOpen()", set: "this.keepOpen(value)" }, reads: t.bool },
     ),
     header: prop(t.bool, "Makes the item a caption heading the items under it (not pickable).", {
       wren: { get: "return this.isHeader()", set: "this.header(value)" },
+      reads: t.bool,
       docs: '```wren\nimport "gui/toolkit" for Menu\nvar m = Menu.new().add(Menu.new("Appearance").header()).add(Menu.new("Light"))\nSystem.print(m.items()[0].isHeader()) //> true\n```',
     }),
     inCommandPalette: prop(
       t.bool,
       "Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).",
-      { wren: { get: "return this.isInCommandPalette()", set: "this.inCommandPalette(value)" } },
+      {
+        wren: { get: "return this.isInCommandPalette()", set: "this.inCommandPalette(value)" },
+        reads: t.bool,
+      },
     ),
     shortcutHint: prop(
       t.optional(t.string),
@@ -84,11 +95,12 @@ export const Menu = defineClass("Menu", {
     ),
     tag: prop(t.any, "Keeps any value with the item (a file's path on a Recent item).", {
       wren: { get: "return this.getTag()", set: "this.tag(value)" },
+      reads: t.any,
     }),
     separator: prop(
       t.bool,
       "Makes the item a separator line (it has no text, check mark or items).",
-      { wren: { get: "return this.isSeparator()", set: "this.separator(value)" } },
+      { wren: { get: "return this.isSeparator()", set: "this.separator(value)" }, reads: t.bool },
     ),
   },
   methods: {

@@ -52,6 +52,8 @@ export interface ShpYearSpec {
   /** Whether EDGES carries TNIDF/TNIDT. */
   tnid: boolean;
   fields: ShpFields;
+  /** The county holding Haddam, the fixture town (ruling 12): its EDGES file is the Census oracle's first sample. */
+  haddam: string;
   /** The shipped Douglas-Peucker tolerance (ruling 11); 4 until measured. */
   dpMeters: number;
   released: string | null;
@@ -78,6 +80,7 @@ export const SHP_YEARS: Partial<Record<ShpYear, ShpYearSpec>> = {
       cousub: { state: "STATEFP10", county: "COUNTYFP10", code: "COUSUBFP10", name: "NAME10" },
       county: { state: "STATEFP10", county: "COUNTYFP10", name: "NAME10" },
     },
+    haddam: "09007",
     dpMeters: 4,
     released: null,
   },
@@ -101,6 +104,7 @@ export const SHP_YEARS: Partial<Record<ShpYear, ShpYearSpec>> = {
       cousub: { state: "STATEFP", county: "COUNTYFP", code: "COUSUBFP", name: "NAME" },
       county: { state: "STATEFP", county: "COUNTYFP", name: "NAME" },
     },
+    haddam: "09007",
     dpMeters: 4,
     released: null,
   },

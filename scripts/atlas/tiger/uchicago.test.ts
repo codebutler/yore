@@ -71,6 +71,26 @@ describe("the UChicago listing", () => {
     expect(parseListing(listingOf(LISTING_CAP - 1), "tiger/x/")).toHaveLength(LISTING_CAP - 1);
   });
 
+  test("a shapefile layer listed past the cap (a per-state prefix) is refused, never cut short", async () => {
+    // A whole flat layer directory holds ~3,234 files; even a state's prefix
+    // that came back at exactly the cap would be missing counties.
+    const prefix = "TIGER2010/EDGES/tl_2010_48";
+    const json = JSON.stringify({
+      files: Array.from({ length: LISTING_CAP }, (_, i) => ({
+        type: "file",
+        path: `tiger/${prefix}${String(i).padStart(3, "0")}_edges.zip`,
+      })),
+    });
+    expect(() => parseListing(json, `tiger/${prefix}`)).toThrow(/may be truncated/);
+    const msg = await rejectionOf(listPrefix(prefix, () => Promise.resolve(json), { tries: 3 }));
+    expect(msg).toMatch(/^listing of tiger\/TIGER2010\/EDGES\/tl_2010_48 may be truncated/);
+    // A prefix is not a directory: names are the rest of each path.
+    const one = JSON.stringify({
+      files: [{ type: "file", path: `tiger/${prefix}001_edges.zip` }],
+    });
+    expect(parseListing(one, `tiger/${prefix}`)[0]?.name).toBe("001_edges.zip");
+  });
+
   test("anything but a listing of that prefix is refused", () => {
     expect(() => parseListing("<!DOCTYPE html><title>Just a moment…</title>", "tiger/x/")).toThrow(
       /not JSON/,

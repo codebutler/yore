@@ -129,7 +129,7 @@ import {
   setStageClock,
   sha256File,
 } from "./tiger/archive.mjs";
-import { isSourceYear, namArchive, oracleRefusal, sourceFromArgs } from "./tiger/sources.ts";
+import { isRtYear, namArchive, oracleRefusal, sourceFromArgs } from "./tiger/sources.ts";
 
 // Counties in flight, and concurrent connections to the Census archive (it
 // throttles a single IP on sustained volume).
@@ -314,7 +314,8 @@ async function main() {
     process.exit(2);
   }
   const format = arg("--format", "street");
-  if (!isSourceYear(year) || !statesArg || (format !== "street" && format !== "pmtiles")) {
+  // Shapefile years (2010, 2020) mirror but do not build yet.
+  if (!isRtYear(year) || !statesArg || (format !== "street" && format !== "pmtiles")) {
     console.error(
       "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|1999|2000|2002|2003|2005|2006 --states <fips,fips|all> [--format street|pmtiles] [--source census|uchicago|dir:<path> | --mirror <root>] [--out <path>] [--max-zoom 14 (pmtiles)] [--keep-work] [--cache <dir>] [--work <dir>]",
     );

@@ -53,13 +53,13 @@ import {
   type RT1,
 } from "./reader.ts";
 import {
-  isSourceYear,
+  isRtYear,
   manifestCountyPaths,
   manifestEntry,
   manifestKey,
   mirrorKey,
   parseManifest,
-  type SourceYear,
+  type RtYear,
 } from "./sources.ts";
 import { ALL_STATES, stateAbbr } from "./states.ts";
 
@@ -138,7 +138,7 @@ interface Counts {
 function surveyFile(
   text: string,
   type: RecordType,
-  year: SourceYear,
+  year: RtYear,
   file: string,
   where: { state: string; county: string },
   fail: (f: Failure) => void,
@@ -180,7 +180,7 @@ function surveyFile(
 }
 
 async function surveyCounty(
-  year: SourceYear,
+  year: RtYear,
   mirror: string,
   path: string,
   st: string,
@@ -266,7 +266,7 @@ async function surveyCounty(
 }
 
 const manifests = new Map<string, ReturnType<typeof parseManifest>>();
-function parseManifestCached(mirror: string, year: SourceYear): ReturnType<typeof parseManifest> {
+function parseManifestCached(mirror: string, year: RtYear): ReturnType<typeof parseManifest> {
   const k = `${mirror}:${String(year)}`;
   let m = manifests.get(k);
   if (!m) {
@@ -487,7 +487,7 @@ export interface ClassSummary {
 }
 
 export interface SurveySummary {
-  year: SourceYear;
+  year: RtYear;
   mirror: string;
   states: string[];
   counts: Counts;
@@ -506,7 +506,7 @@ async function main(): Promise<void> {
   const year = Number(arg("--year"));
   const mirror = arg("--mirror");
   const out = arg("--out");
-  if (!isSourceYear(year) || !mirror || !out) {
+  if (!isRtYear(year) || !mirror || !out) {
     console.error(
       "usage: bun scripts/atlas/tiger/survey.ts --year <y> --mirror <root> --out <file.json> [--states <fips,…|all>] [--pool 4]",
     );

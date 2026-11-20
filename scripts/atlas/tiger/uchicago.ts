@@ -11,7 +11,10 @@
 // `tiger/TIGER1999/CT/`) and loose files, not the keys under them, and no
 // entry carries a size. It returns at most `LISTING_CAP` entries and has no
 // pagination, so a listing of exactly that many is refused as possibly
-// truncated (a state directory holds at most ~260). The files themselves
+// truncated (a state directory holds at most ~260; a shapefile year's flat
+// layer directory holds ~3,234 files, so it is listed by per-state prefixes,
+// shp-paths.ts, and a prefix is not a directory: the answer's names are the
+// rest of each path after the prefix). The files themselves
 // come from `UCHICAGO_FILES` + the Census path. r2.dev rate-limits: past a
 // few parallel requests it answers with a 17-byte body, which is retried
 // with backoff; an HTML page where a ZIP was expected fails the fetch.
@@ -227,7 +230,11 @@ export async function censusOracle(m: SourceManifest, o: OracleOptions): Promise
   const base = o.baseMs ?? 30000;
   const sleep = o.sleep ?? defaultSleep;
   const byPath = new Map(m.files.map((f) => [f.path, f]));
-  const sample = oracleSample(m.files.filter((f) => f.source === "uchicago").map((f) => f.path));
+  const sample = oracleSample(
+    m.files.filter((f) => f.source === "uchicago").map((f) => f.path),
+    10,
+    m.year,
+  );
   const set = new Map<string, ManifestFile>();
   const unchecked: string[] = [];
   let differs: OracleResult["differs"] = null;

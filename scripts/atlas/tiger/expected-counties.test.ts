@@ -8,13 +8,22 @@ import {
   COUNTY_CHANGES,
   archiveGap,
   checkStateCounties,
+  countyChanges,
   expectedCounties,
 } from "./expected-counties.ts";
-import { RELEASE_ROOT, mergeManifest, type ManifestFile, type SourceYear } from "./sources.ts";
+import {
+  RELEASE_ROOT,
+  isRtYear,
+  isSourceYear,
+  mergeManifest,
+  type ManifestFile,
+  type SourceYear,
+} from "./sources.ts";
 import { ALL_STATES } from "./states.ts";
 
 const CT = ["09001", "09003", "09005", "09007", "09009", "09011", "09013", "09015"];
-const YEARS = Object.keys(RELEASE_ROOT).map(Number) as SourceYear[];
+const ALL_YEARS = Object.keys(RELEASE_ROOT).map(Number).filter(isSourceYear);
+const YEARS = ALL_YEARS.filter(isRtYear);
 
 describe("expectedCounties", () => {
   test("every state of every release has counties, 3,141 in all for 1992 and 2000–2006", () => {
@@ -40,12 +49,32 @@ describe("expectedCounties", () => {
     expect(expectedCounties(1992, "12")).toContain("12025");
     expect(expectedCounties(1992, "12")).not.toContain("12086");
     expect(expectedCounties(2006, "09")).toEqual(CT);
-    for (const y of YEARS)
-      for (const ch of COUNTY_CHANGES[y]) {
+    for (const y of ALL_YEARS)
+      for (const ch of countyChanges(y)) {
         expect(ch.why.length).toBeGreaterThan(0);
         const has = expectedCounties(y, ch.county.slice(0, 2)).includes(ch.county);
         expect(has).toBe(ch.change === "add");
       }
+  });
+
+  test("2010 and 2020: Alaska's new census areas, and 3,143 counties", () => {
+    const ak2010 = expectedCounties(2010, "02");
+    for (const c of ["02105", "02195", "02198", "02230", "02275"]) expect(ak2010).toContain(c);
+    for (const c of ["02201", "02232", "02280"]) expect(ak2010).not.toContain(c);
+    const has2020 = (c: string) => expectedCounties(2020, c.slice(0, 2)).includes(c);
+    for (const c of ["46113", "51515", "02270", "02261"]) expect(has2020(c)).toBe(false);
+    for (const c of ["46102", "02158", "02063", "02066"]) expect(has2020(c)).toBe(true);
+    for (const y of [2010, 2020] as const) {
+      let n = 0;
+      for (const st of ALL_STATES) n += expectedCounties(y, st).length;
+      expect(n).toBe(3143);
+    }
+    expect(expectedCounties(2010, "09")).toEqual(CT);
+  });
+
+  test("a year with no row has no counties", () => {
+    expect(COUNTY_CHANGES[2011]).toBeUndefined();
+    expect(() => countyChanges(2011)).toThrow(/2011 has no county table row/);
   });
 
   test("1999 Nebraska expects every county (its archive gap is not a change)", () => {

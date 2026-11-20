@@ -1,0 +1,390 @@
+{
+  "TIGER2010/EDGES/tl_2010_09": {
+    "files": [
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/EDGES/tl_2010_09001_edges.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/EDGES/tl_2010_09003_edges.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/EDGES/tl_2010_09005_edges.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/EDGES/tl_2010_09007_edges.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/EDGES/tl_2010_09009_edges.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/EDGES/tl_2010_09011_edges.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/EDGES/tl_2010_09013_edges.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/EDGES/tl_2010_09015_edges.zip"
+      }
+    ]
+  },
+  "TIGER2010/FEATNAMES/tl_2010_09": {
+    "files": [
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FEATNAMES/tl_2010_09001_featnames.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FEATNAMES/tl_2010_09003_featnames.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FEATNAMES/tl_2010_09005_featnames.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FEATNAMES/tl_2010_09007_featnames.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FEATNAMES/tl_2010_09009_featnames.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FEATNAMES/tl_2010_09011_featnames.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FEATNAMES/tl_2010_09013_featnames.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FEATNAMES/tl_2010_09015_featnames.zip"
+      }
+    ]
+  },
+  "TIGER2010/ADDR/tl_2010_09": {
+    "files": [
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/ADDR/tl_2010_09001_addr.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/ADDR/tl_2010_09003_addr.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/ADDR/tl_2010_09005_addr.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/ADDR/tl_2010_09007_addr.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/ADDR/tl_2010_09009_addr.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/ADDR/tl_2010_09011_addr.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/ADDR/tl_2010_09013_addr.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/ADDR/tl_2010_09015_addr.zip"
+      }
+    ]
+  },
+  "TIGER2010/PLACE/2010/tl_2010_09": {
+    "files": [
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/PLACE/2010/tl_2010_09_place10.zip"
+      }
+    ]
+  },
+  "TIGER2010/COUSUB/2010/tl_2010_09": {
+    "files": [
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUSUB/2010/tl_2010_09001_cousub10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUSUB/2010/tl_2010_09003_cousub10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUSUB/2010/tl_2010_09005_cousub10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUSUB/2010/tl_2010_09007_cousub10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUSUB/2010/tl_2010_09009_cousub10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUSUB/2010/tl_2010_09011_cousub10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUSUB/2010/tl_2010_09013_cousub10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUSUB/2010/tl_2010_09015_cousub10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUSUB/2010/tl_2010_09_cousub10.zip"
+      }
+    ]
+  },
+  "TIGER2010/COUNTY/2010/": {
+    "files": [
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_01_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_02_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_04_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_05_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_06_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_08_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_09_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_10_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_11_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_12_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_13_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_15_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_16_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_17_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_18_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_19_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_20_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_21_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_22_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_23_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_24_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_25_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_26_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_27_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_28_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_29_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_30_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_31_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_32_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_33_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_34_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_35_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_36_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_37_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_38_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_39_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_40_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_41_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_42_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_44_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_45_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_46_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_47_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_48_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_49_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_50_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_51_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_53_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_54_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_55_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_56_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_60_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_66_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_69_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_72_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_78_county10.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/COUNTY/2010/tl_2010_us_county10.zip"
+      }
+    ]
+  }
+}

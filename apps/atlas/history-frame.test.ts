@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { historyFrame, type HistoryFrameInput } from "./history-frame.ts";
-import { linesForYear, type HistoryView } from "./history-source.ts";
+import type { HistoryView } from "./history-source.ts";
 import { openHistoryDrawer } from "./history-worker.ts";
 import {
   HISTORY_LAYERS,
   historyPlan,
+  historyState,
   type HistoryLayer,
   type HistoryLines,
 } from "./history/format.ts";
@@ -146,18 +147,40 @@ describe("historyFrame", () => {
 });
 
 describe("historyFrame filters and projects in one walk", () => {
-  // The path it replaced: history-source.ts `linesForYear`, then each kept
-  // line projected (building Interstates into the dashed step).
+  /**
+   * The year filter as the map applied it before historyFrame (the oracle):
+   * per batch, the point ranges of its open lines, then of its building ones.
+   */
+  function linesForYear(v: HistoryView, year: number) {
+    const out: {
+      layer: HistoryLayer;
+      state: "open" | "building";
+      b: HistoryLines;
+      ranges: [number, number][];
+    }[] = [];
+    for (const b of v.lines)
+      for (const state of ["open", "building"] as const) {
+        const ranges: [number, number][] = [];
+        for (let k = 0; k + 1 < b.starts.length; k++)
+          if (
+            historyState(atIndex(b.from, k), atIndex(b.until, k), atIndex(b.building, k), year) ===
+            state
+          )
+            ranges.push([atIndex(b.starts, k), atIndex(b.starts, k + 1)]);
+        if (ranges.length) out.push({ layer: b.layer, state, b, ranges });
+      }
+    return out;
+  }
+  // The path it replaced: that filter, then each kept line projected
+  // (building Interstates into the dashed step).
   function reference(i: HistoryFrameInput & { view: HistoryView; year: number }) {
     const shown = new Set<HistoryLayer>(historyPlan(i.z, i.on).layers);
     const out: Record<string, number[][]> = {};
-    for (const b of linesForYear(i.view, i.year)) {
-      if (!shown.has(b.layer)) continue;
-      const key = b.layer === "interstate" && b.state === "building" ? "building" : b.layer;
+    for (const { layer, state, b, ranges } of linesForYear(i.view, i.year)) {
+      if (!shown.has(layer)) continue;
+      const key = layer === "interstate" && state === "building" ? "building" : layer;
       const into = (out[key] ??= []);
-      for (let k = 0; k + 1 < b.starts.length; k++) {
-        const a = atIndex(b.starts, k);
-        const z = atIndex(b.starts, k + 1);
+      for (const [a, z] of ranges) {
         if (z - a < 2) continue;
         const line: number[] = [];
         for (let p = a; p < z; p++) {
@@ -185,7 +208,7 @@ describe("historyFrame filters and projects in one walk", () => {
     return out;
   }
 
-  test("the same lines, in the same order, as linesForYear then project, every year 1790–1993 of the CT disc", async () => {
+  test("the same lines, in the same order, as the year filter then project, every year 1790–1993 of the CT disc", async () => {
     const { isoReader } = await import("../../scripts/atlas/tiger/iso-files.ts");
     const file = await isoReader(
       new Uint8Array(readFileSync("test-fixtures/atlas-history-ct.iso")),
@@ -220,7 +243,7 @@ describe("historyFrame filters and projects in one walk", () => {
         expect(drawn(f)).toEqual(want);
         const kept = linesForYear(v, year)
           .filter((b) => plan.layers.includes(b.layer))
-          .reduce((s, b) => s + b.starts.length - 1, 0);
+          .reduce((s, b) => s + b.ranges.length, 0);
         expect(f.counts.linesDrawn).toBe(kept);
       }
     }

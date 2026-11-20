@@ -3,8 +3,7 @@
 // (data-source.ts `openOverlaySource`). `view` is the worker's last answer:
 // lines with their years, and former places. The year is not the worker's:
 // history-frame.ts filters the view for a year as it projects it, so
-// scrubbing the timeline posts nothing. `linesForYear` is that filter as
-// copied batches, the form its tests and history-frame.test.ts check against.
+// scrubbing the timeline posts nothing.
 //
 // `refresh` asks for the screen box grown by the engine's build margin,
 // snapped outward to 1/8 of the screen at the integer zoom, with the layers
@@ -25,13 +24,11 @@
 //
 // Lifetime: map-canvas.ts disposes the source when no map shows it. DOM-free.
 
-import { atIndex } from "./must.ts";
 import { MAX_RESPAWNS, type StreetSourceOptions, type StreetWorkerLike } from "./street-source.ts";
 import { zoomFor } from "./street-draw.ts";
 import {
   HISTORY_LAYERS,
   historyPlan,
-  historyState,
   type HistoryLayer,
   type HistoryLines,
 } from "./history/format.ts";
@@ -40,14 +37,6 @@ import type { HistoryFiles, HistoryViewStats, PlacePoint } from "./history-worke
 export interface HistoryView {
   lines: readonly HistoryLines[];
   places: readonly { lon: number; lat: number; name: string }[];
-}
-
-/** One layer's lines in one state for a year: line i is points starts[i] .. starts[i + 1]. */
-export interface YearLines {
-  layer: HistoryLayer;
-  state: "open" | "building";
-  coords: Int32Array;
-  starts: Uint32Array;
 }
 
 const EMPTY: HistoryView = Object.freeze({ lines: [], places: [] });
@@ -387,63 +376,4 @@ export async function openHistorySource(
   const src = new HistorySource(files, spawn, options);
   await src.start();
   return src;
-}
-
-/** The year filter: the lines of `v` drawn in `year`, by layer and state, as copied batches. Pure. */
-export function linesForYear(v: HistoryView, year: number): YearLines[] {
-  const out: YearLines[] = [];
-  for (const b of v.lines) {
-    const n = b.starts.length - 1;
-    // Pass 1: each line's state, and the open/building totals.
-    const states = new Uint8Array(n);
-    let openLines = 0;
-    let openPts = 0;
-    let buildLines = 0;
-    let buildPts = 0;
-    for (let i = 0; i < n; i++) {
-      const st = historyState(
-        atIndex(b.from, i),
-        atIndex(b.until, i),
-        atIndex(b.building, i),
-        year,
-      );
-      const pts = atIndex(b.starts, i + 1) - atIndex(b.starts, i);
-      if (st === "open") {
-        states[i] = 1;
-        openLines++;
-        openPts += pts;
-      } else if (st === "building") {
-        states[i] = 2;
-        buildLines++;
-        buildPts += pts;
-      }
-    }
-    if (openLines === n) {
-      // Every line open: the batch as it is.
-      if (n > 0) out.push({ layer: b.layer, state: "open", coords: b.coords, starts: b.starts });
-      continue;
-    }
-    // Pass 2: copy each state's lines.
-    for (const [code, state, lines, pts] of [
-      [1, "open", openLines, openPts],
-      [2, "building", buildLines, buildPts],
-    ] as const) {
-      if (lines === 0) continue;
-      const coords = new Int32Array(2 * pts);
-      const starts = new Uint32Array(lines + 1);
-      let j = 0;
-      let at = 0;
-      for (let i = 0; i < n; i++) {
-        if (states[i] !== code) continue;
-        const a = atIndex(b.starts, i);
-        const z = atIndex(b.starts, i + 1);
-        starts[j++] = at / 2;
-        coords.set(b.coords.subarray(2 * a, 2 * z), at);
-        at += 2 * (z - a);
-      }
-      starts[j] = at / 2;
-      out.push({ layer: b.layer, state, coords, starts });
-    }
-  }
-  return out;
 }

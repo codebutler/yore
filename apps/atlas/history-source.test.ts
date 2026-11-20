@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { atIndex, must } from "./must.ts";
-import { linesForYear, openHistorySource, type HistoryView } from "./history-source.ts";
+import { openHistorySource, type HistoryView } from "./history-source.ts";
+import { historyFrame } from "./history-frame.ts";
 import { MAX_RESPAWNS, type StreetWorkerLike } from "./street-source.ts";
-import { HISTORY_LAYERS, NEVER, type HistoryLayer, type HistoryLines } from "./history/format.ts";
+import { HISTORY_LAYERS, type HistoryLayer, type HistoryLines } from "./history/format.ts";
 import { openHistoryDrawer, simplifyLines } from "./history-worker.ts";
 
 interface Posted {
@@ -87,8 +88,10 @@ describe("HistorySource", () => {
     const v = must(w.views()[0]);
     w.emit(answer(must(v.seq), [batch("rail", [[1840, null, null]])]));
     const posted = w.posted.length;
-    linesForYear(src.view, 1850);
-    linesForYear(src.view, 1851);
+    const on = new Set<HistoryLayer | "places">(HISTORY_LAYERS);
+    const project = (lon: number, lat: number): [number, number] => [lon, lat];
+    for (const year of [1850, 1851])
+      expect(historyFrame({ view: src.view, year, on, project, z: 9 }).counts.linesDrawn).toBe(1);
     expect(w.posted.length).toBe(posted);
   });
 
@@ -293,51 +296,6 @@ describe("HistorySource", () => {
   });
 });
 
-describe("linesForYear", () => {
-  const view = (lines: HistoryLines[]): HistoryView => ({ lines, places: [] });
-
-  test("a canal 1828–1848 draws in 1847, not in 1848", () => {
-    const v = view([batch("canal", [[1828, 1848, null]])]);
-    expect(linesForYear(v, 1847).map((b) => b.state)).toEqual(["open"]);
-    expect(linesForYear(v, 1848)).toEqual([]);
-    expect(linesForYear(v, 1827)).toEqual([]);
-  });
-
-  test("an Interstate { 1965, b 1961 } is building in 1962 and open in 1965", () => {
-    const v = view([batch("interstate", [[1965, null, 1961]])]);
-    expect(linesForYear(v, 1962).map((b) => b.state)).toEqual(["building"]);
-    expect(linesForYear(v, 1965).map((b) => b.state)).toEqual(["open"]);
-    expect(linesForYear(v, 1960)).toEqual([]);
-  });
-
-  test("a batch splits by state, keeping each line's points", () => {
-    const v = view([
-      batch("interstate", [
-        [1965, null, 1961],
-        [1950, null, null],
-        [NEVER, 1975, 1970],
-        [null, null, null],
-      ]),
-    ]);
-    const out = linesForYear(v, 1972);
-    const open = must(out.find((b) => b.state === "open"));
-    const building = must(out.find((b) => b.state === "building"));
-    expect(Array.from(open.starts)).toEqual([0, 2, 4, 6]);
-    expect(Array.from(building.starts)).toEqual([0, 2]);
-    expect(atIndex(building.coords, 0)).toBe(-72_000_002);
-    expect(linesForYear(v, 1976).find((b) => b.state === "building")).toBeUndefined();
-  });
-
-  test("every line open returns the batch itself", () => {
-    const b = batch("rail", [
-      [1840, null, null],
-      [null, null, null],
-    ]);
-    const out = linesForYear(view([b]), 1900);
-    expect(atIndex(out, 0).coords).toBe(b.coords);
-  });
-});
-
 describe("history worker", () => {
   test("simplifyLines keeps each line's ends and years", () => {
     const coords = Int32Array.from([0, 0, 1, 1, 2, 0, 3, 1, 100, 0]);
@@ -379,10 +337,9 @@ describe("history worker", () => {
     expect(a.places.length).toBeGreaterThan(0);
     // Rail drawn in 1850 differs from rail drawn in 1900.
     const v: HistoryView = { lines: a.lines, places: a.places };
+    const rail = new Set<HistoryLayer | "places">(["rail"]);
     const count = (year: number) =>
-      linesForYear(v, year)
-        .filter((b) => b.layer === "rail")
-        .reduce((n, b) => n + b.starts.length - 1, 0);
+      historyFrame({ view: v, year, on: rail, project: (x, y) => [x, y], z: 9 }).counts.linesDrawn;
     expect(count(1850)).toBeLessThan(count(1900));
     // A superseded view is abandoned unanswered.
     expect(await drawer.view(box, 9, ["rail"], false, () => false)).toBeNull();

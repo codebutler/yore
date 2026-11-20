@@ -78,11 +78,10 @@ export function historyFrame(i: HistoryFrameInput): HistoryFrame {
   // zoom, or switched off, draws nothing at once, before the next answer.
   const plan = historyPlan(i.z, i.on);
   const shown = new Set<HistoryLayer>(plan.layers);
-  // The year filter and the projection in one walk over each batch (the
-  // lines history-source.ts `linesForYear` keeps, in its order: a batch's
-  // open lines, then its building ones), with no copy of the kept lines: a
-  // scrub rebuilds this every year change, and at national zoom the view
-  // holds ~100,000 lines (Task 12's measurement).
+  // The year filter and the projection in one walk over each batch (a
+  // batch's open lines, then its building ones), with no copy of the kept
+  // lines: a scrub rebuilds this every year change, and at national zoom the
+  // view holds ~50,000 lines.
   const year = i.year;
   for (const b of i.view.lines) {
     if (!shown.has(b.layer)) continue;

@@ -351,20 +351,38 @@ builds read the mirror:
   each part's bytes, stats totals, peak RSS). The committed CT fixtures are
   statewide builds: `test-fixtures/atlas-1992-ct.iso` (pmtiles,
   `--max-zoom 12`) and `test-fixtures/atlas-1992-ct-street.iso`.
-- **TIGER build memory (the lima runner's 4,500 MiB cap).** A national 2006
-  **pmtiles** build fits (the street build has not run nationally yet; Phase 4
-  measures it, and the CA 2006 street build's county pass peaked at 2.94 GB): measured 2026-11-17 in `docker run --platform linux/arm64
-  --memory=4500m --memory-swap=4500m` (Ubuntu noble + Bun 1.4.2 + the pinned
-  tippecanoe, `ATLAS_POOL` default 6, from the source mirror; M1 Pro host)
-  — exit 0 in 3,164 s, the cgroup's `anon` peak **3,639 MiB** (sampled every
-  2 s; Bun's own peak RSS 3,637 MB, at the graph build), no OOM kill. The
-  cgroup did hit `memory.max` (page cache: tippecanoe's mmapped temp files,
-  which `childPeakRssMb` 3,838 MB counts as RSS), and that is reclaimable.
-  Before the address shards streamed their entries
-  (`AddressShardBuilder`, `forEachLine` in `disc.ts`) the same build was
-  OOM-killed on California's 508 MB address NDJSON. 1992 (3× the graph
-  edges) was not re-measured in the container; measure the cgroup's `anon`
-  (`/sys/fs/cgroup/memory.stat`), not Bun's RSS, when a stage grows.
+- **TIGER build memory (the lima runner's 4,500 MiB cap).** National
+  **street** builds fit, every year measured: 2026-11-20 in `docker run
+  --platform linux/arm64 --memory=4500m --memory-swap=4500m` (Debian trixie +
+  Bun 1.4.2 + xorriso 1.5.6, `ATLAS_POOL` default 6, `--source uchicago`
+  from a `--cache`; M1 Pro host), the cgroup's `anon` peak (sampled every
+  2 s) was **2,889 MiB for 1992, 2,322 for 2000, 2,599 for 2006** (kernel
+  peak RSS 3,124 / 2,538 / 2,622 MiB), no OOM kill, each ISO byte-identical
+  to the one built before the fix. Single runs; expect a few hundred MiB of
+  noise between runs of the same code. Before it,
+  unlimited, the same builds peaked at 9,166 / 3,904 / 4,801 MiB: all in
+  `buildGraphFrom`, which kept a string key and an array per node and an
+  object and a `Uint8Array` per walk over 8.7M graph chains (1992). It is
+  typed arrays now (nodes are the chain ends sorted by (lon, lat, layer),
+  lines measured in one pass and written in a second), the `GraphSpool`'s
+  columns grow in blocks and go when the graph is built, and the graph
+  steps collect garbage between them. What remains is spread out: the
+  county pass ~2.2–2.6 GB (six counties in flight at once), street pass 2
+  ~2.6–2.7 GB, the graph ~2.0–3.1 GB, address shards ≤ 2 GB. **Measure in the container, not on macOS:** Bun on macOS never
+  hands freed pages back (they stay resident or are compressed), so its RSS
+  is a high-water mark of garbage (the 1992 build read 7.5 GB RSS and a
+  13.6 GB footprint) while Linux returns them within a second or two.
+  `ATLAS_MEM_DEBUG=1` (`scripts/atlas/tiger/mem-debug.ts`) prints an
+  `[atlas-mem]` line per stage with RSS, the kernel's peak, the cgroup's
+  `anon`, heap and typed-array memory, and each stage's worst county or
+  bucket; `=2` adds the most numerous object types. A national 2006
+  **pmtiles** build measured 3,639 MiB `anon` on 2026-11-17 (before the
+  graph rewrite, which it shares); the cgroup hit `memory.max` there only
+  through page cache (tippecanoe's mmapped temp files), which is
+  reclaimable. Before the address shards streamed their entries
+  (`AddressShardBuilder`, `forEachLine` in `disc.ts`) that build was
+  OOM-killed on California's 508 MB address NDJSON. Measure the cgroup's
+  `anon` (`/sys/fs/cgroup/memory.stat`), not Bun's RSS, when a stage grows.
 - **Static package** (`sample`, in-repo fixtures): bump `version` + `sha256` in
   `registry.js`, upload the new versioned object, ship the registry change.
 

@@ -583,8 +583,11 @@ zoom.
   complete-the-years project should wait for Phase 3 of this one, rather
   than be built twice.
 - The national build's peak memory should fall: there is no tippecanoe
-  child (2.65 GB peak in 2006) and no JSON tile blocks [U: measure inside
-  the 4,500 MiB container, as `disc-packages.md` requires].
+  child (2.65 GB peak in 2006) and no JSON tile blocks. Measured in the
+  4,500 MiB container (2026-11-20, `disc-packages.md`): it did not fall at
+  first (1992 peaked at 9.2 GB in the graph build); after the graph build
+  moved to typed arrays the cgroup's `anon` peaks were 2,889 MiB (1992),
+  2,322 (2000) and 2,599 (2006).
 
 ## Test strategy
 

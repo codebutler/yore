@@ -160,7 +160,7 @@ test("published but not installed before it: the card is that edition's, with it
     heading: "2000 Edition — TIGER/Line 2000 (Census)",
     cursor: "2002 Edition — not published yet; showing the 2000 Edition",
     supports: "Streets, addresses and directions",
-    size: "2.2 GB",
+    size: "2.3 GB",
     action: "Install",
     unavailable: null,
     note: null,

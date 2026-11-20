@@ -512,6 +512,36 @@ function coordinateHit(query: string, box: readonly [number, number, number, num
   return { id: `coord:${label}`, label, detail: "Coordinates", marks: [], lon, lat };
 }
 
+/** A postal code or a state's name (any case) → its postal code. */
+const STATE_CODE: ReadonlyMap<string, string> = new Map(
+  Object.entries(STATE_ABBR).flatMap(([name, abbr]) => [
+    [name.toLowerCase(), abbr],
+    [abbr.toLowerCase(), abbr],
+  ]),
+);
+
+/**
+ * A query qualified by a state after a comma ("Hartford, CT", "Boston,
+ * Massachusetts"): the name before it and the state's postal code. A query
+ * with no comma, or whose last part is no state, gives null and is matched
+ * whole. This is how a place is written everywhere else (a Directions stop
+ * keeps "Middletown, CT", an address ends "…, Hartford, CT"), so Find
+ * accepts it too.
+ */
+export function stateQualified(query: string): { name: string; abbr: string } | null {
+  const at = query.lastIndexOf(",");
+  if (at < 0) return null;
+  const name = query.slice(0, at).trim();
+  const abbr = STATE_CODE.get(
+    query
+      .slice(at + 1)
+      .trim()
+      .replace(/\s+/g, " ")
+      .toLowerCase(),
+  );
+  return name && abbr ? { name, abbr } : null;
+}
+
 /** The rows Find lists (and a script's `find` returns), shared out across its groups. */
 export const FIND_LIMIT = 50;
 
@@ -533,6 +563,14 @@ export function search(
 ): SearchResult {
   const q = query.trim();
   if (!q) return { groups: [], total: 0 };
+  // "Hartford, CT": the towns and highways named "Hartford" in that state.
+  // Pins are matched on the whole text (a pin may be labelled "…, CT").
+  const qualified = stateQualified(q);
+  const placeQuery = qualified?.name ?? q;
+  const towns = qualified ? index.towns.filter((t) => t.abbr === qualified.abbr) : index.towns;
+  const highways = qualified
+    ? index.highways.filter((h) => h.detail.split(" · ")[0] === qualified.abbr)
+    : index.highways;
   const groups: SearchResult["groups"] = [];
   let total = 0;
   let room = limit;
@@ -547,7 +585,7 @@ export function search(
   if (coord) add("coordinates", [coord]);
   add(
     "cities",
-    rank(q, index.towns, (t) => t.name).map(({ item: t, marks }) => ({
+    rank(placeQuery, towns, (t) => t.name).map(({ item: t, marks }) => ({
       id: t.id,
       label: t.name,
       detail: t.detail,
@@ -560,7 +598,7 @@ export function search(
   if (businesses) add("businesses", businesses.hits, businesses.total);
   add(
     "highways",
-    rank(q, index.highways, (h) => h.label).map(({ item: h, marks }) => ({
+    rank(placeQuery, highways, (h) => h.label).map(({ item: h, marks }) => ({
       id: h.id,
       label: h.label,
       detail: h.detail,

@@ -10,7 +10,10 @@ import {
   formatPopulation,
   search,
   searchFormer,
+  stateQualified,
 } from "./search-index.ts";
+import { tigerFilesFromIso } from "../../scripts/atlas/tiger/iso-files.ts";
+import { openTigerSource, tigerTowns } from "./tiger/plan.ts";
 
 const towns = [
   { name: "Hot Springs", state: "Arkansas", lon: -93.05, lat: 34.5, pop: 38_000 },
@@ -333,6 +336,57 @@ describe("search index", () => {
     expect(formatPopulation(850)).toBe("850");
     expect(formatPopulation(0)).toBe("");
   });
+});
+
+describe("a place qualified by its state", () => {
+  test("reads the state after the last comma, by code or name", () => {
+    expect(stateQualified("Hartford, CT")).toEqual({ name: "Hartford", abbr: "CT" });
+    expect(stateQualified("hartford ,  ct ")).toEqual({ name: "hartford", abbr: "CT" });
+    expect(stateQualified("Boston, Massachusetts")).toEqual({ name: "Boston", abbr: "MA" });
+    expect(stateQualified("Washington, district of  columbia")).toEqual({
+      name: "Washington",
+      abbr: "DC",
+    });
+    expect(stateQualified("Hartford")).toBeNull();
+    expect(stateQualified("Hartford, Nowhere")).toBeNull();
+    expect(stateQualified(", CT")).toBeNull();
+  });
+
+  test("finds the towns of that name in that state only", () => {
+    const hits = (q: string) =>
+      search(index, q)
+        .groups.find((g) => g.kind === "cities")
+        ?.items.map((h) => h.label) ?? [];
+    expect(hits("Springfield, MO")).toEqual(["Springfield"]);
+    expect(hits("Springs, Colorado")).toEqual(["Colorado Springs"]);
+    expect(hits("Denver, CO")[0]).toBe("Denver");
+    expect(hits("Denver, AR")).toEqual([]);
+    // A highway takes the state too: I-80 is in Wyoming and Nebraska.
+    const hwy = search(index, "I-80, NE").groups.find((g) => g.kind === "highways");
+    expect(hwy?.items.map((h) => h.detail.split(" · ")[0])).toEqual(["NE"]);
+  });
+
+  // A live check: Find said "No matches" for "Hartford, CT" on the 1992
+  // national disc while Directions resolved it. Both disc layouts share the
+  // index, so both fixtures are held to it.
+  for (const iso of ["atlas-1992-ct-street.iso", "atlas-1992-ct.iso"])
+    test(`"Hartford, CT" finds Hartford on ${iso}`, async () => {
+      const bytes = readFileSync(new URL(`../../test-fixtures/${iso}`, import.meta.url));
+      const src = await openTigerSource(await tigerFilesFromIso(new Uint8Array(bytes)));
+      const tiger = buildSearchIndex({
+        cities: tigerTowns(src.places),
+        roads: [],
+        pins: [],
+        highways: src.highways,
+      });
+      for (const q of ["Hartford, CT", "Hartford, Connecticut"]) {
+        const cities = search(tiger, q).groups.find((g) => g.kind === "cities");
+        expect(cities?.items[0]?.label).toBe("Hartford");
+        expect(cities?.items[0]?.detail).toStartWith("CT");
+      }
+      expect(search(tiger, "Hartford, MA").total).toBe(0);
+      expect(candidates(tiger, "Hartford, CT")[0]?.label).toBe("Hartford, CT");
+    });
 });
 
 describe("search index on the real data", () => {

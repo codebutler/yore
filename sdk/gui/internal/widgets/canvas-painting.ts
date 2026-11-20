@@ -228,12 +228,13 @@ export class CanvasPainting {
   }
 
   #sendPicture(): void {
-    if (this.#surface === null || !this.#picture) return;
+    const picture = this.#picture;
+    if (this.#surface === null || !picture) return;
     const frame = ++this.#frame;
     const thread = this.#thread;
     if (!thread) throw new TypeError("Canvas: a claimed picture needs a drawing thread");
-    thread.picture(this.#surface, frame, this.#picture);
-    dbg(`picture frame=${String(frame)} (${String(this.#picture.length)} steps)`);
+    thread.picture(this.#surface, frame, picture);
+    dbg(`picture frame=${String(frame)} (${String(picture.length)} steps)`);
   }
 
   /** The canvas's box changed (CSS pixels). */

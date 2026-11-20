@@ -196,7 +196,6 @@
   "apps/text/index.ts -> sdk/system/windows/internal/index.ts",
   "apps/text/index.ts -> sdk/system/windows/internal/window-instance.ts",
   "apps/text/index.ts -> sdk/system/windows/internal/window-policy-state.ts",
-  "apps/text/share.ts -> sdk/platform/code-editor-collaboration.ts",
   "apps/text/share.ts -> sdk/platform/renderer/types.ts",
   "apps/text/text-model.ts -> sdk/platform/renderer/types.ts",
   "apps/turing/game.ts -> sdk/lib/toy-shell/internal/types.ts",
@@ -229,6 +228,5 @@
   "apps/wrench/refactor.ts -> sdk/platform/storage.ts",
   "apps/wrench/share.ts -> sdk/net/yorelink/internal/y-history.ts",
   "apps/wrench/share.ts -> sdk/net/yorelink/internal/yorelink-doc.ts",
-  "apps/wrench/share.ts -> sdk/platform/code-editor-collaboration.ts",
   "apps/wrench/view.ts -> sdk/wren/code-outline-view.ts"
 ]

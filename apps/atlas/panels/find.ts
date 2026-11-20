@@ -204,9 +204,10 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     )
     .bindValue(selected)
     .onChange((id) => {
-      if (rows.get().find((r) => r.id === id)?.header !== false) return;
+      const row = rows.get().find((r) => r.id === id);
+      if (row?.header !== false) return;
       userChose = true;
-      selected.set(id);
+      selected.set(row.id);
     })
     .onItemDoubleClick((id) => {
       const hit = rows.get().find((r) => r.id === id)?.hit;

@@ -45,7 +45,7 @@ export interface WidgetSizing {
   readonly height?: AxisSizing;
 }
 
-function bounded<T extends AxisSizing>(value: T, bounds: AxisBounds | undefined): T {
+function bounded(value: AxisSizing, bounds: AxisBounds | undefined): AxisSizing {
   if (!bounds) return value;
   return {
     ...value,

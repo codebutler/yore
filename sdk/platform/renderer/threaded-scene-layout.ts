@@ -14,15 +14,17 @@
 //   when the shown layout is not current: today's cost, only then.
 //
 // Design: docs/superpowers/specs/2026-10-26-layout-off-main-thread-design.md
+import { themePalette } from "../theme-palette.ts";
+import type { LayoutYogaEngine } from "./yoga-engine.ts";
 import { plainEqual } from "./plain-equal.ts";
 import { scrollShift, shiftLaidOut, shiftRect } from "./layout-delta.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import {
-  SceneLayout,
+  EngineSceneLayout,
   type LaidOutNode,
   type LaidOutScene,
   type SceneLayoutEnvironment,
-} from "./scene-layout.ts";
+} from "./scene-layout-core.ts";
 import {
   attachLayoutThread,
   layoutThreadsAvailable,
@@ -36,6 +38,13 @@ import type { SkiaText } from "./skia-text.ts";
 import type { WidgetPaintContext } from "./widget-defaults.ts";
 import type { Rect, RenderSnapshot, WidgetId } from "./types.ts";
 import { storageHost } from "../storage-host.ts";
+
+const REDUCED_MOTION: LayoutRequestValues["motion"] = {
+  now: 0,
+  reduced: true,
+  palette: themePalette("light"),
+  mode: "light",
+};
 
 export type LayoutThreadMode = "auto" | "always" | "off";
 
@@ -122,7 +131,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
   readonly #scene: RetainedScene;
   readonly #text: SkiaText;
   readonly #host: ThreadedLayoutHost;
-  readonly #fallback = new SceneLayout();
+  readonly #fallback: EngineSceneLayout;
   #thread: LayoutThreadWindow | null;
   readonly #stopObserving: () => void;
   /** The worker's (or the fallback's) scroll-free output. */
@@ -164,14 +173,16 @@ export class ThreadedSceneLayout implements LaidOutScene {
    *   offsets `scrollOffset` gives; or null (nothing shown until then).
    */
   constructor(
+    readonly engine: LayoutYogaEngine,
     scene: RetainedScene,
     text: SkiaText,
     host: ThreadedLayoutHost,
     seed: {
-      readonly layout: SceneLayout;
+      readonly layout: EngineSceneLayout;
       readonly scrollOffset?: SceneLayoutEnvironment["scrollOffset"];
     } | null,
   ) {
+    this.#fallback = new EngineSceneLayout(engine);
     this.#scene = scene;
     this.#text = text;
     this.#host = host;
@@ -461,12 +472,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
       interaction,
       scrollExtents,
       imageSizes,
-      motion: presentation ?? {
-        now: 0,
-        reduced: true,
-        palette: {} as LayoutRequestValues["motion"]["palette"],
-        mode: "light",
-      },
+      motion: presentation ?? REDUCED_MOTION,
     };
   }
 
@@ -597,7 +603,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
   }
 
   /** Show `layout`'s output, read with `offset` and stored scroll-free. */
-  #adopt(layout: SceneLayout, offset: SceneLayoutEnvironment["scrollOffset"]): void {
+  #adopt(layout: EngineSceneLayout, offset: SceneLayoutEnvironment["scrollOffset"]): void {
     this.#lastDelta = null;
     this.#fullDamageRevision++;
     const store = new Map<WidgetId, LaidOutNode>();
@@ -628,7 +634,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
   #verify(): void {
     const environment = this.#environment;
     if (!environment) return;
-    const check = new SceneLayout();
+    const check = new EngineSceneLayout(this.engine);
     try {
       check.flush(this.#scene, { ...environment, scrollOffset: undefined });
       let mismatches = 0;

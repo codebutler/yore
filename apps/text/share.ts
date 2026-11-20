@@ -8,7 +8,7 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   createCodeEditorCollaboration,
   type CodeEditorCollaboration,
-} from "../../sdk/platform/code-editor-collaboration.ts";
+} from "../../sdk/gui/code-editor-collaboration.ts";
 import type { CodeEditorCollaborationId } from "../../sdk/platform/renderer/types.ts";
 import { joinSession } from "../../sdk/net/yorelink/doc.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";

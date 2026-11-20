@@ -180,7 +180,9 @@ function cardsView(cx: ViewCx): {
         .noBorder()
         .bindRows(listItems)
         .bindValue(activeId)
-        .onChange(selectCard)
+        .onChange((id) => {
+          if (typeof id === "string") selectCard(id);
+        })
         .empty("(no cards)")
         .padY(4)
         .size(16)

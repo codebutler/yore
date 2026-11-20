@@ -901,6 +901,7 @@ function beaconView(
     .bindEmpty(emptyMessage)
     .bindValue(selectedPostId)
     .onChange((id) => {
+      if (typeof id !== "string") return;
       ownAction(() => openPost(id));
     })
     .onRowNeeded(({ index, row }) => {

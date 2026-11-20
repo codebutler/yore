@@ -2,8 +2,8 @@ import { required as requiredFixtureValue } from "../../std/testing/required.ts"
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
-import { createCodeEditorCollaboration } from "../../platform/code-editor-collaboration.ts";
-import { TextCollaboration } from "./text-collaboration.ts";
+import { createCodeEditorCollaboration } from "../code-editor-collaboration.ts";
+import { createCodeEditorCollaborationBinding } from "../../platform/code-editor-collaboration.ts";
 import { CodeEditor } from "./widgets/code-editor.ts";
 import { TextEditingSession } from "./text-editing.ts";
 import type { EditingInput } from "../../platform/renderer/editing-contract.ts";
@@ -121,7 +121,7 @@ test("malformed remote presence is ignored while valid relative positions and pe
   awareness.setLocalState({});
   const undoManager = new Y.UndoManager(text);
   const registration = await createCodeEditorCollaboration({ text, awareness, undoManager });
-  const binding = new TextCollaboration(
+  const binding = createCodeEditorCollaborationBinding(
     registration.id,
     () => {},
     () => {},
@@ -155,5 +155,60 @@ test("malformed remote presence is ignored while valid relative positions and pe
     awareness.destroy();
     undoManager.destroy();
     doc.destroy();
+  }
+});
+
+test("registered bindings retain their document and retire independently", async () => {
+  const first = new Y.Doc();
+  const second = new Y.Doc();
+  const firstText = first.getText("text");
+  const secondText = second.getText("text");
+  firstText.insert(0, "first");
+  secondText.insert(0, "second");
+  const firstAwareness = new awarenessProtocol.Awareness(first);
+  const secondAwareness = new awarenessProtocol.Awareness(second);
+  const firstUndo = new Y.UndoManager(firstText);
+  const secondUndo = new Y.UndoManager(secondText);
+  const options = { text: firstText, awareness: firstAwareness, undoManager: firstUndo };
+  const firstRegistration = await createCodeEditorCollaboration(options);
+  const secondRegistration = await createCodeEditorCollaboration({
+    text: secondText,
+    awareness: secondAwareness,
+    undoManager: secondUndo,
+  });
+  // Registration snapshots the supplied objects, just as the original registry did.
+  options.text = secondText;
+  const receive = () => {};
+  const changed = () => {};
+  const a = createCodeEditorCollaborationBinding(firstRegistration.id, receive, changed);
+  const a2 = createCodeEditorCollaborationBinding(firstRegistration.id, receive, changed);
+  const b = createCodeEditorCollaborationBinding(secondRegistration.id, receive, changed);
+  try {
+    expect(a.document).toBe("first");
+    expect(b.document).toBe("second");
+    a.edit([{ from: 0, to: 5, text: "edited" }]);
+    expect(a2.document).toBe("edited");
+    expect(b.document).toBe("second");
+    firstRegistration.dispose();
+    expect(a.active).toBe(false);
+    expect(a2.active).toBe(false);
+    expect(b.active).toBe(true);
+    expect(() =>
+      createCodeEditorCollaborationBinding(firstRegistration.id, receive, changed),
+    ).toThrow("unknown or disposed");
+    expect(() => {
+      a.edit([{ from: 0, to: 0, text: "late" }]);
+    }).toThrow("disposed");
+    b.edit([{ from: 0, to: 6, text: "still live" }]);
+    expect(b.document).toBe("still live");
+  } finally {
+    firstRegistration.dispose();
+    secondRegistration.dispose();
+    firstAwareness.destroy();
+    secondAwareness.destroy();
+    firstUndo.destroy();
+    secondUndo.destroy();
+    first.destroy();
+    second.destroy();
   }
 });

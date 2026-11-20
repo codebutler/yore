@@ -79,7 +79,7 @@ test("keyed disposal compacts the parent once regardless of sibling count", () =
     expect(result.writes).toBe(100);
     expect(result.indexOfs).toBe(0);
     expect(result.splices).toBe(0);
-    expect(result.slices).toBe(1);
+    expect(result.slices).toBe(0);
   }
 }, 60_000);
 

@@ -832,3 +832,76 @@ test("worker measurements publish a layout revision and retire with their font g
 function pixelAt(pixels: Uint8Array, index: number): number {
   return requireFixture(pixels[index], `Missing pixel at index ${String(index)}`);
 }
+
+test("editing requests preserve defaults and caller-owned cancellation", async () => {
+  const text = new SkiaText(kit, { ui: face });
+  const style = { family: "ui", size: 20 } as const;
+  const controller = new AbortController();
+  const request = Object.freeze({
+    value: "one two three",
+    style,
+    width: 70,
+    signal: controller.signal,
+  });
+  const baseline = text.editingLayout(request.value, style, request.width);
+  try {
+    const omitted = await text.editingLayoutAsync(request);
+    const explicit = await text.deferredEditingLayout(() => {}, {
+      ...request,
+      color: undefined,
+      styled: undefined,
+      paint: undefined,
+    });
+    try {
+      expect(omitted.getLineMetrics()).toEqual(baseline.getLineMetrics());
+      expect(explicit.getLineMetrics()).toEqual(baseline.getLineMetrics());
+      expect(request.signal).toBe(controller.signal);
+      expect(controller.signal.aborted).toBe(false);
+    } finally {
+      omitted.dispose();
+      explicit.dispose();
+    }
+    const reason = new Error("request retired");
+    controller.abort(reason);
+    expect(await text.editingLayoutAsync(request).catch((error: unknown) => error)).toBe(reason);
+    expect(
+      await text.deferredEditingLayout(() => {}, request).catch((error: unknown) => error),
+    ).toBe(reason);
+    expect(await text.richEditingLayout(() => {}, request).catch((error: unknown) => error)).toBe(
+      reason,
+    );
+    await text.layoutsSettled();
+  } finally {
+    baseline.dispose();
+    text.dispose();
+  }
+  expect(text.editingLayoutAsync(request)).rejects.toThrow("disposed");
+  await Promise.resolve();
+});
+
+test("rich editing snapshots request fields before yielding", async () => {
+  const text = new SkiaText(kit, { ui: face });
+  const style = { family: "ui", size: 20 } as const;
+  const controller = new AbortController();
+  const replacement = new AbortController();
+  const request = { value: "one two three", style, width: 70, signal: controller.signal };
+  const baseline = text.editingLayout(request.value, request.style, request.width);
+  try {
+    await Bun.sleep(12);
+    const pending = text.richEditingLayout(() => {}, request);
+    request.value = "different";
+    request.width = 400;
+    request.signal = replacement.signal;
+    replacement.abort(new Error("later request"));
+    const shape = await pending;
+    try {
+      expect(shape.getLineMetrics()).toEqual(baseline.getLineMetrics());
+    } finally {
+      shape.dispose();
+    }
+    await text.layoutsSettled();
+  } finally {
+    baseline.dispose();
+    text.dispose();
+  }
+});

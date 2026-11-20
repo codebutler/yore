@@ -1241,3 +1241,48 @@ test("mask rejection matches unclipped submission through transforms and filter 
     surface.dispose();
   }
 });
+
+test("shared mask listeners retain overrides and unregister during notification", () => {
+  const events: string[] = [];
+  class ObservedMasks<TKey> extends SkiaMasks<TKey> {
+    retire = false;
+    constructor(readonly label: string) {
+      super(kit, () => fixturePromise(() => svg));
+    }
+    override restored(value: string): void {
+      events.push(`${this.label}:restored:${value}`);
+      if (this.retire) this.dispose();
+      else super.restored(value);
+    }
+    override atlasReady(variants: ReadonlySet<string>): void {
+      events.push(`${this.label}:atlas:${String(variants.size)}`);
+      super.atlasReady(variants);
+    }
+  }
+  const first = new ObservedMasks<string>("first");
+  const second = new ObservedMasks<number>("second");
+  const cache = first.cache;
+  try {
+    expect(second.cache).toBe(cache);
+    expect(cache.owners.size).toBe(2);
+    first.retire = true;
+    for (const owner of cache.owners) owner.restored("test.svg");
+    expect(events).toEqual(["first:restored:test.svg", "second:restored:test.svg"]);
+    expect(cache.owners.size).toBe(1);
+    expect(cache.disposed).toBe(false);
+    for (const owner of cache.owners) owner.atlasReady(new Set(["variant"]));
+    expect(events).toEqual([
+      "first:restored:test.svg",
+      "second:restored:test.svg",
+      "second:atlas:1",
+    ]);
+    first.dispose();
+    expect(cache.owners.size).toBe(1);
+    second.dispose();
+    expect(cache.owners.size).toBe(0);
+    expect(cache.disposed).toBe(true);
+  } finally {
+    first.dispose();
+    second.dispose();
+  }
+});

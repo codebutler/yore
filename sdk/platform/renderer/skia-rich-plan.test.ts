@@ -150,3 +150,43 @@ test("tree compilation preserves block ancestry and exact placement failure", as
   ]);
   expect(shapes).toBe(0);
 });
+
+test("decoration colors compare by value across separately constructed runs", () => {
+  const tree = flow("<p>a</p>");
+  if (tree.kind !== "block") throw new Error("Missing root block");
+  const block = required(tree.children[0], "Missing block");
+  if (block.kind !== "block") throw new Error("Missing block");
+  const paragraph = required(block.children[0], "Missing paragraph");
+  if (paragraph.kind !== "paragraph") throw new Error("Missing paragraph");
+  const run = required(paragraph.runs[0], "Missing run");
+  if (run.kind === "embed") throw new Error("Expected text");
+  const foreground = { token: "accent", opacity: 0.5 } as const;
+  const plan = (opacity: number) =>
+    skiaRichParagraphPlan(
+      {
+        ...paragraph,
+        runs: [
+          {
+            ...run,
+            computed: {
+              ...run.computed,
+              foreground,
+              text: {
+                ...run.computed.text,
+                underline: { opacity: 0.5, token: "accent" },
+                strike: { token: "accent", opacity },
+              },
+            },
+          },
+        ],
+      },
+      placement,
+      fonts,
+      paint,
+    ).plan;
+  const format = required(plan(0.5).ranges[0], "Missing range").format;
+  expect(format.underline).toBe(true);
+  expect(format.strike).toBe(true);
+  expect("decorationColor" in format).toBe(false);
+  expect(() => plan(0.75)).toThrow("different colours");
+});

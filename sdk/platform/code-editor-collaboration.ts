@@ -1,30 +1,48 @@
-// Host-neutral registration. Text owns Yjs/YoreLink lifetime; renderer bindings
-// consume these shared objects without making native import a browser editor.
-import type { Y, awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
+// Host-neutral registration. The application supplies a synchronous binding;
+// ordinary editing sessions do not import its collaboration implementation.
+import type { EditingSelection } from "../gui/internal/editing-session-contract.ts";
+import type {
+  CollaborationEdits,
+  RemoteEditingSelection,
+} from "../gui/internal/text-collaboration-contract.ts";
 import type { CodeEditorCollaborationId } from "./renderer/code-editor-contract.ts";
 import { promiseFrom } from "../std/promise.ts";
 
-export interface CodeEditorCollaborationOptions {
-  readonly text: Y.Text;
-  readonly awareness: awarenessProtocol.Awareness;
-  readonly undoManager: Y.UndoManager;
+export interface CodeEditorCollaborationBinding {
+  readonly id: CodeEditorCollaborationId;
+  readonly document: string;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  readonly active: boolean;
+  edit(edits: CollaborationEdits): void;
+  undo(direction: "undo" | "redo"): void;
+  clearHistory(): void;
+  publish(selections: readonly EditingSelection[] | null, primary?: number): void;
+  selections(): readonly RemoteEditingSelection[];
+  dispose(): void;
 }
+export type CodeEditorCollaborationFactory = (
+  id: CodeEditorCollaborationId,
+  receive: (edits: CollaborationEdits) => void,
+  changed: () => void,
+) => CodeEditorCollaborationBinding;
 export interface CodeEditorCollaboration {
   readonly id: CodeEditorCollaborationId;
   dispose(): void;
 }
-interface Entry extends CodeEditorCollaborationOptions {
+interface Entry {
+  readonly createBinding: CodeEditorCollaborationFactory;
   readonly disposeListeners: Set<() => void>;
 }
 let sequence = 0;
 const entries = new Map<CodeEditorCollaborationId, Entry>();
 
-export function createCodeEditorCollaboration(
-  options: CodeEditorCollaborationOptions,
+export function registerCodeEditorCollaboration(
+  createBinding: CodeEditorCollaborationFactory,
 ): Promise<CodeEditorCollaboration> {
   return promiseFrom(() => {
     const id = `code-editor-collaboration-${String(++sequence)}` as CodeEditorCollaborationId;
-    const entry: Entry = { ...options, disposeListeners: new Set() };
+    const entry: Entry = { createBinding, disposeListeners: new Set() };
     entries.set(id, entry);
     return {
       id,
@@ -47,12 +65,14 @@ export function createCodeEditorCollaboration(
   });
 }
 
-export function codeEditorCollaborationOptions(
+export function createCodeEditorCollaborationBinding(
   id: CodeEditorCollaborationId,
-): CodeEditorCollaborationOptions {
+  receive: (edits: CollaborationEdits) => void,
+  changed: () => void,
+): CodeEditorCollaborationBinding {
   const entry = entries.get(id);
   if (!entry) throw new Error(`unknown or disposed code-editor collaboration: ${id}`);
-  return entry;
+  return entry.createBinding(id, receive, changed);
 }
 
 export function onCodeEditorCollaborationDispose(

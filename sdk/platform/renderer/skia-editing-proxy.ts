@@ -10,6 +10,17 @@ export type EditingQuery =
   | "intrinsic"
   | "placeholders";
 export type EditingQueryResult = ReturnType<EditingShape[EditingQuery]>;
+export type EditingQueryResponse =
+  | { readonly method: "caret"; readonly value: ReturnType<EditingShape["caret"]> }
+  | { readonly method: "ranges"; readonly value: ReturnType<EditingShape["ranges"]> }
+  | { readonly method: "hit"; readonly value: ReturnType<EditingShape["hit"]> }
+  | { readonly method: "hitRange"; readonly value: ReturnType<EditingShape["hitRange"]> }
+  | {
+      readonly method: "getLineMetrics";
+      readonly value: ReturnType<EditingShape["getLineMetrics"]>;
+    }
+  | { readonly method: "intrinsic"; readonly value: ReturnType<EditingShape["intrinsic"]> }
+  | { readonly method: "placeholders"; readonly value: ReturnType<EditingShape["placeholders"]> };
 export interface EditingQueryCall {
   readonly method: EditingQuery;
   readonly args: readonly number[];
@@ -49,6 +60,8 @@ export class EditingGeometryPending {
 export class EditingUnavailable extends Error {}
 /** A deterministic limit; another attempt with the same input cannot succeed. */
 export class EditingCapacity extends EditingUnavailable {}
+/** A mismatched worker reply cannot answer the requested geometry. */
+export class EditingProtocolError extends EditingUnavailable {}
 export class EditingSelectionOverflow extends EditingCapacity {}
 export async function awaitEditingGeometry<T>(
   read: () => T,
@@ -116,7 +129,7 @@ export function awaitRichEditingGeometry<T>(
  * and replace unavailable paragraphs; plain callers retain retryable paint. */
 export function editingProxy(
   metrics: Pick<EditingShape, "width" | "height">,
-  query: (calls: readonly EditingQueryCall[]) => Promise<readonly EditingQueryResult[]>,
+  query: (calls: readonly EditingQueryCall[]) => Promise<readonly EditingQueryResponse[]>,
   draw: EditingShape["draw"],
   retire: () => void,
   paintReady = () => true,
@@ -124,7 +137,7 @@ export function editingProxy(
 ): EditingShape {
   type Entry = {
     call: EditingQueryCall;
-    value?: EditingQueryResult;
+    value?: EditingQueryResponse;
     pending?: EditingGeometryPending;
     unread: boolean;
     resolve(): void;
@@ -171,9 +184,22 @@ export function editingProxy(
             clearTimeout(timeout);
           })
         : operation);
-      const receivedValues: readonly unknown[] = values;
-      if (values.length !== batch.length || receivedValues.some((value) => value === undefined))
-        throw new Error("Incomplete editor geometry batch");
+      const receivedValues: readonly (
+        | { readonly method: EditingQuery; readonly value: unknown }
+        | null
+        | undefined
+      )[] = values;
+      if (values.length !== batch.length)
+        throw new EditingProtocolError("Mismatched editor geometry batch");
+      for (let i = 0; i < batch.length; i++) {
+        const value = receivedValues[i];
+        if (
+          value == null ||
+          value.method !== batch[i]?.[1].call.method ||
+          value.value === undefined
+        )
+          throw new EditingProtocolError("Mismatched editor geometry batch");
+      }
       batch.forEach(([key, entry], i) => {
         failures.delete(key);
         entry.value = values[i];
@@ -201,7 +227,11 @@ export function editingProxy(
           throw new Error("Editing failure cache has no eviction candidate");
         failures.delete(oldest);
       }
-      if (error instanceof EditingCapacity || attempts >= maxFailures)
+      if (
+        error instanceof EditingCapacity ||
+        error instanceof EditingProtocolError ||
+        attempts >= maxFailures
+      )
         unavailable =
           error instanceof EditingUnavailable
             ? error
@@ -231,10 +261,7 @@ export function editingProxy(
       timers.set(timer, retry);
     }
   };
-  const read = <K extends EditingQuery>(
-    method: K,
-    args: readonly number[],
-  ): ReturnType<EditingShape[K]> => {
+  const read = (method: EditingQuery, args: readonly number[]): EditingQueryResponse => {
     if (disposed) throw new Error("Editing layout is disposed");
     if (unavailable) throw unavailable;
     const key = JSON.stringify([method, args]);
@@ -266,21 +293,52 @@ export function editingProxy(
     releasePin(key, entry);
     // A batch owns its pending/unconsumed answers until each caller reads it.
     // Evicting those answers would make a >512-call batch re-query forever.
-    return entry.value as ReturnType<EditingShape[K]>;
+    if (!entry.value) throw new EditingProtocolError("Missing editor geometry answer");
+    return entry.value;
   };
-  const caret = (offset: number, association: -1 | 0 | 1 = 0, text = false) =>
-    read("caret", [offset, association, Number(text)]);
-  const ranges = (start: number, end: number, tight = false) =>
-    read("ranges", [start, end, Number(tight)]);
+  const caret = (offset: number, association: -1 | 0 | 1 = 0, text = false) => {
+    const answer = read("caret", [offset, association, Number(text)]);
+    if (answer.method !== "caret") throw new EditingProtocolError("Expected caret geometry");
+    return answer.value;
+  };
+  const ranges = (start: number, end: number, tight = false) => {
+    const answer = read("ranges", [start, end, Number(tight)]);
+    if (answer.method !== "ranges") throw new EditingProtocolError("Expected range geometry");
+    return answer.value;
+  };
   const shape: EditingShape = {
     ...metrics,
     caret,
     ranges,
-    hit: (x, y) => read("hit", [x, y]),
-    hitRange: (x, y) => read("hitRange", [x, y]),
-    getLineMetrics: () => read("getLineMetrics", []),
-    intrinsic: () => read("intrinsic", []),
-    placeholders: () => read("placeholders", []),
+    hit: (x, y) => {
+      const answer = read("hit", [x, y]);
+      if (answer.method !== "hit") throw new EditingProtocolError("Expected hit geometry");
+      return answer.value;
+    },
+    hitRange: (x, y) => {
+      const answer = read("hitRange", [x, y]);
+      if (answer.method !== "hitRange")
+        throw new EditingProtocolError("Expected hitRange geometry");
+      return answer.value;
+    },
+    getLineMetrics: () => {
+      const answer = read("getLineMetrics", []);
+      if (answer.method !== "getLineMetrics")
+        throw new EditingProtocolError("Expected getLineMetrics geometry");
+      return answer.value;
+    },
+    intrinsic: () => {
+      const answer = read("intrinsic", []);
+      if (answer.method !== "intrinsic")
+        throw new EditingProtocolError("Expected intrinsic geometry");
+      return answer.value;
+    },
+    placeholders: () => {
+      const answer = read("placeholders", []);
+      if (answer.method !== "placeholders")
+        throw new EditingProtocolError("Expected placeholders geometry");
+      return answer.value;
+    },
     draw: (canvas, x, y) => {
       if (!disposed) draw(canvas, x, y);
     },

@@ -48,17 +48,17 @@ nativeTest(
       for (const inline of [false, true]) {
         const pair = [];
         for (const role of ["ui", "mono"] as const) {
-          const shape = await text.editingLayoutAsync(
-            "Bold face",
-            {
+          const shape = await text.editingLayoutAsync({
+            value: "Bold face",
+            style: {
               family: role,
               fontFamilies: requireFixture(family, "rich-font-paint.test.ts:45: expected family"),
               size: 24,
               weight: inline ? 400 : 700,
             },
-            180,
-            owner.kit.BLACK,
-            inline
+            width: 180,
+            color: owner.kit.BLACK,
+            styled: inline
               ? {
                   state: {
                     text: "Bold face\u200b",
@@ -79,7 +79,7 @@ nativeTest(
                   },
                 }
               : null,
-          );
+          });
           shapes.push(shape);
           pair.push(pixels(shape));
         }

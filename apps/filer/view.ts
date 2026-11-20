@@ -308,9 +308,11 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .noBorder()
     .bindValue(findSelected)
     .onChange((path) => {
+      if (typeof path !== "string") return;
       opts.onFindReveal(path);
     })
     .onItemDoubleClick((path) => {
+      if (typeof path !== "string") return;
       opts.onFindOpen(path);
     })
     .onRowNeeded(({ index, row }) => {

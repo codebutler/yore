@@ -578,6 +578,7 @@ function helpView(
         .noBorder()
         .bindValue(computed(() => currentSig.get()))
         .onChange((value) => {
+          if (typeof value !== "string") return;
           select(value);
         })
         .onRowNeeded(({ index, row }) => {

@@ -1,4 +1,4 @@
-import type { PaintState } from "./types.ts";
+import type { BorderState, PaintState, ThemeColor } from "./types.ts";
 
 export const CHECK_CONTROL_DEFAULTS = {
   size: 14,
@@ -15,12 +15,14 @@ export const CHECK_CONTROL_DEFAULTS = {
   lineAlign: -0.15,
 } as const;
 
+export interface CheckControlPaint extends PaintState {
+  readonly background: ThemeColor;
+  readonly border: BorderState;
+}
+
 /** The box's paint. Its focus ring is the control's own (`focus-ring.ts`,
  *  round the box and its caption), not the box's. */
-export function checkControlPaint(
-  checked: boolean,
-  enabled: boolean,
-): PaintState & Required<Pick<PaintState, "background" | "border">> {
+export function checkControlPaint(checked: boolean, enabled: boolean): CheckControlPaint {
   return {
     background: { token: "input" },
     border: {

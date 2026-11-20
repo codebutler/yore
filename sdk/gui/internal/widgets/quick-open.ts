@@ -25,7 +25,7 @@ import { widgetKernel } from "../widget-kernel-access.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
 import { Popover, type PopoverOptions } from "./popover.ts";
-import { type ListViewItem, ListView } from "./list-view.ts";
+import { type ListViewItem, type ListView, makePaletteList } from "./list-view.ts";
 import type { ListViewRow } from "./list-view-row.ts";
 import { Text } from "./text.ts";
 import {
@@ -285,14 +285,12 @@ export function quickOpenFrame(width: number, label: string, input: Input, list:
  *  an empty list of no height. */
 const QUICK_OPEN_LIST_MIN_HEIGHT = 32;
 
-/** The palette's list: rows filled by `fill`, as tall as 320px, scrolling;
- *  never so short its empty note cannot show. */
+/** The palette's list, as tall as 320px and tall enough for its empty note. */
 export function quickOpenList(fill: (index: number, row: ListViewRow) => void): ListView<string> {
-  return new ListView<string>()
+  return makePaletteList(({ index, row }) => {
+    fill(index, row);
+  })
     .noBorder()
-    .onRowNeeded(({ index, row }) => {
-      fill(index, row);
-    })
     .size(16)
     .maxH(320)
     .scrollY()

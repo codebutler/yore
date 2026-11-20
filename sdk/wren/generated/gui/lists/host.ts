@@ -415,7 +415,7 @@ export const wrapIconGrid = handleClass(D.IconGrid, M.IconGrid, membersIconGrid)
 export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => {
   const base = membersRepeater(o);
   return {
-    props: { ...base.props },
+    props: { ...base.props, kind: { get: () => o.kind } },
     methods: {
       ...base.methods,
       rows: (a, _c) => {

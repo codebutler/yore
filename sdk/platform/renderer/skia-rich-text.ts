@@ -1697,8 +1697,8 @@ export class SkiaRichText {
     }
     return prepareSkiaRichProfile(
       {
-        editingLayoutAsync: (...args) =>
-          services.text.richEditingLayout(() => services.invalidate(), ...args),
+        editingLayoutAsync: (request) =>
+          services.text.richEditingLayout(() => services.invalidate(), request),
         resolveFontFamily: (name) => services.text.resolveFontFamily(name),
         fontFamilies: (role) => services.text.fontFamilies(role),
         fontMetrics: (...args) => services.text.fontMetrics(...args),

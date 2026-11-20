@@ -1,5 +1,14 @@
-import { EditingCapacity, EditingSelectionOverflow } from "./skia-editing-proxy.ts";
-import type { EditingQuery, EditingQueryCall, EditingQueryResult } from "./skia-editing-proxy.ts";
+import {
+  EditingCapacity,
+  EditingSelectionOverflow,
+  EditingProtocolError,
+} from "./skia-editing-proxy.ts";
+import type {
+  EditingQuery,
+  EditingQueryCall,
+  EditingQueryResult,
+  EditingQueryResponse,
+} from "./skia-editing-proxy.ts";
 import { textRasterWorkerService } from "./renderer-workers.ts";
 import type { HostWorker, OwnedHostWorker } from "../host-worker.ts";
 import {
@@ -35,7 +44,11 @@ export type TextRasterRequest =
 
 export type TextRasterResponse = {
   id: number;
-  result?: TextRasterResult | ParagraphMetrics | EditingQueryResult | readonly EditingQueryResult[];
+  result?:
+    | TextRasterResult
+    | ParagraphMetrics
+    | EditingQueryResult
+    | readonly EditingQueryResponse[];
   error?: string;
   fatal?: boolean;
   capacity?: boolean;
@@ -61,7 +74,7 @@ export class SkiaTextRasterThread {
           | TextRasterResult
           | ParagraphMetrics
           | EditingQueryResult
-          | readonly EditingQueryResult[],
+          | readonly EditingQueryResponse[],
       ): void;
       reject(error: unknown): void;
       release(): void;
@@ -100,15 +113,16 @@ export class SkiaTextRasterThread {
   ): Promise<EditingQueryResult> {
     return this.queries(input, [{ method, args }], signal).then((results) => {
       const result = results[0];
-      if (result === undefined) throw new Error("Editing query returned no result");
-      return result;
+      if (results.length !== 1 || result === undefined || result.method !== method)
+        throw new EditingProtocolError("Mismatched editor geometry answer");
+      return result.value;
     });
   }
   queries(
     input: RasterParagraphInput,
     calls: readonly EditingQueryCall[],
     signal?: AbortSignal,
-  ): Promise<readonly EditingQueryResult[]> {
+  ): Promise<readonly EditingQueryResponse[]> {
     // Preserve the original native cancellation or operation failure identity for the owner.
     // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     if (signal?.aborted) return Promise.reject(signal.reason);
@@ -121,7 +135,7 @@ export class SkiaTextRasterThread {
       { type: "editing-query", id: ++this.#next, layoutId, input: registration, calls },
       input.text.length,
       signal,
-    ) as Promise<readonly EditingQueryResult[]>;
+    ) as Promise<readonly EditingQueryResponse[]>;
   }
   drop(input: RasterParagraphInput): void {
     const layoutId = this.#layouts.get(input);
@@ -138,7 +152,7 @@ export class SkiaTextRasterThread {
     length: number,
     signal?: AbortSignal,
   ): Promise<
-    TextRasterResult | ParagraphMetrics | EditingQueryResult | readonly EditingQueryResult[]
+    TextRasterResult | ParagraphMetrics | EditingQueryResult | readonly EditingQueryResponse[]
   > {
     // Preserve the original native cancellation or operation failure identity for the owner.
     // oxlint-disable-next-line typescript/prefer-promise-reject-errors

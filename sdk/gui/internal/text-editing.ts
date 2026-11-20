@@ -52,7 +52,10 @@ import type {
   CodeEditorState,
 } from "../../platform/renderer/code-editor-contract.ts";
 import { EditorAnnotations, projectEditingOffset } from "./editor-annotations.ts";
-import { TextCollaboration } from "./text-collaboration.ts";
+import {
+  createCodeEditorCollaborationBinding,
+  type CodeEditorCollaborationBinding,
+} from "../../platform/code-editor-collaboration.ts";
 import { EditorSearch } from "./editor-search.ts";
 import { expressionAt } from "../../platform/renderer/code-editor-expression.ts";
 
@@ -204,7 +207,7 @@ export class TextEditingSession {
     hints: [],
     signature: null,
   };
-  #collaboration: TextCollaboration | null = null;
+  #collaboration: CodeEditorCollaborationBinding | null = null;
   #collaborationCommand = false;
   #focused = false;
   #constraints: EditingConstraints = {};
@@ -822,7 +825,7 @@ export class TextEditingSession {
       this.#buffer.collaborative = false;
       this.#buffer.clearHistory();
       if (collaborationId) {
-        const binding = new TextCollaboration(
+        const binding = createCodeEditorCollaborationBinding(
           collaborationId,
           (edits) => {
             if (this.#collaborationCommand) this.#buffer.remote(edits);
@@ -2123,7 +2126,7 @@ export class TextEditingSession {
       this.#completion = null;
       return;
     }
-    const inserted = option.apply ?? option.name;
+    const inserted = "apply" in option ? (option.apply ?? option.name) : option.name;
     const caret =
       completion.from +
       inserted.length +

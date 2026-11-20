@@ -57,6 +57,7 @@ export async function populateAttendeePicker(
   form.pickerPeople = byKey;
   form.attendeeList
     .onRowNeeded(({ key, row }) => {
+      if (typeof key !== "string") return;
       const person = byKey.get(key);
       if (!person) return;
       row.leading(new Badge().dot(7).background(person.online ? accent() : fg(0.3)));
@@ -72,6 +73,7 @@ export async function populateAttendeePicker(
     );
   if (!form.pickerWired)
     form.attendeeList.onChange((pubkey) => {
+      if (typeof pubkey !== "string") return;
       const person = form.pickerPeople.get(pubkey);
       if (!person) return;
       selected.set(pubkey, person.screenName);

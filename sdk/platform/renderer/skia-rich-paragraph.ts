@@ -170,15 +170,15 @@ export class SkiaRichParagraph {
         const end = Math.min(range.end, to) - from;
         return start < end ? [{ ...range, start, end }] : [];
       });
-      const shape = await text.editingLayoutAsync(
-        slice,
-        style,
-        at,
-        color,
-        { state: { text: slice + "\u200b", ranges: local, links: [] } },
-        paint,
-        signal,
-      );
+      const shape = await text.editingLayoutAsync({
+        value: slice,
+        style: style,
+        width: at,
+        color: color,
+        styled: { state: { text: slice + "\u200b", ranges: local, links: [] } },
+        paint: paint,
+        signal: signal,
+      });
       try {
         // Composition reads these repeatedly (floats, tables, page breaks).
         // Fetch once, as one batch, and retain outside the bounded query LRU.
@@ -322,15 +322,15 @@ export class SkiaRichParagraph {
   ): Promise<SkiaRichParagraph> {
     const preview = new RichTextWhitespace(source.slice(0, RICH_PARAGRAPH_EXCERPT));
     const notice = `${preview.text}…\n[${richParagraphCapacityNotice(reason)}]`;
-    const shape = await text.editingLayoutAsync(
-      notice,
-      { ...style, nowrap: false, pre: false, wrapAnywhere: true },
-      width,
-      color,
-      null,
-      null,
-      signal,
-    );
+    const shape = await text.editingLayoutAsync({
+      value: notice,
+      style: { ...style, nowrap: false, pre: false, wrapAnywhere: true },
+      width: width,
+      color: color,
+      styled: null,
+      paint: null,
+      signal: signal,
+    });
     if (signal.aborted) {
       shape.dispose();
       throw signal.reason;
@@ -667,12 +667,51 @@ export class SkiaRichParagraphCache {
   readonly #lru = new Map<SkiaRichParagraph, { source: string; key: string; cost: number }>();
   #units = 0;
   #epoch = 0;
-  async prepare(...args: Parameters<typeof SkiaRichParagraph.prepare>): Promise<SkiaRichParagraph> {
+  async prepare(
+    text: Pick<SkiaText, "editingLayoutAsync">,
+    source: string,
+    style: ParagraphTypography,
+    width: number,
+    color: InputColor,
+    ranges: readonly ParagraphRangeState[],
+    paint: StyledParagraphPaint | null,
+    signal: AbortSignal,
+    whitespace: "normal" | "pre-wrap" = "normal",
+    hardBreaks: readonly number[] = [],
+    backgrounds: readonly {
+      readonly start: number;
+      readonly end: number;
+      readonly color: InputColor;
+    }[] = [],
+    bands: readonly WrapBand[] = [],
+    outOfFlow: readonly number[] = [],
+  ): Promise<SkiaRichParagraph> {
     const epoch = this.#epoch;
-    const [, source, style, width, color, ranges, , signal, ...rest] = args;
     if (signal.aborted) throw signal.reason;
-    if (source.length >= TEXT_RASTER_NATIVE_UNIT_LIMIT) return SkiaRichParagraph.prepare(...args);
-    const key = JSON.stringify([style, width, color, ranges, rest]);
+    const prepare = () =>
+      SkiaRichParagraph.prepare(
+        text,
+        source,
+        style,
+        width,
+        color,
+        ranges,
+        paint,
+        signal,
+        whitespace,
+        hardBreaks,
+        backgrounds,
+        bands,
+        outOfFlow,
+      );
+    if (source.length >= TEXT_RASTER_NATIVE_UNIT_LIMIT) return prepare();
+    const key = JSON.stringify([
+      style,
+      width,
+      color,
+      ranges,
+      [whitespace, hardBreaks, backgrounds, bands, outOfFlow],
+    ]);
     const hit = this.#entries.get(source)?.get(key);
     if (hit && !hit.unavailable) {
       const entry = this.#lru.get(hit);
@@ -682,7 +721,7 @@ export class SkiaRichParagraphCache {
       return hit.retain();
     }
     if (hit) this.#remove(hit);
-    const value = await SkiaRichParagraph.prepare(...args);
+    const value = await prepare();
     if (value.unavailable || epoch !== this.#epoch) return value;
     const cost = source.length + key.length;
     if (cost > TEXT_RASTER_NATIVE_UNIT_LIMIT) return value;

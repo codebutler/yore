@@ -217,7 +217,7 @@ test("editing geometry shares the raster worker, including null hit results and 
       requireFixture(f.workers[0], "Expected worker fixture"),
       "onmessage",
       "Missing test capability: onmessage",
-    ).onmessage({ data: { id: 1, result: [null] } });
+    ).onmessage({ data: { id: 1, result: [{ method: "hitRange", value: null }] } });
     expect(await hit).toBeNull();
     const caret = f.thread.query(request, "caret", [10000, -1, 0]);
     requiredFixtureProperty(
@@ -225,7 +225,10 @@ test("editing geometry shares the raster worker, including null hit results and 
       "onmessage",
       "Missing test capability: onmessage",
     ).onmessage({
-      data: { id: 2, result: [{ left: 50000, top: 0, width: 1, height: 20 }] },
+      data: {
+        id: 2,
+        result: [{ method: "caret", value: { left: 50000, top: 0, width: 1, height: 20 } }],
+      },
     });
     expect(await caret).toMatchObject({ left: 50000 });
     expect(requireFixture(f.workers[0], "Expected worker fixture").messages[2]).toMatchObject({
@@ -277,7 +280,7 @@ test("aborting an editor query releases only that request and ignores its late f
       requireFixture(f.workers[0], "Expected worker fixture"),
       "onmessage",
       "Missing test capability: onmessage",
-    ).onmessage({ data: { id: 2, result: [0] } });
+    ).onmessage({ data: { id: 2, result: [{ method: "hit", value: 0 }] } });
     expect(await active).toBe(0);
     {
       expect(f.thread.query(input, "hit", [0, 0], controller.signal)).rejects.toBe(reason);
@@ -308,7 +311,7 @@ test("one failed editing job leaves unrelated requests alive", async () => {
       requireFixture(f.workers[0], "Expected worker fixture"),
       "onmessage",
       "Missing test capability: onmessage",
-    ).onmessage({ data: { id: 2, result: [2] } });
+    ).onmessage({ data: { id: 2, result: [{ method: "hit", value: 2 }] } });
     expect(await good).toBe(2);
   } finally {
     await f.dispose();
@@ -331,7 +334,7 @@ test("cancelled unanswered jobs release their timers as well as their promises",
       requireFixture(f.workers[0], "Expected worker fixture"),
       "onmessage",
       "Missing test capability: onmessage",
-    ).onmessage({ data: { id: 1, result: [0] } });
+    ).onmessage({ data: { id: 1, result: [{ method: "hit", value: 0 }] } });
     expect(requireFixture(f.workers[0], "Expected worker fixture").terminated).toBe(false);
   } finally {
     await f.dispose();
@@ -353,7 +356,7 @@ test("registration survives failed creation and is resent after worker replaceme
       requireFixture(f.workers[0], "Expected worker fixture"),
       "onmessage",
       "Missing test capability: onmessage",
-    ).onmessage({ data: { id: 2, result: [0] } });
+    ).onmessage({ data: { id: 2, result: [{ method: "hit", value: 0 }] } });
     expect(await retry).toBe(0);
     const next = f.thread.query(input, "hit", [1, 0]);
     expect(requireFixture(f.workers[0], "Expected worker fixture").messages[2]).toMatchObject({
@@ -375,7 +378,7 @@ test("registration survives failed creation and is resent after worker replaceme
       replacementWorker,
       "onmessage",
       "Missing test capability: onmessage",
-    ).onmessage({ data: { id: 4, result: [2] } });
+    ).onmessage({ data: { id: 4, result: [{ method: "hit", value: 2 }] } });
     expect(await replacement).toBe(2);
   } finally {
     await f.dispose();
@@ -401,9 +404,26 @@ test("a failed measurement does not restart the worker or reject unrelated work"
       requireFixture(f.workers[0], "Expected worker fixture"),
       "onmessage",
       "Missing test capability: onmessage",
-    ).onmessage({ data: { id: 2, result: [0] } });
+    ).onmessage({ data: { id: 2, result: [{ method: "hit", value: 0 }] } });
     expect(await active).toBe(0);
     expect(f.workers).toHaveLength(1);
+  } finally {
+    await f.dispose();
+  }
+});
+
+test("single geometry queries reject a reply for another method", async () => {
+  const f = fixture();
+  try {
+    const job = f.thread.query(input, "hit", [0, 0]);
+    const rejected = job.catch((error: unknown) => error);
+    requiredFixtureProperty(
+      requireFixture(f.workers[0], "Expected worker fixture"),
+      "onmessage",
+      "Missing test capability: onmessage",
+    ).onmessage({ data: { id: 1, result: [{ method: "hitRange", value: null }] } });
+    expect(await rejected).toBeInstanceOf(Error);
+    expect(((await rejected) as Error).message).toBe("Mismatched editor geometry answer");
   } finally {
     await f.dispose();
   }

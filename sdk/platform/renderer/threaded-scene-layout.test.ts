@@ -1,3 +1,4 @@
+import { wasmYogaEngine } from "./yoga-wasm-engine.ts";
 import { fixturePromise } from "../../std/testing/promise.ts";
 // A threaded scene layout over a real Bun Worker on real CanvasKit (#1974):
 // it agrees with a synchronous SceneLayout node for node, scrolls without a
@@ -78,6 +79,7 @@ function threaded(scene: RetainedScene, measurer: SkiaText = text) {
   let landed: (() => void) | null = null;
   const relayouts = { count: 0 };
   const layout = new ThreadedSceneLayout(
+    wasmYogaEngine,
     scene,
     measurer,
     { laidOut: () => landed?.(), relayout: () => relayouts.count++ },

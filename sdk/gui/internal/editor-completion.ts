@@ -12,9 +12,11 @@ import {
 import { inLiteralOrComment } from "../../platform/renderer/code-editor-expression.ts";
 import { completionMatch } from "./editor-completion-match.ts";
 
-export type CompletionOption = (CodeEditorCompletionSymbol | CodeEditorCompletionMember) & {
-  readonly apply?: string;
-};
+type ContextOption = CodeEditorCompletionMember & { readonly apply: string | undefined };
+export type CompletionOption =
+  | CodeEditorCompletionSymbol
+  | CodeEditorCompletionMember
+  | ContextOption;
 export interface EditorCompletion {
   readonly from: number;
   readonly to: number;

@@ -2,9 +2,7 @@
 
 This adapter executes the **existing shared `EngineLayoutBox` policy** through
 static Yoga C APIs. It is private native infrastructure, not a new widget API or
-an alternate layout algorithm. No browser entry imports it yet. `SceneLayout`
-and the native desktop still need composition work before this becomes their
-layout engine.
+an alternate layout algorithm. The browser `SceneLayout` and the native scene probe compose the same `EngineSceneLayout` with separate engine providers. The native desktop still needs composition work before this becomes its layout engine.
 
 The source and grid patch are exactly those pinned by `vendor/yoga/manifest.json`.
 `values.ts` is the scalar enum subset used by the core; the normal test suite
@@ -25,6 +23,8 @@ export YOGA_SOURCE_ARCHIVE=/path/to/yoga-f42d532.tar.gz
 bun scripts/native/scriptc/probes/yoga-layout/build.mjs /outside/repo/yoga-plain
 bun scripts/native/scriptc/probes/yoga-layout/build.mjs /outside/repo/yoga-san --sanitize
 ```
+
+Add `--scene` to either command to also compile and run the real retained-scene layout. It checks row geometry, child reorder, a size patch, grid placement and idempotent disposal against the Wasm reference. This requires an experimental compiler that supports the shared scene graph; it is not a native window or pixel-rendering test.
 
 Each output directory must be empty. The runner verifies the archive, vendor
 patch and Wasm bundle hashes, extracts a fresh source tree, applies the patch,

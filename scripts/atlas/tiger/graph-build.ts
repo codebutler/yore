@@ -95,11 +95,73 @@ export function buildGraph(chains: TopoChain[]): {
   });
 }
 
+/** A growing typed column (the graph's per-edge and per-member rows). */
+class Grow<T extends Float64Array | Uint32Array | Uint8Array> {
+  a: T;
+  length = 0;
+  constructor(private readonly make: (n: number) => T) {
+    this.a = make(1024);
+  }
+  push(v: number): void {
+    if (this.length === this.a.length) {
+      const b = this.make(this.a.length * 2);
+      b.set(this.a);
+      this.a = b;
+    }
+    this.a[this.length++] = v;
+  }
+  /** The rows, exactly (a copy; the column may be dropped). */
+  done(): T {
+    return this.a.slice(0, this.length) as T;
+  }
+}
+
+/** Bytes appended in 16 MB blocks, joined once at the end. */
+class ByteSpool {
+  #blocks: Uint8Array[] = [];
+  #cur = new Uint8Array(16 * 1048576);
+  #at = 0;
+  length = 0;
+  put(b: Uint8Array): void {
+    let from = 0;
+    while (from < b.length) {
+      if (this.#at === this.#cur.length) {
+        this.#blocks.push(this.#cur);
+        this.#cur = new Uint8Array(this.#cur.length);
+        this.#at = 0;
+      }
+      const n = Math.min(b.length - from, this.#cur.length - this.#at);
+      this.#cur.set(b.subarray(from, from + n), this.#at);
+      this.#at += n;
+      from += n;
+    }
+    this.length += b.length;
+  }
+  join(): Uint8Array {
+    const out = new Uint8Array(this.length);
+    let p = 0;
+    for (const b of this.#blocks) {
+      out.set(b, p);
+      p += b.length;
+    }
+    out.set(this.#cur.subarray(0, this.#at), p);
+    this.#blocks = [];
+    return out;
+  }
+}
+
 /**
  * `memberReversed` is beside the graph, not in it (graph.bin v2 has no room
  * for it): per member, 1 when the walk took the chain from its end to its
  * start. Graph.bin v3 stores it (`TigerGraph.memberReversed`), so a loop
  * chain stitches in the walk's direction.
+ *
+ * Built in typed arrays only (a national 1992 build has 8.7M graph chains):
+ * the nodes are the chain ends sorted by (lon, lat, layer), so a node's
+ * number is already its place in that order, and each walk's rows go
+ * straight into the edge columns as it ends. An earlier form kept a string
+ * key per node, an array per node and an object per walk: 9.2 GB at its
+ * peak, against the 4,500 MiB CI container (`ATLAS_MEM_DEBUG`).
  */
 export function buildGraphFrom(src: GraphSource): {
   graph: TigerGraph;
@@ -108,78 +170,90 @@ export function buildGraphFrom(src: GraphSource): {
   stats: GraphBuildStats;
 } {
   const count = src.count;
-  const roadKeys = Array.from({ length: count }, (_, i) => src.roadKey(i));
 
   // Nodes: (lon, lat, layer) of every chain end; end id = 2 * chain + end.
-  const nodeIndex = new Map<string, number>();
-  const nLon: number[] = [];
-  const nLat: number[] = [];
-  const nLayer: number[] = [];
-  const nodeOfEnd = new Int32Array(2 * count);
-  const endsAt: number[][] = [];
+  // The ends sorted by (lon, lat, layer, end id) list each node's ends
+  // together, in end-id order: node v's are byNode[nodeFirst[v] ..
+  // nodeFirst[v + 1]), and nodes are numbered in (lon, lat, layer) order.
+  const ends = 2 * count;
+  const eLon = new Int32Array(ends);
+  const eLat = new Int32Array(ends);
+  const eLayer = new Uint8Array(ends);
   for (let i = 0; i < count; i++) {
     for (const e of [0, 1] as const) {
       const p = src.end(i, e);
-      const layer = src.layer(i, e);
-      const k = `${String(p[0])},${String(p[1])},${String(layer)}`;
-      let v = nodeIndex.get(k);
-      if (v === undefined) {
-        v = nLon.length;
-        nodeIndex.set(k, v);
-        nLon.push(p[0]);
-        nLat.push(p[1]);
-        nLayer.push(layer);
-        endsAt.push([]);
-      }
-      nodeOfEnd[2 * i + e] = v;
-      atIndex(endsAt, v).push(2 * i + e);
+      eLon[2 * i + e] = p[0];
+      eLat[2 * i + e] = p[1];
+      eLayer[2 * i + e] = src.layer(i, e);
     }
   }
-  const total = nLon.length;
-  memProbe(`graph build: ${String(total)} nodes indexed`);
-  const order = Array.from({ length: total }, (_, v) => v).sort(
+  const byNode = new Uint32Array(ends);
+  for (let k = 0; k < ends; k++) byNode[k] = k;
+  byNode.sort(
     (a, b) =>
-      atIndex(nLon, a) - atIndex(nLon, b) ||
-      atIndex(nLat, a) - atIndex(nLat, b) ||
-      atIndex(nLayer, a) - atIndex(nLayer, b),
+      atIndex(eLon, a) - atIndex(eLon, b) ||
+      atIndex(eLat, a) - atIndex(eLat, b) ||
+      atIndex(eLayer, a) - atIndex(eLayer, b) ||
+      a - b,
   );
+  const nodeOfEnd = new Int32Array(ends);
+  const firstGrow = new Grow((n) => new Uint32Array(n));
+  for (let k = 0; k < ends; k++) {
+    const x = atIndex(byNode, k);
+    if (k === 0) firstGrow.push(0);
+    else {
+      const y = atIndex(byNode, k - 1);
+      if (
+        atIndex(eLon, x) !== atIndex(eLon, y) ||
+        atIndex(eLat, x) !== atIndex(eLat, y) ||
+        atIndex(eLayer, x) !== atIndex(eLayer, y)
+      )
+        firstGrow.push(k);
+    }
+    nodeOfEnd[x] = firstGrow.length - 1;
+  }
+  const total = firstGrow.length;
+  firstGrow.push(ends);
+  const nodeFirst = firstGrow.done();
+  const endCount = (v: number): number => atIndex(nodeFirst, v + 1) - atIndex(nodeFirst, v);
+  const endAt = (v: number, j: number): number => atIndex(byNode, atIndex(nodeFirst, v) + j);
+  memProbe(`graph build: ${String(total)} nodes indexed`);
 
   const keep = new Uint8Array(total);
   for (let v = 0; v < total; v++) {
-    const e = atIndex(endsAt, v);
     const contractible =
-      e.length === 2 &&
-      atIndex(e, 0) >> 1 !== atIndex(e, 1) >> 1 &&
-      roadKeys[atIndex(e, 0) >> 1] === roadKeys[atIndex(e, 1) >> 1];
+      endCount(v) === 2 &&
+      endAt(v, 0) >> 1 !== endAt(v, 1) >> 1 &&
+      src.roadKey(endAt(v, 0) >> 1) === src.roadKey(endAt(v, 1) >> 1);
     keep[v] = contractible ? 0 : 1;
   }
 
-  interface Walk {
-    a: number;
-    b: number;
-    members: number[]; // chain indices, in line order
-    reversed: number[]; // per member, 1 when walked end → start
-    cm: number;
-    road: string;
-  }
-  const walks: Walk[] = [];
+  // Edge i is walk i: its rows are filed as the walk ends.
+  const roads: GraphRoad[] = [];
+  const roadIndex = new Map<string, number>();
+  const wA = new Grow((n) => new Uint32Array(n));
+  const wB = new Grow((n) => new Uint32Array(n));
+  const wCm = new Grow((n) => new Uint32Array(n));
+  const wRoad = new Grow((n) => new Uint32Array(n));
+  const wGeom = new Grow((n) => new Float64Array(n));
+  const wTlidFirst = new Grow((n) => new Uint32Array(n));
+  const tlidList = new Grow((n) => new Float64Array(n));
+  const revList = new Grow((n) => new Uint8Array(n));
   const used = new Uint8Array(count);
-  // Each walk's line is encoded as the walk ends (edge i is walk i), so only
-  // the encoded geometry is held, never every walk's points.
-  const lines: Uint8Array[] = [geomHeader()];
+  const geomBytes = new ByteSpool();
+  geomBytes.put(geomHeader());
 
   // Walk from a kept node out through end `start` until a kept node.
   const walk = (from: number, start: number): void => {
     let end = start;
-    const members: number[] = [];
-    const reversed: number[] = [];
     const line: [number, number][] = [];
     let cm = 0;
+    wTlidFirst.push(tlidList.length);
     for (;;) {
       const c = end >> 1;
       used[c] = 1;
-      members.push(c);
-      reversed.push(end & 1);
+      tlidList.push(src.tlid(c));
+      revList.push(end & 1);
       const pts = src.pts(c);
       const seq = (end & 1) === 0 ? pts : pts.slice().reverse();
       for (let k = line.length === 0 ? 0 : 1; k < seq.length; k++) line.push(atIndex(seq, k));
@@ -187,71 +261,73 @@ export function buildGraphFrom(src: GraphSource): {
       const out = end ^ 1;
       const w = atIndex(nodeOfEnd, out);
       if (keep[w]) {
-        walks.push({ a: from, b: w, members, reversed, cm, road: atIndex(roadKeys, c) });
-        lines.push(encodeLine(line));
+        const i = wA.length;
+        if (cm > 0xffffffff)
+          throw new Error(`graph edge ${String(i)}: ${String(cm)} cm overflows u32`);
+        wA.push(from);
+        wB.push(w);
+        wCm.push(cm);
+        const road = src.roadKey(c);
+        let r = roadIndex.get(road);
+        if (r === undefined) {
+          r = roads.length;
+          roadIndex.set(road, r);
+          roads.push(JSON.parse(road) as GraphRoad);
+        }
+        wRoad.push(r);
+        wGeom.push(geomBytes.length);
+        geomBytes.put(encodeLine(line));
         return;
       }
-      const at = atIndex(endsAt, w);
-      end = at[0] === out ? atIndex(at, 1) : atIndex(at, 0);
+      end = endAt(w, 0) === out ? endAt(w, 1) : endAt(w, 0);
     }
   };
-  for (const v of order) {
+  for (let v = 0; v < total; v++) {
     if (!keep[v]) continue;
-    for (const e of atIndex(endsAt, v)) if (!used[e >> 1]) walk(v, e);
+    for (let j = 0; j < endCount(v); j++) {
+      const e = endAt(v, j);
+      if (!used[e >> 1]) walk(v, e);
+    }
   }
   // Rings of contractible nodes: keep the first node met, in node order.
-  for (const v of order) {
+  for (let v = 0; v < total; v++) {
     if (keep[v]) continue;
-    const e = atIndex(atIndex(endsAt, v), 0);
+    const e = endAt(v, 0);
     if (used[e >> 1]) continue;
     keep[v] = 1;
     walk(v, e);
   }
+  memProbe(`graph build: ${String(wA.length)} walks`);
 
-  memProbe(`graph build: ${String(walks.length)} walks`);
   // Kept nodes, renumbered in (lon, lat, layer) order.
   const newId = new Int32Array(total).fill(-1);
-  const kept: number[] = [];
-  for (const v of order)
-    if (keep[v]) {
-      newId[v] = kept.length;
-      kept.push(v);
-    }
-  const n = kept.length;
-  const m = walks.length;
+  let n = 0;
+  for (let v = 0; v < total; v++) if (keep[v]) newId[v] = n++;
+  const nodeLon = new Int32Array(n);
+  const nodeLat = new Int32Array(n);
+  const nodeLayer = new Uint8Array(n);
+  for (let v = 0; v < total; v++) {
+    const id = atIndex(newId, v);
+    if (id < 0) continue;
+    const x = endAt(v, 0);
+    nodeLon[id] = atIndex(eLon, x);
+    nodeLat[id] = atIndex(eLat, x);
+    nodeLayer[id] = atIndex(eLayer, x);
+  }
+  const m = wA.length;
 
-  const roads: GraphRoad[] = [];
-  const roadIndex = new Map<string, number>();
-  const edgeA = new Uint32Array(m);
-  const edgeB = new Uint32Array(m);
-  const edgeCm = new Uint32Array(m);
-  const edgeRoad = new Uint32Array(m);
-  const geomOffset = new Float64Array(m + 1);
-  const tlidFirst = new Uint32Array(m + 1);
-  const tlidList: number[] = [];
-  const revList: number[] = [];
-  let off = atIndex(lines, 0).length;
-  walks.forEach((w, i) => {
-    edgeA[i] = atIndex(newId, w.a);
-    edgeB[i] = atIndex(newId, w.b);
-    if (w.cm > 0xffffffff)
-      throw new Error(`graph edge ${String(i)}: ${String(w.cm)} cm overflows u32`);
-    edgeCm[i] = w.cm;
-    let r = roadIndex.get(w.road);
-    if (r === undefined) {
-      r = roads.length;
-      roadIndex.set(w.road, r);
-      roads.push(JSON.parse(w.road) as GraphRoad);
-    }
-    edgeRoad[i] = r;
-    tlidFirst[i] = tlidList.length;
-    for (const c of w.members) tlidList.push(src.tlid(c));
-    revList.push(...w.reversed);
-    geomOffset[i] = off;
-    off += atIndex(lines, i + 1).length;
-  });
-  geomOffset[m] = off;
-  tlidFirst[m] = tlidList.length;
+  const edgeA = wA.done();
+  const edgeB = wB.done();
+  for (let e = 0; e < m; e++) {
+    edgeA[e] = atIndex(newId, atIndex(edgeA, e));
+    edgeB[e] = atIndex(newId, atIndex(edgeB, e));
+  }
+  const edgeCm = wCm.done();
+  const edgeRoad = wRoad.done();
+  wGeom.push(geomBytes.length);
+  const geomOffset = wGeom.done();
+  wTlidFirst.push(tlidList.length);
+  const tlidFirst = wTlidFirst.done();
 
   // CSR: each edge at both its nodes (a loop twice at its one), in edge order.
   const first = new Uint32Array(n + 1);
@@ -275,18 +351,11 @@ export function buildGraphFrom(src: GraphSource): {
     }
   }
 
-  const geom = new Uint8Array(off);
-  let p = 0;
-  for (const l of lines) {
-    geom.set(l, p);
-    p += l.length;
-  }
-
   return {
     graph: {
-      nodeLon: Int32Array.from(kept, (v) => atIndex(nLon, v)),
-      nodeLat: Int32Array.from(kept, (v) => atIndex(nLat, v)),
-      nodeLayer: Uint8Array.from(kept, (v) => atIndex(nLayer, v)),
+      nodeLon,
+      nodeLat,
+      nodeLayer,
       first,
       adjEdge,
       edgeA,
@@ -295,11 +364,11 @@ export function buildGraphFrom(src: GraphSource): {
       edgeRoad,
       geomOffset,
       tlidFirst,
-      tlids: Float64Array.from(tlidList),
+      tlids: tlidList.done(),
       roads,
     },
-    geom,
-    memberReversed: Uint8Array.from(revList),
+    geom: geomBytes.join(),
+    memberReversed: revList.done(),
     stats: { chains: count, nodes: n, edges: m, contracted: total - n },
   };
 }

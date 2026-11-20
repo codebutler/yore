@@ -27,7 +27,7 @@
 // Every output is deterministic: the same counties give the same bytes,
 // whatever order they were added in.
 
-import { atIndex } from "../../../apps/atlas/must.ts";
+import { atIndex, must } from "../../../apps/atlas/must.ts";
 import {
   appendFileSync,
   closeSync,
@@ -258,23 +258,35 @@ function addCounts(into: Record<string, number>, from: Record<string, number>, p
   for (const [k, n] of Object.entries(from)) into[prefix + k] = (into[prefix + k] ?? 0) + n;
 }
 
-/** A growable typed column. */
+/**
+ * A growable typed column, in blocks of 2^20 rows: growing never copies,
+ * and holds at most one block of slack (a doubling array held up to twice
+ * its rows, plus a copy while it grew: 8.7M graph chains' columns peaked
+ * near 1.4 GB that way in a national 1992 build).
+ */
 class Column<T extends Float64Array | Int32Array | Uint32Array | Uint8Array> {
-  #a: T;
+  static readonly SHIFT = 20;
+  #blocks: T[] = [];
   length = 0;
-  constructor(private readonly make: (n: number) => T) {
-    this.#a = make(1024);
-  }
+  constructor(private readonly make: (n: number) => T) {}
   push(v: number): void {
-    if (this.length === this.#a.length) {
-      const b = this.make(this.#a.length * 2);
-      b.set(this.#a);
-      this.#a = b;
-    }
-    this.#a[this.length++] = v;
+    const b = this.length >>> Column.SHIFT;
+    if (b === this.#blocks.length) this.#blocks.push(this.make(1 << Column.SHIFT));
+    must(this.#blocks[b], "column block")[this.length & ((1 << Column.SHIFT) - 1)] = v;
+    this.length++;
   }
   get(i: number): number {
-    return atIndex(this.#a, i);
+    if (i >= this.length)
+      throw new RangeError(`column: row ${String(i)} of ${String(this.length)}`);
+    return atIndex(
+      must(this.#blocks[i >>> Column.SHIFT], "column block"),
+      i & ((1 << Column.SHIFT) - 1),
+    );
+  }
+  /** Lets go of every row. */
+  release(): void {
+    this.#blocks = [];
+    this.length = 0;
   }
 }
 
@@ -335,9 +347,9 @@ export class GraphSpool {
   source(): GraphSource & { close(): void } {
     closeSync(this.#fd);
     const n = this.count;
-    const order = Array.from({ length: n }, (_, i) => i).sort(
-      (a, b) => this.#tlid.get(a) - this.#tlid.get(b),
-    );
+    const order = new Uint32Array(n);
+    for (let i = 0; i < n; i++) order[i] = i;
+    order.sort((a, b) => this.#tlid.get(a) - this.#tlid.get(b) || a - b);
     const fd = openSync(this.path, "r");
     return {
       count: n,
@@ -357,8 +369,13 @@ export class GraphSpool {
           throw new Error(`graph spool: short read of chain ${String(this.#tlid.get(j))}`);
         return decodeLine(buf);
       },
+      // The columns go with the source: nothing reads the spool after it.
       close: () => {
         closeSync(fd);
+        for (const c of [this.#tlid, this.#ends, this.#layers, this.#cm, this.#road, this.#at])
+          c.release();
+        this.#roadIndex.clear();
+        this.#roadKeys.length = 0;
       },
     };
   }

@@ -5847,6 +5847,10 @@ function attachedSceneNode(tree: SkiaTree, id: WidgetId) {
   return undefined;
 }
 
+function jsonPreview(value: unknown, limit: number): string {
+  return JSON.stringify(value).slice(0, limit);
+}
+
 function applyDebugEnabled(): boolean {
   try {
     return storageHost().local.get("yore.skia.applyDebug") === "1";
@@ -7731,13 +7735,13 @@ export class SkiaWidgetRenderer
           plan: tree.blitPlanKind(),
           device: { left: tree.left * scale, top: tree.top * scale },
           size: tree.layout.has(tree.scene.rootId) ? tree.layout.get(tree.scene.rootId).rect : null,
-          paint: JSON.stringify(tree.scene.get(tree.scene.rootId).state.paint).slice(0, 600),
+          paint: jsonPreview(tree.scene.get(tree.scene.rootId).state.paint, 600),
           children: tree.scene.get(tree.scene.rootId).children.map((id) => {
             const node = tree.scene.get(id);
             return {
               kind: node.kind,
               rect: tree.layout.has(id) ? tree.layout.get(id).rect : null,
-              paint: JSON.stringify(node.state.paint).slice(0, 300),
+              paint: jsonPreview(node.state.paint, 300),
               opacity: node.state.paint.opacity,
             };
           }),

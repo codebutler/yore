@@ -6808,7 +6808,12 @@ export function attachRemoteRoot(node: WidgetNode, root: WidgetRoot): Dispose {
 }
 
 export class MountedWidgetTree<TTarget, TTree> {
-  constructor(private readonly root: MountedRoot<TTarget, TTree>) {}
+  constructor(
+    private readonly root: Pick<
+      MountedRoot<TTarget, TTree>,
+      "flush" | "command" | "selectInputLead" | "unmount" | "prepareRetirement" | "node"
+    >,
+  ) {}
 
   flush(): void {
     this.root.flush();

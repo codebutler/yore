@@ -63,7 +63,8 @@ Each class was read before it was ruled on:
   rounded. The disc stores microdegrees anyway, so the reader now rounds and
   counts the edge once (`off-grid-edge`). The same raw double at a shared node
   rounds the same way at both edges, and the TNID check would show it if it
-  didn't.
+  didn't: after rounding it found 2 disagreements nationally in 2010 and 0
+  in 2020.
 - **Blank face ids** turned up on roads like Columbia Rd and W Stateline Rd
   in Louisiana: state-line edges with no face on one side. That is what a
   face outside the county already means, so the side reads blank
@@ -125,11 +126,17 @@ nearly full disk. 2010 at 8 m in `--memory=4500m --memory-swap=4500m`:
 That leaves about 560 MiB. It fits, but this is the closest any Atlas build
 has come to the cap, and later years have bigger counties.
 
-The container disc also differed from the host's in a place I didn't
-expect. Apart from xorriso's version in the ISO, one South Dakota
-township's centroid (Cloyd Valley, Edmunds County) differed in its
-seventeenth digit of longitude (Linux vs macOS
-libm), and that made `places.json.gz` one byte smaller.
+The container disc also differed from the host's somewhere I didn't
+expect. Besides xorriso's version string in the ISO, one South Dakota
+township's point (Cloyd Valley, Edmunds County) differed in the seventeenth
+digit of its longitude, and that made `places.json.gz` one byte smaller.
+Two host builds gave byte-identical `places`, so the build is deterministic
+on a single machine. The locality point goes through `Math.cos` and
+`Math.hypot`, which the engine takes from the platform's libm, and Linux and
+macOS round those differently.
+
+That 560 MiB margin also comes from one run, and runs vary by a few hundred
+MiB. The workflow should be ready to lower `ATLAS_POOL` for shapefile years.
 
 ## What the sanity report asked
 
@@ -139,7 +146,9 @@ address-entry count more than 20% off the year before. The 2010→2020 pair
 archives shrank 15% and West Virginia's grew 42%. The 2006→2010 increases
 (West Virginia +85%, Maine +73%, Alaska +51%, and 13 more states at +20–40%)
 match the MAF/TIGER rebuild and the 2010 address canvassing. I have not
-traced those per county.
+traced those per county. An address entry is one range under one name
+variant, so more alternate names alone could produce the same growth; that
+is untested.
 
 ## Lessons
 

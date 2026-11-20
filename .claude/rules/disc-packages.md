@@ -432,11 +432,14 @@ builds read the mirror:
   reached the 4,500 MiB limit through page cache (`max` 1,713 reclaim events),
   which is reclaimable. The peak is the county pass at Los Angeles (06037,
   414,344 chains; its EDGES `.dbf` is 136 MB), where the DBF and SHP are
-  read whole with five other counties in flight. That leaves about
-  560 MiB. If a later year runs out, lower `ATLAS_POOL` before anything else.
-  The container's disc matched the host build's parts except one locality
-  longitude's 17th digit (Linux and macOS libm), so its `places` part was
-  one byte smaller.
+  read whole with five other counties in flight. That leaves about 560 MiB from one run, against the few hundred MiB
+  runs vary by, so it is thin: if a later year runs out, lower `ATLAS_POOL`
+  before anything else. The container's disc matched the host build's parts
+  except one locality point's 17th digit of longitude, so its `places` part
+  was one byte smaller. Two host builds (4 m and 8 m) gave byte-identical
+  `places`; `localityPoint` uses `Math.cos` and `Math.hypot`, which come from
+  the platform's libm, so a Linux disc and a macOS disc can differ by that
+  digit.
 - **Static package** (`sample`, in-repo fixtures): bump `version` + `sha256` in
   `registry.js`, upload the new versioned object, ship the registry change.
 

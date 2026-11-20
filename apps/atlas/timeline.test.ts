@@ -55,12 +55,13 @@ const PLANNED_SLOTS = timelineSlots(
 
 test("phase 1 slots and a scale that starts at 1790 and ends at 2025", () => {
   expect(timelineSlots(EDITIONS, MISSING_EDITIONS)).toEqual([
-    1980, 1990, 1992, 1994, 1995, 1997, 1998, 1999, 2000, 2002, 2003, 2004, 2005, 2006, 2025,
+    1980, 1990, 1992, 1994, 1995, 1997, 1998, 1999, 2000, 2002, 2003, 2004, 2005, 2006, 2010, 2020,
+    2025,
   ]);
   const s = timelineScale(timelineSlots(EDITIONS, MISSING_EDITIONS));
   expect(s[0]).toEqual({ from: 1790, to: 1980, share: 0.2 });
   expect(s.at(-1)?.to).toBe(2025);
-  expect(s).toHaveLength(15);
+  expect(s).toHaveLength(17);
 });
 
 test("the toolkit accepts both scales", () => {
@@ -103,8 +104,12 @@ test("cards at the edges and holes", () => {
     note: "The 2005 First Edition survives only in a research archive that needs an account.",
   });
   expect(editionCard({ map: "year", year: 2025 }, missingAll)).toMatchObject({
+    heading: "2020 Edition — TIGER/Line Shapefiles 2020 (Census)",
+    cursor: "2025 — no edition that year; showing the 2020 Edition",
+  });
+  expect(editionCard({ map: "year", year: 2009 }, missingAll)).toMatchObject({
     heading: "2006 Edition — TIGER/Line 2006 Second Edition (Census)",
-    cursor: "2025 — no edition that year; showing the 2006 Edition",
+    cursor: "2009 — no edition that year; showing the 2006 Edition",
   });
   expect(editionCard({ map: "year", year: 2000 }, missingAll)).toMatchObject({
     heading: "2000 Edition — TIGER/Line 2000 (Census)",
@@ -252,10 +257,10 @@ test("base and Detailed cards", () => {
 });
 
 test("the card names the older installed edition the map draws", () => {
-  // 2006 selected, only the 1992 disc installed and current.
+  // 2009 selected (the 2006 Edition), only the 1992 disc installed and current.
   const st = (id: string): DiscStatus =>
     id === "atlas-1992" ? { state: "current", bytes: 1, published: true } : missingAll();
-  expect(editionCard({ map: "year", year: 2010 }, st)).toMatchObject({
+  expect(editionCard({ map: "year", year: 2009 }, st)).toMatchObject({
     heading: "2006 Edition — TIGER/Line 2006 Second Edition (Census)",
     action: "Install",
     onMap: "On the map: the 1992 Edition.",
@@ -298,6 +303,8 @@ test("marks: installed solid, not installed hollow, gaps hatched, labels none", 
     // 2005's Second Edition is a tick; its missing First Edition adds no hatch.
     { value: 2005, tone: "hollow", pageStop: true },
     { value: 2006, tone: "hollow", pageStop: true },
+    { value: 2010, tone: "hollow", pageStop: true },
+    { value: 2020, tone: "hollow", pageStop: true },
   ]);
   expect(marks.filter((m) => m.tone === "none")).toEqual(
     LABEL_YEARS.map((y) => ({ value: y, tone: "none", label: String(y), pageStop: false })),

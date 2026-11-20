@@ -627,7 +627,11 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   insertion lines need no special case; `placed()` and every change report
   only the caller's items. `itemContent` clears an item's slots (its
   children wait in the item, never disposed with the old content) — give
-  them again for the new content. `grid(step)` + `showGrid(on)` + `snap(on)` are
+  them again for the new content. A slot has no designed size (a dock
+  panel's body is the panel less its header), so a placed child's Fill axis
+  in a non-flow slot stretches across the slot's laid-out frame, keeping its
+  leading inset at the far edge (as the running form places it), and is
+  reported at its measured rectangle. `grid(step)` + `showGrid(on)` + `snap(on)` are
   independent (dots can show while gestures land on any pixel; Alt always
   bypasses snap). A `hidden` item is not drawn, hit, swept by the marquee,
   given chrome or moved by a gesture, yet stays in the selection another view

@@ -1035,6 +1035,9 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
       // A slot's frame is where its widget was laid out.
       if (this.#frameHosts.has(item.id)) return true;
       if (this.#flowed(item.id)) return true;
+      // Stretched across its slot's frame: as big as the frame laid out.
+      const stretch = this.#slotFill(item);
+      if (stretch.width || stretch.height) return true;
       const modes = this.#layoutModes(item);
       return modes.width === "hug" || modes.height === "hug";
     });
@@ -1111,11 +1114,31 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     return { x: 0, y: 0, ...this.#size };
   }
   /** Placed at x/y. A positioned item that Fills already has its stretched
-   *  rectangle; one that Hugs sizes to its content. */
-  #position(wrapper: Box, rect: DesignRect, modes: DesignModes): void {
-    widgetKernel(wrapper.left(rect.x).top(rect.y)).sizing({
-      width: modes.width === "hug" ? Sizing.hug() : Sizing.fixed(rect.width),
-      height: modes.height === "hug" ? Sizing.hug() : Sizing.fixed(rect.height),
+   *  rectangle, unless it `stretch`es across its slot's frame on that axis
+   *  (`#slotFill`): then its far inset is its leading one. One that Hugs
+   *  sizes to its content. */
+  #position(
+    wrapper: Box,
+    item: DesignItem,
+    rect: DesignRect,
+    modes: DesignModes,
+    stretch: { width: boolean; height: boolean },
+  ): void {
+    const axis = (mode: SizingMode, size: number, fills: boolean, min: number | undefined) =>
+      fills
+        ? Sizing.fill({ min: Math.max(0, min ?? 0) })
+        : mode === "hug"
+          ? Sizing.hug()
+          : Sizing.fixed(size);
+    widgetKernel(
+      wrapper
+        .left(rect.x)
+        .top(rect.y)
+        .right(stretch.width ? rect.x : "auto")
+        .bottom(stretch.height ? rect.y : "auto"),
+    ).sizing({
+      width: axis(modes.width, rect.width, stretch.width, item.minWidth),
+      height: axis(modes.height, rect.height, stretch.height, item.minHeight),
     });
   }
   /** A flowed child: in the row/column, sized per axis by its sizing. */
@@ -1194,10 +1217,32 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
         widgetKernel(
           wrapper.absolute().flexNone().alignSelf("auto").minW("auto").minH("auto"),
         ).layout({ columnSpan: undefined });
-      this.#position(wrapper, this.#preview(item), this.#layoutModes(item));
+      // A move drags the size it was laid out at (its gesture's original).
+      const change = this.#gesture?.change;
+      const moving = change?.type === "move" && change.ids.includes(item.id);
+      this.#position(
+        wrapper,
+        item,
+        this.#preview(item),
+        this.#layoutModes(item),
+        moving ? { width: false, height: false } : this.#slotFill(item),
+      );
     }
     this.#viewCache = null;
     this.#paintChrome();
+  }
+  /** The axes a placed item stretches across its slot's frame on. A slot
+   *  has no designed size (a dock panel's body is the panel less its
+   *  header), so a stored rectangle cannot say how big Fill is there: a
+   *  Fill axis keeps its leading inset at the far edge too, as the running
+   *  form places it, and the frame's laid-out size decides. */
+  #slotFill(item: DesignItem): { width: boolean; height: boolean } {
+    const up = this.#parents.get(item.id) ?? null;
+    const frame = up === null ? undefined : this.#items.find((i) => i.id === up);
+    if (!frame || frame.flow || !this.#frameHosts.has(frame.id))
+      return { width: false, height: false };
+    const modes = this.#layoutModes(item);
+    return { width: modes.width === "fill", height: modes.height === "fill" };
   }
   #preview(item: DesignItem): DesignRect {
     const change = this.#gesture?.change;

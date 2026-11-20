@@ -341,8 +341,12 @@ export async function openHistoryDrawer(
                 const boxes = lineBoxes(sb);
                 // Railroads only: tens of thousands of pieces, most of the
                 // overview's cost, and a 1 px line under a mesh of them.
+                // The view's zoom is rounded (street-draw.ts `zoomFor`), so
+                // it shows at up to √2 this zoom's scale: under 1/√2 of a
+                // pixel here is under one pixel on screen.
+                const px = 2 * tol * Math.SQRT1_2;
                 return b.layer === "rail"
-                  ? dropSubPixel(sb, boxes, 2 * tol, 2 * tol * PX_LAT)
+                  ? dropSubPixel(sb, boxes, px, px * PX_LAT)
                   : { ...sb, boxes };
               }),
             };

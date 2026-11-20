@@ -119,6 +119,11 @@ describe("chainLines", () => {
       });
       test("the order and direction of the pieces change nothing", () => {
         for (const seed of [1, 2, 3]) expect(chainLines(scramble(pieces, seed))).toEqual(out);
+        // The span cap is the one rule that depends on where a walk starts.
+        const capped = chainLines(pieces, 50_000);
+        expect(capped.length).toBeGreaterThan(out.length);
+        for (const seed of [1, 2, 3])
+          expect(chainLines(scramble(pieces, seed), 50_000)).toEqual(capped);
       });
       test("pieces are joined only where exactly two pieces end", () => {
         const ends = new Map<string, number>();

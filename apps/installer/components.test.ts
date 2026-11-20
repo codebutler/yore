@@ -87,7 +87,7 @@ test("the app and required rows are greyed and checked; installed and stale rows
   const years = tree[2]?.children ?? [];
   expect(years.map((n) => [n.check, n.checkDisabled, n.detail])).toEqual([
     ["on", true, "Installed"],
-    ["off", false, "14.0 MB"],
+    ["off", false, "14 MB"],
     ["on", false, "Update"],
     ["off", true, "Not published yet"],
   ]);

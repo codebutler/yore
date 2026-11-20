@@ -5,6 +5,7 @@
 // never which app.
 
 import type { TreeCheck, TreeNode } from "../../sdk/gui/toolkit.ts";
+import { byteSize } from "../../sdk/std/number-format.ts";
 
 /** One package the page offers (sdk/system/packages/internal/install.ts). */
 export interface ComponentSpec {
@@ -40,18 +41,11 @@ export const APP_ROW = "app";
 const pkgRow = (pkgId: string) => `pkg:${pkgId}`;
 const groupRow = (label: string) => `group:${label}`;
 
-/** Format a byte count in human-friendly SI units (matches the decimal MB the
- *  components page shows). e.g. 4_700_000 → "4.7 MB", 512 → "512 B". */
+/** A byte count as the system shows sizes everywhere (decimal units:
+ *  whole KB and MB, GB to one decimal; sdk/std/number-format.ts `byteSize`),
+ *  so Setup, Packages and Atlas's edition card agree. */
 export function fmtBytes(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return "";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  let v = n;
-  while (v >= 1000 && i < units.length - 1) {
-    v /= 1000;
-    i++;
-  }
-  return `${v.toFixed(i === 0 ? 0 : 1)} ${String(units[i])}`;
+  return byteSize(n);
 }
 
 /** The user cannot change it: required, installed at the current version

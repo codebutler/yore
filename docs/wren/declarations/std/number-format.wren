@@ -12,4 +12,8 @@ class NumberFormat {
 
   // Write a number in scientific notation with this many fractional digits.
   static exponential(value as Num, digits as Num) as String
+
+  // A byte count as a size in decimal units: "512 B", "41 KB", "491 MB", "2.5
+  // GB".
+  static byteSize(bytes as Num) as String
 }

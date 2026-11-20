@@ -22,5 +22,13 @@ export const NumberFormat = defineService("NumberFormat", {
       t.string,
       "Write a number in scientific notation with this many fractional digits.",
     ),
+    byteSize: method(
+      { bytes: t.num },
+      t.string,
+      'A byte count as a size in decimal units: "512 B", "41 KB", "491 MB", "2.5 GB".',
+      {
+        docs: 'Kilo-, mega- and gigabytes are powers of ten, as a disc or a download is\nsold, so one size reads the same in the Setup wizard, Settings ▸ Packages\nand an app\'s own catalog. Kilobytes and megabytes are whole; gigabytes and\nlarger keep one decimal. A count that is negative or not finite gives "".\n\n```wren\nimport "std/number-format" for NumberFormat\nSystem.print(NumberFormat.byteSize(491192320)) //> 491 MB\nSystem.print(NumberFormat.byteSize(2500000000)) //> 2.5 GB\n```',
+      },
+    ),
   },
 });

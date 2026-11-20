@@ -382,14 +382,14 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       bar.value(null); // indeterminate until the first chunk
       if (totalBytes) bar.value(0);
       statsPct.set(totalBytes ? "0%" : "");
-      statsBytes.set(totalBytes ? `0 B / ${fmtBytes(totalBytes)}` : "");
+      statsBytes.set(totalBytes ? `0 B / ${byteSize(totalBytes)}` : "");
     },
     progress: (loaded) => {
       if (!progressTotal) return;
       const frac = Math.min(1, loaded / progressTotal);
       bar.fraction(frac);
       statsPct.set(`${String(Math.round(frac * 100))}%`);
-      statsBytes.set(`${fmtBytes(loaded)} / ${fmtBytes(progressTotal)}`);
+      statsBytes.set(`${byteSize(loaded)} / ${byteSize(progressTotal)}`);
     },
     beginInstalling: () => {
       bar.value(null); // indeterminate marching hatch

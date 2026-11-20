@@ -37,6 +37,7 @@
 /** @import {PartStats, SteamboatStats} from "./history/atack.ts" */
 /** @import {CountyStats} from "./history/newberry.ts" */
 /** @import {Unplaced} from "./history/interstates.ts" */
+/** @import {ShapeType} from "./shp/shp.ts" */
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -273,7 +274,7 @@ function assemble(raw, log) {
 
   /**
    * @param {ShapefileFiles | null} files
-   * @param {import("./shp/shp.ts").ShapeType} type
+   * @param {ShapeType} type
    * @param {string} what
    */
   const open = (files, type, what) => {

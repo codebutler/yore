@@ -15,21 +15,28 @@
 // (`EDGES/tl_2010_48`: Texas has 254 counties). Every path here is relative
 // to the archive's `tiger/` root, as the Census and UChicago paths are.
 //
-// FACES are not mirrored or read (the ledger's ruling: the build never reads
-// them), so a county's layers are EDGES (required), FEATNAMES and ADDR (a
-// county absent from their listing has no names or ranges: plan ruling 9).
-// Pure and headless.
+// A county's layers are EDGES and FACES (both required: FACES is the only
+// source of each edge side's state, place and cousub, through TFIDL/TFIDR),
+// and FEATNAMES and ADDR (a county absent from their listing has no names or
+// ranges: plan ruling 9). The build reads only the `.dbf` member of each
+// FACES zip, never its `.shp`: the polygons, about 46% of a year's bytes, are
+// downloaded but never parsed. The whole zip is mirrored all the same,
+// because its sha256 is what the manifest and the Census oracle check; a
+// `.dbf`-only fetch (HTTP ranges into the zip) would have no checksum to
+// hold it to. Pure and headless.
 
 import type { ShpLayer, ShpYearSpec } from "./shp-years.ts";
 
-/** The layers a county's archive set holds; FACES would be one more entry. */
-export const SHP_COUNTY_LAYERS = ["edges", "featnames", "addr"] as const;
+/** The layers a county's archive set holds. */
+export const SHP_COUNTY_LAYERS = ["edges", "featnames", "addr", "faces"] as const;
 export type ShpCountyLayer = (typeof SHP_COUNTY_LAYERS)[number];
 
 export interface ShpCountyPaths {
   edges: string;
   featnames: string | null;
   addr: string | null;
+  /** Read for its `.dbf` only (side geography by TFID); the `.shp` polygons are never parsed. */
+  faces: string;
   /**
    * The county's own COUSUB file, only where the state has none of its own
    * (2007's nested tree has per-county cousub files only); null otherwise.
@@ -115,7 +122,8 @@ function only(paths: readonly string[], re: RegExp, what: string): string | null
 /**
  * Joins one state's listed paths (full paths below `tiger/`) into county →
  * layer paths and the state's files. Only paths under the year's root and of
- * state `st` count. Throws on a county with names or ranges but no EDGES, a
+ * state `st` count. Throws on a county with EDGES but no FACES (or the
+ * reverse), on one with names or ranges but no EDGES, a
  * state with no PLACE file (or several), and a state with no COUSUB file
  * unless every county has one of its own.
  */
@@ -128,7 +136,7 @@ export function shpStateFiles(
   const layers = new Map<string, Partial<Record<ShpCountyLayer, string>>>();
   for (const p of mine) {
     const f = shpFileOf(spec, base(p));
-    if (!f?.county.startsWith(st) || f.layer === "faces") continue;
+    if (!f?.county.startsWith(st)) continue;
     const got = layers.get(f.county) ?? {};
     if (got[f.layer] !== undefined)
       throw new Error(
@@ -150,7 +158,8 @@ export function shpStateFiles(
   for (const c of [...layers.keys()].sort()) {
     const l = layers.get(c) ?? {};
     if (l.edges === undefined)
-      throw new Error(`${spec.root} ${c}: listed FEATNAMES or ADDR but no EDGES`);
+      throw new Error(`${spec.root} ${c}: listed FACES, FEATNAMES or ADDR but no EDGES`);
+    if (l.faces === undefined) throw new Error(`${spec.root} ${c}: listed EDGES but no FACES`);
     let cousub: string | null = null;
     if (stateCousub === null) {
       cousub = only(
@@ -165,6 +174,7 @@ export function shpStateFiles(
       edges: l.edges,
       featnames: l.featnames ?? null,
       addr: l.addr ?? null,
+      faces: l.faces,
       cousub,
     });
   }
@@ -196,7 +206,7 @@ export function shpStatePaths(files: {
   const out: string[] = [files.state.place];
   if (files.state.cousub !== null) out.push(files.state.cousub);
   for (const c of files.counties.values())
-    for (const p of [c.edges, c.featnames, c.addr, c.cousub]) if (p !== null) out.push(p);
+    for (const p of [c.edges, c.featnames, c.addr, c.faces, c.cousub]) if (p !== null) out.push(p);
   return out;
 }
 

@@ -44,6 +44,7 @@ describe("shapefile listings (flat, 2010)", () => {
       edges: "TIGER2010/EDGES/tl_2010_09007_edges.zip",
       featnames: "TIGER2010/FEATNAMES/tl_2010_09007_featnames.zip",
       addr: "TIGER2010/ADDR/tl_2010_09007_addr.zip",
+      faces: "TIGER2010/FACES/tl_2010_09007_faces.zip",
       cousub: null,
     });
   });
@@ -69,8 +70,13 @@ describe("shapefile listings (flat, 2010)", () => {
   test("a county with names but no EDGES throws, naming it", () => {
     const drop = paths.filter((p) => !p.endsWith("tl_2010_09007_edges.zip"));
     expect(() => shpStateFiles(Y2010, "09", drop)).toThrow(
-      /09007: listed FEATNAMES or ADDR but no EDGES/,
+      /09007: listed FACES, FEATNAMES or ADDR but no EDGES/,
     );
+  });
+
+  test("a county with EDGES but no FACES throws, naming it", () => {
+    const drop = paths.filter((p) => !p.endsWith("tl_2010_09007_faces.zip"));
+    expect(() => shpStateFiles(Y2010, "09", drop)).toThrow(/09007: listed EDGES but no FACES/);
   });
 
   test("a county with no ADDR (or FEATNAMES) has none", () => {
@@ -120,10 +126,10 @@ describe("shapefile listings (flat, 2010)", () => {
     expect([...shpStateFiles(Y2010, "09", more).counties.keys()]).toEqual(CT);
   });
 
-  test("the state's paths: the two state files and 8 × 3 layers", () => {
+  test("the state's paths: the two state files and 8 × 4 layers", () => {
     const all = shpStatePaths(shpStateFiles(Y2010, "09", paths));
-    expect(all).toHaveLength(26);
-    expect(new Set(all).size).toBe(26);
+    expect(all).toHaveLength(34);
+    expect(new Set(all).size).toBe(34);
   });
 
   test("one listing prefix per layer, each filtered to the state", () => {
@@ -132,12 +138,13 @@ describe("shapefile listings (flat, 2010)", () => {
       "TIGER2010/EDGES/tl_2010_48",
       "TIGER2010/FEATNAMES/tl_2010_48",
       "TIGER2010/ADDR/tl_2010_48",
+      "TIGER2010/FACES/tl_2010_48",
       "TIGER2010/PLACE/2010/tl_2010_48",
       "TIGER2010/COUSUB/2010/tl_2010_48",
     ]);
     for (const x of p) expect(x.endsWith("_48")).toBe(true);
     expect(shpListPrefixes(Y2010, "48", p)).toEqual([]);
-    expect(shpListPrefixes(shpYear(2020), "09")[3]).toBe("TIGER2020/PLACE/tl_2020_09");
+    expect(shpListPrefixes(shpYear(2020), "09")[4]).toBe("TIGER2020/PLACE/tl_2020_09");
   });
 });
 
@@ -151,6 +158,7 @@ describe("shapefile listings (nested, 2007)", () => {
       edges: "TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_edges.zip",
       featnames: "TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_featnames.zip",
       addr: "TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_addr.zip",
+      faces: "TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_faces.zip",
       // 2007 has no state cousub file, only per-county ones.
       cousub: "TIGER2007FE/09_CONNECTICUT/09007_Middlesex/fe_2007_09007_cousub.zip",
     });

@@ -107,6 +107,42 @@
       }
     ]
   },
+  "TIGER2010/FACES/tl_2010_09": {
+    "files": [
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FACES/tl_2010_09001_faces.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FACES/tl_2010_09003_faces.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FACES/tl_2010_09005_faces.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FACES/tl_2010_09007_faces.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FACES/tl_2010_09009_faces.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FACES/tl_2010_09011_faces.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FACES/tl_2010_09013_faces.zip"
+      },
+      {
+        "type": "file",
+        "path": "tiger/TIGER2010/FACES/tl_2010_09015_faces.zip"
+      }
+    ]
+  },
   "TIGER2010/PLACE/2010/tl_2010_09": {
     "files": [
       {

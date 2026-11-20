@@ -23,8 +23,8 @@
 //
 // Shapefile years (2010, 2020: every year with a SHP_YEARS row) mirror the
 // same way, with the same layout and manifest keys: per county its EDGES,
-// FEATNAMES and ADDR archives (FACES are not mirrored: the build never reads
-// them), per state its PLACE and COUSUB archives, and the national COUNTY
+// FEATNAMES, ADDR and FACES archives (whole: the build reads only FACES's
+// .dbf, but the manifest's sha256 is of the zip), per state its PLACE and COUSUB archives, and the national COUNTY
 // archive, every path from the listings (shp-paths.ts). A shapefile archive
 // present but unlisted is listed once `unzip -l` shows its .dbf.
 //
@@ -197,7 +197,7 @@ async function main() {
     for (const st of states) {
       for (const c of await shpLister.counties(st)) {
         const l = shpLister.layers(st, c);
-        for (const p of [l.edges, l.featnames, l.addr, l.cousub]) if (p !== null) add(p);
+        for (const p of [l.edges, l.featnames, l.addr, l.faces, l.cousub]) if (p !== null) add(p);
       }
       const s = shpLister.state(st);
       add(s.place);

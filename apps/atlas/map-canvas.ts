@@ -172,6 +172,8 @@ interface OverlaySrc {
   setLayers?(on: ReadonlySet<HistoryLayer | "places">): void;
   /** Shows an answer it held back; true when `signature` changed. */
   adoptHeld?(): boolean;
+  /** The history disc's former places file, for Find (history-source.ts). */
+  readonly placesFile?: Blob;
   /** Ends what it holds (the history worker). */
   dispose?(): void;
   /** False once disposed or stopped: never reused (history-source.ts). */
@@ -387,6 +389,9 @@ export interface EngineOptions {
   /** Which catalog editions are published (disc-status.ts `published`):
    *  an unpublished one never takes effect or shows. */
   published: PublishedLookup;
+  /** The history disc's former places file when its overlay is attached, null
+   *  when it is not: Find searches them (route-client.ts `setHistoryPlaces`). */
+  onHistoryPlaces?: (places: Blob | null) => void;
 }
 
 export function mountAtlasEngine(
@@ -582,6 +587,17 @@ export function mountAtlasEngine(
     const on = historyYear === null ? new Set<HistoryLayer | "places">() : historyLayersOn(layers);
     for (const o of data?.overlays ?? []) o.src.setLayers?.(on);
   }
+  /** Tells Find which former places exist: the attached history overlay's, or none. */
+  let historyPlacesSent: Blob | null = null;
+  function syncHistoryPlaces(): void {
+    const next = isDisposed()
+      ? null
+      : ((data?.overlays ?? []).find((o) => o.src.placesFile !== undefined)?.src.placesFile ??
+        null);
+    if (next === historyPlacesSent) return;
+    historyPlacesSent = next;
+    options.onHistoryPlaces?.(next);
+  }
   const hasHistory = (d: AtlasData | null): boolean =>
     (d?.overlays ?? []).some((o) => o.src.history !== undefined);
 
@@ -603,6 +619,7 @@ export function mountAtlasEngine(
     overlaySources.show(merged.shown.map((o) => o.src));
     overlaySources.discard(merged.discard);
     syncHistoryLayers();
+    syncHistoryPlaces();
     // The towns "All" adds, once per dataset: those not already a city,
     // biggest rank first.
     const seen = new Set(ds.cities.map((c) => `${c.name}|${c.state ?? ""}`));
@@ -1848,6 +1865,7 @@ export function mountAtlasEngine(
       if (data && data.overlays) {
         data.overlays = data.overlays.filter((o) => o.id !== id);
         overlaySources.show(data.overlays.map((o) => o.src));
+        syncHistoryPlaces();
       }
       state.message.set(`${meta.label} off.`);
       draw("overlay");
@@ -1869,6 +1887,7 @@ export function mountAtlasEngine(
         scheduleDraw("overlay");
       };
       syncHistoryLayers();
+      syncHistoryPlaces();
       draw("overlay");
       state.message.set(`${meta.label} on.`);
     } catch (err) {

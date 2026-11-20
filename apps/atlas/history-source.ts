@@ -120,6 +120,10 @@ export class HistorySource {
     return this.view;
   }
   readonly #files: HistoryFiles;
+  /** The disc's former places file (places.json.gz), for Find's index. */
+  get placesFile(): Blob {
+    return this.#files.places;
+  }
   readonly #spawn: () => StreetWorkerLike;
   readonly #debug: boolean;
   readonly #warn: (...args: unknown[]) => void;

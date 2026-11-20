@@ -74,6 +74,7 @@ export interface AtlasScriptTarget {
 const KINDS: Record<HitKind, AtlasPlace["kind"]> = {
   cities: "city",
   highways: "highway",
+  former: "former",
   addresses: "address",
   pins: "pin",
   coordinates: "coordinates",

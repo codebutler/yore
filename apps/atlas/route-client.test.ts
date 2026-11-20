@@ -147,6 +147,30 @@ describe("route client", () => {
     expect(isSuperseded(requiredFixtureValue(await again, "expected (await again)"))).toBe(false);
   });
 
+  test("former places are posted once, withdrawn with null, and re-sent to a respawned worker", () => {
+    const workers: FakeWorker[] = [];
+    const c = createRouteClient(() => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    });
+    const places = new Blob(["[]"]);
+    c.setHistoryPlaces(places); // no worker yet: nothing spawned
+    expect(workers.length).toBe(0);
+    void c.index().catch(() => undefined);
+    const w0 = requiredFixtureValue(workers[0], "expected workers[0]");
+    expect(w0.sent.map((m) => m.type)).toEqual(["history", "index"]);
+    c.setHistoryPlaces(places); // unchanged: not posted again
+    expect(w0.sent.length).toBe(2);
+    c.setHistoryPlaces(null);
+    expect(w0.sent.at(-1)).toEqual({ type: "history", places: null } as never);
+    c.setHistoryPlaces(places);
+    w0.onerror?.({ message: "boom" });
+    void c.index().catch(() => undefined);
+    const w1 = requiredFixtureValue(workers[1], "expected workers[1]");
+    expect(w1.sent[0]).toEqual({ type: "history", places } as never);
+  });
+
   test("an error reply rejects only that request", async () => {
     const w = new FakeWorker();
     const c = createRouteClient(() => w);

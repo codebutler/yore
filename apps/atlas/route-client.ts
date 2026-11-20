@@ -83,6 +83,11 @@ export interface RouteClient {
    *  sent. "base" is never released. True when a release went (or is
    *  queued behind the edition's data). */
   releaseEdition(edition: string): boolean;
+  /** The history disc's former places (its `places.json.gz`), or null when
+   *  the overlay is off. The worker indexes them once, apart from the
+   *  editions, and every `index` answer after this carries them: ask for the
+   *  index again to see a change. Re-sent to a respawned worker. */
+  setHistoryPlaces(places: Blob | null): void;
   /** Ends the worker; a later call spawns a new one. */
   dispose(): void;
 }
@@ -139,6 +144,9 @@ export function createRouteClient(
     for (const p of all) p.reject(err);
   }
 
+  /** The former places the worker holds (or will, once spawned). */
+  let historyPlaces: Blob | null = null;
+
   function ensure(): WorkerLike {
     if (worker) return worker;
     const w = spawn();
@@ -175,6 +183,7 @@ export function createRouteClient(
       fail(new Error(`atlas route worker died${msg ? `: ${msg}` : ""}`));
     };
     worker = w;
+    if (historyPlaces) w.postMessage({ type: "history", places: historyPlaces });
     return w;
   }
 
@@ -308,6 +317,13 @@ export function createRouteClient(
       if (sent) void sent.then(post);
       else post();
       return true;
+    },
+    setHistoryPlaces(places) {
+      if (places === historyPlaces) return;
+      historyPlaces = places;
+      dbg("history places", places ? `${String(places.size)} bytes` : "off");
+      // A worker not spawned yet gets them when it is.
+      worker?.postMessage({ type: "history", places });
     },
     dispose() {
       fail(new Error("atlas route client disposed"));

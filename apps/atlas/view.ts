@@ -217,6 +217,12 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   const engine = mountAtlasEngine(stage, state, window, {
     newId: tripId,
     published: discs.published,
+    // Find searches the history disc's former places while its overlay shows.
+    onHistoryPlaces: (places) => {
+      routeClient.setHistoryPlaces(places);
+      // An index already built is asked for again, with (or without) them.
+      if (indexEdition !== null) requestIndex();
+    },
   });
 
   // The routing worker plans routes and builds Find's index; the index comes

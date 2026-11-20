@@ -6,7 +6,9 @@
 // run on the page's thread (.claude/rules/workers.md).
 //
 // Protocol: { id, type: "plan", req, lane? } | { type: "cancel", lane } | { id, type: "optimize", stops } |
-// { id, type: "index" } | { id, type: "address", edition, query, lane, debug }
+// { type: "history", places: Blob | null } (unanswered: the history disc's
+// former places, indexed once apart from every edition and merged into each
+// `index` answer) | { id, type: "index" } | { id, type: "address", edition, query, lane, debug }
 // → { id, result, ms, buildMs?, trace?, addressTrace? } | { id, error };
 // and, unanswered, { type: "roads", edition, data }: an edition's
 // `EditionData` — the Detailed disc's gzipped /roads/routing.json as a Blob,
@@ -38,10 +40,16 @@ import {
   type PlanRequest,
 } from "./route-plan.ts";
 import { optimizeOrder } from "./stops.ts";
-import { buildSearchIndex, type SearchIndex } from "./search-index.ts";
+import {
+  buildSearchIndex,
+  formerEntry,
+  type FormerEntry,
+  type SearchIndex,
+} from "./search-index.ts";
+import type { FormerPlace } from "./history/format.ts";
 import type { EditionData } from "./route-client.ts";
 import { searchAddress } from "./address-search.ts";
-import type { AddressShard } from "./tiger/format.ts";
+import { inflate, type AddressShard } from "./tiger/format.ts";
 import { openAddressShard } from "./tiger/address3.ts";
 import {
   openTigerSource,
@@ -65,7 +73,8 @@ type Request =
   | { id: number; type: "index"; edition?: string }
   | { id: number; type: "address"; edition: string; query: string; lane: string; debug?: boolean }
   | { type: "roads"; edition: string; data: EditionData; unreadable?: boolean }
-  | { type: "release"; edition: string };
+  | { type: "release"; edition: string }
+  | { type: "history"; places: Blob | null };
 
 /** What arrives: a request, or a script lane's cancel (its program ended). */
 type Message = Request | { type: "cancel"; lane: string };
@@ -94,6 +103,9 @@ const editionData = new Map<string, NonNullable<EditionData>>();
 /** The TIGER editions' opened discs. */
 const tigerSources = new Map<string, Promise<TigerSource>>();
 const indexes = new Map<string, Promise<SearchIndex>>();
+/** The history disc's former places, indexed once and kept apart from every
+ *  edition's index (they belong to no edition): null while the disc is off. */
+let former: FormerEntry[] | null = null;
 /** Address shard readers by edition, then state FIPS (each reads its directory once). */
 const shardReaders = new Map<string, Map<string, Promise<AddressShard>>>();
 /** How long each edition's network build took, reported with its answers. */
@@ -300,6 +312,16 @@ function release(edition: string): void {
 
 async function answer(m: Request): Promise<void> {
   try {
+    if (m.type === "history") {
+      if (m.places === null) {
+        former = null;
+        return;
+      }
+      const parsed: unknown = JSON.parse(await inflate(m.places));
+      if (!Array.isArray(parsed)) throw new Error("history places: not a list");
+      former = (parsed as FormerPlace[]).map(formerEntry);
+      return;
+    }
     if (m.type === "release") {
       release(m.edition);
       return;
@@ -350,7 +372,12 @@ async function answer(m: Request): Promise<void> {
     if (m.type === "index") {
       const t0 = performance.now();
       const [result] = await onEdition(editionOf(m), searchIndex);
-      scope.postMessage({ id: m.id, result, ms: performance.now() - t0 });
+      // Former places ride along, merged after the edition's own groups.
+      scope.postMessage({
+        id: m.id,
+        result: former ? { ...result, former } : result,
+        ms: performance.now() - t0,
+      });
       return;
     }
     // A year's disc that cannot be read plans nothing: never the built-in
@@ -415,6 +442,11 @@ async function answer(m: Request): Promise<void> {
       scope.postMessage({ id: m.id, result: order, ms: performance.now() - t0, buildMs: ms });
     }
   } catch (err) {
+    if (m.type === "history") {
+      former = null;
+      console.warn("atlas route worker: the former places could not be read", err);
+      return;
+    }
     if (m.type === "roads" || m.type === "release") return;
     scope.postMessage({ id: m.id, error: err instanceof Error ? err.message : String(err) });
   }

@@ -425,3 +425,45 @@ describe("an edition's reach", () => {
     });
   });
 });
+
+describe("former places", () => {
+  const place = {
+    id: 1923651,
+    name: "American LIterary Scientific and Military Academy (historical)",
+    cls: "School",
+    state: "CT",
+    county: "Middlesex",
+    lon: -72.655649,
+    lat: 41.5559319,
+    desc: null,
+  };
+  test("a former place is found, with its class, state and county", () => {
+    const idx = buildSearchIndex({ cities: towns, roads, pins: [], states, former: [place] });
+    const g = search(idx, "literary").groups.find((x) => x.kind === "former");
+    expect(g?.items[0]?.label).toBe(place.name);
+    expect(g?.items[0]?.detail.startsWith("School · CT · Middlesex County")).toBe(true);
+    expect(g?.items[0]?.id).toBe("former:1923651");
+  });
+  test("a description follows the detail, cut at 80 characters", () => {
+    const long = "x".repeat(200);
+    const idx = buildSearchIndex({
+      cities: [],
+      roads: [],
+      pins: [],
+      former: [
+        { ...place, desc: "A school." },
+        { ...place, id: 2, desc: long },
+      ],
+    });
+    const items = search(idx, "literary").groups.find((x) => x.kind === "former")?.items ?? [];
+    expect(items[0]?.detail).toBe("School · CT · Middlesex County — A school.");
+    const cut = items[1]?.detail.split(" — ")[1] ?? "";
+    expect(cut.length).toBe(80);
+    expect(cut.endsWith("…")).toBe(true);
+  });
+  test("without former places there is no group, and stops never offer one", () => {
+    expect(search(index, "literary").groups.some((x) => x.kind === "former")).toBe(false);
+    const idx = buildSearchIndex({ cities: towns, roads, pins: [], states, former: [place] });
+    expect(candidates(idx, "literary")).toEqual([]);
+  });
+});

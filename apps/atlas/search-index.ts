@@ -20,6 +20,7 @@ import { atIndex } from "./must.ts";
 import { fuzzyMatch } from "../../sdk/std/fuzzy.ts";
 import type { NetRoad } from "./network.ts";
 import type { HighwayRow } from "./tiger/format.ts";
+import type { FormerPlace } from "./history/format.ts";
 import { STATE_ABBR } from "./states.ts";
 import type { Candidate } from "./stops.ts";
 
@@ -57,9 +58,11 @@ export interface SearchSource {
   /** Highway rows built with the disc (a TIGER edition's find/highways.json):
    *  they replace the rows `roads` would give, in their own order. */
   highways?: HighwayRow[];
+  /** The history disc's former places (GNIS features marked historical). */
+  former?: readonly FormerPlace[];
 }
 
-export type HitKind = "cities" | "highways" | "addresses" | "pins" | "coordinates";
+export type HitKind = "cities" | "highways" | "former" | "addresses" | "pins" | "coordinates";
 
 export interface Hit {
   id: string;
@@ -102,9 +105,20 @@ interface HighwayEntry {
   extent: [number, number, number, number];
 }
 
+/** A former place as Find holds it: its row, ready to list. */
+export interface FormerEntry {
+  id: string;
+  label: string;
+  detail: string;
+  lon: number;
+  lat: number;
+}
+
 export interface SearchIndex {
   towns: TownEntry[];
   highways: HighwayEntry[];
+  /** Former places, after Highways; absent without the history disc. */
+  former?: FormerEntry[];
   pins: SearchPin[];
   /** Where typed coordinates are offered: the built-in map's box, grown to
    *  the edition's roads (Detailed reaches Alaska, Hawaii, Puerto Rico). */
@@ -299,6 +313,29 @@ function prebuiltHighway(r: HighwayRow): HighwayEntry {
   };
 }
 
+// ---------------------------------------------------------------- former places
+
+/** The longest description a former place's detail carries. */
+const FORMER_DESC_MAX = 80;
+
+/** A GNIS former place as a Find entry: "School · CT · Middlesex County — what it was". */
+export function formerEntry(p: FormerPlace): FormerEntry {
+  const base = `${p.cls} · ${p.state} · ${p.county} County`;
+  const d = p.desc?.replace(/\s+/g, " ").trim();
+  const desc = d
+    ? d.length > FORMER_DESC_MAX
+      ? `${d.slice(0, FORMER_DESC_MAX - 1).trimEnd()}…`
+      : d
+    : "";
+  return {
+    id: `former:${String(p.id)}`,
+    label: p.name,
+    detail: desc ? `${base} — ${desc}` : base,
+    lon: p.lon,
+    lat: p.lat,
+  };
+}
+
 // ---------------------------------------------------------------- build
 
 export function buildSearchIndex(src: SearchSource): SearchIndex {
@@ -331,7 +368,9 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
   const highways = src.highways
     ? src.highways.map(prebuiltHighway)
     : buildHighways(src.roads, stateAt);
-  return { towns, highways, pins: src.pins.slice(), bbox };
+  const index: SearchIndex = { towns, highways, pins: src.pins.slice(), bbox };
+  if (src.former) index.former = src.former.map(formerEntry);
+  return index;
 }
 
 // ---------------------------------------------------------------- query
@@ -421,6 +460,18 @@ export function search(index: SearchIndex, query: string, limit = 50): SearchRes
       extent: h.extent,
     })),
   );
+  if (index.former)
+    add(
+      "former",
+      rank(q, index.former, (f) => f.label).map(({ item: f, marks }) => ({
+        id: f.id,
+        label: f.label,
+        detail: f.detail,
+        marks,
+        lon: f.lon,
+        lat: f.lat,
+      })),
+    );
   add(
     "pins",
     rank(q, index.pins, (p) => p.label).map(({ item: p, marks }, i) => ({
@@ -436,12 +487,12 @@ export function search(index: SearchIndex, query: string, limit = 50): SearchRes
 }
 
 /** What the Directions stop fields offer for a typed query: places, pins and
- *  coordinates only (a highway is not somewhere to stop). */
+ *  coordinates only (a highway or a former place is not somewhere to stop). */
 export function candidates(index: SearchIndex, query: string, limit = 8): Candidate[] {
   const { groups } = search(index, query, 1000);
   const out: Candidate[] = [];
   for (const g of groups) {
-    if (g.kind === "highways") continue;
+    if (g.kind === "highways" || g.kind === "former") continue;
     for (const h of g.items) {
       const label =
         g.kind === "cities" ? `${h.label}, ${String(h.detail.split(" · ")[0])}` : h.label;

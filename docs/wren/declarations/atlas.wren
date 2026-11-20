@@ -71,7 +71,7 @@ class AtlasPlace {
   lat as Num
 
   // Which of Find's groups it is in.
-  kind as "city" or "highway" or "address" or "pin" or "coordinates"
+  kind as "city" or "highway" or "former" or "address" or "pin" or "coordinates"
 }
 
 // A planned route: its stops, totals and directions.

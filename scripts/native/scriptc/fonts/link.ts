@@ -47,7 +47,7 @@ export function buildEmbeddedApp(
   );
   execFileSync(
     process.env.SCRIPTC ?? "scriptc",
-    ["build", entry, "--ffi", profilePath, "-o", join(out, name)],
+    ["build", entry, "--node-islands=off", "--ffi", profilePath, "-o", join(out, name)],
     { stdio: "inherit" },
   );
 }

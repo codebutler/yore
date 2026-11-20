@@ -761,6 +761,22 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     offPlayEdit();
     playback.stop("quit");
   });
+  // The year the history layers draw: Play's, else the thumb's while it
+  // moves, else the trip's; none off a year's map (Built-in and Detailed
+  // are modern maps). The Layers panel may be closed: then Undo, a peer or
+  // an opened trip move it through `mapChoice` alone.
+  const liveYear = signal<number | null>(null);
+  const historyYear = computed(() =>
+    mapChoice.get().map === "year"
+      ? (playback.year.get() ?? liveYear.get() ?? mapChoice.get().year)
+      : null,
+  );
+  effect(() => {
+    const year = historyYear.get();
+    untrack(() => {
+      engine.setHistoryYear(year);
+    });
+  });
   const context: AtlasContext = {
     window,
     engine,
@@ -774,6 +790,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     ensureIndex,
     edition: state.edition,
     mapChoice,
+    liveYear,
     editionRouting,
     recheckEditionRouting,
     discs,

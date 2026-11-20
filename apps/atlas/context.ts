@@ -45,6 +45,10 @@ export interface AtlasContext {
    *  Edition section sets it when its timeline settles (one "Year" or "Map"
    *  edit); its cursor follows it back after Undo, a peer or a trip opening. */
   mapChoice: Signal<MapChoice>;
+  /** The timeline thumb's year while it moves (Layers' cursor sets it on
+   *  input and clears it to null on settle and reset), or null: the history
+   *  layers follow it live, falling back to `mapChoice`'s year. */
+  liveYear: Signal<number | null>;
   /** Whether the Detailed disc on the map carries routing roads (meta.routing);
    *  null before it is read, and on every other edition. */
   editionRouting: ReadSignal<boolean | null>;

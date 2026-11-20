@@ -1,0 +1,131 @@
+// history-frame.ts — the history disc's half of one map draw: the history
+// source's view (history-source.ts) filtered for the year and projected to
+// screen steps the map engine (map-canvas.ts) slots into its frame. The
+// engine decides only where the steps go: `under` after water and before
+// roads, `over` after roads, `dots` and `labels` after the cities. Pure.
+
+import type { MapStep } from "./map-frame.ts";
+import { HISTORY_STROKES } from "./map-inks.ts";
+import { linesForYear, type HistoryView } from "./history-source.ts";
+import type { HistoryLayer } from "./history/format.ts";
+import { atIndex } from "./must.ts";
+
+export interface HistoryFrameInput {
+  view: HistoryView | null;
+  /** The timeline's year, or null when the map is not By year. */
+  year: number | null;
+  on: ReadonlySet<HistoryLayer | "places">;
+  project: (lon: number, lat: number) => [number, number];
+  z: number;
+}
+
+export interface HistoryFrame {
+  under: MapStep[];
+  over: MapStep[];
+  dots: MapStep[];
+  labels: { x: number; y: number; name: string }[];
+  /** Historic county lines draw: the base map's modern ones must not. */
+  hideBaseCounties: boolean;
+  /** Lines in the view, and lines drawn this year (the debug log's numbers). */
+  counts: { linesIn: number; linesDrawn: number };
+}
+
+/** Former places' dots from this zoom, their labels from LABELS_ZOOM (history/format.ts historyPlan). */
+const DOTS_ZOOM = 9;
+const LABELS_ZOOM = 11;
+
+const UNDER = ["rail", "canal", "steamboat", "county"] as const;
+
+function empty(): HistoryFrame {
+  return {
+    under: [],
+    over: [],
+    dots: [],
+    labels: [],
+    hideBaseCounties: false,
+    counts: { linesIn: 0, linesDrawn: 0 },
+  };
+}
+
+/** Each line of a batch as a flat screen x, y list. */
+function project(
+  coords: Int32Array,
+  starts: Uint32Array,
+  proj: HistoryFrameInput["project"],
+  out: number[][],
+): void {
+  const n = starts.length - 1;
+  for (let i = 0; i < n; i++) {
+    const a = atIndex(starts, i);
+    const b = atIndex(starts, i + 1);
+    if (b - a < 2) continue;
+    const line: number[] = [];
+    for (let p = a; p < b; p++) {
+      const [x, y] = proj(atIndex(coords, 2 * p) / 1e6, atIndex(coords, 2 * p + 1) / 1e6);
+      line.push(x, y);
+    }
+    out.push(line);
+  }
+}
+
+export function historyFrame(i: HistoryFrameInput): HistoryFrame {
+  const f = empty();
+  if (i.year === null || i.view === null) return f;
+  for (const b of i.view.lines) f.counts.linesIn += b.starts.length - 1;
+  const lines: Record<HistoryLayer, number[][]> = {
+    rail: [],
+    canal: [],
+    steamboat: [],
+    county: [],
+    interstate: [],
+  };
+  const building: number[][] = [];
+  for (const b of linesForYear(i.view, i.year)) {
+    if (!i.on.has(b.layer)) continue;
+    f.counts.linesDrawn += b.starts.length - 1;
+    const into = b.layer === "interstate" && b.state === "building" ? building : lines[b.layer];
+    project(b.coords, b.starts, i.project, into);
+  }
+  const S = HISTORY_STROKES;
+  for (const layer of UNDER) {
+    const list = lines[layer];
+    if (list.length === 0) continue;
+    if (layer === "county") {
+      f.hideBaseCounties = true;
+      f.under.push({ op: "line", lines: list, ink: "historyCounty", width: S.historyCounty.width });
+    } else if (layer === "canal")
+      f.under.push({
+        op: "line",
+        lines: list,
+        ink: "canal",
+        width: S.canal.width,
+        dash: [...S.canal.dash],
+      });
+    else f.under.push({ op: "line", lines: list, ink: layer, width: S[layer].width });
+  }
+  if (lines.interstate.length > 0)
+    f.over.push({
+      op: "line",
+      lines: lines.interstate,
+      ink: "interstateHistory",
+      width: S.interstateOpen.width,
+    });
+  if (building.length > 0)
+    f.over.push({
+      op: "line",
+      lines: building,
+      ink: "interstateHistory",
+      width: S.interstateBuilding.width,
+      dash: [...S.interstateBuilding.dash],
+    });
+  if (i.on.has("places") && i.z >= DOTS_ZOOM && i.view.places.length > 0) {
+    const dots: [number, number][] = [];
+    for (const p of i.view.places) {
+      const [x, y] = i.project(p.lon, p.lat);
+      dots.push([x, y]);
+      if (i.z >= LABELS_ZOOM) f.labels.push({ x, y, name: p.name });
+    }
+    f.dots.push({ op: "dots", dots, ink: "formerPlace", radius: S.formerPlace.radius });
+  }
+  return f;
+}

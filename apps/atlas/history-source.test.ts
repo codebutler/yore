@@ -1,0 +1,350 @@
+import { describe, expect, test } from "bun:test";
+import { atIndex, must } from "./must.ts";
+import { linesForYear, openHistorySource, type HistoryView } from "./history-source.ts";
+import { MAX_RESPAWNS, type StreetWorkerLike } from "./street-source.ts";
+import { HISTORY_LAYERS, NEVER, type HistoryLayer, type HistoryLines } from "./history/format.ts";
+import { openHistoryDrawer, simplifyLines } from "./history-worker.ts";
+
+interface Posted {
+  type: string;
+  seq?: number;
+  box?: number[];
+  z?: number;
+  layers?: HistoryLayer[];
+  places?: boolean;
+}
+
+class FakeWorker implements StreetWorkerLike {
+  posted: Posted[] = [];
+  terminated = false;
+  #msg: ((e: { data: unknown }) => void) | null = null;
+  #err: ((e: unknown) => void) | null = null;
+  set onmessage(fn: ((e: { data: unknown }) => void) | null) {
+    this.#msg = fn;
+  }
+  set onerror(fn: ((e: unknown) => void) | null) {
+    this.#err = fn;
+  }
+  postMessage(m: unknown): void {
+    const msg = m as Posted;
+    this.posted.push(msg);
+    if (msg.type === "open") this.emit({ type: "ready" });
+  }
+  terminate(): void {
+    this.terminated = true;
+  }
+  emit(data: unknown): void {
+    this.#msg?.({ data });
+  }
+  die(): void {
+    this.#err?.("boom");
+  }
+  views() {
+    return this.posted.filter((m) => m.type === "view");
+  }
+}
+
+const files = { history: new Blob([]), places: new Blob([]) };
+
+function fleet() {
+  const workers: FakeWorker[] = [];
+  const spawn = () => {
+    const w = new FakeWorker();
+    workers.push(w);
+    return w;
+  };
+  const warnings: string[] = [];
+  const options = { warn: (...a: unknown[]) => warnings.push(a.map(String).join(" ")) };
+  return { workers, spawn, warnings, options };
+}
+
+const screen =
+  (lon0: number, lat0: number, deg: number) =>
+  (sx: number, sy: number): [number, number] => [lon0 + sx * deg, lat0 - sy * deg];
+
+/** One layer's batch: each line two points, with its years (null = none). */
+function batch(
+  layer: HistoryLayer,
+  years: [number | null, number | null, number | null][],
+): HistoryLines {
+  const n = years.length;
+  const coords = new Int32Array(4 * n);
+  for (let i = 0; i < n; i++)
+    coords.set([-72_000_000 - i, 41_000_000, -72_100_000 - i, 41_100_000], 4 * i);
+  const starts = Uint32Array.from({ length: n + 1 }, (_, i) => 2 * i);
+  const y = (k: 0 | 1 | 2) => Int16Array.from(years, (t) => t[k] ?? 0);
+  return { layer, coords, starts, from: y(0), until: y(1), building: y(2) };
+}
+
+const answer = (seq: number, lines: HistoryLines[]) => ({ type: "lines", seq, lines, places: [] });
+
+describe("HistorySource", () => {
+  test("a year change posts nothing", async () => {
+    const f = fleet();
+    const src = await openHistorySource(files, f.spawn, f.options);
+    const w = atIndex(f.workers, 0);
+    src.refresh(800, 600, screen(-73, 42, 0.002));
+    const v = must(w.views()[0]);
+    w.emit(answer(must(v.seq), [batch("rail", [[1840, null, null]])]));
+    const posted = w.posted.length;
+    linesForYear(src.view, 1850);
+    linesForYear(src.view, 1851);
+    expect(w.posted.length).toBe(posted);
+  });
+
+  test("a stale answer and one after dispose are dropped", async () => {
+    const f = fleet();
+    const src = await openHistorySource(files, f.spawn, f.options);
+    let loads = 0;
+    src.onLoad = () => loads++;
+    const w = atIndex(f.workers, 0);
+    src.refresh(800, 600, screen(-73, 42, 0.002));
+    src.refresh(800, 600, screen(-71, 42, 0.002));
+    const [v1, v2] = w.views();
+    w.emit(answer(must(v1?.seq), [batch("rail", [[1840, null, null]])]));
+    expect(loads).toBe(0);
+    expect(src.view.lines).toEqual([]);
+    w.emit(answer(must(v2?.seq), [batch("canal", [[1830, null, null]])]));
+    expect(loads).toBe(1);
+    expect(atIndex(src.view.lines, 0).layer).toBe("canal");
+    const sig = src.signature;
+    src.refresh(800, 600, screen(-69, 42, 0.002));
+    src.dispose();
+    expect(w.terminated).toBe(true);
+    w.emit(answer(must(w.views()[2]?.seq), [batch("rail", [[1840, null, null]])]));
+    expect(loads).toBe(1);
+    expect(src.signature).toBe(sig);
+  });
+
+  test("a dead worker's late answer never lands in its replacement's view", async () => {
+    const f = fleet();
+    const src = await openHistorySource(files, f.spawn, f.options);
+    const w0 = atIndex(f.workers, 0);
+    src.refresh(800, 600, screen(-73, 42, 0.002));
+    w0.die();
+    const w1 = atIndex(f.workers, 1);
+    const v1 = must(w1.views()[0]);
+    w0.emit(answer(must(v1.seq), [batch("rail", [[1840, null, null]])]));
+    expect(src.view.lines).toEqual([]);
+    w1.emit(answer(must(v1.seq), [batch("canal", [[1830, null, null]])]));
+    expect(atIndex(src.view.lines, 0).layer).toBe("canal");
+  });
+
+  test("an answer is held while the shown one covers the screen", async () => {
+    const f = fleet();
+    const src = await openHistorySource(files, f.spawn, f.options);
+    let loads = 0;
+    src.onLoad = () => loads++;
+    const w = atIndex(f.workers, 0);
+    src.refresh(800, 600, screen(-73, 42, 0.002), 0.5);
+    w.emit(answer(must(w.views()[0]?.seq), [batch("rail", [[1840, null, null]])]));
+    expect(loads).toBe(1);
+    // A small pan inside the margin, past a granule: a new view, held.
+    src.refresh(800, 600, screen(-72.75, 42, 0.002), 0.5);
+    const v2 = must(w.views()[1]);
+    w.emit(answer(must(v2.seq), [batch("canal", [[1830, null, null]])]));
+    expect(loads).toBe(1);
+    expect(atIndex(src.view.lines, 0).layer).toBe("rail");
+    expect(src.adoptHeld()).toBe(true);
+    expect(atIndex(src.view.lines, 0).layer).toBe("canal");
+  });
+
+  test("a layer turned on is not held behind an answer without it", async () => {
+    const f = fleet();
+    const src = await openHistorySource(files, f.spawn, f.options);
+    let loads = 0;
+    src.onLoad = () => loads++;
+    const w = atIndex(f.workers, 0);
+    src.setLayers(new Set(["rail"]));
+    src.refresh(800, 600, screen(-73, 42, 0.002), 0.5);
+    w.emit(answer(must(w.views()[0]?.seq), [batch("rail", [[1840, null, null]])]));
+    src.setLayers(new Set(["rail", "canal"]));
+    const v = must(w.views()[1]);
+    expect(v.layers).toEqual(["rail", "canal"]);
+    w.emit(
+      answer(must(v.seq), [
+        batch("rail", [[1840, null, null]]),
+        batch("canal", [[1830, null, null]]),
+      ]),
+    );
+    expect(loads).toBe(2);
+    expect(src.view.lines.length).toBe(2);
+  });
+
+  test("setLayers with every layer off posts no layers and gets no lines", async () => {
+    const f = fleet();
+    const src = await openHistorySource(files, f.spawn, f.options);
+    const w = atIndex(f.workers, 0);
+    src.refresh(800, 600, screen(-73, 42, 0.002));
+    w.emit(answer(must(w.views()[0]?.seq), [batch("rail", [[1840, null, null]])]));
+    expect(src.view.lines.length).toBe(1);
+    src.setLayers(new Set());
+    const v = must(w.views()[1]);
+    expect(v.layers).toEqual([]);
+    expect(v.places).toBe(false);
+    expect(src.view.lines).toEqual([]);
+    w.emit(answer(must(v.seq), []));
+    expect(src.view.lines).toEqual([]);
+  });
+
+  test("the layers posted follow the zoom (historyPlan)", async () => {
+    const f = fleet();
+    const src = await openHistorySource(files, f.spawn, f.options);
+    const w = atIndex(f.workers, 0);
+    // About z3: only Interstates draw.
+    src.refresh(800, 600, screen(-125, 50, 0.2));
+    expect(must(w.views()[0]).layers).toEqual(["interstate"]);
+    src.refresh(800, 600, screen(-73, 42, 0.002));
+    expect(must(w.views()[1]).layers).toEqual([...HISTORY_LAYERS]);
+  });
+
+  test("respawns MAX_RESPAWNS times, then stops with the view empty and one warning", async () => {
+    const f = fleet();
+    const src = await openHistorySource(files, f.spawn, f.options);
+    let loads = 0;
+    src.onLoad = () => loads++;
+    src.refresh(800, 600, screen(-73, 42, 0.002));
+    const w0 = atIndex(f.workers, 0);
+    w0.emit(answer(must(w0.views()[0]?.seq), [batch("rail", [[1840, null, null]])]));
+    expect(src.view.lines.length).toBe(1);
+    // Each worker throws on the view it is asked.
+    for (let i = 0; i <= MAX_RESPAWNS; i++) atIndex(f.workers, i).die();
+    expect(f.workers.length).toBe(1 + MAX_RESPAWNS);
+    expect(f.workers.every((w) => w.terminated)).toBe(true);
+    expect(src.view.lines).toEqual([]);
+    expect(src.view.places).toEqual([]);
+    expect(f.warnings.length).toBe(1);
+    expect(loads).toBe(2);
+    // Stopped for good: a changed view spawns and posts nothing.
+    src.refresh(800, 600, screen(-60, 42, 0.002));
+    src.setLayers(new Set(["rail"]));
+    expect(f.workers.length).toBe(1 + MAX_RESPAWNS);
+  });
+
+  test("a failed open rejects", async () => {
+    const spawn = () => {
+      const w = new FakeWorker();
+      w.postMessage = (m: unknown) => {
+        if ((m as Posted).type === "open") w.emit({ type: "error", seq: -1, message: "bad disc" });
+      };
+      return w;
+    };
+    const err = await openHistorySource(files, spawn).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(String(err)).toContain("bad disc");
+  });
+});
+
+describe("linesForYear", () => {
+  const view = (lines: HistoryLines[]): HistoryView => ({ lines, places: [] });
+
+  test("a canal 1828–1848 draws in 1847, not in 1848", () => {
+    const v = view([batch("canal", [[1828, 1848, null]])]);
+    expect(linesForYear(v, 1847).map((b) => b.state)).toEqual(["open"]);
+    expect(linesForYear(v, 1848)).toEqual([]);
+    expect(linesForYear(v, 1827)).toEqual([]);
+  });
+
+  test("an Interstate { 1965, b 1961 } is building in 1962 and open in 1965", () => {
+    const v = view([batch("interstate", [[1965, null, 1961]])]);
+    expect(linesForYear(v, 1962).map((b) => b.state)).toEqual(["building"]);
+    expect(linesForYear(v, 1965).map((b) => b.state)).toEqual(["open"]);
+    expect(linesForYear(v, 1960)).toEqual([]);
+  });
+
+  test("a batch splits by state, keeping each line's points", () => {
+    const v = view([
+      batch("interstate", [
+        [1965, null, 1961],
+        [1950, null, null],
+        [NEVER, 1975, 1970],
+        [null, null, null],
+      ]),
+    ]);
+    const out = linesForYear(v, 1972);
+    const open = must(out.find((b) => b.state === "open"));
+    const building = must(out.find((b) => b.state === "building"));
+    expect(Array.from(open.starts)).toEqual([0, 2, 4, 6]);
+    expect(Array.from(building.starts)).toEqual([0, 2]);
+    expect(atIndex(building.coords, 0)).toBe(-72_000_002);
+    expect(linesForYear(v, 1976).find((b) => b.state === "building")).toBeUndefined();
+  });
+
+  test("every line open returns the batch itself", () => {
+    const b = batch("rail", [
+      [1840, null, null],
+      [null, null, null],
+    ]);
+    const out = linesForYear(view([b]), 1900);
+    expect(atIndex(out, 0).coords).toBe(b.coords);
+  });
+});
+
+describe("history worker", () => {
+  test("simplifyLines keeps each line's ends and years", () => {
+    const coords = Int32Array.from([0, 0, 1, 1, 2, 0, 3, 1, 100, 0]);
+    const b: HistoryLines = {
+      layer: "rail",
+      coords,
+      starts: Uint32Array.from([0, 5]),
+      from: Int16Array.from([1840]),
+      until: Int16Array.from([0]),
+      building: Int16Array.from([0]),
+    };
+    const s = simplifyLines(b, 10);
+    expect(Array.from(s.coords)).toEqual([0, 0, 100, 0]);
+    expect(Array.from(s.starts)).toEqual([0, 2]);
+    expect(s.from).toBe(b.from);
+  });
+
+  test("the CT fixture disc answers a Middletown view with dated lines and places", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { isoReader } = await import("../../scripts/atlas/tiger/iso-files.ts");
+    const file = await isoReader(
+      new Uint8Array(readFileSync("test-fixtures/atlas-history-ct.iso")),
+    );
+    const blob = (path: string) => new Blob([file(path).slice()]);
+    const drawer = await openHistoryDrawer({
+      history: blob("/history.bin"),
+      places: blob("/history/places.json.gz"),
+    });
+    const box = [-73.75, 40.95, -71.75, 42.1] as const;
+    const a = must(await drawer.view(box, 9, [...HISTORY_LAYERS], true));
+    const layers = a.lines.map((b) => b.layer);
+    expect(layers).toContain("rail");
+    expect(layers).toContain("canal");
+    expect(layers).toContain("county");
+    for (const b of a.lines) {
+      expect(b.starts.length - 1).toBe(b.from.length);
+      expect(atIndex(b.starts, b.starts.length - 1) * 2).toBe(b.coords.length);
+    }
+    expect(a.places.length).toBeGreaterThan(0);
+    // Rail drawn in 1850 differs from rail drawn in 1900.
+    const v: HistoryView = { lines: a.lines, places: a.places };
+    const count = (year: number) =>
+      linesForYear(v, year)
+        .filter((b) => b.layer === "rail")
+        .reduce((n, b) => n + b.starts.length - 1, 0);
+    expect(count(1850)).toBeLessThan(count(1900));
+    // A superseded view is abandoned unanswered.
+    expect(await drawer.view(box, 9, ["rail"], false, () => false)).toBeNull();
+    // No layers, no places: nothing.
+    const none = must(await drawer.view(box, 9, [], false));
+    expect(none.lines).toEqual([]);
+    expect(none.places).toEqual([]);
+  });
+});
+
+describe("HistorySource as an overlay", () => {
+  test("`history` is the live view (map-canvas.ts reads it at each draw)", async () => {
+    const f = fleet();
+    const src = await openHistorySource(files, f.spawn, f.options);
+    const w = atIndex(f.workers, 0);
+    expect(src.history).toBe(src.view);
+    src.refresh(800, 600, screen(-73, 42, 0.002));
+    w.emit(answer(must(w.views()[0]?.seq), [batch("rail", [[1840, null, null]])]));
+    expect(src.history.lines.length).toBe(1);
+  });
+});

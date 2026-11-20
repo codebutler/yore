@@ -31,7 +31,7 @@ import {
   type Signal,
 } from "../../../sdk/std/signal.ts";
 import { storage } from "../../../sdk/system/prefs/app-state.ts";
-import { BORDER, INKS, PIN_FLAG, SAMPLE_WIDTH } from "../map-inks.ts";
+import { BORDER, HISTORY_STROKES, INKS, PIN_FLAG, SAMPLE_WIDTH } from "../map-inks.ts";
 import { install } from "../../../sdk/system/packages.ts";
 import type { AtlasContext } from "../context.ts";
 import { EDITIONS, MISSING_EDITIONS } from "../catalog.ts";
@@ -86,9 +86,15 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
   const edition = buildEditionSection(ctx, settled);
 
   // ── Overlays ─────────────────────────────────────────────────────
+  // Whether each overlay is on and installed (the history rows read History's).
+  const overlayOn = new Map<string, ReadSignal<boolean>>();
   const overlayRows = (OVERLAY_SOURCES as SourceRow[]).map((s) => {
     const status = statusOf(s.id);
     const on = signal(overlayEnabled(s.id));
+    overlayOn.set(
+      s.id,
+      computed(() => on.get() && isInstalled(status.get())),
+    );
     const check = new Checkbox(s.label)
       .grow()
       .minW(0)
@@ -145,6 +151,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     ),
     switchRow("Route", L.route, swatch(INKS.route, W.route)),
     switchRow("Scale bar", L.scaleBar, swatch(INKS.ink, W.border)),
+    ...historyRows(ctx, overlayOn.get("atlas-history") ?? computed(() => false)),
   ];
 
   // ── Opacity ──────────────────────────────────────────────────────
@@ -250,7 +257,12 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
     const year = ctx.mapChoice.get().year;
     untrack(() => {
       cursor.reset(year);
+      ctx.liveYear.set(null);
     });
+  });
+  // A panel closed mid-drag leaves no live year behind.
+  onCleanup(() => {
+    ctx.liveYear.set(null);
   });
   const kind = computed(() => ctx.mapChoice.get().map);
   const byYear = computed(() => kind.get() === "year");
@@ -324,10 +336,16 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
     .bindVisible(byYear)
     .bindEnabled(editable)
     .onInput((y, cause) => {
-      if (guard.input(y, cause)) cursor.input(y);
+      if (!guard.input(y, cause)) return;
+      cursor.input(y);
+      // The history layers follow the thumb (view.ts), nothing written.
+      ctx.liveYear.set(y);
     })
     .onChange((y, cause) => {
-      if (guard.settle(y, cause)) cursor.settle(y);
+      if (!guard.settle(y, cause)) return;
+      // Commit first, then let the settled choice take over from the live year.
+      cursor.settle(y);
+      ctx.liveYear.set(null);
     });
   // A move stops Play (play.ts): a pointer gesture goes on as the user's (its
   // release settles normally); a key that stopped it is consumed, and the
@@ -379,7 +397,10 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
       if (!(await ctx.engine.showChoice(c, { install: true }))) return;
       const prev = untrack(() => ctx.mapChoice.get());
       if (prev.map !== c.map || prev.year !== c.year) {
-        if (c.map === "year") cursor.reset(c.year);
+        if (c.map === "year") {
+          cursor.reset(c.year);
+          ctx.liveYear.set(null);
+        }
         commit(c);
       }
     } catch (err: unknown) {
@@ -439,11 +460,64 @@ function swatch(color: Color, width: number, pattern: "solid" | "dashed" = "soli
   return new Box().w(22).h(0).flexNone().borderTop(color, width, pattern);
 }
 
+/** The history disc's six Show rows, in the map's own inks. They apply only
+ *  while History is on in Overlays and the map is By year, and say which
+ *  is missing when dimmed. */
+function historyRows(ctx: AtlasContext, historyOn: ReadSignal<boolean>): Box[] {
+  const L = ctx.layers;
+  const S = HISTORY_STROKES;
+  const byYear = computed(() => ctx.mapChoice.get().map === "year");
+  const applies = {
+    on: computed(() => historyOn.get() && byYear.get()),
+    why: computed(() =>
+      historyOn.get()
+        ? "History layers show on a year's map."
+        : "Turn on History in Overlays to see this.",
+    ),
+  };
+  return [
+    switchRow("Railroads 1830–1916", L.rail, swatch(INKS.rail, S.rail.width), applies),
+    switchRow("Canals", L.canals, swatch(INKS.canal, S.canal.width, "dashed"), applies),
+    switchRow("Steamboat rivers", L.steamboats, swatch(INKS.steamboat, S.steamboat.width), applies),
+    switchRow(
+      "Historic counties",
+      L.historicCounties,
+      swatch(INKS.historyCounty, S.historyCounty.width),
+      applies,
+    ),
+    switchRow("Former places", L.formerPlaces, dotSwatch(INKS.formerPlace), applies),
+    switchRow(
+      "Interstates by year",
+      L.interstatesByYear,
+      swatch(INKS.interstateHistory, S.interstateOpen.width),
+      applies,
+    ),
+  ];
+}
+
+/** A dot sample (a former place), in a line sample's box. */
+function dotSwatch(color: Color): Box {
+  const d = 2 * HISTORY_STROKES.formerPlace.radius;
+  return new Box()
+    .w(22)
+    .flexNone()
+    .flexRow()
+    .justify("center")
+    .child(
+      new Box()
+        .w(d)
+        .h(d)
+        .flexNone()
+        .rounded(d / 2)
+        .background(color),
+    );
+}
+
 function switchRow(
   label: string | ReturnType<typeof computed<string>>,
   value: Signal<boolean>,
   sample: Widget,
-  applies?: { on: ReadSignal<boolean>; why: string },
+  applies?: { on: ReadSignal<boolean>; why: string | ReadSignal<string> },
 ): Box {
   const check = new Checkbox(typeof label === "string" ? label : "")
     .grow()
@@ -457,7 +531,10 @@ function switchRow(
   if (applies) {
     check.bindEnabled(applies.on);
     row.bindOpacity(computed(() => (applies.on.get() ? 1 : 0.5)));
-    row.bindTooltip(computed(() => (applies.on.get() ? "" : applies.why)));
+    const why = applies.why;
+    row.bindTooltip(
+      computed(() => (applies.on.get() ? "" : typeof why === "string" ? why : why.get())),
+    );
   }
   return row;
 }

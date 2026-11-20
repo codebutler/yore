@@ -23,7 +23,16 @@ export type MapInk =
   /** An annotation's drawn line. */
   | "note"
   /** An annotation's highlighter stroke (translucent, wide). */
-  | "highlighter";
+  | "highlighter"
+  /** The history disc's layers (history-frame.ts): railroads, canals,
+   *  steamboat rivers, historic county lines, Interstates by year and
+   *  former places' dots. */
+  | "rail"
+  | "canal"
+  | "steamboat"
+  | "historyCounty"
+  | "interstateHistory"
+  | "formerPlace";
 
 /** A stop flag's colour: the start, a stop between, the end. */
 export type FlagTone = "start" | "mid" | "end";

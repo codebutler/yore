@@ -2,7 +2,7 @@
 // async client with latest-wins plans. Pure and headless — the caller supplies
 // the worker, so tests drive a fake one.
 //
-// Protocol: request { id, type: "plan" | "optimize" | "index" | "address", … } → response { id, result } | { id, error }.
+// Protocol: request { id, type: "plan" | "optimize" | "index" | "address" | "former", … } → response { id, result } | { id, error }.
 // Before the first plan on an edition with roads of its own (Detailed, the
 // TIGER editions), the client sends { type: "roads", edition, data } once per
 // worker — an `EditionData`: Detailed's routing shard as a Blob (the worker
@@ -12,7 +12,8 @@
 // A plan is superseded the moment a newer plan is sent: its promise resolves
 // SUPERSEDED at once (the worker also skips plans queued behind a running one).
 // An address query is superseded the same way by a newer one in its `lane`
-// (Find has one, each stop field its own), never by a plan.
+// (Find has one, each stop field its own), never by a plan; so is a former
+// places query (Find's, a script's).
 // A worker error rejects everything in flight, terminates it and respawns on
 // the next call (.claude/rules/workers.md). `releaseEdition` posts
 // { type: "release", edition } (unanswered) once the edition's data, if it is
@@ -30,7 +31,7 @@ import {
 import type { AddressAnswer } from "./address-answer.ts";
 import { NO_ROADS } from "./catalog.ts";
 import { isTigerEdition } from "./editions.ts";
-import type { SearchIndex } from "./search-index.ts";
+import type { FormerAnswer, SearchIndex } from "./search-index.ts";
 
 export type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
 
@@ -64,6 +65,11 @@ export interface RouteClient {
    *  own once its roads are sent; the built-in map's otherwise; no pins),
    *  built in the worker and sent as plain data. */
   index(edition?: string): Promise<SearchIndex>;
+  /** The history disc's former places matching `query`, searched in the
+   *  worker (search-index.ts `searchFormer`, the first `limit`): null when
+   *  the worker holds none. Resolves Superseded when a newer query in the
+   *  same `lane` (default "find") was sent first. */
+  former(query: string, limit: number, lane?: string): Promise<FormerAnswer | null | Superseded>;
   /** A street address looked up on `edition` (address-search.ts), in the
    *  worker. Resolves Superseded when a newer query in the same `lane`
    *  (default "find") was sent first. */
@@ -85,8 +91,8 @@ export interface RouteClient {
   releaseEdition(edition: string): boolean;
   /** The history disc's former places (its `places.json.gz`), or null when
    *  the overlay is off. The worker indexes them once, apart from the
-   *  editions, and every `index` answer after this carries them: ask for the
-   *  index again to see a change. Re-sent to a respawned worker. */
+   *  editions, and every `former` query after this searches them: ask again
+   *  to see a change. Re-sent to a respawned worker. */
   setHistoryPlaces(places: Blob | null): void;
   /** Ends the worker; a later call spawns a new one. */
   dispose(): void;
@@ -103,7 +109,7 @@ export type EditionRoads = (edition: string) => Promise<EditionData>;
 interface Pending {
   resolve(v: never): void;
   reject(e: Error): void;
-  /** What a newer request supersedes it by: "plan", "address:<lane>", or null. */
+  /** What a newer request supersedes it by: "plan", "address:<lane>", "former:<lane>", or null. */
   lane: string | null;
 }
 
@@ -286,9 +292,17 @@ export function createRouteClient(
         isTigerEdition(on) ? roadsFor(on) : null,
       );
     },
+    former(query, limit, lane = "find") {
+      supersede(`former:${lane}`);
+      return send<FormerAnswer | null | Superseded>(
+        { type: "former", query, limit, lane },
+        `former:${lane}`,
+      );
+    },
     cancel(lane) {
       supersede(lane);
       supersede(`address:${lane}`);
+      supersede(`former:${lane}`);
       worker?.postMessage({ type: "cancel", lane });
     },
     forgetEdition(edition) {

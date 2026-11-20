@@ -10,7 +10,14 @@ import { must } from "./must.ts";
 import { NO_ROADS } from "./catalog.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { effect, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
-import { candidates, search, type HitKind, type SearchIndex } from "./search-index.ts";
+import {
+  candidates,
+  FIND_LIMIT,
+  search,
+  type FormerAnswer,
+  type HitKind,
+  type SearchIndex,
+} from "./search-index.ts";
 import { looksLikeAddress } from "./tiger/address.ts";
 import { createStops, stopLetter } from "./stops.ts";
 import { rowState, departureDate, failureText } from "./directions-model.ts";
@@ -85,9 +92,10 @@ export function placesFor(
   index: SearchIndex,
   query: string,
   address?: AddressAnswer | null,
+  former: FormerAnswer | null = null,
 ): AtlasPlace[] {
   const out: AtlasPlace[] = [];
-  for (const g of search(index, query).groups)
+  for (const g of search(index, query, FIND_LIMIT, former).groups)
     for (const h of g.items)
       out.push({ name: h.label, detail: h.detail, lon: h.lon, lat: h.lat, kind: KINDS[g.kind] });
   if (address?.kind === "hits")
@@ -226,7 +234,7 @@ export interface WindowTargetDeps {
   /** The map shown's Find index (pins included), once it is here; rejects
    *  when `signal` aborts first. */
   index(signal?: AbortSignal): Promise<SearchIndex>;
-  routeClient: Pick<RouteClient, "plan" | "address" | "cancel">;
+  routeClient: Pick<RouteClient, "plan" | "address" | "former" | "cancel">;
   readonly trip: () => TripSettings;
   readonly now: () => number;
   readonly pins: () => readonly TripPin[];
@@ -261,15 +269,36 @@ export function windowScriptTarget(deps: WindowTargetDeps): AtlasScriptTarget {
       signal?.removeEventListener("abort", drop);
     }
   };
+  /** The history disc's former places for `query`, searched in the worker in
+   *  a lane of its own: null without them (or when the query was dropped). */
+  const formerPlaces = async (
+    query: string,
+    signal?: AbortSignal,
+  ): Promise<FormerAnswer | null> => {
+    const own = lane();
+    const drop = (): void => {
+      deps.routeClient.cancel(own);
+    };
+    signal?.addEventListener("abort", drop, { once: true });
+    try {
+      const a = await deps.routeClient.former(query, FIND_LIMIT, own);
+      return a && !isSuperseded(a) ? a : null;
+    } finally {
+      signal?.removeEventListener("abort", drop);
+    }
+  };
   return {
     edition: deps.edition,
     editable: deps.editable,
     async find(query, signal) {
       const index = await deps.index(signal);
       const q = query.trim();
-      const found = looksLikeAddress(q) ? await address(deps.edition(), q, signal) : null;
+      const [found, former] = await Promise.all([
+        looksLikeAddress(q) ? address(deps.edition(), q, signal) : null,
+        formerPlaces(q, signal),
+      ]);
       ended(signal);
-      return placesFor(index, q, found);
+      return placesFor(index, q, found, former);
     },
     async resolveStop(query, signal) {
       const index = await deps.index(signal);

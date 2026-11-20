@@ -171,6 +171,22 @@ describe("route client", () => {
     expect(w1.sent[0]).toEqual({ type: "history", places } as never);
   });
 
+  test("a former places query is superseded by the next in its lane, not by others", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(() => w);
+    const a = c.former("li", 50);
+    const s = c.former("li", 50, "script");
+    const b = c.former("lit", 50);
+    expect(isSuperseded(requiredFixtureValue(await a, "expected a") as object)).toBe(true);
+    const sent = w.sent.filter((m) => m.type === "former");
+    expect(sent.map((m) => (m as unknown as { query: string }).query)).toEqual(["li", "li", "lit"]);
+    const answer = { hits: [], total: 7 };
+    w.reply(requiredFixtureValue(sent[2], "expected sent[2]").id, answer);
+    w.reply(requiredFixtureValue(sent[1], "expected sent[1]").id, null);
+    expect(await b).toEqual(answer);
+    expect(await s).toBeNull();
+  });
+
   test("an error reply rejects only that request", async () => {
     const w = new FakeWorker();
     const c = createRouteClient(() => w);

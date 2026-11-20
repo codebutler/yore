@@ -214,19 +214,23 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
 
   const stage = new Box().grow().minH(0).minW(0).relative().clip();
   const discs = deps.discs;
+  /** The former places the routing worker searches for Find, or null. */
+  const historyPlaces = signal<Blob | null>(null);
   const engine = mountAtlasEngine(stage, state, window, {
     newId: tripId,
     published: discs.published,
-    // Find searches the history disc's former places while its overlay shows.
+    // Find searches the history disc's former places while its overlay
+    // shows: the routing worker holds them and answers each query (Find
+    // asks again when they change).
     onHistoryPlaces: (places) => {
       routeClient.setHistoryPlaces(places);
-      // An index already built is asked for again, with (or without) them.
-      if (indexEdition !== null) requestIndex();
+      historyPlaces.set(places);
     },
   });
 
   // The routing worker plans routes and builds Find's index; the index comes
-  // back once as plain data and every query is answered here, synchronously.
+  // back once as plain data and every query is answered here, synchronously
+  // (the history disc's former places stay in the worker, asked per query).
   // Detailed and the TIGER editions route on their discs' own data (read here,
   // parsed in the worker).
   const routeClient = createRouteClient(
@@ -794,6 +798,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     selectedStep,
     index,
     ensureIndex,
+    historyPlaces,
     edition: state.edition,
     mapChoice,
     liveYear,

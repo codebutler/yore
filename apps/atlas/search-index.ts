@@ -58,8 +58,6 @@ export interface SearchSource {
   /** Highway rows built with the disc (a TIGER edition's find/highways.json):
    *  they replace the rows `roads` would give, in their own order. */
   highways?: HighwayRow[];
-  /** The history disc's former places (GNIS features marked historical). */
-  former?: readonly FormerPlace[];
 }
 
 export type HitKind = "cities" | "highways" | "former" | "addresses" | "pins" | "coordinates";
@@ -117,8 +115,6 @@ export interface FormerEntry {
 export interface SearchIndex {
   towns: TownEntry[];
   highways: HighwayEntry[];
-  /** Former places, after Highways; absent without the history disc. */
-  former?: FormerEntry[];
   pins: SearchPin[];
   /** Where typed coordinates are offered: the built-in map's box, grown to
    *  the edition's roads (Detailed reaches Alaska, Hawaii, Puerto Rico). */
@@ -336,6 +332,94 @@ export function formerEntry(p: FormerPlace): FormerEntry {
   };
 }
 
+/**
+ * The history disc's former places as the routing worker searches them: the
+ * national disc has 129,648, too many to send to the page or to rank on every
+ * keystroke, so the worker answers each query with `searchFormer`.
+ */
+export interface FormerIndex {
+  entries: FormerEntry[];
+  /** Each entry's label lowercased, as `fuzzyMatch` compares it. */
+  lower: string[];
+}
+
+export function buildFormerIndex(places: readonly FormerPlace[]): FormerIndex {
+  const entries = places.map(formerEntry);
+  return { entries, lower: entries.map((e) => e.label.toLowerCase()) };
+}
+
+/** A query's former places: the first `limit` hits as `search` lists them, and how many match. */
+export interface FormerAnswer {
+  hits: Hit[];
+  total: number;
+}
+
+/**
+ * The former places `query` matches, ranked as every Find group is (`rank`:
+ * closest class, then the disc's order), cut to the first `limit`, and the
+ * count of all matches. The same answer as ranking every place, without
+ * matching most of them: a whole name, a name's start and a name holding the
+ * query are told apart by string search alone, and the full fuzzy match runs
+ * only on the places that can still make the cut (and on those listed, for
+ * their marks).
+ */
+export function searchFormer(fi: FormerIndex, query: string, limit = FIND_LIMIT): FormerAnswer {
+  const q = query.trim();
+  if (!q) return { hits: [], total: 0 };
+  // fuzzyMatch ignores whitespace and case.
+  const lq = q.replace(/\s+/g, "").toLowerCase();
+  const whole: number[] = [];
+  const starts: number[] = [];
+  const inside: number[] = [];
+  const scattered: number[] = [];
+  const m = lq.length;
+  fi.lower.forEach((lt, i) => {
+    if (lt.length < m) return;
+    if (lt === lq) whole.push(i);
+    else if (lt.startsWith(lq)) starts.push(i);
+    else if (lt.includes(lq)) inside.push(i);
+    else {
+      for (let k = 0, j = 0; k < m; k++, j++) {
+        j = lt.indexOf(atIndex(lq, k), j);
+        if (j < 0) return;
+      }
+      scattered.push(i);
+    }
+  });
+  const total = whole.length + starts.length + inside.length + scattered.length;
+  const picked: number[] = [...whole, ...starts].slice(0, limit);
+  // The places holding the query rank in two classes (at a word start or
+  // not), and the scattered ones in two more: each pair is split in the
+  // disc's order until its better class alone fills what is left.
+  for (const pool of [inside, scattered]) {
+    const room = limit - picked.length;
+    if (room <= 0) break;
+    const better: number[] = [];
+    const worse: number[] = [];
+    for (const i of pool) {
+      const e = atIndex(fi.entries, i);
+      const hit = fuzzyMatch(q, e.label);
+      if (!hit) continue;
+      const cls = matchClass(q, e.label, hit.marks);
+      (cls === 3 || cls === 1 ? better : worse).push(i);
+      if (better.length >= room) break;
+    }
+    picked.push(...[...better, ...worse].slice(0, room));
+  }
+  const hits = picked.map((i): Hit => {
+    const e = atIndex(fi.entries, i);
+    return {
+      id: e.id,
+      label: e.label,
+      detail: e.detail,
+      marks: [...(fuzzyMatch(q, e.label)?.marks ?? [])],
+      lon: e.lon,
+      lat: e.lat,
+    };
+  });
+  return { hits, total };
+}
+
 // ---------------------------------------------------------------- build
 
 export function buildSearchIndex(src: SearchSource): SearchIndex {
@@ -368,9 +452,7 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
   const highways = src.highways
     ? src.highways.map(prebuiltHighway)
     : buildHighways(src.roads, stateAt);
-  const index: SearchIndex = { towns, highways, pins: src.pins.slice(), bbox };
-  if (src.former) index.former = src.former.map(formerEntry);
-  return index;
+  return { towns, highways, pins: src.pins.slice(), bbox };
 }
 
 // ---------------------------------------------------------------- query
@@ -422,15 +504,29 @@ function coordinateHit(query: string, box: readonly [number, number, number, num
   return { id: `coord:${label}`, label, detail: "Coordinates", marks: [], lon, lat };
 }
 
-export function search(index: SearchIndex, query: string, limit = 50): SearchResult {
+/** The rows Find lists (and a script's `find` returns), shared out across its groups. */
+export const FIND_LIMIT = 50;
+
+/**
+ * Find's groups for `query`, `limit` rows shared out in group order. Former
+ * places come from the routing worker (`searchFormer`, asked with the same
+ * `limit`): `former` is its answer for this query, or null while there is
+ * none (no history disc, or the answer has not come).
+ */
+export function search(
+  index: SearchIndex,
+  query: string,
+  limit = FIND_LIMIT,
+  former: FormerAnswer | null = null,
+): SearchResult {
   const q = query.trim();
   if (!q) return { groups: [], total: 0 };
   const groups: SearchResult["groups"] = [];
   let total = 0;
   let room = limit;
-  const add = (kind: HitKind, hits: Hit[]) => {
+  const add = (kind: HitKind, hits: Hit[], count = hits.length) => {
     if (hits.length === 0) return;
-    total += hits.length;
+    total += count;
     const take = hits.slice(0, Math.max(0, room));
     room -= take.length;
     if (take.length) groups.push({ kind, items: take });
@@ -460,18 +556,7 @@ export function search(index: SearchIndex, query: string, limit = 50): SearchRes
       extent: h.extent,
     })),
   );
-  if (index.former)
-    add(
-      "former",
-      rank(q, index.former, (f) => f.label).map(({ item: f, marks }) => ({
-        id: f.id,
-        label: f.label,
-        detail: f.detail,
-        marks,
-        lon: f.lon,
-        lat: f.lat,
-      })),
-    );
+  if (former) add("former", former.hits, former.total);
   add(
     "pins",
     rank(q, index.pins, (p) => p.label).map(({ item: p, marks }, i) => ({
@@ -489,13 +574,11 @@ export function search(index: SearchIndex, query: string, limit = 50): SearchRes
 /** What the Directions stop fields offer for a typed query: places, pins and
  *  coordinates only (a highway or a former place is not somewhere to stop). */
 export function candidates(index: SearchIndex, query: string, limit = 8): Candidate[] {
-  // Former places are not ranked at all: they are never offered, and with the
-  // national history disc (129,648 of them) ranking them cost up to 860 ms a
-  // keystroke in Chrome ("lit") and filled search()'s room before the pins.
-  const { groups } = search({ ...index, former: undefined }, query, 1000);
+  // Former places are never offered (search() is not given them).
+  const { groups } = search(index, query, 1000);
   const out: Candidate[] = [];
   for (const g of groups) {
-    if (g.kind === "highways" || g.kind === "former") continue;
+    if (g.kind === "highways") continue;
     for (const h of g.items) {
       const label =
         g.kind === "cities" ? `${h.label}, ${String(h.detail.split(" · ")[0])}` : h.label;

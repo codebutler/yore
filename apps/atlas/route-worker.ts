@@ -6,7 +6,11 @@
 // run on the page's thread (.claude/rules/workers.md).
 //
 // Protocol: { id, type: "plan", req, lane? } | { type: "cancel", lane } | { id, type: "optimize", stops } |
-// { id, type: "index" } | { id, type: "address", edition, query, lane, debug }
+// { type: "history", places: Blob | null } (unanswered: the history disc's
+// former places, indexed once apart from every edition) | { id, type:
+// "former", query, limit, lane } (those places' answer for a Find query,
+// search-index.ts `searchFormer`, or null without them: the page never holds
+// the national disc's 129,648) | { id, type: "index" } | { id, type: "address", edition, query, lane, debug }
 // → { id, result, ms, buildMs?, trace?, addressTrace? } | { id, error };
 // and, unanswered, { type: "roads", edition, data }: an edition's
 // `EditionData` — the Detailed disc's gzipped /roads/routing.json as a Blob,
@@ -16,9 +20,10 @@
 // highways otherwise, and says which (`editionUsed`). The index needs only
 // the fetched files, never the network build. Plans queue up while the
 // worker is busy, so only the newest is run when it frees: older ones
-// answer Superseded. `trace` is a TIGER plan's `[atlas-route]` line (graph
-// load, windows, tiles read, search ms, nodes settled), which the client
-// logs under `yore.atlas.routeDebug`. An address query (address-search.ts)
+// answer Superseded (so do older former-place queries of a lane). `trace`
+// is a TIGER plan's `[atlas-route]` line (graph load, windows, tiles read,
+// search ms, nodes settled), which the client logs under
+// `yore.atlas.routeDebug`. An address query (address-search.ts)
 // reads the edition's address shards here; queued ones of the same `lane`
 // are superseded by the newest like plans, and `addressTrace` carries its
 // `[atlas-address]` lines when `debug` is set. { type: "release", edition }
@@ -38,10 +43,17 @@ import {
   type PlanRequest,
 } from "./route-plan.ts";
 import { optimizeOrder } from "./stops.ts";
-import { buildSearchIndex, type SearchIndex } from "./search-index.ts";
+import {
+  buildFormerIndex,
+  buildSearchIndex,
+  searchFormer,
+  type FormerIndex,
+  type SearchIndex,
+} from "./search-index.ts";
+import type { FormerPlace } from "./history/format.ts";
 import type { EditionData } from "./route-client.ts";
 import { searchAddress } from "./address-search.ts";
-import type { AddressShard } from "./tiger/format.ts";
+import { inflate, type AddressShard } from "./tiger/format.ts";
 import { openAddressShard } from "./tiger/address3.ts";
 import {
   openTigerSource,
@@ -64,8 +76,10 @@ type Request =
     }
   | { id: number; type: "index"; edition?: string }
   | { id: number; type: "address"; edition: string; query: string; lane: string; debug?: boolean }
+  | { id: number; type: "former"; query: string; limit: number; lane: string }
   | { type: "roads"; edition: string; data: EditionData; unreadable?: boolean }
-  | { type: "release"; edition: string };
+  | { type: "release"; edition: string }
+  | { type: "history"; places: Blob | null };
 
 /** What arrives: a request, or a script lane's cancel (its program ended). */
 type Message = Request | { type: "cancel"; lane: string };
@@ -94,6 +108,9 @@ const editionData = new Map<string, NonNullable<EditionData>>();
 /** The TIGER editions' opened discs. */
 const tigerSources = new Map<string, Promise<TigerSource>>();
 const indexes = new Map<string, Promise<SearchIndex>>();
+/** The history disc's former places, indexed once and kept apart from every
+ *  edition's index (they belong to no edition): null while the disc is off. */
+let former: FormerIndex | null = null;
 /** Address shard readers by edition, then state FIPS (each reads its directory once). */
 const shardReaders = new Map<string, Map<string, Promise<AddressShard>>>();
 /** How long each edition's network build took, reported with its answers. */
@@ -300,6 +317,22 @@ function release(edition: string): void {
 
 async function answer(m: Request): Promise<void> {
   try {
+    if (m.type === "history") {
+      if (m.places === null) {
+        former = null;
+        return;
+      }
+      const parsed: unknown = JSON.parse(await inflate(m.places));
+      if (!Array.isArray(parsed)) throw new Error("history places: not a list");
+      former = buildFormerIndex(parsed as FormerPlace[]);
+      return;
+    }
+    if (m.type === "former") {
+      const t0 = performance.now();
+      const result = former ? searchFormer(former, m.query, m.limit) : null;
+      scope.postMessage({ id: m.id, result, ms: performance.now() - t0 });
+      return;
+    }
     if (m.type === "release") {
       release(m.edition);
       return;
@@ -415,6 +448,11 @@ async function answer(m: Request): Promise<void> {
       scope.postMessage({ id: m.id, result: order, ms: performance.now() - t0, buildMs: ms });
     }
   } catch (err) {
+    if (m.type === "history") {
+      former = null;
+      console.warn("atlas route worker: the former places could not be read", err);
+      return;
+    }
     if (m.type === "roads" || m.type === "release") return;
     scope.postMessage({ id: m.id, error: err instanceof Error ? err.message : String(err) });
   }
@@ -439,18 +477,21 @@ function drain(): void {
   for (const lane of cancels) if (chainedLanes.has(lane)) cancelledLanes.add(lane);
   const batch = all.filter((m): m is Request => m.type !== "cancel");
   // The newest plan of each lane (the window's, a script's) and the newest
-  // address query of each lane run; older ones answer Superseded.
+  // address and former-place query of each lane run; older ones answer Superseded.
   const lastPlan = new Map<string, number>();
   const lastAddress = new Map<string, number>();
+  const lastFormer = new Map<string, number>();
   batch.forEach((m, i) => {
     if (m.type === "plan") lastPlan.set(m.lane ?? "plan", i);
     if (m.type === "address") lastAddress.set(m.lane, i);
+    if (m.type === "former") lastFormer.set(m.lane, i);
   });
   batch.forEach((m, i) => {
     if (
       (m.type === "plan" &&
         (lastPlan.get(m.lane ?? "plan") !== i || (m.lane && cancels.has(m.lane)))) ||
-      (m.type === "address" && lastAddress.get(m.lane) !== i)
+      (m.type === "address" && lastAddress.get(m.lane) !== i) ||
+      (m.type === "former" && lastFormer.get(m.lane) !== i)
     ) {
       scope.postMessage({ id: m.id, result: { superseded: true } });
     } else if (m.type === "plan" && m.lane && m.lane !== "plan") {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createSourceOwner } from "./source-owner.ts";
+import { createSourceOwner, createSourceSetOwner } from "./source-owner.ts";
 
 // The paths map-canvas.ts routes a dataset's source through: adoptData →
 // show, a superseded load (showChoice, showEdition, boot after quit) →
@@ -60,6 +60,45 @@ describe("createSourceOwner", () => {
     expect(boot.disposed).toBe(1);
     const shownLate = new Fake();
     owner.show(shownLate);
+    expect(shownLate.disposed).toBe(1);
+  });
+});
+
+describe("createSourceSetOwner", () => {
+  test("an overlay kept from dataset to dataset lives; one dropped is ended", () => {
+    const owner = createSourceSetOwner<Fake>();
+    const history = new Fake();
+    const terrain = new Fake();
+    owner.show([terrain, history]);
+    owner.show([history]);
+    owner.show([history]);
+    expect(terrain.disposed).toBe(1);
+    expect(history.disposed).toBe(0);
+    owner.show([]);
+    expect(history.disposed).toBe(1);
+  });
+
+  test("a superseded load's overlays are discarded, except one the map shows", () => {
+    const owner = createSourceSetOwner<Fake>();
+    const shown = new Fake();
+    const fresh = new Fake();
+    owner.show([shown]);
+    owner.discard([shown, fresh]);
+    expect(shown.disposed).toBe(0);
+    expect(fresh.disposed).toBe(1);
+  });
+
+  test("end ends what is shown and anything after", () => {
+    const owner = createSourceSetOwner<Fake>();
+    const a = new Fake();
+    owner.show([a]);
+    owner.end();
+    expect(a.disposed).toBe(1);
+    const late = new Fake();
+    owner.discard([late]);
+    expect(late.disposed).toBe(1);
+    const shownLate = new Fake();
+    owner.show([shownLate]);
     expect(shownLate.disposed).toBe(1);
   });
 });

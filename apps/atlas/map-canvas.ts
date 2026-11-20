@@ -34,6 +34,7 @@ import {
   disableOverlay,
   CancelError,
   loadBase,
+  type ReuseOverlay,
 } from "./data-source.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import { FLAG, type MapFrame, type MapInk, type MapOverlay, type MapStep } from "./map-frame.ts";
@@ -73,11 +74,15 @@ import { createDrawQueue, planDraw, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { PlanResult } from "./route-plan.ts";
 import { hitStep, routeLine, stepBoxes, type StepBox } from "./route-hit.ts";
-import { DEFAULT_LAYERS, townRankLimit, type LayerValues } from "./layers.ts";
+import { DEFAULT_LAYERS, historyLayersOn, townRankLimit, type LayerValues } from "./layers.ts";
 import { FERRY_DASH } from "./map-inks.ts";
 import type { LineBatch } from "./tiger/lines.ts";
-import { appendBatchPieces } from "./street-draw.ts";
-import { createSourceOwner } from "./source-owner.ts";
+import { appendBatchPieces, zoomFor } from "./street-draw.ts";
+import { createSourceOwner, createSourceSetOwner } from "./source-owner.ts";
+import { mergeOverlays, replaceOverlay } from "./overlay-merge.ts";
+import { historyFrame, type HistoryFrame } from "./history-frame.ts";
+import type { HistoryView } from "./history-source.ts";
+import type { HistoryLayer } from "./history/format.ts";
 import { scaleBar, type ViewPlace } from "./views.ts";
 
 /** How far past the edges (a fraction of the size, each way) a build reaches,
@@ -149,16 +154,36 @@ interface TiledSource {
   adoptHeld?(): boolean;
 }
 interface OverlaySrc {
-  refresh(w: number, h: number, unproject: (sx: number, sy: number) => [number, number]): void;
+  /** `margin` is passed only to a history source (a pan's build reaches past the edges). */
+  refresh(
+    w: number,
+    h: number,
+    unproject: (sx: number, sy: number) => [number, number],
+    margin?: number,
+  ): void;
   onLoad?: () => void;
   signature: string;
   land: RingFeature[];
   water: RingFeature[];
   rivers: LineFeature[];
+  /** The history disc's last answer (history-source.ts), read live at each draw. */
+  history?: HistoryView;
+  /** Which history layers it asks for (history-source.ts). */
+  setLayers?(on: ReadonlySet<HistoryLayer | "places">): void;
+  /** Shows an answer it held back; true when `signature` changed. */
+  adoptHeld?(): boolean;
+  /** The history disc's former places file, for Find (history-source.ts). */
+  readonly placesFile?: Blob;
+  /** Ends what it holds (the history worker). */
+  dispose?(): void;
+  /** False once disposed or stopped: never reused (history-source.ts). */
+  readonly alive?: boolean;
 }
 interface OverlayRec {
   id: string;
   provides: string[];
+  /** The disc its source was opened on (overlay-merge.ts). */
+  disc: string;
   src: OverlaySrc;
 }
 /** A built-in map town (us.json), ranked 0 (biggest) to 8. */
@@ -347,6 +372,9 @@ export interface AtlasEngine {
   toggleOverlay(id: string): Promise<void>;
   /** Shows and hides layer groups (the Layers panel's switches). */
   setLayers(values: LayerValues): void;
+  /** The year the history layers draw for (the timeline's, live), or null
+   *  when the map is not By year: then no history line draws. */
+  setHistoryYear(year: number | null): void;
   onQuit(): void;
 }
 
@@ -361,6 +389,9 @@ export interface EngineOptions {
   /** Which catalog editions are published (disc-status.ts `published`):
    *  an unpublished one never takes effect or shows. */
   published: PublishedLookup;
+  /** The history disc's former places file when its overlay is attached, null
+   *  when it is not: Find searches them (route-client.ts `setHistoryPlaces`). */
+  onHistoryPlaces?: (places: Blob | null) => void;
 }
 
 export function mountAtlasEngine(
@@ -421,10 +452,13 @@ export function mountAtlasEngine(
   const isDisposed = (): boolean => disposed;
   // Ends each dataset's streamed source when the map stops showing it.
   const sources = createSourceOwner<TiledSource>();
+  // Ends each overlay's source (the history worker) when no shown dataset holds it.
+  const overlaySources = createSourceSetOwner<OverlaySrc>();
   let cancelDraw: (() => void) | null = null;
   canvasEl.own(() => {
     disposed = true;
     sources.end();
+    overlaySources.end();
     cancelDraw?.();
     cancelDraw = null;
     if (stuck) clearTimeout(stuck);
@@ -448,6 +482,9 @@ export function mountAtlasEngine(
   let hoverStep: ((step: number) => void) | null = null;
   // Which layer groups draw (the Layers panel's switches).
   let layers: LayerValues = { ...DEFAULT_LAYERS };
+  // The year the history layers draw for (null: not a year's map).
+  let historyYear: number | null = null;
+  const historyDebug = storage.getBool("yore.atlas.historyDebug");
   let towns: TownFeature[] = [];
   // The open callout, and where on screen it was when it opened (a pan of
   // more than half the map from there closes it).
@@ -545,12 +582,44 @@ export function mountAtlasEngine(
     });
   }
 
+  /** The history layers each history source asks for: none off a year's map. */
+  function syncHistoryLayers(): void {
+    const on = historyYear === null ? new Set<HistoryLayer | "places">() : historyLayersOn(layers);
+    for (const o of data?.overlays ?? []) o.src.setLayers?.(on);
+  }
+  /** Tells Find which former places exist: the attached history overlay's, or none. */
+  let historyPlacesSent: Blob | null = null;
+  function syncHistoryPlaces(): void {
+    const next = isDisposed()
+      ? null
+      : ((data?.overlays ?? []).find((o) => o.src.placesFile !== undefined)?.src.placesFile ??
+        null);
+    if (next === historyPlacesSent) return;
+    historyPlacesSent = next;
+    options.onHistoryPlaces?.(next);
+  }
+  const hasHistory = (d: AtlasData | null): boolean =>
+    (d?.overlays ?? []).some((o) => o.src.history !== undefined);
+
+  /** An overlay the shown dataset has, for a new dataset to keep (data-source.ts `attachOverlays`). */
+  const reuseOverlay = (id: string): ReturnType<ReuseOverlay> =>
+    data?.overlays?.find((o) => o.id === id) as ReturnType<ReuseOverlay>;
+
   // Adopt a freshly-loaded dataset and wire tile streaming → redraw.
   function adoptData(ds: AtlasData): void {
+    // Which overlays show (overlay-merge.ts): one turned off while the load
+    // ran is dropped, a reused source that died meanwhile gives way to the
+    // shown one; the owner ends what no longer shows.
+    const merged = mergeOverlays(data?.overlays ?? [], ds.overlays ?? [], overlayEnabled);
+    ds.overlays = merged.shown;
     data = ds;
     // The engine owns its dataset's source: one no longer shown is ended
     // (a street disc's worker), unless the new dataset shows the same one.
     sources.show(ds.tiled);
+    overlaySources.show(merged.shown.map((o) => o.src));
+    overlaySources.discard(merged.discard);
+    syncHistoryLayers();
+    syncHistoryPlaces();
     // The towns "All" adds, once per dataset: those not already a city,
     // biggest rank first.
     const seen = new Set(ds.cities.map((c) => `${c.name}|${c.state ?? ""}`));
@@ -571,7 +640,7 @@ export function mountAtlasEngine(
       ds.tiled.onLoad = () => {
         scheduleDraw("tile");
       };
-    for (const o of ds.overlays || [])
+    for (const o of merged.shown)
       o.src.onLoad = () => {
         scheduleDraw("overlay");
       };
@@ -638,6 +707,8 @@ export function mountAtlasEngine(
       d.edition ?? "base",
       d.tiled?.signature ?? "",
       (d.overlays ?? []).map((o) => `${o.id}:${o.src.signature}`),
+      // A year's history draws differently: rebuilt, never panned.
+      hasHistory(d) ? historyYear : null,
       pins,
       annotationsVersion,
       markers,
@@ -675,7 +746,11 @@ export function mountAtlasEngine(
     // catalog coarse→fine order) that provides the layer AND has tiles loaded —
     // falling back to the coarse world.json backdrop otherwise, so streaming-in
     // never flashes empty ocean (composeSteps).
-    for (const o of d.overlays || []) o.src.refresh(W, H, unproject);
+    for (const o of d.overlays || []) {
+      // The history source reaches the pan margin, as a street source does.
+      if (o.src.history !== undefined) o.src.refresh(W, H, unproject, MARGIN);
+      else o.src.refresh(W, H, unproject);
+    }
 
     span.mark("tiles");
 
@@ -683,6 +758,14 @@ export function mountAtlasEngine(
     // `planDraw`), so the streamed signature is read before it may change.
     const tiledBefore = d.tiled?.signature ?? "";
     const tiled = d.tiled;
+    // Every source that held an answer back shows it in a rebuild (no short-circuit).
+    const holders = [
+      ...(tiled?.adoptHeld ? [() => tiled.adoptHeld?.() ?? false] : []),
+      ...(d.overlays ?? []).flatMap((o) => {
+        const src = o.src;
+        return src.adoptHeld ? [() => src.adoptHeld?.() ?? false] : [];
+      }),
+    ];
     const plan = planDraw(
       trigger,
       built,
@@ -690,7 +773,9 @@ export function mountAtlasEngine(
       W,
       H,
       () => contentSignature(d),
-      tiled?.adoptHeld ? () => tiled.adoptHeld?.() ?? false : undefined,
+      holders.length > 0
+        ? () => holders.reduce((changed, adopt) => adopt() || changed, false)
+        : undefined,
     );
     if (plan.kind === "reuse") {
       post({ seq: queue.posted(), offset: plan.offset }, asked);
@@ -741,6 +826,7 @@ export function mountAtlasEngine(
       return null;
     };
     steps = [];
+    const history = composeHistory(d);
 
     // water backdrop
     steps.push({ op: "fill", ink: "water" });
@@ -767,8 +853,9 @@ export function mountAtlasEngine(
     for (const st of d.states) drawRings(st.rings, "land", layers.stateLines ? 1 : 0);
 
     // county lines (only on the detailed disc, and only once zoomed in enough
-    // to be legible) — thin hairlines under the road network.
-    if (d.counties && layers.stateLines && view.scale > 80) {
+    // to be legible) — thin hairlines under the road network. Historic
+    // county lines replace them while they draw.
+    if (d.counties && layers.stateLines && view.scale > 80 && !history.hideBaseCounties) {
       for (const co of d.counties) drawRings(co.rings, null, 0.4);
     }
 
@@ -802,6 +889,10 @@ export function mountAtlasEngine(
         });
       }
     }
+
+    // The history disc's railroads, canals, steamboat rivers and county
+    // lines: after water, before roads.
+    steps.push(...history.under);
 
     mark("project");
 
@@ -863,6 +954,9 @@ export function mountAtlasEngine(
       if (layers.interstates && interstates.length) strokeRoads(interstates, 1.5);
     }
 
+    // Interstates by year: above the roads.
+    steps.push(...history.over);
+
     if (routePath && layers.route) {
       const line = [linePoints(routePath.coords)];
       steps.push({ op: "line", lines: line, ink: "casing", width: 5.6 });
@@ -874,7 +968,10 @@ export function mountAtlasEngine(
       routePath && layers.route && selectedStep !== null ? planSteps[selectedStep] : undefined;
     if (sel && sel.path.length > 1)
       steps.push({ op: "line", lines: [linePoints(sel.path)], ink: "highlight", width: 1.6 });
-    if (layers.cityLabels !== "off") drawCities(d);
+    // Former places are labelled as towns are: not at all with City labels Off.
+    if (layers.cityLabels !== "off") drawCities(d, history.labels);
+    // Former places' dots follow the cities.
+    steps.push(...history.dots);
     if (layers.pins)
       steps.push({
         op: "pins",
@@ -1010,7 +1107,33 @@ export function mountAtlasEngine(
     appendBatchPieces(b, project, W, H, W * margin + 50, H * margin + 50, out);
   }
 
-  function drawCities(dataset: AtlasData): void {
+  /** The history disc's half of this draw (history-frame.ts). */
+  function composeHistory(d: AtlasData): HistoryFrame {
+    const src = (d.overlays ?? []).find((o) => o.src.history !== undefined)?.src;
+    const { width: W } = size;
+    const z = zoomFor(W, unproject(W, 0)[0] - unproject(0, 0)[0]);
+    const t0 = historyDebug ? performance.now() : 0;
+    const f = historyFrame({
+      view: src?.history ?? null,
+      year: historyYear,
+      on: historyLayersOn(layers),
+      project,
+      z,
+    });
+    if (historyDebug && src)
+      console.debug(
+        "[atlas-history] filter",
+        `year ${String(historyYear)} z ${String(z)}`,
+        `lines in ${String(f.counts.linesIn)} drawn ${String(f.counts.linesDrawn)}`,
+        `${(performance.now() - t0).toFixed(1)}ms`,
+      );
+    return f;
+  }
+
+  function drawCities(
+    dataset: AtlasData,
+    former: readonly { x: number; y: number; name: string }[] = [],
+  ): void {
     const { width: W, height: H } = size;
     // Labels are placed by the worker (it can measure text): biggest-first,
     // keeping labels that don't overlap. The budget grows with zoom, capped
@@ -1033,9 +1156,19 @@ export function mountAtlasEngine(
         add(t);
       }
     }
+    // Former places after them: the placer labels in order, so towns win
+    // collisions. Labels only: their dots are the history frame's.
+    const labels: [number, number, string][] = [];
+    for (const p of former) {
+      const { x, y } = p;
+      if (x < -W * margin || x > W * (1 + margin) || y < -H * margin || y > H * (1 + margin))
+        continue;
+      labels.push([x, y, p.name]);
+    }
     steps.push({
       op: "cities",
       cities,
+      ...(labels.length ? { labels } : {}),
       budget: Math.min(90, Math.round(8 + view.scale / 18)),
       plate: "plate",
       plateBorder: "plateBorder",
@@ -1729,7 +1862,11 @@ export function mountAtlasEngine(
     if (!meta) throw new Error(`Unknown Atlas overlay: ${id}`);
     if (overlayEnabled(id)) {
       disableOverlay(id);
-      if (data && data.overlays) data.overlays = data.overlays.filter((o) => o.id !== id);
+      if (data && data.overlays) {
+        data.overlays = data.overlays.filter((o) => o.id !== id);
+        overlaySources.show(data.overlays.map((o) => o.src));
+        syncHistoryPlaces();
+      }
       state.message.set(`${meta.label} off.`);
       draw("overlay");
       return;
@@ -1737,16 +1874,20 @@ export function mountAtlasEngine(
     try {
       state.message.set(`Loading ${meta.label.toLowerCase()}…`);
       const rec = (await installOverlay(id)) as OverlayRec; // Setup wizard if not yet installed
-      if (isDisposed()) return;
-      if (data) {
-        // Splice at the catalog position so coarse→fine provider order holds.
-        const order = (x: OverlayRec) =>
-          (OVERLAY_SOURCES as SourceRow[]).findIndex((s) => s.id === x.id);
-        data.overlays = [...(data.overlays || []), rec].sort((a, b) => order(a) - order(b));
-        rec.src.onLoad = () => {
-          scheduleDraw("overlay");
-        };
+      if (isDisposed() || !data) {
+        overlaySources.discard([rec.src]);
+        return;
       }
+      // Splice at the catalog position so coarse→fine provider order holds.
+      data.overlays = replaceOverlay(data.overlays ?? [], rec, (x) =>
+        (OVERLAY_SOURCES as SourceRow[]).findIndex((s) => s.id === x),
+      );
+      overlaySources.show(data.overlays.map((o) => o.src));
+      rec.src.onLoad = () => {
+        scheduleDraw("overlay");
+      };
+      syncHistoryLayers();
+      syncHistoryPlaces();
       draw("overlay");
       state.message.set(`${meta.label} on.`);
     } catch (err) {
@@ -1770,6 +1911,7 @@ export function mountAtlasEngine(
   /** Ends a loaded dataset's source that is never shown (its load was superseded). */
   function discard(ds: AtlasData): void {
     sources.discard(ds.tiled);
+    overlaySources.discard((ds.overlays ?? []).map((o) => o.src));
   }
 
   /** Puts a dataset on the map where the view already is (no fit). */
@@ -1812,8 +1954,8 @@ export function mountAtlasEngine(
         if (step.edition !== NO_ROADS) state.message.set(LOADING);
       }
       const loaded = await loadChoice(c, step, onMap, {
-        install: async (id) => (await loadEdition(id)) as AtlasData,
-        load: async (id) => (await loadInstalledEdition(id)) as AtlasData,
+        install: async (id) => (await loadEdition(id, reuseOverlay)) as AtlasData,
+        load: async (id) => (await loadInstalledEdition(id, reuseOverlay)) as AtlasData,
         cancelled: (err) => err instanceof CancelError,
       });
       if (isDisposed() || superseded()) {
@@ -1858,7 +2000,7 @@ export function mountAtlasEngine(
     try {
       const ds = (await loadShownEdition(id, {
         installed: editionCurrent,
-        load: loadInstalledEdition,
+        load: (id: string) => loadInstalledEdition(id, reuseOverlay),
       })) as AtlasData | null;
       if (!latest()) {
         if (ds) discard(ds);
@@ -2164,7 +2306,16 @@ export function mountAtlasEngine(
     toggleOverlay,
     setLayers: (values: LayerValues) => {
       layers = values;
+      syncHistoryLayers();
       draw("other");
+    },
+    setHistoryYear: (year: number | null) => {
+      if (year === historyYear) return;
+      const was = historyYear;
+      historyYear = year;
+      // On and off a year's map the sources ask again (nothing off it).
+      if ((was === null) !== (year === null)) syncHistoryLayers();
+      if (hasHistory(data)) draw("other");
     },
     onQuit,
   };

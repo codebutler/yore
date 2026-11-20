@@ -3,7 +3,7 @@
 // pins.
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
-import { buildSearchIndex } from "./search-index.ts";
+import { buildSearchIndex, type FormerAnswer } from "./search-index.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import type { AddressAnswer } from "./address-answer.ts";
 import type { AtlasRoute } from "./wren.ts";
@@ -78,6 +78,8 @@ function fakeWindow(
     hold?: boolean;
     /** Addresses come back superseded (a newer query in the lane). */
     dropAddresses?: boolean;
+    /** The routing worker's former places answer (none by default). */
+    former?: FormerAnswer;
     pins?: TripPin[];
     /** The edition on the map (default "base"); a function reads it live. */
     edition?: string | (() => string);
@@ -112,6 +114,10 @@ function fakeWindow(
         await new Promise((r) => setTimeout(r, 1));
         if (opts.dropAddresses) return SUPERSEDED;
         return answer(lane, opts.address ?? { kind: "needTiger" });
+      },
+      former: async (_query, _limit, lane = "find") => {
+        await new Promise((r) => setTimeout(r, 1));
+        return answer(lane, opts.former ?? null);
       },
       cancel: (lane) => {
         cancelled.push(lane);
@@ -382,6 +388,27 @@ describe("the Atlas Wren service", () => {
       ).kind,
     ).toBe("coordinates");
     expect(await w.service.edition()).toBe("base");
+  });
+
+  test("find lists the worker's former places after the highways", async () => {
+    const w = fakeWindow({
+      former: {
+        hits: [
+          {
+            id: "former:1",
+            label: "Denver Mill (historical)",
+            detail: "Locale · CO · Denver County",
+            marks: [0, 1, 2, 3, 4, 5],
+            lon: -105,
+            lat: 39.7,
+          },
+        ],
+        total: 1,
+      },
+    });
+    const found = await w.service.find("Denver");
+    expect(found.map((p) => p.kind)).toEqual(["city", "former"]);
+    expect(found[1]).toMatchObject({ name: "Denver Mill (historical)", kind: "former" });
   });
 
   test("the shown route names its stops; no plan or a failed one is null", () => {

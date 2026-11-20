@@ -58,6 +58,7 @@ import { describePlace } from "./nearest.ts";
 import { discMeta, editionData, getMapChoice } from "./data-source.ts";
 import { NO_ROADS, editionById, type EditionDetail } from "./catalog.ts";
 import { editionInEffect, statusText, type MapChoice } from "./map-choice.ts";
+import { historyDrawYear } from "./timeline.ts";
 import { createPlayback, discPlayable, playYears, playableYears } from "./play.ts";
 import { batch, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { wireMapMenu } from "./map-menu.ts";
@@ -214,13 +215,23 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
 
   const stage = new Box().grow().minH(0).minW(0).relative().clip();
   const discs = deps.discs;
+  /** The former places the routing worker searches for Find, or null. */
+  const historyPlaces = signal<Blob | null>(null);
   const engine = mountAtlasEngine(stage, state, window, {
     newId: tripId,
     published: discs.published,
+    // Find searches the history disc's former places while its overlay
+    // shows: the routing worker holds them and answers each query (Find
+    // asks again when they change).
+    onHistoryPlaces: (places) => {
+      routeClient.setHistoryPlaces(places);
+      historyPlaces.set(places);
+    },
   });
 
   // The routing worker plans routes and builds Find's index; the index comes
-  // back once as plain data and every query is answered here, synchronously.
+  // back once as plain data and every query is answered here, synchronously
+  // (the history disc's former places stay in the worker, asked per query).
   // Detailed and the TIGER editions route on their discs' own data (read here,
   // parsed in the worker).
   const routeClient = createRouteClient(
@@ -761,6 +772,20 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     offPlayEdit();
     playback.stop("quit");
   });
+  // The year the history layers draw: Play's, else the thumb's while it
+  // moves, else the trip's; none off a year's map (Built-in and Detailed
+  // are modern maps). The Layers panel may be closed: then Undo, a peer or
+  // an opened trip move it through `mapChoice` alone.
+  const liveYear = signal<number | null>(null);
+  const historyYear = computed(() =>
+    historyDrawYear(mapChoice.get(), playback.year.get(), liveYear.get()),
+  );
+  effect(() => {
+    const year = historyYear.get();
+    untrack(() => {
+      engine.setHistoryYear(year);
+    });
+  });
   const context: AtlasContext = {
     window,
     engine,
@@ -772,8 +797,10 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     selectedStep,
     index,
     ensureIndex,
+    historyPlaces,
     edition: state.edition,
     mapChoice,
+    liveYear,
     editionRouting,
     recheckEditionRouting,
     discs,

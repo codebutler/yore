@@ -102,6 +102,40 @@ export interface EditionCard {
   /** "On the map: the 2000 Edition." when an older installed edition is
    *  drawn in place of the edition in effect; else null. */
   onMap: string | null;
+  /** What the History overlay shows for a year before the first edition (no
+   *  road map there, but the overlay's layers draw); null from the first
+   *  edition on. */
+  overlays: string | null;
+}
+
+/** The last year of the railroad data (Atack): later years draw the 1916 lines. */
+export const RAIL_LAST_YEAR = 1916;
+
+/**
+ * The year the History layers draw: Play's year first, else the cursor's
+ * (a drag in progress), else the trip's; none off a year's map (Built-in and
+ * Detailed are modern maps). The map and the railroad note both read this.
+ */
+export function historyDrawYear(
+  choice: { map: string; year: number },
+  playYear: number | null,
+  liveYear: number | null,
+): number | null {
+  return choice.map === "year" ? (playYear ?? liveYear ?? choice.year) : null;
+}
+
+/** Said wherever a year past the railroad data is shown (the card, the legend). */
+export const RAIL_AS_OF = `Railroads are shown as of ${String(RAIL_LAST_YEAR)}, the last year of the data.`;
+
+/** The History overlay's line on the card for a year before the first edition. */
+function overlaysLine(year: number, st: DiscStatus | null): string {
+  const y = String(year);
+  const installed = st !== null && (st.state === "current" || st.state === "stale");
+  const head = installed
+    ? `History shows railroads, canals, rivers, county lines and Interstates as they were in ${y}.`
+    : `Install History in Overlays to see railroads, canals and county lines for ${y}.`;
+  // The rail rule is about History's layers, so it is said only when they are.
+  return installed && year > RAIL_LAST_YEAR ? `${head} ${RAIL_AS_OF}` : head;
 }
 
 /** What an edition's map can do, in one line. `directions` false means an
@@ -164,6 +198,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
       unavailable: null,
       note: null,
       onMap: null,
+      overlays: null,
     };
   if (c.map === "detailed") {
     const st = status("atlas-data");
@@ -176,6 +211,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
       unavailable: unavailableOf(st),
       note: null,
       onMap: null,
+      overlays: null,
     };
   }
 
@@ -206,6 +242,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
       unavailable: exactUnpublished ? (exactUnreachable ? UNREACHABLE : NOT_PUBLISHED) : null,
       note: exact && missing ? missing.reason : null,
       onMap: null,
+      overlays: first && c.year < first.year ? overlaysLine(c.year, status("atlas-history")) : null,
     };
   }
 
@@ -223,6 +260,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
     unavailable: unavailableOf(st),
     note: exact && missing ? missing.reason : spec.note,
     onMap: shownSpec ? `On the map: the ${shownSpec.label}.` : null,
+    overlays: null,
   };
 }
 

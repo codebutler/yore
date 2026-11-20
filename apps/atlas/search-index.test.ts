@@ -3,7 +3,14 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { NetRoad } from "./network.ts";
 import { routingRoads, type RoutingFile } from "./router.ts";
-import { buildSearchIndex, candidates, formatPopulation, search } from "./search-index.ts";
+import {
+  buildFormerIndex,
+  buildSearchIndex,
+  candidates,
+  formatPopulation,
+  search,
+  searchFormer,
+} from "./search-index.ts";
 
 const towns = [
   { name: "Hot Springs", state: "Arkansas", lon: -93.05, lat: 34.5, pop: 38_000 },
@@ -423,5 +430,100 @@ describe("an edition's reach", () => {
       lat: 61.2181,
       lon: -149.9003,
     });
+  });
+});
+
+describe("former places", () => {
+  const place = {
+    id: 1923651,
+    name: "American LIterary Scientific and Military Academy (historical)",
+    cls: "School",
+    state: "CT",
+    county: "Middlesex",
+    lon: -72.655649,
+    lat: 41.5559319,
+    desc: null,
+  };
+  const idx = buildSearchIndex({ cities: towns, roads, pins: [], states });
+  /** Find's groups with the worker's answer for `q` over `places`. */
+  const find = (places: (typeof place)[], q: string, limit = 50) =>
+    search(idx, q, limit, searchFormer(buildFormerIndex(places), q, limit));
+
+  test("a former place is found, with its class, state and county", () => {
+    const g = find([place], "literary").groups.find((x) => x.kind === "former");
+    expect(g?.items[0]?.label).toBe(place.name);
+    expect(g?.items[0]?.detail.startsWith("School · CT · Middlesex County")).toBe(true);
+    expect(g?.items[0]?.id).toBe("former:1923651");
+  });
+  test("a description follows the detail, cut at 80 characters", () => {
+    const long = "x".repeat(200);
+    const items =
+      find(
+        [
+          { ...place, desc: "A school." },
+          { ...place, id: 2, desc: long },
+        ],
+        "literary",
+      ).groups.find((x) => x.kind === "former")?.items ?? [];
+    expect(items[0]?.detail).toBe("School · CT · Middlesex County — A school.");
+    const cut = items[1]?.detail.split(" — ")[1] ?? "";
+    expect(cut.length).toBe(80);
+    expect(cut.endsWith("…")).toBe(true);
+  });
+  test("without former places there is no group, and stops never offer one", () => {
+    expect(search(index, "literary").groups.some((x) => x.kind === "former")).toBe(false);
+    expect(candidates(idx, "literary")).toEqual([]);
+  });
+
+  // The names a national query meets: whole names, name starts, names holding
+  // the query at a word start and inside a word, and scattered letters.
+  const names = [
+    "Lit",
+    "Little Rock (historical)",
+    "Old Littleton",
+    "Split Rock",
+    "Lake Itasca",
+    "Lily Tank",
+    "Millet",
+    "LIT",
+    "Glitter Gulch",
+    "Lost City",
+    "Lincoln Town",
+    "Little Lit",
+    "Elm",
+    "Pilot Knob",
+  ];
+  const many = Array.from({ length: 400 }, (_, i) => ({
+    ...place,
+    id: i,
+    name: `${String(names[(i * 5) % names.length])} ${String(i)}`,
+  }));
+  /** Today's ranking of every place, as the pins group ranks its labels: the oracle. */
+  const ranked = (places: (typeof place)[], q: string, limit: number) => {
+    const pins = places.map((p) => ({ label: p.name, lon: p.lon, lat: p.lat }));
+    const r = search({ towns: [], highways: [], pins, bbox: [-180, -90, 180, 90] }, q, limit);
+    return { items: r.groups.find((g) => g.kind === "pins")?.items ?? [], total: r.total };
+  };
+  for (const q of ["l", "li", "lit", "lt", "it", "lim", "rock", "pilot k", "zz"])
+    for (const limit of [1, 5, 50, 1000])
+      test(`"${q}" (limit ${String(limit)}) ranks as ranking every place would`, () => {
+        // Every name is unique (its number), so the labels name the places.
+        const want = ranked(many, q, limit);
+        const got = searchFormer(buildFormerIndex(many), q, limit);
+        expect(got.total).toBe(want.total);
+        expect(got.hits.map((h) => [h.label, h.marks])).toEqual(
+          want.items.map((h) => [h.label, h.marks]),
+        );
+      });
+
+  test("former places follow the highways, and the pins get the room left", () => {
+    const pins = [{ label: "Lit pin", lon: -72.6, lat: 41.5 }];
+    const withPins = buildSearchIndex({ cities: [], roads: [], pins });
+    const answer = searchFormer(buildFormerIndex(many), "lit", 3);
+    const r = search(withPins, "lit", 3, answer);
+    expect(r.groups.map((g) => [g.kind, g.items.length])).toEqual([["former", 3]]);
+    expect(r.total).toBe(answer.total + 1);
+    const roomy = search(withPins, "lit", 1000, searchFormer(buildFormerIndex(many), "lit", 1000));
+    expect(roomy.groups.map((g) => g.kind)).toEqual(["former", "pins"]);
   });
 });

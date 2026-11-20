@@ -7,6 +7,7 @@
 import { effect, signal, type Signal } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { isTigerEdition } from "./editions.ts";
+import type { HistoryLayer } from "./history/format.ts";
 
 /** How many city labels the map shows: the 97 major cities, those and the
  *  towns, or none. */
@@ -31,6 +32,13 @@ export interface LayerValues {
   scaleBar: boolean;
   /** The terrain overlay's opacity, 0 to 1. */
   terrainOpacity: number;
+  /** The history disc's layers (drawn only on a year's map). */
+  rail: boolean;
+  canals: boolean;
+  steamboats: boolean;
+  historicCounties: boolean;
+  formerPlaces: boolean;
+  interstatesByYear: boolean;
 }
 
 export type LayerVisibility = { [K in keyof LayerValues]: Signal<LayerValues[K]> };
@@ -52,6 +60,12 @@ export const DEFAULT_LAYERS: Readonly<LayerValues> = Object.freeze({
   route: true,
   scaleBar: true,
   terrainOpacity: 0.6,
+  rail: true,
+  canals: true,
+  steamboats: true,
+  historicCounties: true,
+  formerPlaces: true,
+  interstatesByYear: true,
 });
 
 const SWITCHES = [
@@ -63,6 +77,12 @@ const SWITCHES = [
   "pins",
   "route",
   "scaleBar",
+  "rail",
+  "canals",
+  "steamboats",
+  "historicCounties",
+  "formerPlaces",
+  "interstatesByYear",
 ] as const;
 
 const isCityLabels = (v: unknown): v is CityLabels => v === "major" || v === "all" || v === "off";
@@ -99,6 +119,12 @@ export function createLayerVisibility(store?: LayerStore): LayerVisibility {
     route: signal(v.route),
     scaleBar: signal(v.scaleBar),
     terrainOpacity: signal(v.terrainOpacity),
+    rail: signal(v.rail),
+    canals: signal(v.canals),
+    steamboats: signal(v.steamboats),
+    historicCounties: signal(v.historicCounties),
+    formerPlaces: signal(v.formerPlaces),
+    interstatesByYear: signal(v.interstatesByYear),
   };
 }
 
@@ -115,7 +141,25 @@ export function layerValues(layers: LayerVisibility): LayerValues {
     route: layers.route.get(),
     scaleBar: layers.scaleBar.get(),
     terrainOpacity: layers.terrainOpacity.get(),
+    rail: layers.rail.get(),
+    canals: layers.canals.get(),
+    steamboats: layers.steamboats.get(),
+    historicCounties: layers.historicCounties.get(),
+    formerPlaces: layers.formerPlaces.get(),
+    interstatesByYear: layers.interstatesByYear.get(),
   };
+}
+
+/** The history layers (and former places) the switches turn on. */
+export function historyLayersOn(v: LayerValues): Set<HistoryLayer | "places"> {
+  const on = new Set<HistoryLayer | "places">();
+  if (v.rail) on.add("rail");
+  if (v.canals) on.add("canal");
+  if (v.steamboats) on.add("steamboat");
+  if (v.historicCounties) on.add("county");
+  if (v.interstatesByYear) on.add("interstate");
+  if (v.formerPlaces) on.add("places");
+  return on;
 }
 
 /** Saves the switches whenever one changes, for the life of the owner. */

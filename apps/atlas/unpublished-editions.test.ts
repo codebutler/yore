@@ -164,6 +164,7 @@ test("published but not installed before it: the card is that edition's, with it
     unavailable: null,
     note: null,
     onMap: null,
+    overlays: null,
   });
   expect(
     shownEdition({ map: "year", year: 2002 }, (id) => discs.current(id), discs.published),

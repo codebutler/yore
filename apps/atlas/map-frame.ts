@@ -23,7 +23,16 @@ export type MapInk =
   /** An annotation's drawn line. */
   | "note"
   /** An annotation's highlighter stroke (translucent, wide). */
-  | "highlighter";
+  | "highlighter"
+  /** The history disc's layers (history-frame.ts): railroads, canals,
+   *  steamboat rivers, historic county lines, Interstates by year and
+   *  former places' dots. */
+  | "rail"
+  | "canal"
+  | "steamboat"
+  | "historyCounty"
+  | "interstateHistory"
+  | "formerPlace";
 
 /** A stop flag's colour: the start, a stop between, the end. */
 export type FlagTone = "start" | "mid" | "end";
@@ -71,6 +80,10 @@ export type MapStep =
   | {
       readonly op: "cities";
       readonly cities: [number, number, boolean, string][];
+      /** Labels with no dot (x, y, name), placed after the cities under the
+       *  same budget so a city wins a collision (former places, whose dots
+       *  are a `dots` step of their own). */
+      readonly labels?: [number, number, string][];
       readonly budget: number;
       readonly plate: MapInk;
       readonly plateBorder: MapInk;

@@ -31,7 +31,27 @@ export const INKS: Readonly<Record<MapInk, Color>> = {
   // amber (text is the foreground on the label plate, as other labels).
   note: Color.accent,
   highlighter: Color.warning.withOpacity(0.35),
+  // The history disc (history-frame.ts has the widths and dashes).
+  rail: Color.foreground.withOpacity(0.75),
+  canal: Color.accent.withOpacity(0.7),
+  steamboat: Color.accent.withOpacity(0.45),
+  historyCounty: Color.foreground.withOpacity(0.35),
+  interstateHistory: Color.danger,
+  formerPlace: Color.foreground.withOpacity(0.6),
 };
+
+/** The history layers' strokes, px: the map and the Layers panel's samples
+ *  share them. */
+export const HISTORY_STROKES = {
+  rail: { width: 1.2 },
+  canal: { width: 1.4, dash: [4, 3] },
+  steamboat: { width: 2.5 },
+  historyCounty: { width: 0.8 },
+  interstateOpen: { width: 2.4 },
+  interstateBuilding: { width: 2.4, dash: [6, 4] },
+  /** A former place's dot radius. */
+  formerPlace: { radius: 2.5 },
+} as const;
 
 /** A stop's colour by its place in the trip — the start green, the end
  *  red, those between amber — the one table the map's flags, the

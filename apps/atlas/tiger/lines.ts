@@ -33,9 +33,12 @@
 import { atIndex } from "../must.ts";
 import { drawClass } from "./classes.ts";
 import {
-  ByteReader,
   ByteWriter,
+  getU64,
   inflateNamed,
+  levelPoints,
+  parseNamed,
+  putU64,
   readRange,
   readStreetHeader,
   writeStreetHeader,
@@ -43,7 +46,6 @@ import {
 } from "./codec.ts";
 import type { TigerGraph } from "./format.ts";
 import { promiseLru } from "./promise-lru.ts";
-import { douglasPeucker } from "./simplify.ts";
 
 export const LINES_MAGIC = "ATN1";
 export const LINES_FILE = "lines.bin";
@@ -81,34 +83,6 @@ export interface LinesReader {
   edgeLine(edge: number, level: 0 | 1): Promise<[number, number][]>;
   /** Cells decoded so far (cache misses), for a debug line's numbers. */
   cellsDecoded(): number;
-}
-
-function levelPoints(pts: [number, number][], meters: number, q: number): [number, number][] {
-  const dp = douglasPeucker(pts, meters);
-  const cells = dp.map((p): [number, number] => [Math.floor(p[0] / q), Math.floor(p[1] / q)]);
-  const last = cells.length - 1;
-  const out: [number, number][] = [atIndex(cells, 0)];
-  for (let i = 1; i < last; i++) {
-    const c = atIndex(cells, i);
-    const prev = atIndex(out, out.length - 1);
-    if (c[0] !== prev[0] || c[1] !== prev[1]) out.push(c);
-  }
-  if (out.length > 1) {
-    const tail = atIndex(out, out.length - 1);
-    const end = atIndex(cells, last);
-    if (tail[0] === end[0] && tail[1] === end[1]) out.pop();
-  }
-  out.push(atIndex(cells, last));
-  return out;
-}
-
-function putU64(v: DataView, at: number, n: number): void {
-  v.setUint32(at, n % 2 ** 32, true);
-  v.setUint32(at + 4, Math.floor(n / 2 ** 32), true);
-}
-
-function getU64(v: DataView, at: number): number {
-  return v.getUint32(at, true) + v.getUint32(at + 4, true) * 2 ** 32;
 }
 
 /** lines.bin's bytes. `line(e)` is edge e's full line A → B, µdeg, at least two points. */
@@ -241,21 +215,6 @@ export function encodeLines(
   return out;
 }
 
-/** Run `fn` over a ByteReader; any fault is rethrown prefixed with `what`. */
-function parseNamed<T>(raw: Uint8Array, what: string, fn: (r: ByteReader) => T): T {
-  const r = new ByteReader(raw, what);
-  let out: T;
-  try {
-    out = fn(r);
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    // A fault already naming the file (a cell, a section) keeps its own name.
-    throw new Error(msg.startsWith(LINES_FILE) ? msg : `${what}: ${msg}`, { cause: e });
-  }
-  if (!r.done) throw new Error(`${what}: trailing bytes`);
-  return out;
-}
-
 interface DirCell {
   cx: number;
   cy: number;
@@ -278,7 +237,7 @@ const cellName = (c: DirCell): string => `${LINES_FILE} cell ${String(c.cx)},${S
 
 function decodeCell(raw: Uint8Array, c: DirCell): DecodedCell {
   const what = cellName(c);
-  return parseNamed(raw, what, (r) => {
+  return parseNamed(raw, what, LINES_FILE, (r) => {
     const cls = new Uint8Array(c.edges);
     const levels: [Int32Array[], Int32Array[]] = [[], []];
     const boxes: [Int32Array, Int32Array] = [
@@ -361,7 +320,7 @@ export async function openLines(blob: Blob): Promise<LinesReader> {
   const dirWhat = `${F} directory`;
   const mapWhat = `${F} edge map`;
   const dirRaw = await inflateNamed(await readRange(blob, dirOffset, dirLen, dirWhat), dirWhat);
-  const dir = parseNamed(dirRaw, dirWhat, (r) => {
+  const dir = parseNamed(dirRaw, dirWhat, LINES_FILE, (r) => {
     const count = r.uvarint();
     if (count > dirRaw.length) throw new Error(`${dirWhat}: ${String(count)} cells`);
     const out: DirCell[] = [];
@@ -417,7 +376,7 @@ export async function openLines(blob: Blob): Promise<LinesReader> {
     throw new Error(`${mapWhat}: ${String(m)} edges in ${String(mapRaw.length)} bytes`);
   const cellOf = new Uint32Array(m);
   const indexOf = new Uint32Array(m);
-  parseNamed(mapRaw, mapWhat, (r) => {
+  parseNamed(mapRaw, mapWhat, LINES_FILE, (r) => {
     // A cell's edges are filed in edge order: the next edge of cell c is its
     // index next[c]. With the counts summing to m, every slot is named once.
     const next = new Uint32Array(dir.length);

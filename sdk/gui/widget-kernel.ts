@@ -2919,6 +2919,11 @@ export class WidgetNode {
 // returns is collected with its node.
 const carriedEditing = new WeakMap<WidgetNode, TextEditingCarry>();
 
+// Child snapshots are materialized from the live parent during flush.
+type PendingRenderPatch =
+  | RenderPatch
+  | { readonly type: "snapshotChildren"; readonly id: WidgetId };
+
 class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePressRoute {
   dispatchHostEvent(event: WidgetEvent): WidgetEventResponse {
     return this.#dispatch(event, false);
@@ -2965,7 +2970,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
    *  keys (`releaseInputFocus`), restored when the root leads again. */
   #releasedFocus: WidgetId | null = null;
   #cancelLeadRestore: (() => void) | null = null;
-  #coalesced = new Map<string, RenderPatch>();
+  #coalesced = new Map<string, PendingRenderPatch>();
   #ordered: RenderPatch[] = [];
   // Release patches retain their order, but a later dispose for the same node
   // cancels them. Mark those releases by identity and compact once per flush;
@@ -4281,7 +4286,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         });
   }
 
-  /** Queue `parent`'s child list. The snapshots are taken again at flush:
+  /** Queue `parent`'s child list. Flush snapshots the live children:
    *  a renderer re-applies every child's state from them, and one captured
    *  now would undo a state write made later in the same batch whose patch
    *  was coalesced into an earlier slot (a Tree row's `selected`, set by an
@@ -4289,30 +4294,17 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   queueChildren(parent: WidgetNode): void {
     if (this.#stopped) return;
     // Already queued for this parent in this generation: flush reads its
-    // live list, so another copy only costs (a copy per hook-bearing child
-    // inserted in one batch was quadratic).
+    // live list, so subsequent changes need no new queue entry.
     if (
       this.#coalesced.has(`${String(parent.id)}:children`) &&
       this.#childrenSources.get(parent.id) === parent
     )
       return;
     this.#childrenSources.set(parent.id, parent);
-    // Deep snapshots are taken when the patch is read, not here: a live
-    // parent's are taken again at flush anyway, and snapshotting every
-    // child's subtree per queued change made building a long list
-    // quadratic. The list itself is this moment's.
-    const queued = parent.childNodes.slice();
-    let taken: RenderSnapshot[] | null = null;
-    this.queue({
-      type: "children",
-      id: parent.id,
-      get children() {
-        return (taken ??= queued.map((child) => widgetKernel(child).snapshot()));
-      },
-    });
+    this.queue({ type: "snapshotChildren", id: parent.id });
   }
 
-  queue(patch: RenderPatch): void {
+  queue(patch: PendingRenderPatch): void {
     if (this.#stopped) return;
     const queuedAt = DISPOSE_DEBUG && patch.type === "dispose" ? performance.now() : 0;
     flagLog(PATCH_DEBUG, "gui-patch", "queue", this.node.id, patch.type, patch.id, {
@@ -4346,7 +4338,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           ? ({ ...patch, changes: { ...previous.changes, ...patch.changes } } as RenderPatch)
           : patch,
       );
-    } else if (patch.type === "children") {
+    } else if (patch.type === "snapshotChildren" || patch.type === "children") {
       this.#coalesced.set(`${String(patch.id)}:children`, patch);
     } else {
       this.#ordered.push(patch);
@@ -4425,8 +4417,12 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           });
         this.#disposeQueueCount = 0;
         this.#disposeQueueMs = 0;
-        for (const [key, patch] of coalesced) {
-          if (patch.type !== "children") continue;
+        const ready: RenderPatch[] = [];
+        for (const patch of coalesced.values()) {
+          if (patch.type !== "snapshotChildren" && patch.type !== "children") {
+            ready.push(patch);
+            continue;
+          }
           const parent = childrenSources.get(patch.id);
           childrenSources.delete(patch.id);
           if (this.#unmounting)
@@ -4445,10 +4441,9 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
             parent.lifecycle === "disposed" ||
             (parent !== this.node && !this.node.contains(parent))
           ) {
-            coalesced.delete(key);
             continue;
           }
-          coalesced.set(key, {
+          ready.push({
             type: "children",
             id: patch.id,
             children: parent.childNodes.map((child) => widgetKernel(child).snapshot()),
@@ -4460,14 +4455,15 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         // wrapper, then takes it out to wait for its slot); one it knows is
         // detached there, and the children snapshot that places it again
         // carries its whole state.
-        for (const [key, patch] of coalesced) {
-          if (patch.type === "children") continue;
-          if (this.#nodesById.get(patch.id)?._root !== this) coalesced.delete(key);
-        }
         // The detached batch is handed to the renderer exactly once. If apply
         // throws, it may be partially realized and is deliberately not replayed;
         // independently queued reentrant work remains in the fresh queues.
-        const batch = [...coalesced.values(), ...ordered];
+        const batch: RenderPatch[] = [];
+        for (const patch of ready) {
+          if (patch.type === "children" || this.#nodesById.get(patch.id)?._root === this)
+            batch.push(patch);
+        }
+        for (const patch of ordered) batch.push(patch);
         flagLog(
           PATCH_DEBUG,
           "gui-patch",

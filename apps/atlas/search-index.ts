@@ -489,7 +489,10 @@ export function search(index: SearchIndex, query: string, limit = 50): SearchRes
 /** What the Directions stop fields offer for a typed query: places, pins and
  *  coordinates only (a highway or a former place is not somewhere to stop). */
 export function candidates(index: SearchIndex, query: string, limit = 8): Candidate[] {
-  const { groups } = search(index, query, 1000);
+  // Former places are not ranked at all: they are never offered, and with the
+  // national history disc (129,648 of them) ranking them cost 50–210 ms a
+  // keystroke and filled search()'s room before the pins.
+  const { groups } = search({ ...index, former: undefined }, query, 1000);
   const out: Candidate[] = [];
   for (const g of groups) {
     if (g.kind === "highways" || g.kind === "former") continue;

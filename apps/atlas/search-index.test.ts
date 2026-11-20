@@ -466,4 +466,16 @@ describe("former places", () => {
     const idx = buildSearchIndex({ cities: towns, roads, pins: [], states, former: [place] });
     expect(candidates(idx, "literary")).toEqual([]);
   });
+  test("a stop field still offers a pushpin when former places would fill the search", () => {
+    // search() shares its room (1000) across groups in order, and former
+    // places come before pins: the national disc has 129,648 of them.
+    const many = Array.from({ length: 1500 }, (_, i) => ({
+      ...place,
+      id: 10_000 + i,
+      name: `Lake ${String(i)} (historical)`,
+    }));
+    const pin = { label: "Lake house", lon: -72.6, lat: 41.5 };
+    const idx = buildSearchIndex({ cities: [], roads: [], pins: [pin], states, former: many });
+    expect(candidates(idx, "lake").map((c) => c.label)).toEqual(["Lake house"]);
+  });
 });

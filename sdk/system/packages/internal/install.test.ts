@@ -598,3 +598,49 @@ test("installAppCore: a picked component's throwing preflight vetoes before ANY 
   }
   expect(fetched).toBe(false);
 });
+
+test("installDebug traces each phase only while its flag is set", async () => {
+  const store = new Map<string, string>();
+  const g = globalThis as { localStorage?: Pick<Storage, "getItem"> };
+  const had = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: { getItem: (k: string) => store.get(k) ?? null },
+  });
+  const lines: string[] = [];
+  const debug = console.debug;
+  console.debug = (...args: unknown[]) => {
+    lines.push(args.map(String).join(" "));
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+  try {
+    expect(g.localStorage).toBeDefined();
+    await installCore(ENTRY, baseDeps());
+    await settle();
+    expect(lines).toEqual([]);
+
+    store.set("yore.packages.installDebug", "1");
+    await installCore(ENTRY, baseDeps());
+    await settle();
+    const phases = lines.map((l) => l.replace(/^\[packages-install\] sample \+\d+ms /, ""));
+    expect(lines.every((l) => l.startsWith("[packages-install] sample +"))).toBe(true);
+    expect(phases.map((p) => p.split(" ")[0])).toEqual([
+      "install",
+      "downloaded",
+      "verified",
+      "stored",
+      "mounted",
+    ]);
+
+    lines.length = 0;
+    await installCore(ENTRY, baseDeps({ verify: () => fixturePromise(() => false) })).catch(
+      () => undefined,
+    );
+    await settle();
+    expect(lines.at(-1)).toContain("failed: Error: Checksum mismatch");
+  } finally {
+    console.debug = debug;
+    if (had) Object.defineProperty(globalThis, "localStorage", had);
+    else delete g.localStorage;
+  }
+});

@@ -1,0 +1,375 @@
+import { describe, expect, test } from "bun:test";
+import { UnknownMtfccError } from "../../../apps/atlas/tiger/classes.ts";
+import type { DbfEncoding, DbfField, DbfValue } from "../shp/dbf.ts";
+import { writeDbf, writeShp } from "../shp/testing.ts";
+import {
+  assembleShpCounty,
+  readShpNames,
+  type DbfInput,
+  type ShpCountyFiles,
+  type ShpNames,
+} from "./county-shp.ts";
+import { ctShpFiles, ctShpNames } from "./shp-fixture.ts";
+import { shpYear, TIGER_PRJ } from "./shp-years.ts";
+
+const BY_CFCC = {
+  2010: { S1100: 46, S1200: 128, S1400: 915, S1500: 29, S1630: 21, S1740: 29, S1750: 5 },
+  2020: { S1100: 47, S1200: 131, S1400: 858, S1500: 23, S1630: 19, S1740: 26, S1750: 5 },
+} as const;
+
+function haddam(year: 2010 | 2020) {
+  const spec = shpYear(year);
+  const names = readShpNames(spec, "09", ctShpNames(year));
+  return assembleShpCounty(ctShpFiles(year), spec, "09", "007", names);
+}
+
+describe("assembleShpCounty on the Haddam clip", () => {
+  const a2010 = haddam(2010);
+  const a2020 = haddam(2020);
+
+  test("2010 road counts, classes and quirks", () => {
+    const s = a2010.stats;
+    expect(s.chains).toBe(1805);
+    expect(s.roads).toBe(1173);
+    for (const [code, n] of Object.entries(BY_CFCC[2010])) expect(s.byCfcc[code]).toBe(n);
+    expect(s.routable).toBe(1173 - (29 + 29 + 5));
+    expect(s.routable).toBe(1110);
+    expect(s.quirks["tnid-coordinate"]).toBeUndefined();
+    expect(s.quirks["road-without-s-code"]).toBeUndefined();
+    expect(s.quirks["addr-off-road"]).toBeUndefined();
+    expect(a2010.chains.length).toBe(1173);
+    expect(a2010.landmarks).toEqual([]);
+    expect(a2010.counties).toEqual({ "007": "Middlesex" });
+  });
+
+  test("2020 road counts", () => {
+    const s = a2020.stats;
+    expect(s.roads).toBe(1109);
+    for (const [code, n] of Object.entries(BY_CFCC[2020])) expect(s.byCfcc[code]).toBe(n);
+    expect(s.routable).toBe(1109 - (23 + 26 + 5));
+    expect(s.quirks["tnid-coordinate"]).toBeUndefined();
+  });
+
+  test("TLID 113902940, West Shore Drive", () => {
+    const c = a2010.chains.find((x) => x.tlid === 113902940);
+    expect(c).toBeDefined();
+    if (!c) return;
+    expect(c.cfcc).toBe("S1400");
+    expect(c.cls).toBe("A4");
+    expect(c.primary).toEqual({ dirp: "W", name: "Shore", type: "Dr", dirs: "" });
+    expect(c.pts.length).toBe(9);
+    expect(c.pts[0]).toEqual([-72572542, 41421500]);
+    expect(c.stateL).toBe("09");
+    expect(c.stateR).toBe("09");
+    const r = (side: "L" | "R", from: number, to: number, imputed: boolean) => ({
+      side,
+      from,
+      to,
+      imputed,
+      zip: "06441",
+    });
+    expect(
+      c.ranges.map(({ side, from, to, imputed, zip }) => ({ side, from, to, imputed, zip })),
+    ).toEqual([
+      r("L", 12, 2, true),
+      r("L", 28, 18, true),
+      r("L", 40, 32, true),
+      r("R", 29, 23, false),
+      r("R", 39, 37, false),
+      r("R", 19, 11, false),
+      r("R", 7, 1, false),
+    ]);
+    expect(c.skippedRanges).toBe(0);
+
+    const d = a2020.chains.find((x) => x.tlid === 113902940);
+    expect(d?.primary).toEqual(c.primary);
+    expect(d?.cls).toBe("A4");
+    expect(d?.pts.length).toBe(9);
+  });
+
+  test("Haddam is a locality in both years", () => {
+    for (const a of [a2010, a2020]) {
+      const l = a.localities.find((x) => x.kind === "cousub" && x.code === "35230");
+      expect(l?.name).toBe("Haddam");
+    }
+  });
+});
+
+// Hand-built single-county inputs (2010 field names) for the strict paths.
+const C = (name: string, length = 10): DbfField => ({ name, type: "C", length, decimals: 0 });
+const N = (name: string): DbfField => ({ name, type: "N", length: 10, decimals: 0 });
+const EDGE_FIELDS = [
+  N("TLID"),
+  N("TFIDL"),
+  N("TFIDR"),
+  C("MTFCC", 5),
+  C("ROADFLG", 1),
+  N("TNIDF"),
+  N("TNIDT"),
+];
+const FEAT_FIELDS = [
+  N("TLID"),
+  C("NAME", 30),
+  C("PREDIRABRV"),
+  C("PRETYPABRV"),
+  C("PREQUALABR"),
+  C("SUFDIRABRV"),
+  C("SUFTYPABRV"),
+  C("SUFQUALABR"),
+  C("MTFCC", 5),
+  C("PAFLAG", 1),
+];
+const ADDR_FIELDS = [
+  N("TLID"),
+  C("FROMHN", 12),
+  C("TOHN", 12),
+  C("SIDE", 1),
+  C("ZIP", 5),
+  C("FROMTYP", 1),
+  C("TOTYP", 1),
+];
+const FACE_FIELDS = [
+  N("TFID"),
+  C("STATEFP10", 2),
+  C("COUNTYFP10", 3),
+  C("PLACEFP10", 5),
+  C("COUSUBFP10", 5),
+];
+
+interface Edge {
+  tlid: number;
+  mtfcc?: string;
+  roadflg?: string;
+  parts?: number[][];
+}
+const LINE = [-72.5, 41.4, -72.499, 41.401];
+
+function build(
+  edges: Edge[],
+  o: {
+    feats?: DbfValue[][];
+    addr?: DbfValue[][];
+    faceFields?: DbfField[];
+    prj?: string;
+    featEncoding?: DbfEncoding;
+    featCpg?: string | null;
+    dropShape?: boolean;
+  } = {},
+): ShpCountyFiles {
+  const shapes = edges.map((e, i) => ({
+    parts: (e.parts ?? [LINE.map((v, k) => v + (k % 2 === 0 ? i * 0.001 : 0))]).map(
+      (p) => new Float64Array(p),
+    ),
+  }));
+  if (o.dropShape) shapes.pop();
+  const faceFields = o.faceFields ?? FACE_FIELDS;
+  const faceRow = faceFields.map((f) =>
+    f.name === "TFID"
+      ? 1
+      : f.name.startsWith("STATE")
+        ? "09"
+        : f.name.startsWith("COUNTY")
+          ? "007"
+          : f.name.startsWith("COUSUB")
+            ? "35230"
+            : "",
+  );
+  const feat = (rows: DbfValue[][]): DbfInput => ({
+    dbf: writeDbf(FEAT_FIELDS, rows, o.featEncoding ?? "latin1"),
+    cpg: o.featCpg ?? null,
+  });
+  return {
+    edges: {
+      shp: writeShp(3, shapes),
+      dbf: writeDbf(
+        EDGE_FIELDS,
+        edges.map((e, i) => [
+          e.tlid,
+          1,
+          1,
+          e.mtfcc ?? "S1400",
+          e.roadflg ?? "Y",
+          i * 2 + 1,
+          i * 2 + 2,
+        ]),
+        "latin1",
+      ),
+      prj: o.prj ?? TIGER_PRJ,
+      cpg: null,
+    },
+    faces: { dbf: writeDbf(faceFields, [faceRow], "latin1"), cpg: null },
+    featnames: feat(o.feats ?? []),
+    addr: { dbf: writeDbf(ADDR_FIELDS, o.addr ?? [], "latin1"), cpg: null },
+  };
+}
+
+const NAMES: ShpNames = {
+  places: new Map(),
+  cousubs: new Map([["00735230", "Haddam"]]),
+  counties: { "007": "Middlesex" },
+};
+const S2010 = shpYear(2010);
+const run = (files: ShpCountyFiles, unknownCfcc?: Record<string, number>) =>
+  assembleShpCounty(files, S2010, "09", "007", NAMES, unknownCfcc ? { unknownCfcc } : {});
+const featRow = (tlid: number, name: string, flag = "P", mtfcc = "S1400"): DbfValue[] => [
+  tlid,
+  name,
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  mtfcc,
+  flag,
+];
+const addrRow = (tlid: number, from = "1", fromtyp = ""): DbfValue[] => [
+  tlid,
+  from,
+  "9",
+  "L",
+  "06441",
+  fromtyp,
+  "",
+];
+
+describe("assembleShpCounty strict paths", () => {
+  test("the hand-built county reads", () => {
+    const a = run(build([{ tlid: 10 }], { feats: [featRow(10, "Main")], addr: [addrRow(10)] }));
+    expect(a.stats.roads).toBe(1);
+    expect(a.chains[0]?.primary?.name).toBe("Main");
+    expect(a.chains[0]?.ranges).toEqual([
+      { side: "L", from: 1, to: 9, imputed: false, zip: "06441", place: "", cousub: "35230" },
+    ]);
+  });
+
+  test("a .prj one character off TIGER_PRJ", () => {
+    const prj = TIGER_PRJ.replace("GRS_1980", "GRS_1981");
+    expect(() => run(build([{ tlid: 10 }], { prj }))).toThrow(/tl_2010_09007_edges\.prj/);
+  });
+
+  test("a two-part road edge", () => {
+    const parts = [LINE, LINE.map((v) => v + 0.01)];
+    expect(() => run(build([{ tlid: 10 }, { tlid: 11, parts }]))).toThrow(
+      /tl_2010_09007_edges\.shp: record 2 .*2 parts/,
+    );
+  });
+
+  test("a coordinate off the microdegree grid", () => {
+    const parts = [[-72.5725425, 41.4, -72.5, 41.4]];
+    expect(() => run(build([{ tlid: 10, parts }]))).toThrow(
+      /tl_2010_09007_edges\.shp: record 1 .*-72\.5725425.*microdegree/,
+    );
+  });
+
+  test("a .shp and .dbf that disagree name the county's EDGES", () => {
+    expect(() => run(build([{ tlid: 10 }, { tlid: 11 }], { dropShape: true }))).toThrow(
+      /tl_2010_09007_edges: 1 shapes, 2 rows/,
+    );
+  });
+
+  test("an ADDR row on a TLID not in EDGES", () => {
+    expect(() => run(build([{ tlid: 10 }], { addr: [addrRow(10), addrRow(99)] }))).toThrow(
+      /tl_2010_09007_addr\.dbf: record 2 .*TLID 99/,
+    );
+  });
+
+  test("ADDR rows on edges not read as roads are counted and dropped", () => {
+    const a = run(
+      build(
+        [{ tlid: 10 }, { tlid: 11, roadflg: "N", mtfcc: "H3010" }, { tlid: 12, mtfcc: "R1011" }],
+        {
+          feats: [featRow(12, "Rail Trail", "P", "R1011")],
+          addr: [addrRow(10), addrRow(11), addrRow(12), addrRow(12)],
+        },
+      ),
+    );
+    expect(a.chains.map((c) => c.tlid)).toEqual([10]);
+    expect(a.stats.quirks["addr-off-road"]).toBe(3);
+    expect(a.stats.quirks["road-without-s-code"]).toBe(1);
+  });
+
+  test("FROMTYP X", () => {
+    expect(() => run(build([{ tlid: 10 }], { addr: [addrRow(10, "1", "X")] }))).toThrow(
+      /tl_2010_09007_addr\.dbf: record 1 .*"X"/,
+    );
+  });
+
+  test("a non-digit house number is skipped, I marks it imputed", () => {
+    const a = run(build([{ tlid: 10 }], { addr: [addrRow(10, "GA00"), addrRow(10, "3", "I")] }));
+    expect(a.chains[0]?.skippedRanges).toBe(1);
+    expect(a.stats.skippedRanges).toBe(1);
+    expect(a.chains[0]?.ranges.map((r) => [r.from, r.imputed])).toEqual([[3, true]]);
+  });
+
+  test("a FACES file missing PLACEFP10", () => {
+    const faceFields = FACE_FIELDS.filter((f) => f.name !== "PLACEFP10");
+    expect(() => run(build([{ tlid: 10 }], { faceFields }))).toThrow(
+      /tl_2010_09007_faces\.dbf: missing field PLACEFP10/,
+    );
+  });
+
+  test("an S1810 road edge", () => {
+    const files = build([{ tlid: 10 }, { tlid: 11, mtfcc: "S1810" }]);
+    expect(() => run(files)).toThrow(/tl_2010_09007_edges\.dbf: record 2 unknown MTFCC "S1810"/);
+    try {
+      run(files);
+    } catch (e) {
+      expect((e as Error).cause).toBeInstanceOf(UnknownMtfccError);
+    }
+    const unknown: Record<string, number> = {};
+    const a = run(files, unknown);
+    expect(unknown).toEqual({ S1810: 1 });
+    expect(a.chains.map((c) => c.tlid)).toEqual([10]);
+  });
+
+  test("a ROADFLG Y edge coded R1011 with no S-coded primary", () => {
+    const a = run(build([{ tlid: 10, mtfcc: "R1011" }]));
+    expect(a.stats.quirks["road-without-s-code"]).toBe(1);
+    expect(a.chains).toEqual([]);
+  });
+
+  test("a ROADFLG Y edge with a non-S code takes its primary name's S code", () => {
+    const a = run(
+      build([{ tlid: 10, mtfcc: "P0001" }], { feats: [featRow(10, "Main", "P", "S1400")] }),
+    );
+    expect(a.chains[0]?.cfcc).toBe("S1400");
+    expect(a.stats.byCfcc).toEqual({ P0001: 1 });
+  });
+
+  test("a TNID at two coordinates counts tnid-coordinate", () => {
+    const files = build([{ tlid: 10 }, { tlid: 11 }]);
+    // Edge 2's TNIDF is edge 1's TNIDF, at a different point.
+    files.edges.dbf = writeDbf(
+      EDGE_FIELDS,
+      [
+        [10, 1, 1, "S1400", "Y", 1, 2],
+        [11, 1, 1, "S1400", "Y", 1, 4],
+      ],
+      "latin1",
+    );
+    expect(run(files).stats.quirks["tnid-coordinate"]).toBe(1);
+  });
+
+  test("Peñasco reads back from Latin-1 with no .cpg and from UTF-8", () => {
+    for (const [featEncoding, featCpg] of [
+      ["latin1", null],
+      ["utf-8", "UTF-8"],
+    ] as const) {
+      const a = run(
+        build([{ tlid: 10 }], { feats: [featRow(10, "Peñasco")], featEncoding, featCpg }),
+      );
+      expect(a.chains[0]?.primary?.name).toBe("Peñasco");
+    }
+  });
+
+  test("a blank-name P row is no primary; blank-name A rows are dropped", () => {
+    const a = run(
+      build([{ tlid: 10 }], {
+        feats: [featRow(10, ""), featRow(10, "", "A"), featRow(10, "Old Rd", "A")],
+      }),
+    );
+    expect(a.chains[0]?.primary).toBeNull();
+    expect(a.chains[0]?.alts.map((f) => f.name)).toEqual(["Old Rd"]);
+  });
+});

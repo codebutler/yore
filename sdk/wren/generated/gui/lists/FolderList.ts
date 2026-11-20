@@ -27,6 +27,7 @@ export const FolderList = defineClass("FolderList", {
           get: 'Signal.live_(this, "folder") {|fn| this.onChange(fn) }\nreturn this.getFolder()',
           set: "this.folder(value)",
         },
+        reads: t.string,
       },
     ),
   },

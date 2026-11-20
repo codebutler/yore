@@ -37,6 +37,7 @@ import type {
   ServiceIR,
   TypeIR,
 } from "./ir.ts";
+import { appOfServiceFile } from "./module-path.ts";
 
 function classNamed(classes: ReadonlyMap<string, ClassIR>, name: string): ClassIR {
   const value = classes.get(name);
@@ -58,8 +59,17 @@ function spec(fromFile: string, toFile: string): string {
   return r.startsWith(".") ? r : `./${r}`;
 }
 
-const dirOf = (module: string) => `${GENERATED_DIR}/${module}`;
-const classFile = (module: string, name: string) => `${dirOf(module)}/${name}.ts`;
+/** Where a module (or a class, by its module) is generated: its module path
+ *  under GENERATED_DIR, or `apps/<id>/` for an app's service (its file is
+ *  `apps/<id>/wren.ts`, and so is every class it declares). */
+interface Home {
+  readonly module: string;
+  readonly file: string;
+}
+/** A home's generated directory, relative to GENERATED_DIR. */
+const relDir = (home: Home) => (appOfServiceFile(home.file) ? `apps/${home.module}` : home.module);
+const dirOf = (home: Home) => `${GENERATED_DIR}/${relDir(home)}`;
+const classFile = (home: Home, name: string) => `${dirOf(home)}/${name}.ts`;
 
 // ── Descriptors ──────────────────────────────────────────────────────────
 
@@ -220,7 +230,9 @@ function typeCode(t: TypeIR, refs: Refs): string {
         return `t.oneOf(${t.of.map((x) => typeCode(x, refs)).join(", ")})`;
       case "any":
         if (t.cell) return `t.cell(${typeCode(t.cell, refs)})`;
-        return t.follows ? `t.follows(${typeCode(t.follows, refs)})` : "t.any";
+        return t.follows
+          ? `t.follows(${typeCode(t.follows, refs)}${t.orValue ? ", { orValue: true }" : ""})`
+          : "t.any";
       default:
         return `t.${t.k}`;
     }
@@ -245,6 +257,13 @@ function docsOpt(docs: string, extra: string[] = []): string {
   return parts.length ? `, { ${parts.join(", ")} }` : "";
 }
 
+/** The block that renders an item given no row of its own. The label
+ *  follows the item: a Record's fields are cells, so a changed field
+ *  changes its row's text without building the row again. */
+function defaultRender(render: string): string {
+  return `Fn.new {|item, index| ${render}(item.toString).bindText(Fn.new { item.toString }) }`;
+}
+
 /** A VM member's Wren body (std/signal's machinery, no host call). */
 function vmBody(fn: MethodIR): string | null {
   if (fn.vm?.kind === "bind") {
@@ -252,6 +271,24 @@ function vmBody(fn: MethodIR): string | null {
     return `Signal.bind_(this, ${JSON.stringify(fn.vm.setter)}, signal) {|v| this.${fn.vm.setter}(${v}) }\nreturn this`;
   }
   if (fn.vm?.kind === "each") return "return Signal.each_(this, items, render)";
+  if (fn.vm?.kind === "items") {
+    if (fn.vm.values)
+      return `return Signal.valueRows_(this, source, render) {|rows| this.${fn.vm.values}(rows) }`;
+    const fallback = fn.vm.default;
+    if (!fallback) return "return Signal.rows_(this, source, render)";
+    const rows = `return Signal.rows_(this, source, render == null ? ${defaultRender(fallback.render)} : render)`;
+    return fallback.alignment
+      ? `if (source is String && render == null) return super.items(source)\n${rows}`
+      : rows;
+  }
+  if (fn.vm?.kind === "itemsDefault") {
+    const rows = `return Signal.rows_(this, source, ${defaultRender(fn.vm.render)})`;
+    return fn.vm.alignment ? `if (source is String) return super.items(source)\n${rows}` : rows;
+  }
+  if (fn.vm?.kind === "selectedItem")
+    return fn.vm.mode === "link"
+      ? "Signal.pickLink_(this, cell)\nreturn this"
+      : "Signal.pickBind_(this, source)\nreturn this";
   if (fn.vm?.kind === "link")
     return `Signal.link_(this, ${JSON.stringify(fn.vm.setter)}, cell, Fn.new {|v| this.${fn.vm.setter}(v) }, Fn.new { this.${fn.vm.getter}() }) {|fn| this.on${fn.vm.live}(fn) }\nreturn this`;
   return null;
@@ -259,11 +296,12 @@ function vmBody(fn: MethodIR): string | null {
 
 function methodCode(fn: MethodIR, refs: Refs): string {
   const body = vmBody(fn);
-  if (body) refs.signal = true;
+  if (body || fn.after) refs.signal = true;
   const opts = [
     ...(body ? [`wren: ${str(body)}`] : []),
     ...(fn.fluent ? ["fluent: true"] : []),
     ...(fn.nowait ? ["nowait: true"] : []),
+    ...(fn.after ? [`after: ${str(fn.after)}`] : []),
     ...(fn.typeParams?.length ? [`typeParams: ${JSON.stringify(fn.typeParams)}`] : []),
   ];
   return `method(${paramsCode(fn.params, refs)}, ${typeCode(fn.returns, refs)}, ${str(fn.description)}${docsOpt(fn.docs, opts)})`;
@@ -271,6 +309,15 @@ function methodCode(fn: MethodIR, refs: Refs): string {
 
 function propCode(p: PropIR, refs: Refs): string {
   const extra = p.readOnly ? ["readOnly: true"] : [];
+  // The picked item of a list's rows: std/signal's pick_, a Signal,
+  // Computed or Fn assigned to it binds.
+  if (p.vm?.kind === "selectedItem") {
+    refs.signal = true;
+    extra.push(
+      `wren: { get: ${str("return Signal.pick_(this)")}, set: ${str("Signal.pick_(this, value)")} }`,
+      `bind: ${str("bindSelectedItem")}`,
+    );
+  }
   // Sugar over the class's own methods: answered in the VM.
   if (p.sugar) {
     // A live property registers the read with std/signal first, so a
@@ -290,6 +337,7 @@ function propCode(p: PropIR, refs: Refs): string {
     );
     if (bind) extra.push(`bind: ${str(bind)}`);
   }
+  if (p.reads) extra.push(`reads: ${typeCode(p.reads, refs)}`);
   return `prop(${typeCode(p.type, refs)}, ${str(p.description)}${docsOpt(p.docs, extra)})`;
 }
 
@@ -324,7 +372,7 @@ function imports(file: string, refs: Refs, classes: Map<string, ClassIR>, lead: 
   for (const name of [...refs.used].sort()) {
     const cls = classes.get(name);
     if (!cls) throw new Error(`generated reference to unknown class ${name}`);
-    lines.push(`import { ${name} } from ${str(spec(file, classFile(cls.module, name)))};`);
+    lines.push(`import { ${name} } from ${str(spec(file, classFile(cls, name)))};`);
   }
   return lines.join("\n");
 }
@@ -334,7 +382,7 @@ const usesT = (code: string) =>
   /(^|[\s(,:[{])t\.[a-z]+\(?/m.test(code.replace(/"(?:[^"\\]|\\.)*"/g, '""'));
 
 function serviceFile(m: ModuleIR, s: ServiceIR, classes: Map<string, ClassIR>): [string, string] {
-  const file = classFile(m.module, s.name);
+  const file = classFile(m, s.name);
   const refs: Refs = { used: new Set(), self: null };
   const body = [
     `export const ${s.name} = defineService(${str(s.name)}, {`,
@@ -377,7 +425,7 @@ function classFileCode(
   c: ClassIR,
   classes: Map<string, ClassIR>,
 ): [string, string, ReadonlySet<string>] {
-  const file = classFile(m.module, c.name);
+  const file = classFile(m, c.name);
   const breaks = cycleBreaks(m, c);
   const refs: Refs = {
     used: new Set(),
@@ -474,6 +522,11 @@ function classFileCode(
       props.length ? `props: ${members(props, (p) => propCode(p, refs))},` : "",
       c.methods.length ? `methods: ${members(c.methods, (f) => methodCode(f, refs))},` : "",
       c.events.length ? `events: ${members(c.events, (e) => eventCode(e, refs))},` : "",
+      // A list with the on-request rows API keeps std/signal's rows_ state
+      // on itself (Rows_.of): it lives exactly as long as the widget.
+      c.methods.some((f) => f.vm?.kind === "items")
+        ? `wren: ${str("rowsState_ { _rowsState }\nrowsState_=(value) { _rowsState = value }")},`
+        : "",
       `});`,
     );
     if (refs.signal) {
@@ -990,6 +1043,13 @@ function afterHooks(fn: FunctionIR, result: string, cx: HostCx): string {
  *  (`M.fn`, `o.method`). */
 function implFn(fn: FunctionIR, target: string, cx: HostCx): string {
   if (fn.busChange) return busChangeFn(fn, cx);
+  // An app's service: every call first fetches the app's wrenService for
+  // this caller (its permission), so it waits and names the caller.
+  const app = !!cx.module.app;
+  if (app) {
+    fn = { ...fn, async: true };
+    target = `(await ${appService(cx.module, fn.tsName)}).${fn.tsName}`;
+  }
   const call = `${target}(${callArgs(fn, cx)})`;
   const hooks = afterHooks(fn, "r", cx);
   const needsAwait =
@@ -1004,7 +1064,7 @@ function implFn(fn: FunctionIR, target: string, cx: HostCx): string {
     }).includes("await");
   const got = fn.async ? `await ${call}` : call;
   const used = fn.params.some((p) => !p.hidden && !p.context) ? "a" : "_a";
-  const usesCaller = fn.params.some((p) => p.context || p.contextFields?.length);
+  const usesCaller = app || fn.params.some((p) => p.context || p.contextFields?.length);
   const head = `${needsAwait ? "async " : ""}(${used}, ${usesCaller ? "c" : "_c"}) =>`;
   if (fn.returns.k === "void") return `${head} { ${fn.async ? "await " : ""}${call}; }`;
   const converted = toHost("r", fn.returns, cx);
@@ -1012,6 +1072,47 @@ function implFn(fn: FunctionIR, target: string, cx: HostCx): string {
   if (hooks || converted !== "r")
     return `${head} { const r = ${got}; ${hooks} return ${converted}; }`;
   return `${head} ${got}`;
+}
+
+/** The expression fetching an app's wrenService for one member, on the
+ *  caller's behalf (sdk/system/scripting/internal/app-service.ts: the app's
+ *  existence, the caller's permission, then the app's instance). */
+function appService(m: ModuleIR, member: string): string {
+  return `appWrenService<Service>(${str(checkedInvariant(m.app, "an app module's id"))}, ${str(member)}, c.signal)`;
+}
+
+/** The expression asking for the caller's permission to use an app's
+ *  member without loading the app (a bus property: existence + permission). */
+function appAccessCall(m: ModuleIR, member: string): string {
+  return `appAccess(${str(checkedInvariant(m.app, "an app module's id"))}, ${str(member)}, c.signal)`;
+}
+
+/** An app module's `Service`: what its create() publishes as wrenService,
+ *  typed from the descriptors (the generator checked the app against
+ *  wren.ts). Arguments cross as they are; results are read as the host
+ *  types the bindings expect. Its bus properties are not read through it:
+ *  each is its topic's cell (`cell_<name>`), so reading one never loads the
+ *  app. */
+function appServiceType(m: ModuleIR): string {
+  const s = checkedInvariant(m.service, "an app module's service");
+  const members = s.functions
+    .filter((f) => !f.busChange)
+    .map(
+      (f) =>
+        `readonly ${f.tsName}: (...args: readonly unknown[]) => AppServiceReturn<(typeof D.${s.name}.methods)[${str(f.name)}]>;`,
+    );
+  const cells = s.props.map((p) => {
+    const bus = checkedInvariant(p.bus, "an app service property's bus cell");
+    return `/** ${p.tsName}'s cell: the topic the app's own property() names. */\nconst cell_${p.tsName} = () => property<AppServicePropertyValue<(typeof D.${s.name}.props)[${str(p.name)}]>>(${str(bus.topic)}, ${bus.initial});`;
+  });
+  return [
+    ...(members.length
+      ? [
+          `/** What the app's create() publishes as wrenService. */\ntype Service = { ${members.join("\n")} };`,
+        ]
+      : []),
+    ...cells,
+  ].join("\n\n");
 }
 
 /** `on<Name>Change` over a bus property: every change after the subscribing
@@ -1030,10 +1131,45 @@ function busChangeFn(fn: FunctionIR, cx: HostCx): string {
     throw new Error(`Bus change ${fn.name} sample lacks value/previous fields`);
   const conv = (x: string, t: TypeIR) => toHost(x, t, cx);
   cx.helpers.add("nul");
+  const sample = `{ value: ${conv("next", value.type)}, previous: ${conv("prev", previous.type)} }`;
+  if (cx.module.app) {
+    // An app's property: the caller's permission first (a prompt, maybe),
+    // never the app's instance; a caller that ended meanwhile subscribes
+    // nothing. Each change is delivered, in order, only while the caller
+    // is still allowed: a later Never stops it (quietly: a refusal is the
+    // user's answer). A check that fails outright drops that change with a
+    // warning, never silently.
+    const app = cx.module.app;
+    const id = str(app);
+    const busChange = checkedInvariant(fn.busChange, "a bus change's property");
+    return `async (a, c) => {
+    try {
+      await ${appAccessCall(cx.module, busChange)};
+    } catch (error) {
+      a.fn.release();
+      throw error;
+    }
+    if (c.signal.aborted) { a.fn.release(); return; }
+    let live = false;
+    let delivered: Promise<unknown> = Promise.resolve();
+    const off = cell_${busChange}().on((next, prev) => {
+      if (!live) return;
+      const e = ${sample};
+      delivered = delivered
+        .then(() => appStillAllowed(${id}, c.signal))
+        .then(
+          (ok) => { if (ok && !c.signal.aborted) a.fn({ e }); },
+          (error: unknown) => { console.warn(${str(`wren: a change of ${app}.${busChange} was dropped: its permission check failed`)}, error); },
+        );
+    });
+    live = true;
+    c.signal.addEventListener("abort", () => { off(); a.fn.release(); }, { once: true });
+  }`;
+  }
   return `(a, c) => {
     let live = false;
     const off = M.${String(fn.busChange)}.on((next, prev) => {
-      if (live) a.fn({ e: { value: ${conv("next", value.type)}, previous: ${conv("prev", previous.type)} } });
+      if (live) a.fn({ e: ${sample} });
     });
     live = true;
     c.signal.addEventListener("abort", () => { off(); a.fn.release(); }, { once: true });
@@ -1074,7 +1210,7 @@ function eventWire(e: EventIR, cx: HostCx): string {
 }
 
 function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] | null {
-  const file = `${dirOf(m.module)}/host.ts`;
+  const file = `${dirOf(m)}/host.ts`;
   const cx: HostCx = {
     module: m,
     classes,
@@ -1097,6 +1233,8 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
         `props: { ${s.props
           .map((p) => {
             const converted = toHost("r", p.type, cx);
+            if (m.app)
+              return `${str(p.name)}: { get: async (c: Caller) => { await ${appAccessCall(m, p.tsName)}; const r = cell_${p.tsName}().get(); return ${converted}; } }`;
             const got = `M.${p.tsName}.get()`;
             return `${str(p.name)}: { get: () => ${converted === "r" ? got : `{ const r = ${got}; return ${converted}; }`} }`;
           })
@@ -1177,7 +1315,7 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
           (f) => `${str(f.name)}: { get: () => ${toHost(`o.${f.tsName}`, f.type, cx)} }`,
         ),
         ...c.props
-          .filter((p) => !p.sugar)
+          .filter((p) => !p.sugar && !p.vm)
           .map((p) =>
             p.readOnly
               ? `${str(p.name)}: { get: () => ${toHost(p.viaMethod ? `o.${p.tsName}()` : `o.${p.tsName}`, p.type, cx)} }`
@@ -1224,13 +1362,17 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
         ...c.fields.map(
           (f) => `${str(f.name)}: { get: () => ${toHost(`o.${f.tsName}`, f.type, cx)} }`,
         ),
-        ...c.props.map((p) =>
-          p.readOnly
-            ? `${str(p.name)}: { get: () => ${toHost(p.viaMethod ? `o.${p.tsName}()` : `o.${p.tsName}`, p.type, cx)} }`
-            : `${str(p.name)}: { get: () => ${toHost(`o.${p.tsName}`, p.type, cx)}, set: (v) => { o.${p.tsName} = ${toTs("v", p.type, cx)}; } }`,
-        ),
+        ...c.props
+          .filter((p) => !p.vm)
+          .map((p) =>
+            p.readOnly
+              ? `${str(p.name)}: { get: () => ${toHost(p.viaMethod ? `o.${p.tsName}()` : `o.${p.tsName}`, p.type, cx)} }`
+              : `${str(p.name)}: { get: () => ${toHost(`o.${p.tsName}`, p.type, cx)}, set: (v) => { o.${p.tsName} = ${toTs("v", p.type, cx)}; } }`,
+          ),
       ];
-      const methods = c.methods.map((f) => `${str(f.name)}: ${implFn(f, `o.${f.tsName}`, cx)}`);
+      const methods = c.methods
+        .filter((f) => !f.vm)
+        .map((f) => `${str(f.name)}: ${implFn(f, `o.${f.tsName}`, cx)}`);
       wrappers.push(
         `export const ${wrapperName(c.name)} = handleWrapper(D.${c.name}, (o: M.${c.tsName}) => ({ props: { ${props.join(",\n")} }, methods: { ${methods.join(",\n")} } }));`,
       );
@@ -1285,10 +1427,31 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
   }
   wrappers.push(...converters.sort());
   if (!bindings.length && !wrappers.length) return null;
+  if (m.app) {
+    // Nothing of the app may be imported (sdk/ never imports apps/): an
+    // app's service crosses data only, through its wrenService. (The SDK's
+    // own classes and generated hosts are imported as usual.)
+    const fromApp = [
+      ...[...cx.revived, ...cx.unionTypes].map((n) => [n, classNamed(classes, n).file] as const),
+      ...(cx.selfTypes ?? new Map<string, string>()),
+    ]
+      .filter(([, from]) => from.startsWith("apps/"))
+      .map(([name]) => name);
+    if (fromApp.length)
+      throw new Error(
+        `${m.file}: the generated adapter would import the app for ${[...new Set(fromApp)].join(", ")}; an app's service crosses plain data (interfaces; no named union of object types, no self-referential record).`,
+      );
+  }
   const defineImports = [
     ...(bindings.some((b) => b.startsWith("implement(")) ? ["implement"] : []),
     ...(cx.helpers.has("constructorsOf") ? ["constructorsOf"] : []),
     ...(cx.needsClassImpl ? ["type ClassImpl"] : []),
+    ...(m.app
+      ? [
+          ...(m.service?.functions.some((f) => !f.busChange) ? ["type AppServiceReturn"] : []),
+          ...(m.service?.props.length ? ["type AppServicePropertyValue", "type Caller"] : []),
+        ]
+      : []),
     "type ServiceBinding",
     ...(cx.inValues?.size || cx.helpers.has("valueFields") ? ["type FieldsOf"] : []),
   ];
@@ -1304,10 +1467,23 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
     const cls = classes.get(name);
     if (!cls) throw new Error(`Missing generated input descriptor: ${name}`);
     lines.push(
-      `import type { ${name} as V_${name} } from ${str(spec(file, classFile(cls.module, name)))};`,
+      `import type { ${name} as V_${name} } from ${str(spec(file, classFile(cls, name)))};`,
     );
   }
-  lines.push(`import * as M from ${str(spec(file, m.file))};`);
+  if (m.app) {
+    const props = !!m.service?.props.length;
+    const fns = m.service?.functions.some((f) => !f.busChange);
+    const busChange = m.service?.functions.some((f) => f.busChange);
+    const runtime = [
+      ...(props ? ["appAccess"] : []),
+      ...(busChange ? ["appStillAllowed"] : []),
+      ...(fns ? ["appWrenService"] : []),
+    ];
+    lines.push(
+      `import { ${runtime.join(", ")} } from ${str(spec(file, "sdk/system/scripting/internal/app-service.ts"))};`,
+    );
+    if (props) lines.push(`import { property } from ${str(spec(file, "sdk/system/bus.ts"))};`);
+  } else lines.push(`import * as M from ${str(spec(file, m.file))};`);
   lines.push(`import * as D from "./index.ts";`);
   for (const name of [...cx.revived].sort()) {
     const cls = classNamed(classes, name);
@@ -1321,21 +1497,20 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
   }
   for (const name of [...cx.members].sort()) {
     const cls = classNamed(classes, name);
-    lines.push(
-      `import { members${name} } from ${str(spec(file, `${dirOf(cls.module)}/host.ts`))};`,
-    );
+    lines.push(`import { members${name} } from ${str(spec(file, `${dirOf(cls)}/host.ts`))};`);
   }
   for (const name of [...cx.wrappers].sort()) {
     const cls = classNamed(classes, name);
     if (cls.module !== m.module)
       lines.push(
-        `import { ${wrapperName(name)} } from ${str(spec(file, `${dirOf(cls.module)}/host.ts`))};`,
+        `import { ${wrapperName(name)} } from ${str(spec(file, `${dirOf(cls)}/host.ts`))};`,
       );
   }
   const out = [
     BANNER(m.file),
     lines.join("\n"),
     "",
+    ...(m.app && m.service ? [appServiceType(m), ""] : []),
     ...wrappers,
     "",
     `/** This module's bindings (its service, its values' host members). */`,
@@ -1348,7 +1523,7 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
 // ── Indexes ──────────────────────────────────────────────────────────────
 
 function moduleIndex(m: ModuleIR): [string, string] {
-  const file = `${dirOf(m.module)}/index.ts`;
+  const file = `${dirOf(m)}/index.ts`;
   const names = [...(m.service ? [m.service.name] : []), ...m.classes.map((c) => c.name)];
   const binds = m.classes.flatMap((c) => cycleBreaks(m, c).map((y) => ({ from: c.name, y })));
   const lines = [
@@ -1378,7 +1553,7 @@ function rootIndexes(program: ProgramIR): [string, string][] {
     BANNER("every @wren-service module"),
     `// The generated Wren modules, one per tagged TypeScript module. Pure.`,
     ...program.modules.map(
-      (m) => `import { MODULE as ${alias(m)} } from "./${m.module}/index.ts";`,
+      (m) => `import { MODULE as ${alias(m)} } from "./${relDir(m)}/index.ts";`,
     ),
     "",
     `export const GENERATED_MODULES = [${program.modules.map(alias).join(", ")}] as const;`,
@@ -1391,7 +1566,7 @@ function rootIndexes(program: ProgramIR): [string, string][] {
     `// Every generated module's host bindings. Imports the TypeScript modules`,
     `// themselves (the DOM, the VFS): load it lazily, on the page thread.`,
     `import type { ServiceBinding } from "../bindings/define.ts";`,
-    ...hosted.map((m) => `import { bindings as ${alias(m)} } from "./${m.module}/host.ts";`),
+    ...hosted.map((m) => `import { bindings as ${alias(m)} } from "./${relDir(m)}/host.ts";`),
     "",
     `export const GENERATED_BINDINGS: readonly ServiceBinding[] = [${hosted.map((m) => `...${alias(m)}`).join(", ")}];`,
     "",

@@ -6,6 +6,7 @@ import { Rooms } from "../generated/net/rooms/Rooms.ts";
 import { Nostr } from "../generated/system/nostr/Nostr.ts";
 import { Mail } from "../generated/system/mail/Mail.ts";
 import type { ServiceBinding } from "../bindings/define.ts";
+import type { ListView, Select } from "../../gui/lists.ts";
 import { parseProject } from "./project-model.ts";
 import { createFakes } from "./testing/fakes.ts";
 import { startProgramHost } from "./testing/program-host.ts";
@@ -74,37 +75,90 @@ test("Chat Room ignores a second Connect while Chat.join waits", async () => {
   }
 });
 
-test("Chat Room ignores a second Connect while Rooms.join waits", async () => {
-  const fakes = createFakes();
+/** Rooms.join counted, and held at the gate once `hold` is set. */
+function heldRoomsJoin(fakes: ReturnType<typeof createFakes>) {
   const binding = fakes.bindings.find((b) => b.desc === Rooms) as ServiceBinding<typeof Rooms>;
   const join = requireFixture(
     binding.impl.join,
     "fixture-double-submit.test.ts:76: expected binding.impl.join",
   );
   const waiting = gate();
-  let calls = 0;
+  const state = { calls: 0, hold: false, waiting };
   Object.assign(binding.impl, {
     join: async (args: Parameters<typeof join>[0]) => {
-      calls++;
-      await waiting.promise;
+      state.calls++;
+      if (state.hold) await waiting.promise;
       return join(args);
     },
   });
+  return state;
+}
+
+/** A second Connect while the first one's Rooms.join waits is ignored. */
+async function secondConnectIgnored(
+  run: Awaited<ReturnType<typeof startProgramHost>>,
+  rooms: ReturnType<typeof heldRoomsJoin>,
+) {
+  rooms.calls = 0;
+  rooms.hold = true;
+  const first = run.fire("connectButton", "Click");
+  await entered(() => rooms.calls, 1);
+  expect(run.get("connectButton", "enabled")).toBe(false);
+  const second = run.fire("connectButton", "Click");
+  await Bun.sleep(20);
+  expect(rooms.calls).toBe(1);
+  rooms.waiting.release();
+  await Promise.all([first, second]);
+  expect(run.get("connectButton", "enabled")).toBe(true);
+  expect(run.get("topicLabel", "text")).toBe("YoreNet channel: wrench-chat");
+}
+
+test("Chat Room ignores a second Connect while Rooms.join waits", async () => {
+  const fakes = createFakes();
+  const rooms = heldRoomsJoin(fakes);
   const run = await startProgramHost(fixture("chat-room"), { fakes });
   try {
-    run.type("transport", "selectedIndex", 1);
-    const first = run.fire("connectButton", "Click");
-    await entered(() => calls, 1);
-    expect(run.get("connectButton", "enabled")).toBe(false);
-    const second = run.fire("connectButton", "Click");
-    await Bun.sleep(20);
-    expect(calls).toBe(1);
-    waiting.release();
-    await Promise.all([first, second]);
-    expect(run.get("connectButton", "enabled")).toBe(true);
-    expect(run.get("topicLabel", "text")).toBe("YoreNet channel: wrench-chat");
+    // The user picks the YoreNet channel: opens the drop-down, then clicks
+    // its row.
+    await run.click("transport");
+    const yoreNet = (run.widget("transport") as Select).getRowWidgets()[1];
+    await run.click(yoreNet, true);
+    await secondConnectIgnored(run, rooms);
   } finally {
-    waiting.release();
+    rooms.waiting.release();
+    await run.vm.dispose();
+  }
+});
+
+test("Chat Room connects on the YoreNet channel its own code picks", async () => {
+  // The program picks the transport in code (selectedIndex, unreported):
+  // the two-way Selected cell Connect reads follows it all the same.
+  const loads = `          _connecting = false
+          connect_()`;
+  const text = readFileSync(
+    new URL("../../../test-fixtures/wrench/legacy-samples/chat-room.wrench", import.meta.url),
+    "utf8",
+  );
+  expect(text).toContain(loads);
+  const project = parseProject(
+    text.replace(
+      loads,
+      `          _connecting = false
+          transport.selectedIndex = 1
+          connect_()`,
+    ),
+  );
+  const fakes = createFakes();
+  const rooms = heldRoomsJoin(fakes);
+  const run = await startProgramHost(project, { fakes });
+  try {
+    expect(run.vm.errors()).toEqual([]);
+    // Load connected on the channel it picked.
+    expect(rooms.calls).toBe(1);
+    expect(run.get("topicLabel", "text")).toBe("YoreNet channel: wrench-chat");
+    await secondConnectIgnored(run, rooms);
+  } finally {
+    rooms.waiting.release();
     await run.vm.dispose();
   }
 });
@@ -139,7 +193,10 @@ test("Hashtag Wall ignores a second Post while Nostr.publish waits", async () =>
     waiting.release();
     await Promise.all([first, second]);
     expect(run.get("postButton", "enabled")).toBe(true);
-    expect(String(run.get("wall", "options"))).toContain("hello #yore");
+    const wall = run.widget("wall") as ListView;
+    expect<unknown[]>(
+      wall.getRowWidgets().map((row) => row.childNodes[0]?.state.content.text),
+    ).toEqual([expect.stringContaining("hello #yore")]);
     fail = true;
     run.type("message", "value", "again");
     await run.fire("postButton", "Click");

@@ -8,7 +8,7 @@ export const RepeaterRow = defineClass("RepeaterRow", {
   module: "gui/lists",
   wire: "gui/lists.RepeaterRow",
   description:
-    "One row of a Repeater whose rows are built as they come into view (`rowCount` with `onRowNeeded`): an empty box the program fills. While the list's rows may be picked it wears the desktop's hover and selected washes, as a ListView's rows do.",
+    "One row of a Repeater whose rows are built as they come into view (`rowCount` with `onRowNeeded`): an empty box the program fills. While the list's rows may be picked it wears the desktop's hover and selected washes, as a ListView's rows do (a ListView's rows are RepeaterRows of their own kind, `ListViewRow`).",
   docs: "",
   extends: Widget,
 });

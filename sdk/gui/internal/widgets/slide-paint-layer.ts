@@ -80,6 +80,9 @@ function pngDataUrl(bytes: Uint8Array): string {
  * A card's paint layer, sized by its parent: a pixel canvas the pointer
  * paints on while `active`. Each finished stroke reports the whole layer as
  * a PNG data URL (`onPaintChange`).
+ *
+ * @wren-after-release Slide's authoring surface (a card's paint layer in the designer) comes to
+ * Wren after the release.
  */
 export class SlidePaintLayer extends Widget {
   readonly #canvas: Canvas;

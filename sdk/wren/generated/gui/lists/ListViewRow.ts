@@ -3,16 +3,16 @@
 
 import { defineClass, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Widget } from "../toolkit/Widget.ts";
+import { RepeaterRow } from "./RepeaterRow.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 
 export const ListViewRow = defineClass("ListViewRow", {
   module: "gui/lists",
   wire: "gui/lists.ListViewRow",
   description:
-    "A ListView's row around a program's content: `leading`/`trailing` widgets, a `rule` under it, the hover and selected wash.",
+    "A ListView's row around a program's content: `leading`/`trailing` widgets, a `rule` under it, the hover and selected wash. It is a Repeater's row of ListView's own kind.",
   docs: "",
-  extends: Widget,
+  extends: RepeaterRow,
   methods: {
     leading: method(
       { widget: t.optional(t.handle(WidgetNode)) },

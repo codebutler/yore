@@ -245,6 +245,45 @@ test("WindowBody scroll commands use authored content while its public viewport 
   }
 });
 
+test("a reveal at the end stops at a whole pixel, as the browser's: a 7.8px client box over 32px at 24", () => {
+  // A list revealing its last row in a window of fractional height (a user
+  // resize) scrolled 0.2px further than the DOM renderer, 1px once drawn.
+  const root = new ScrollView().w(20).h(7.8);
+  const rows = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new Box().w(20).h(4).flexNone());
+  root.children(rows);
+  const surface = requireFixture(kit.MakeSurface(20, 10), "expected kit.MakeSurface(20, 10)"),
+    text = new SkiaText(kit, {}),
+    renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      metrics: {
+        viewportWidth: 20,
+        viewportHeight: 10,
+        containingWidth: 20,
+        containingHeight: 10,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  try {
+    const tree = renderer.tree(root.id);
+    requireFixture(rows[7], "expected rows[7]").scrollIntoView();
+    mounted.flush();
+    expect(tree.scrollOffsets.get(root.id)?.top).toBe(24);
+  } finally {
+    mounted.dispose();
+    surface.delete();
+  }
+});
+
 test("scroll commands clamp offsets, translate hit geometry and reclamp after content shrink", () => {
   const root = new ScrollView().w(20).h(10);
   const rows = [0, 1, 2].map(() => new Box().w(20).h(10).flexNone());

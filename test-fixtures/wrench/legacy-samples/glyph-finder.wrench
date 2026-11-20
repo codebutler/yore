@@ -54,6 +54,8 @@ forms:
         tabIndex: 2
         handlers:
           ItemDoubleClick: resultsItemDoubleClick
+        binds:
+          items: shown
         props:
           font: default 14px
       - id: c_status
@@ -66,6 +68,12 @@ forms:
         tabIndex: 3
         props:
           text: "Loading…"
+    tray:
+      - id: t_shown
+        kind: Signal
+        name: shown
+        type: List(of String)
+        value: "[]"
     commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
@@ -79,7 +87,6 @@ forms:
       // fetch would; its reply is read once, here as JSON.
       class Glyphs is Form {
         _all as List(of String)
-        _shown as List(of String)
 
         formLoad(e as FormLoadEvent) {
           findLabel.labelFor(query)
@@ -102,8 +109,8 @@ forms:
         show_() {
           var text = query.value.trim()
           var found = _all.where {|name as String| text == "" || name.contains(text) }.toList
-          _shown = found.take(200).toList
-          results.options = _shown
+          // The results list shows the shown cell (its Items).
+          shown.value = found.take(200).toList
           var count = found.count
           status.text = count == 1 ? "1 glyph" : "%(count) glyphs"
           if (count > 200) status.text = status.text + " (first 200 shown)"
@@ -111,10 +118,9 @@ forms:
 
         // A double-click copies the glyph's name: what a toolbar's icon takes.
         resultsItemDoubleClick(e as ListViewItemDoubleClickEvent(of ListView)) {
-          var index = results.selectedIndex
-          if (index == null) return
-          var name = _shown[index]
-          name = name[name.indexOf("/") + 1..-1]
+          var picked = results.selectedItem
+          if (picked == null) return
+          var name = picked[picked.indexOf("/") + 1..-1]
           Clipboard.write(name)
           status.text = "Copied \"%(name)\"."
         }
@@ -127,14 +133,17 @@ tests:
       import "wren-testie/testie" for Testie, Expect
       import "system/testing" for TestRun, Fake
 
+      // The text each row of a list shows.
+      var listed = Fn.new {|list| list.getRowWidgets().map {|row| row.childNodes[0].text }.toList }
+
       Testie.test("Glyph Finder") {|it|
         it.should("load the catalogue, filter it, and copy a double-clicked glyph") {
           Fake.http.respond("img/icons/manifest.json", "{\"pixelarticons\":[\"search.svg\",\"home.svg\"],\"yore\":[\"search-web.svg\"]}")
           var form = TestRun.start()
-          Expect.value(form["results"].options).toIncludeSameItemsAs(["pixelarticons/home", "pixelarticons/search", "yore/search-web"])
+          Expect.value(listed.call(form["results"])).toIncludeSameItemsAs(["pixelarticons/home", "pixelarticons/search", "yore/search-web"])
           Expect.value(form["status"].text).toEqual("3 glyphs")
           form.type("query", "search")
-          Expect.value(form["results"].options).toIncludeSameItemsAs(["pixelarticons/search", "yore/search-web"])
+          Expect.value(listed.call(form["results"])).toIncludeSameItemsAs(["pixelarticons/search", "yore/search-web"])
           form.select("results", "pixelarticons/search")
           form.doubleClick("results")
           Expect.value(Fake.clipboard.read()).toEqual("search")

@@ -32,7 +32,9 @@ export function fromWrenType(w: WrenType): Type {
     : w.literals?.length
       ? union(...w.literals.map(literal))
       : w.follows
-        ? followsType(fromWrenType(w.follows))
+        ? w.orValue
+          ? union(fromWrenType(w.follows), followsType(fromWrenType(w.follows)))
+          : followsType(fromWrenType(w.follows))
         : w.cell
           ? cls("Signal", [fromWrenType(w.cell)])
           : baseType(w);

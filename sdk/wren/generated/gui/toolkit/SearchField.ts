@@ -37,6 +37,7 @@ export const SearchField = defineClass("SearchField", {
         set: "this.value(value)",
       },
       bind: "bindValue",
+      reads: t.string,
     }),
   },
   methods: {

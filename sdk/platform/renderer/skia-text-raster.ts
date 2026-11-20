@@ -46,6 +46,8 @@ export interface TextRasterIcon {
   readonly name: string;
   readonly rect: { left: number; top: number; width: number; height: number };
   readonly color: number[];
+  /** A badge's glyph, drawn under the text image (its label is in it). */
+  readonly badge?: boolean;
 }
 export interface TextRasterResult {
   readonly pixels: Uint8Array;
@@ -176,7 +178,7 @@ export class SkiaTextRaster {
             {
               color: (value) =>
                 Float32Array.from(input.colors[JSON.stringify(value)] ?? input.color),
-              icon: (name, rect, color) => {
+              icon: (name, rect, color, badge) => {
                 const tile = this.#tile;
                 if (
                   tile &&
@@ -185,7 +187,12 @@ export class SkiaTextRaster {
                   rect.top < tile.top + tile.height &&
                   rect.top + rect.height > tile.top
                 )
-                  this.#icons.push({ name, rect, color: Array.from(color) });
+                  this.#icons.push({
+                    name,
+                    rect,
+                    color: Array.from(color),
+                    ...(badge ? { badge: true } : {}),
+                  });
               },
             },
             input.wrap,

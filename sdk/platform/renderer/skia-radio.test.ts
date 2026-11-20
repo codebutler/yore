@@ -497,7 +497,11 @@ test("radio marks repaint with selection and remain visible when checked and dis
     expect(host.pixel(0)).toEqual([...themePalette("light").input.rgb, 255]);
     expect(host.pixel(1)).toEqual([...themePalette("light").accent.rgb, 255]);
     host.radios[1].enabled(false).flush();
-    expect(host.pixel(1)).toEqual([...themePalette("light").accent.rgb, 255]);
+    // A disabled radio dims as a whole (widget-defaults DEFAULT_DISABLED), but
+    // its checked mark stays: dimmer than the accent, still unlike an empty one.
+    const disabled = host.pixel(1);
+    expect(disabled).not.toEqual([...themePalette("light").accent.rgb, 255]);
+    expect(disabled).not.toEqual(host.pixel(0));
   } finally {
     host.dispose();
   }

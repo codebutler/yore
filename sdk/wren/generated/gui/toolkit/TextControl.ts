@@ -26,16 +26,20 @@ export const TextControl = defineClass("TextControl", {
         set: "this.value(value)",
       },
       bind: "bindValue",
+      reads: t.string,
     }),
     placeholder: prop(t.string, "Sets the grey text shown while the field is empty.", {
       wren: { get: "return this.getPlaceholder()", set: "this.placeholder(value)" },
+      reads: t.string,
     }),
     maxLen: prop(t.num, "Sets the most characters the field takes (0: no limit).", {
       wren: { get: "return this.getMaxLen()", set: "this.maxLen(value)" },
+      reads: t.num,
     }),
     readOnly: prop(t.bool, "Makes the text read-only (or, given false, editable again).", {
       wren: { get: "return this.isReadOnly()", set: "this.readOnly(value)" },
       bind: "bindReadOnly",
+      reads: t.bool,
     }),
   },
   methods: {

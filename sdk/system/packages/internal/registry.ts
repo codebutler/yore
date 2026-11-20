@@ -180,8 +180,9 @@ const PACKAGES: Record<string, PackageEntry> = {
     volumeName: "Atlas Data",
   },
   // Vintage TIGER/Line annual editions for the Atlas app — the throwback "Atlas
-  // USA '92/'00/'06" shelf (built by scripts/atlas/build-tiger-edition.mjs from
-  // legacy Census TIGER/Line via GDAL, published nationally by the
+  // USA" shelf of 1992, 1999, 2000, 2002, 2003, 2005 SE and 2006 SE (built by
+  // scripts/atlas/build-tiger-edition.mjs from legacy Census TIGER/Line with our own record reader — no GDAL — carrying
+  // drawing tiles plus routing, address and Find data; published nationally by the
   // atlas-vintage-disc workflow). Channel packages: the live version + digest
   // come from packages/<id>/latest.json on R2 once the workflow runs. Until the
   // first publish there is no seed object, so bytes/sha256 are zeroed (the
@@ -197,6 +198,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Data 1992",
   },
+  "atlas-1999": {
+    pkgId: "atlas-1999",
+    title: "Atlas USA 1999",
+    isoName: "atlas-1999.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1999/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 1999",
+  },
   "atlas-2000": {
     pkgId: "atlas-2000",
     title: "Atlas USA 2000",
@@ -207,6 +219,39 @@ const PACKAGES: Record<string, PackageEntry> = {
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
     version: 1,
     volumeName: "Atlas Data 2000",
+  },
+  "atlas-2002": {
+    pkgId: "atlas-2002",
+    title: "Atlas USA 2002",
+    isoName: "atlas-2002.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2002/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2002",
+  },
+  "atlas-2003": {
+    pkgId: "atlas-2003",
+    title: "Atlas USA 2003",
+    isoName: "atlas-2003.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2003/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2003",
+  },
+  "atlas-2005": {
+    pkgId: "atlas-2005",
+    title: "Atlas USA 2005",
+    isoName: "atlas-2005.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2005/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2005",
   },
   "atlas-2006": {
     pkgId: "atlas-2006",
@@ -253,6 +298,22 @@ const PACKAGES: Record<string, PackageEntry> = {
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
     version: 1,
     volumeName: "Atlas Hydro",
+  },
+  // Historic overlay for the Atlas app: Atack's railroads, canals and
+  // steamboat rivers, Newberry's historic county lines, Interstates by year
+  // (PR-511 on NHPN v1995) and GNIS former places, as history.bin (built by
+  // scripts/atlas/build-history-disc.mjs). Orthogonal to the road editions and
+  // never routable. Channel package — bytes/sha256 zeroed until the first publish.
+  "atlas-history": {
+    pkgId: "atlas-history",
+    title: "Atlas History",
+    isoName: "atlas-history.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-history/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas History",
   },
   // Optional companion to "omnia": the EB1911 plate scans (#291). Image-heavy,
   // so it's a separate disc the user opts into (the Omnia manifest lists it as

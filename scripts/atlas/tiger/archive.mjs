@@ -1,0 +1,557 @@
+// scripts/atlas/tiger/archive.mjs
+// Getting TIGER county archives onto local disk from one of three sources
+// (sources.ts): the Census archive (curl, with retries past its edge cache),
+// the UChicago mirror's R2 copy of it (uchicago.ts: at most 4 requests at a
+// time, throttle bodies retried, HTML refused), or a local source mirror
+// (read in place, every file checked against the mirror's manifest). Shared
+// by build-tiger-edition.mjs and mirror.mjs.
+
+// Build-time shell-outs (curl / unzip); the rules they follow live in
+// sources.ts and retry.ts.
+/** @import {StageClock} from "./disc.ts" */
+/** @import {Source, SourceManifest, SourceYear} from "./sources.ts" */
+/** @import {FetchedBody, OracleResult} from "./uchicago.ts" */
+/** @import {ManifestFile} from "./sources.ts" */
+import { createHash } from "node:crypto";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { checkStateCounties } from "./expected-counties.ts";
+import { fetchChecked, listCounties, parseCounties, retryUrl, withRetries } from "./retry.ts";
+import {
+  ARCHIVES,
+  RELEASE_ROOT,
+  censusUrl,
+  checkAgainst,
+  countyOf,
+  isConstructedYear,
+  manifestCountyPaths,
+  manifestCounties,
+  manifestEntry,
+  manifestKey,
+  mirrorKey,
+  parseManifest,
+  stateDirs,
+  UchicagoBreaker,
+  listUchicagoFirst,
+  uchicagoFirstFetcher,
+} from "./sources.ts";
+import {
+  UCHICAGO_FILES,
+  USER_AGENT,
+  censusOracle,
+  fetchZip,
+  listPrefix,
+  parseHtmlListing,
+} from "./uchicago.ts";
+
+/** curl to the Wayback Machine: patient, retrying its 429/503 answers. */
+export const POLITE = [
+  "-fsSL",
+  "--max-time",
+  "300",
+  "--retry",
+  "8",
+  "--retry-delay",
+  "15",
+  "-A",
+  USER_AGENT,
+];
+
+// Retry the throttle symptoms (timeouts, 5xx, 429, refused).
+const CURL = [
+  "-fsS",
+  "--max-time",
+  "120",
+  "--retry",
+  "12",
+  "--retry-delay",
+  "4",
+  "--retry-connrefused",
+];
+
+/** A limit of `n` concurrent calls.
+ * @param {number} n */
+export function semaphore(n) {
+  let active = 0;
+  /** @type {(() => void)[]} */
+  const waiters = [];
+  /** @template T
+   * @param {() => Promise<T>} fn
+   * @returns {Promise<T>} */
+  return async function withSlot(fn) {
+    if (active >= n)
+      await new Promise((r) => {
+        waiters.push(() => {
+          r(undefined);
+        });
+      });
+    active++;
+    try {
+      return await fn();
+    } finally {
+      active--;
+      waiters.shift()?.();
+    }
+  };
+}
+
+/** @param {string} path */
+export function sha256File(path) {
+  const h = createHash("sha256");
+  const fd = openSync(path, "r");
+  const buf = new Uint8Array(1 << 22);
+  try {
+    for (let pos = 0; ; ) {
+      const n = readSync(fd, buf, 0, buf.length, pos);
+      if (n === 0) break;
+      h.update(buf.subarray(0, n));
+      pos += n;
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return h.digest("hex");
+}
+
+/** Where child processes' times go (a disc.ts `StageClock`), or null.
+ * @type {StageClock | null} */
+let clock = null;
+/** @param {StageClock | null} c */
+export function setStageClock(c) {
+  clock = c;
+}
+
+/**
+ * Bun's resource usage is typed as numbers, but Bun 1.4 returns the child's
+ * CPU time as a bigint (microseconds), which cannot be divided by a number.
+ * @param {number | bigint} v
+ * @returns {number}
+ */
+function toNumber(v) {
+  return typeof v === "bigint" ? Number(v) : v;
+}
+
+/**
+ * Runs a child process; its wall time, CPU time and peak RSS go to the stage
+ * clock under `stage`. Resolves `{ code, stdout }` (latin-1 text), and
+ * rejects on a nonzero exit unless `ok` accepts the code.
+ * @param {string} stage
+ * @param {string} cmd
+ * @param {string[]} args
+ * @param {{cwd?: string, ok?: (code: number) => boolean}} [opts]
+ * @returns {Promise<{code: number, stdout: string}>}
+ */
+export async function run(stage, cmd, args, { cwd, ok = (code) => code === 0 } = {}) {
+  const w = performance.now();
+  const p = Bun.spawn([cmd, ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+  const [out, err, code] = await Promise.all([
+    new Response(p.stdout).arrayBuffer(),
+    new Response(p.stderr).text(),
+    p.exited,
+  ]);
+  const u = p.resourceUsage();
+  if (clock) {
+    clock.add(stage, performance.now() - w, 0, u ? toNumber(u.cpuTime.total) / 1000 : 0);
+    const peak = u ? Math.round(toNumber(u.maxRSS) / 1048576) : 0;
+    const t = clock.stages[stage];
+    if (t) t.childPeakRssMb = Math.max(t.childPeakRssMb ?? 0, peak);
+  }
+  if (!ok(code))
+    throw new Error(
+      `${cmd} ${args.join(" ").slice(0, 200)} exited ${String(code)}: ${err.slice(0, 500)}`,
+    );
+  return { code, stdout: new TextDecoder("latin1").decode(out) };
+}
+
+/** The first four bytes of a file (fewer when it is shorter).
+ * @param {string} file */
+function headOf(file) {
+  const fd = openSync(file, "r");
+  try {
+    const head = new Uint8Array(4);
+    return head.subarray(0, readSync(fd, head, 0, 4, 0));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Fetches a URL into `file` with no retries of curl's own (the callers pace
+ * them): `{ status, size, head }`, status 0 when the transfer failed.
+ * @param {string} url
+ * @param {string} file
+ * @returns {Promise<FetchedBody>}
+ */
+export async function curlTo(url, file) {
+  mkdirSync(dirname(file), { recursive: true });
+  rmSync(file, { force: true });
+  const r = await run(
+    "download",
+    "curl",
+    ["-sSL", "--max-time", "300", "-A", USER_AGENT, "-o", file, "-w", "%{http_code}", url],
+    { ok: () => true },
+  );
+  const status = r.code === 0 ? Number(r.stdout.trim()) || 0 : 0;
+  if (!existsSync(file)) return { status, size: 0, head: new Uint8Array(0) };
+  return { status, size: statSync(file).size, head: headOf(file) };
+}
+
+/**
+ * The Census oracle (uchicago.ts `censusOracle`) over a manifest's UChicago
+ * files: each sample fetched from Census one at a time into a scratch
+ * directory that is removed afterwards. Shared by mirror.mjs and
+ * build-oracle.mjs.
+ * @param {SourceManifest} manifest
+ * @param {(line: string) => void} log
+ * @returns {Promise<OracleResult>}
+ */
+export async function runCensusOracle(manifest, log) {
+  const scratch = mkdtempSync(join(tmpdir(), "tiger-oracle-"));
+  try {
+    return await censusOracle(manifest, {
+      census: async (path, attempt) => {
+        const tmp = join(scratch, "sample.zip");
+        const got = await curlTo(retryUrl(censusUrl(path), attempt), tmp);
+        const sha256 = got.size ? sha256File(tmp) : "";
+        rmSync(tmp, { force: true });
+        return { ...got, sha256 };
+      },
+      today: new Date().toISOString().slice(0, 10),
+      log,
+    });
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/** The message of a thrown value.
+ * @param {unknown} e */
+const messageOf = (e) => (e instanceof Error ? e.message : String(e));
+
+/** One zip member as latin-1 text, or undefined when the zip has none (unzip exit 11).
+ * @param {string} zip
+ * @param {string} name */
+export async function member(zip, name) {
+  const r = await run("unzip", "unzip", ["-p", "-C", zip, name], {
+    ok: (code) => code === 0 || code === 11,
+  }).catch((/** @type {unknown} */ e) => {
+    throw new Error(`unzip ${zip} ${name}: ${messageOf(e)}`);
+  });
+  return r.code === 11 || !r.stdout.length ? undefined : r.stdout;
+}
+
+/**
+ * The archive of one year from one source.
+ *   source  { kind: "census" } | { kind: "uchicago" } | { kind: "dir", path }
+ *   year    a SourceYear
+ *   net     a semaphore for network calls
+ *   log     progress lines
+ * @param {{source: Source, year: SourceYear, net: ReturnType<typeof semaphore>, log: (line: string) => void}} opts
+ */
+export function openArchive({ source, year, net, log }) {
+  /** @param {string} what */
+  const retryLog =
+    (what) =>
+    /** @param {number} attempt
+     * @param {number} wait
+     * @param {Error} e */
+    (attempt, wait, e) => {
+      log(
+        `retry: ${what} attempt ${String(attempt)} failed (${e.message.slice(0, 200)}); waiting ${String(wait / 1000)}s`,
+      );
+    };
+  /** @type {SourceManifest | null} */
+  let manifest = null;
+  // UChicago's r2.dev rate-limits: never more than 4 requests at a time.
+  const uc = semaphore(4);
+  const constructed = isConstructedYear(year);
+  /** A listed year's county archives per state, county FIPS → path.
+   * @type {Map<string, Map<string, string>>} */
+  const listedPaths = new Map();
+  /** @type {Promise<Map<string, string>> | null} */
+  let rootDirs = null;
+
+  /** The UChicago listing of a prefix below `tiger/`, as entry names.
+   * @param {string} prefix */
+  async function ucList(prefix) {
+    const entries = await uc(() =>
+      listPrefix(
+        prefix,
+        async (url) =>
+          (await run("download", "curl", ["-fsSL", "--max-time", "120", "-A", USER_AGENT, url]))
+            .stdout,
+        { log },
+      ),
+    );
+    return entries.map((e) => e.name);
+  }
+  /** The Census archive's listing of a directory, as entry names (retried while it lists nothing).
+   * @param {string} path */
+  async function censusList(path) {
+    const url = censusUrl(path);
+    return withRetries(
+      async (attempt) => {
+        const html = (await net(() => run("download", "curl", [...CURL, retryUrl(url, attempt)])))
+          .stdout;
+        const names = parseHtmlListing(html);
+        if (!names.length) throw new Error(`${url} lists nothing`);
+        return names;
+      },
+      { onRetry: retryLog(`${String(year)} ${path} listing`), maxMs: 300000 },
+    );
+  }
+  /** A directory listing from the network source.
+   * @param {string} path */
+  const listDir = (path) => (source.kind === "uchicago" ? ucList(path) : censusList(path));
+
+  /** The mirror's manifest (null from the network). */
+  function loadManifest() {
+    if (source.kind !== "dir" || manifest) return manifest;
+    manifest = parseManifest(readFileSync(join(source.path, manifestKey(year)), "utf8"), year);
+    return manifest;
+  }
+  /** The mirror's manifest, which a directory source must have. */
+  function mirrorManifest() {
+    const m = loadManifest();
+    if (!m) throw new Error("the source mirror has no manifest");
+    return m;
+  }
+
+  /** Every county of a state (5-digit FIPS, sorted). An empty or short
+   * state (or one with a county the release should not have) throws,
+   * naming the counties (`checkStateCounties`), whatever the source.
+   * @param {string} st
+   * @returns {Promise<string[]>} */
+  async function counties(st) {
+    const found = await listedCounties(st);
+    checkStateCounties(year, st, found, countySourceName());
+    return found;
+  }
+  /** What a state's county list was read from, for the short-state error. */
+  function countySourceName() {
+    if (source.kind === "dir") return `the source mirror's manifest (${source.path})`;
+    return source.kind === "uchicago" ? "the UChicago listing" : "the Census listing";
+  }
+  /** @param {string} st
+   * @returns {Promise<string[]>} */
+  async function listedCounties(st) {
+    if (source.kind === "dir") {
+      if (!constructed) listedPaths.set(st, manifestCountyPaths(mirrorManifest(), st));
+      return manifestCounties(mirrorManifest(), st);
+    }
+    if (!constructed) {
+      // Listed years: the release root's state directories, then the
+      // state's directory; every path is the listing's own.
+      rootDirs ??= listDir(RELEASE_ROOT[year]).then((names) => stateDirs(names, year));
+      const stateDir = (await rootDirs).get(st);
+      if (stateDir === undefined) throw new Error(`${String(year)}: no directory for ${st}`);
+      const dir = RELEASE_ROOT[year] + stateDir;
+      /** @type {[string, string][]} */
+      const found = [];
+      for (const name of await listDir(dir)) {
+        const c = countyOf(name);
+        if (c?.startsWith(st)) found.push([c, dir + name]);
+      }
+      if (!found.length) throw new Error(`${String(year)} ${st}: ${dir} lists no counties`);
+      found.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+      listedPaths.set(st, new Map(found));
+      return found.map(([c]) => c);
+    }
+    if (source.kind === "uchicago") {
+      const dir = ARCHIVES[year].dir(st);
+      return parseCounties(
+        (await ucList(dir)).join("\n"),
+        st,
+        `${String(year)} ${st} at UChicago ${dir}`,
+      );
+    }
+    const url = censusUrl(ARCHIVES[year].dir(st));
+    return listCounties(
+      async (attempt) =>
+        (await net(() => run("download", "curl", [...CURL, retryUrl(url, attempt)]))).stdout,
+      st,
+      `${String(year)} ${st} at ${url}`,
+      { onRetry: retryLog(`${String(year)} ${st} listing`) },
+    );
+  }
+
+  /** The archive path of a county (constructed, or as listed by `counties`).
+   * @param {string} st
+   * @param {string} c */
+  function path(st, c) {
+    if (constructed) return ARCHIVES[year].county(st, c);
+    const p = listedPaths.get(st)?.get(c);
+    if (p === undefined)
+      throw new Error(`${String(year)} ${c}: not listed (list ${st}'s counties first)`);
+    return p;
+  }
+
+  /** @param {string} path
+   * @param {string} file
+   * @param {number} attempt */
+  async function download(path, file, attempt) {
+    if (existsSync(file)) return file;
+    mkdirSync(dirname(file), { recursive: true });
+    await net(() =>
+      run("download", "curl", [...CURL, "-o", `${file}.part`, retryUrl(censusUrl(path), attempt)]),
+    );
+    renameSync(`${file}.part`, file);
+    return file;
+  }
+
+  /**
+   * A local copy (kept at `file`) of archive file `path` that passes
+   * `check`. From Census a copy that fails is dropped and fetched again;
+   * after the tries the error names the file. From a mirror the file is
+   * read in place, and a file missing or different from the manifest fails.
+   * @param {string} path
+   * @param {string} file
+   * @param {(got: string) => Promise<void>} check
+   * @returns {Promise<string>}
+   */
+  async function get(path, file, check) {
+    if (source.kind === "dir") {
+      const at = join(source.path, mirrorKey(year, path));
+      if (!existsSync(at)) throw new Error(`${at} is missing from the source mirror`);
+      const entry = manifestEntry(mirrorManifest(), path);
+      const verify = () => {
+        checkAgainst(entry, statSync(at).size, sha256File(at));
+      };
+      if (clock) clock.time("mirror read (sha256 verify)", verify);
+      else verify();
+      await check(at);
+      return at;
+    }
+    if (source.kind === "uchicago") {
+      if (!existsSync(file)) {
+        const part = `${file}.part`;
+        await uc(() =>
+          fetchZip(
+            path,
+            () => curlTo(UCHICAGO_FILES + path, part),
+            () => {
+              rmSync(part, { force: true });
+            },
+            { log },
+          ),
+        );
+        renameSync(part, file);
+      }
+      try {
+        await check(file);
+      } catch (e) {
+        // A byte-for-byte mirror will not serve it differently next time.
+        rmSync(file, { force: true });
+        throw new Error(`${String(year)} ${path} from UChicago: ${messageOf(e)}`);
+      }
+      return file;
+    }
+    return fetchChecked(
+      (attempt) => download(path, file, attempt),
+      check,
+      (got) => {
+        rmSync(got, { force: true });
+      },
+      { tries: 6, onRetry: retryLog(`${String(year)} ${path}`) },
+    ).catch((/** @type {unknown} */ e) => {
+      throw new Error(`${String(year)} ${path}: unreadable after 6 tries: ${messageOf(e)}`);
+    });
+  }
+
+  /** Whether `get` returns the source's own file (a directory), which must not be deleted. */
+  const inPlace = source.kind === "dir";
+  return { counties, path, get, inPlace, manifest: loadManifest };
+}
+
+/**
+ * A UChicago-first archive for a build (`--source uchicago`): counties and
+ * paths from the UChicago listing, or from the Census listing when UChicago's
+ * fails after its retries (`listUchicagoFirst`); each file from UChicago, and
+ * a file it fails after its retries from Census, then the Wayback Machine
+ * (`fetchUchicagoFirst`), with one breaker for the run, listings included.
+ * `tally` counts each file by where it really came from.
+ * @param {{year: SourceYear, net: ReturnType<typeof semaphore>, log: (line: string) => void}} opts
+ */
+export function openUchicagoFirst({ year, net, log }) {
+  const uc = openArchive({ source: { kind: "uchicago" }, year, net, log });
+  const census = openArchive({ source: { kind: "census" }, year, net, log });
+  const breaker = new UchicagoBreaker();
+  /** @type {ManifestFile[]} */
+  const files = [];
+  const fetchOne = uchicagoFirstFetcher(breaker);
+  /** The archive whose listing named each state's counties (and so their paths).
+   * @type {Map<string, typeof uc>} */
+  const listedBy = new Map();
+  /** @param {string} st */
+  async function counties(st) {
+    const got = await listUchicagoFirst(
+      st,
+      { uchicago: () => uc.counties(st), census: () => census.counties(st), log },
+      breaker,
+    );
+    listedBy.set(st, got.from === "uchicago" ? uc : census);
+    return got.counties;
+  }
+  // archive.org: at most two requests at a time.
+  const wayback = semaphore(2);
+  /** @param {string} path
+   * @param {string} file
+   * @param {(got: string) => Promise<void>} check
+   * @returns {Promise<string>} */
+  async function get(path, file, check) {
+    const got = await fetchOne(UCHICAGO_FILES + path, censusUrl(path), {
+      uchicago: () => uc.get(path, file, check).then(() => {}),
+      census: () => census.get(path, file, check).then(() => {}),
+      text: async (u) => (await wayback(() => run("wayback", "curl", [...POLITE, u]))).stdout,
+      file: async (u) => {
+        mkdirSync(dirname(file), { recursive: true });
+        await wayback(() => run("wayback", "curl", [...POLITE, "-o", file, u]));
+      },
+      valid: async () =>
+        existsSync(file) &&
+        (await check(file).then(
+          () => true,
+          () => false,
+        )),
+      drop: () => {
+        rmSync(file, { force: true });
+      },
+      log,
+    });
+    files.push({
+      path,
+      bytes: statSync(file).size,
+      sha256: sha256File(file),
+      source: got.source,
+      url: got.url,
+      ...(got.source === "wayback" ? { capture: got.capture } : {}),
+      fetched: new Date().toISOString().slice(0, 10),
+    });
+    return file;
+  }
+  return {
+    counties,
+    /** @param {string} st
+     * @param {string} c */
+    path: (st, c) => (listedBy.get(st) ?? uc).path(st, c),
+    get,
+    inPlace: false,
+    manifest: () => null,
+    tally: fetchOne.tally,
+    /** Every file the run read, as a source manifest's entries: what
+     * build-oracle.mjs checks against Census before a publish. */
+    files,
+  };
+}

@@ -230,4 +230,5 @@ export const FolderListDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  order: 140,
 };

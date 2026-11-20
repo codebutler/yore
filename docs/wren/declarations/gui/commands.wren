@@ -39,7 +39,7 @@ class Command {
   group=(value as String)
 
   // Sets the text a tooltip shows; null shows the label.
-  tooltip as String or Null
+  tooltip as String
 
   // Sets the text a tooltip shows; null shows the label.
   tooltip=(value as String or Null)
@@ -68,7 +68,7 @@ class Command {
 
   // Gives the command a submenu: child commands (a fixed list), or a `Menu`
   // that fills itself as it opens (Recents); null for none.
-  submenu as Menu or List(of Command) or Null
+  submenu as Menu or Null
 
   // Gives the command a submenu: child commands (a fixed list), or a `Menu`
   // that fills itself as it opens (Recents); null for none.

@@ -69,18 +69,26 @@ export const Box = defineClass("Box", {
     flow: prop(
       t.enum(["free", "row", "column", "grid"]),
       'Sets how the children are laid out: "free", "row", "column" or "grid".',
-      { wren: { get: "return this.getFlow()", set: "this.flow(value)" } },
+      {
+        wren: { get: "return this.getFlow()", set: "this.flow(value)" },
+        reads: t.enum(["free", "row", "column", "grid"]),
+      },
     ),
     gridColumns: prop(t.num, "The number of equal columns a grid box has (1 by default).", {
       wren: { get: "return this.getGridColumns()", set: "this.gridColumns(value)" },
+      reads: t.num,
     }),
     gridRowSizes: prop(
       t.string,
       "The heights of a grid box's rows, as relative shares: \"1 1 2\" is three rows, the last twice as tall. Empty (the default) sizes the rows by their content. A grid's rows only; kept, and unused, while the flow is something else.",
-      { wren: { get: "return this.getGridRowSizes()", set: "this.gridRowSizes(value)" } },
+      {
+        wren: { get: "return this.getGridRowSizes()", set: "this.gridRowSizes(value)" },
+        reads: t.string,
+      },
     ),
     bordered: prop(t.bool, "Draws a thin border around the box (or, given false, none).", {
       wren: { get: "return this.isBordered()", set: "this.bordered(value)" },
+      reads: t.bool,
     }),
   },
   methods: {

@@ -270,6 +270,8 @@ forms:
         tabIndex: 0
         handlers:
           ItemDoubleClick: notesItemDoubleClick
+        binds:
+          items: "paths.value.map {|path as String| NoteFiles.title(path) }.toList"
         props: {}
       - id: board_c_new
         type: Button
@@ -293,6 +295,12 @@ forms:
         tabIndex: 2
         props:
           text: ""
+    tray:
+      - id: t_paths
+        kind: Signal
+        name: paths
+        type: List(of String)
+        value: "[]"
     commands: []
     code: |
       import "gui/form" for Form, FormLoadEvent
@@ -301,13 +309,11 @@ forms:
       import "system/program" for Program
 
       class Board is Form {
-        _paths as List(of String)
-
         formLoad(e as FormLoadEvent) { refresh() }
+        // The list shows each path's title (its Items formula over the paths cell).
         refresh() {
-          _paths = NoteFiles.all
-          notes.options = _paths.map {|path as String| NoteFiles.title(path) }.toList
-          status.text = "%(_paths.count) notes"
+          paths.value = NoteFiles.all
+          status.text = "%(paths.value.count) notes"
         }
         newButtonClick(e as PressSample(of Button)) {
           Verbs.newNote({})
@@ -315,7 +321,7 @@ forms:
         }
         notesItemDoubleClick(e as ListViewItemDoubleClickEvent(of ListView)) {
           var index = notes.selectedIndex
-          if (index != null) Program.openFile(_paths[index])
+          if (index != null) Program.openFile(paths.value[index])
         }
       }
 modules:

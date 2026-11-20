@@ -137,6 +137,25 @@ test("history: typing is one step, a new label another; Undo puts the value back
   expect(labels()).toEqual(["Typing", "Uppercase"]);
 });
 
+test("coalesce false: every set is its own step, even one label within a second", async () => {
+  for (const coalesce of [true, false]) {
+    const files = fakeFiles("a");
+    const open = await openDocumentFile(
+      files.deps,
+      { ...SPEC, coalesce },
+      "droplet:Jotter",
+      "7",
+      () => null,
+    );
+    open.document.set("ab", "Drop Pushpin");
+    open.document.set("abc", "Drop Pushpin");
+    const labels = open.history.timeline().steps.map((s) => s.label);
+    expect(labels).toEqual(coalesce ? ["Drop Pushpin"] : ["Drop Pushpin", "Drop Pushpin"]);
+    expect(open.history.undo()).toBe(true);
+    expect(open.document.value).toBe(coalesce ? "a" : "ab");
+  }
+});
+
 test("a JSON document's steps compare by content", async () => {
   const files = fakeFiles('{"n":1}');
   const open = await openDocumentFile(
@@ -264,6 +283,31 @@ describe("sharing (G7.3)", () => {
     hostOpen.document.set([1, 2]);
     await settle();
     expect(peerOpen.document.value).toEqual([1, 2]);
+  });
+
+  test("host and peer adding different keys at once both keep both", async () => {
+    const hub = createTestSessionHub();
+    const spec = { ...SPEC, content: "json" as const };
+    const base = { format: "trip", stops: ["a", "b"], view: 1 };
+    const files = fakeFiles(JSON.stringify(base));
+    const hostOpen = await openDocumentFile(files.deps, spec, "x", "7", () => null);
+    const session = hub.sessions(ADA).host({ name: "Trip" });
+    hostOpen.attachSession(session);
+    const peerOpen = openSharedDocument(spec, hub.sessions(BOB).join(session.invite));
+    await settle();
+    expect(peerOpen.document.editable).toBe(true);
+    // Each writes the trip it has plus one item (and where its map is),
+    // in the same tick: neither has seen the other's.
+    hostOpen.document.set({ ...base, "pin:a": { n: 1 }, view: 2 });
+    peerOpen.document.set({ ...base, "pin:b": { n: 1 }, view: 3 });
+    await settle();
+    const host = hostOpen.document.value as Record<string, unknown>;
+    const peer = peerOpen.document.value as Record<string, unknown>;
+    expect(Object.keys(host).sort()).toEqual(["format", "pin:a", "pin:b", "stops", "view"]);
+    expect(peer).toEqual(host);
+    // The untouched keys were never rewritten; one view won on both sides.
+    expect(host.stops).toEqual(["a", "b"]);
+    expect([2, 3]).toContain(host.view as number);
   });
 });
 

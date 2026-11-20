@@ -32,11 +32,13 @@ export const DesignSurface = defineClass("DesignSurface", {
       {
         wren: { get: "return this.getSurfaceSize()", set: "this.surfaceSize(value)" },
         bind: "bindSurfaceSize",
+        reads: t.value(DesignSize),
       },
     ),
     empty: prop(t.string, 'The note shown while it has no items ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
     designItems: prop(
       t.list(
@@ -89,11 +91,13 @@ export const DesignSurface = defineClass("DesignSurface", {
       {
         wren: { get: "return this.getDesignItems()", set: "this.designItems(value)" },
         bind: "bindDesignItems",
+        reads: t.list(t.value(DesignItem)),
       },
     ),
     selection: prop(t.list(t.string), "Selects the items with these ids (without reporting it).", {
       wren: { get: "return this.getSelection()", set: "this.selection(value)" },
       bind: "bindSelection",
+      reads: t.list(t.string),
     }),
     tool: prop(
       t.record(
@@ -105,12 +109,19 @@ export const DesignSurface = defineClass("DesignSurface", {
         "DesignTool",
       ),
       "What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).",
-      { wren: { get: "return this.getTool()", set: "this.tool(value)" }, bind: "bindTool" },
+      {
+        wren: { get: "return this.getTool()", set: "this.tool(value)" },
+        bind: "bindTool",
+        reads: t.value(DesignTool),
+      },
     ),
     dropPreview: prop(
       t.record({ x: t.num, y: t.num, width: t.num, height: t.num }, "DesignRect"),
       "Shows where a tool held over the surface would land (a drag from a tool palette): a box of the given size at the place `createAt(token, x, y)` would put it — snapped, inside the container under the point and kept within it, or as an insertion line in a row or column. x and y are the point in the surface's own pixels (a DragOver sample's), width and height the size the new item will have; null clears it.",
-      { wren: { get: "return this.getDropPreview()", set: "this.dropPreview(value)" } },
+      {
+        wren: { get: "return this.getDropPreview()", set: "this.dropPreview(value)" },
+        reads: t.optional(t.value(DesignRect)),
+      },
     ),
   },
   methods: {

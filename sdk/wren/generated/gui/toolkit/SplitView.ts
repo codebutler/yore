@@ -51,15 +51,20 @@ export const SplitView = defineClass("SplitView", {
     showA: prop(t.bool, "Shows or hides pane A (the divider hides with it).", {
       wren: { get: "return this.isShowA()", set: "this.showA(value)" },
       bind: "bindShowA",
+      reads: t.bool,
     }),
     showB: prop(t.bool, "Shows or hides pane B (the divider hides with it).", {
       wren: { get: "return this.isShowB()", set: "this.showB(value)" },
       bind: "bindShowB",
+      reads: t.bool,
     }),
     position: prop(
       t.num,
       "Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.",
-      { wren: { get: "return this.getPosition()", set: "this.position(value)" } },
+      {
+        wren: { get: "return this.getPosition()", set: "this.position(value)" },
+        reads: t.optional(t.num),
+      },
     ),
   },
   methods: {

@@ -13,6 +13,7 @@ import type {
 import { Color } from "../../std/color.ts";
 import {
   Run,
+  badge,
   icon,
   run,
   type RunLink,
@@ -71,6 +72,17 @@ export function lowerStyledText(content: StyledContent): {
       format: rangeFormat(segment.format),
       ...(link !== undefined ? { link } : {}),
       ...(segment.icon ? { icon: segment.icon } : {}),
+      ...(segment.badge
+        ? {
+            badge: {
+              label: segment.badge.label,
+              spoken: segment.badge.spoken ?? segment.badge.label,
+              ...(segment.badge.labelColor
+                ? { labelColor: colorThemeValue(segment.badge.labelColor) }
+                : {}),
+            },
+          }
+        : {}),
     };
   });
   return { text: resolved.text, styled: { text: resolved.text, ranges, links } };
@@ -93,8 +105,8 @@ function colorOf(paint: ThemeColor): { color: Color; opacity: number } | null {
   return null;
 }
 
-function formatRun(text: string, format: TextRangeFormat): Run {
-  let value = run(text);
+function formatRun(content: string | Run, format: TextRangeFormat): Run {
+  let value = run(content);
   if (format.chip) value = value.code();
   if (format.weight === "bold") value = value.bold();
   if (format.weight === "normal") value = value.normal();
@@ -146,9 +158,21 @@ export function raiseStyledText(state: StyledTextState): Run {
       parts.push(state.text.slice(at, range.start));
     }
     if (range.link !== openLink) closeLink();
-    const piece = range.icon
-      ? icon(range.icon)
-      : formatRun(state.text.slice(range.start, range.end), range.format);
+    const labelColor = range.badge?.labelColor ? colorOf(range.badge.labelColor) : null;
+    // An icon or badge keeps its range's format (a coloured, bold or
+    // dimmed shield) by sitting inside a run that carries it.
+    const piece =
+      range.icon && range.badge
+        ? formatRun(
+            badge(range.icon, range.badge.label, {
+              ...(range.badge.spoken !== range.badge.label ? { spoken: range.badge.spoken } : {}),
+              ...(labelColor ? { labelColor: labelColor.color } : {}),
+            }),
+            range.format,
+          )
+        : range.icon
+          ? formatRun(icon(range.icon), range.format)
+          : formatRun(state.text.slice(range.start, range.end), range.format);
     if (range.link !== undefined) {
       openLink = range.link;
       linkParts.push(piece);

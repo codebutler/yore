@@ -1,6 +1,9 @@
 import { propertyAt } from "../../sdk/std/record.ts";
-// Wrench's DataTable designer editor. The draft stays local until OK; the
-// form store records the whole change as one undo step.
+// The "table-columns" designer editor: a table's layout spec (its columns,
+// where its rows come from and its static rows), opened for any control whose
+// widget declares `@wren-editor table-columns` on a `@wren-spec`. The draft
+// stays local until OK; the form store records the whole change as one undo
+// step.
 
 import {
   Box,
@@ -12,22 +15,22 @@ import {
   computed,
   each,
   signal,
+  type DataTableDesign,
+  type DataTableDesignColumn,
+  type DataTableDesignRow,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
-import {
-  type DataTableSpec,
-  type TableColumnSpec,
-  type TableStaticRowSpec,
-} from "../../sdk/wren/runtime/form-model.ts";
 import type { RecordField } from "../../sdk/wren/runtime/record-model.ts";
+import type { DesignJson } from "../../sdk/wren/runtime/spec-model.ts";
+import type { SpecEditor } from "./designer-editors.ts";
 
 /** Use a Record's fields as the initial view of a Store-backed table. */
 export function tableForRecord(
   fields: readonly RecordField[],
-  previous: DataTableSpec,
+  previous: DataTableDesign,
   preserveColumns: boolean,
-): DataTableSpec {
+): DataTableDesign {
   const old = new Map(previous.columns.map((column) => [column.id, column]));
   return {
     ...previous,
@@ -73,14 +76,15 @@ const nextId = (prefix: string, used: readonly string[]): string => {
 
 export async function editDataTable(
   name: string,
-  initial: DataTableSpec,
+  initial: DataTableDesign,
   parent: Window,
-): Promise<DataTableSpec | null> {
+): Promise<DataTableDesign | null> {
   const source = signal(initial.source);
   let persistKey = initial.persistKey ?? "";
   const columns = signal<ColumnDraft[]>(
     initial.columns.map((c) => ({
       ...c,
+      cell: c.cell ?? "",
       sort: c.sort ?? "",
       width: String(c.width),
       valueType: c.valueType ?? "text",
@@ -248,7 +252,7 @@ export async function editDataTable(
     .w(180)
     .ariaLabel("Table source")
     .onChange((value) => {
-      source.set(value as DataTableSpec["source"]);
+      source.set(value as DataTableDesign["source"]);
       validate();
     });
   dialog = customDialog({
@@ -323,17 +327,17 @@ export async function editDataTable(
   });
   validate();
   if ((await dialog.result()) !== true) return null;
-  const resultColumns: TableColumnSpec[] = columns.get().map((c) => ({
+  const resultColumns: DataTableDesignColumn[] = columns.get().map((c) => ({
     id: c.id,
     header: c.header.trim(),
-    cell: c.cell.trim(),
+    ...(c.cell.trim() ? { cell: c.cell.trim() } : {}),
     ...(c.sort.trim() ? { sort: c.sort.trim() } : {}),
     width: Math.round(Number(c.width)),
     align: c.align,
     sortable: c.sortable,
     ...(c.valueType === "number" ? { valueType: "number" as const } : {}),
   }));
-  const resultRows: TableStaticRowSpec[] = rows.get().map((row) => ({
+  const resultRows: DataTableDesignRow[] = rows.get().map((row) => ({
     id: row.id,
     cells: Object.fromEntries(
       resultColumns.map((column) => {
@@ -349,3 +353,19 @@ export async function editDataTable(
     rows: resultRows,
   };
 }
+
+/** A stored spec value as the table layout it is: the form reader checked it
+ *  against the spec's schema (the generated metadata of DataTableDesign). */
+const asDesign = (value: DesignJson): DataTableDesign => value as unknown as DataTableDesign;
+const asJson = (value: DataTableDesign): DesignJson => value as unknown as DesignJson;
+
+/** The editor a `@wren-editor table-columns` spec opens. */
+export const tableColumnsEditor: SpecEditor = {
+  label: "Edit Columns and Rows…",
+  async edit(name, value, parent) {
+    const next = await editDataTable(name, asDesign(value), parent);
+    return next ? asJson(next) : null;
+  },
+  fromRecord: (fields, previous, preserve) =>
+    asJson(tableForRecord(fields, asDesign(previous), preserve)),
+};

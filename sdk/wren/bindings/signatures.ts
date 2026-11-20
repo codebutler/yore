@@ -145,7 +145,8 @@ function propSignatures(
       kind: "getter",
       isStatic,
       wire: host ? wire : null,
-      typed: `${name} as ${notation(p.type)}${p.readOnly ? " (read-only)" : ""}`,
+      // A read is typed by what the property gives back.
+      typed: `${name} as ${notation(p.reads ?? p.type)}${p.readOnly ? " (read-only)" : ""}`,
       description: p.description,
       ...(p.docs ? { docs: p.docs } : {}),
       ...(p.readOnly ? { readOnly: true } : {}),

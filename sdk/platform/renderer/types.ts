@@ -464,6 +464,20 @@ export interface TextRangeState {
   readonly link?: number;
   /** The pixel icon the range draws in place of its one U+FFFC. */
   readonly icon?: string;
+  /** A label set inside the icon (a badge run): the icon sized to the
+   *  line, the label fitted inside it. */
+  readonly badge?: TextBadgeState;
+}
+
+/** A badge's label: what it shows inside its icon, what it reads as aloud,
+ *  and its colour (the range's foreground when absent). */
+export interface TextBadgeState {
+  /** The short text set inside the icon. */
+  readonly label: string;
+  /** What the badge reads as aloud. */
+  readonly spoken: string;
+  /** The label's colour; the range's foreground when absent. */
+  readonly labelColor?: ThemeColor;
 }
 
 /** A widget's text as plain text plus sorted, non-overlapping styled
@@ -578,6 +592,37 @@ export interface TextSelection {
   readonly direction?: "forward" | "backward" | "none";
 }
 
+/** What moved a slider: the pointer (a drag or a track click), a key (or an
+ *  assistive step), or the program. */
+export type SliderCause = "pointer" | "key" | "program";
+
+/** How a slider mark is drawn on the track: "solid" a filled bar, "hollow" an
+ *  outline, "hatched" a diagonally hatched box, "none" nothing (a label only). */
+export type SliderMarkTone = "solid" | "hollow" | "hatched" | "none";
+
+/** A mark on a slider's track at one value, optionally labelled under it. */
+export interface SliderMark {
+  /** The value the mark stands at. */
+  readonly value: number;
+  /** How it is drawn: "solid" (the default), "hollow", "hatched" or "none". */
+  readonly tone?: SliderMarkTone;
+  /** Text drawn under the track, centred on the mark. */
+  readonly label?: string;
+  /** Whether PageUp/PageDown stop at it (true when left out). */
+  readonly pageStop?: boolean;
+}
+
+/** One piece of a slider's piecewise scale: the values from `from` to `to`
+ *  take `share` of the track (shares are relative to their sum). */
+export interface SliderSegment {
+  /** The value the piece starts at. */
+  readonly from: number;
+  /** The value the piece ends at. */
+  readonly to: number;
+  /** How much of the track it takes, relative to the other pieces. */
+  readonly share: number;
+}
+
 export interface ControlState {
   readonly value?: string;
   readonly buttonType?: "button" | "submit" | "reset";
@@ -614,6 +659,16 @@ export interface ControlState {
    *  placement) reads this. There is no inverted flag: a top-is-min slider has
    *  no caller yet, and adding one means keys that follow the thumb. */
   readonly orientation?: "horizontal" | "vertical";
+  /** Slider only: marks drawn on the track (under the thumb), with optional
+   *  labels in a row under it. PageUp/PageDown step between the marks whose
+   *  `pageStop` is not false. Absent or empty: no marks. */
+  readonly marks?: readonly SliderMark[];
+  /** Slider only: a piecewise-linear scale mapping values to track positions
+   *  (`slider-scale.ts`). Absent or empty: linear. Validated by the widget,
+   *  which also refuses a min/max change that would leave it unmatched;
+   *  geometry maps linearly while a renderer has seen only one of the two
+   *  updates. */
+  readonly scale?: readonly SliderSegment[];
   readonly progress?: number | null;
   /** Who executes a plain Tab / Shift+Tab press while this control holds
    *  focus.
@@ -1040,8 +1095,8 @@ export type RenderResult =
       readonly bounds: VectorCanvasBounds | null;
     }
   | { readonly type: "vector-canvas-png"; readonly bytes: Promise<Uint8Array> }
-  /** A print a host finishes later (the native print panel): settles when
-   *  it was printed or cancelled. */
+  /** A print under way: settles once it has ended — printed or cancelled
+   *  (the native print panel), or the live UI restored (the browser). */
   | { readonly type: "print-task"; readonly value: Promise<void> };
 
 /** The modifier keys held during an event: shift, ctrl, alt and meta. */
@@ -1126,7 +1181,13 @@ export type WidgetEvent =
       readonly clientY: number;
       readonly modifiers: EventModifiers;
     }
-  | { readonly type: "input"; readonly id: WidgetId; readonly value: string }
+  | {
+      readonly type: "input";
+      readonly id: WidgetId;
+      readonly value: string;
+      /** A slider's: what moved it (absent for other controls). */
+      readonly cause?: SliderCause;
+    }
   | {
       readonly type: "text-input";
       readonly id: WidgetId;
@@ -1137,6 +1198,8 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly value: string;
       readonly checked: boolean | null;
+      /** A slider's: what settled it (absent for other controls). */
+      readonly cause?: SliderCause;
     }
   | {
       /** The kind of event. */

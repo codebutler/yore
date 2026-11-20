@@ -436,4 +436,6 @@ export const TextDesign: DesignerControl = {
       sample: "MouseSample",
     },
   ],
+  placed: [["overflow", "hidden"], ["preWrap"], ["lineHeight", 1.2]],
+  order: 20,
 };

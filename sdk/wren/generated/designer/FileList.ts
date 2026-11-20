@@ -244,4 +244,5 @@ export const FileListDesign: DesignerControl = {
       sample: "WidgetBlurEvent",
     },
   ],
+  order: 150,
 };

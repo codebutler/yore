@@ -41,6 +41,7 @@ import { MenuRow } from "./widgets/menu-row.ts";
 import { shortcutContent } from "./shortcut-glyphs.ts";
 import { Menu, menuOpening, menuRows, watchMenu } from "./menu-tree.ts";
 import { MenuSurface } from "./widgets/menu-surface.ts";
+import { menuFrame } from "./menu-frame.ts";
 import {
   EDGE_MARGIN,
   SLIDE_MS,
@@ -72,6 +73,9 @@ export interface MenuItem {
   items?: MenuSource;
   current?: boolean;
   disabled?: boolean;
+  /** Drawn dimmed but still chosen like any row (what a list does not
+   *  suggest, as against `disabled`, which cannot be chosen). */
+  muted?: boolean;
   separator?: boolean;
   header?: string;
   /** Right-aligned indicator glyph. `current` marks the on state. */
@@ -660,16 +664,7 @@ function mountLevel(opts: MountOpts): void {
   surface.band(opts.band ?? "menu");
   surface.transformOrigin("left", "top").visibility("hidden");
 
-  const container = new Box()
-    .flexCol()
-    .minW(120)
-    .boxBorder()
-    .border(accentColor(0.55))
-    .background(Color.window)
-    .shadow(accentColor(0.2), 2, 2, 0)
-    .font("'VT323', monospace")
-    .size(14)
-    .padY(2);
+  const container = menuFrame().minW(120);
   surface.child(container).open(opts.environment);
 
   const ctrl: LevelCtrl = {
@@ -928,7 +923,9 @@ function buildRow(
     .padX(10)
     .padY(6)
     .cursor(it.disabled ? "default" : "pointer")
-    .foreground(it.disabled ? foregroundColor(0.35) : foregroundColor(0.85));
+    .foreground(
+      it.disabled ? foregroundColor(0.35) : it.muted ? foregroundColor(0.5) : foregroundColor(0.85),
+    );
   const hasSub = !!it.items;
   if (it.disabled) row.noPointer();
 

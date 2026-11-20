@@ -56,11 +56,15 @@ export const TabbedPane = defineClass("TabbedPane", {
     tabLabels: prop(
       t.list(t.string),
       "Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.",
-      { wren: { get: "return this.getTabLabels()", set: "this.tabLabels(value)" } },
+      {
+        wren: { get: "return this.getTabLabels()", set: "this.tabLabels(value)" },
+        reads: t.list(t.string),
+      },
     ),
     empty: prop(t.string, 'The note shown while it has no tabs ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
     value: prop(
       t.string,
@@ -71,6 +75,7 @@ export const TabbedPane = defineClass("TabbedPane", {
           set: "this.value(value)",
         },
         bind: "bindValue",
+        reads: t.string,
       },
     ),
   },

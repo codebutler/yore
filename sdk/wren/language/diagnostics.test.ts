@@ -450,3 +450,27 @@ test("a block on the next line is a statement, not a call's block argument", () 
   });
   expect(svc.diagnostics("u")).toEqual([]);
 });
+
+test("a list's items(source) {…} takes a bare List as well as a Signal, Computed or Fn", () => {
+  const source = `import "gui/lists" for Repeater, ListView, Select, DataTable
+import "gui/toolkit" for Text
+import "std/signal" for Signal
+var names = ["Ada", "Grace"]
+var held = Signal.new(names)
+Repeater.new().items(["x", "y"]) {|n| Text.new(n) }
+Repeater.new().items(held) {|n| Text.new(n) }
+ListView.new().items(names) {|n| Text.new(n) }
+ListView.new().items(names)
+Select.new().items(["a", "b"]) {|n| Text.new(n) }
+DataTable.new().items(names) {|n, i| {"cells": [n]} }
+`;
+  const svc = createWrenLanguageService({
+    typing: () => "strict",
+    library: () => library,
+    provider: { units: () => [{ id: "u", source }] },
+  });
+  expect(brief(svc.diagnostics("u"))).toEqual([]);
+  // The item type still comes from the bare List: the block's n is a String.
+  const line = source.split("\n")[5] ?? "";
+  expect(svc.hover("u", "n", { line: 6, col: line.indexOf("|n|") + 2 })?.text).toContain("String");
+});

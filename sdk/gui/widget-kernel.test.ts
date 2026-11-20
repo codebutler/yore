@@ -4383,6 +4383,20 @@ describe("whenHostServices", () => {
   });
 });
 
+test("a focus asked for before the widget mounts is given once it mounts", async () => {
+  // Mail's paste-pubkey field (a timer ran before its sheet mounted) once
+  // took the whole desktop down with "widget is not mounted".
+  const field = new WidgetNode("text-field");
+  expect(() => field.focus()).not.toThrow();
+  const renderer = new RecordingRenderer();
+  const mounted = field.mount(renderer, "desktop");
+  expect(renderer.commands).toEqual([]);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(renderer.commands).toEqual([{ type: "focus", id: field.id, preventScroll: false }]);
+  mounted.dispose();
+});
+
 test("reply-or-discard callbacks preserve identity and precedence while ignoring incidental values", () => {
   const renderer = new RecordingRenderer();
   let fieldReply: unknown;

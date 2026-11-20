@@ -1487,7 +1487,7 @@ describe("the component tray (F16.3)", () => {
 });
 
 describe("bound rows (F16.4)", () => {
-  test("connecting a DataTable to a Store is one undoable edit", () => {
+  test("connecting a control's spec to a Store is one undoable edit", () => {
     const doc = addControl(blankForm(), "DataTable", {
       id: "table",
       name: "people",
@@ -1511,9 +1511,9 @@ describe("bound rows (F16.4)", () => {
       ],
       rows: [],
     };
-    expect(store.connectTableToStore(table, "contacts")).toBeNull();
+    expect(store.connectToStore("columns", table, "contacts", "selection")).toBeNull();
     expect(store.doc.get().controls[0]).toMatchObject({
-      table,
+      specs: { columns: table },
       binds: {
         items: { formula: "contacts" },
         selected: { formula: "contacts.selection", twoWay: true },

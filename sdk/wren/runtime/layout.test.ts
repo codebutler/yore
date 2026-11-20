@@ -5,12 +5,17 @@ import {
   anchoredRect,
   axisAnchors,
   effectiveAnchors,
+  flowDirection,
   flowOf,
   hostSizing,
   modesOf,
   parseAnchor,
   realizedModes,
 } from "./layout.ts";
+import { controlShape } from "./controls/catalog.ts";
+
+/** The rows a Box declares make it flow (`@wren-container flow=…`). */
+const BOX = controlShape("Box").flowBy;
 
 describe("anchors", () => {
   test("an Anchor is the toolkit's per-axis anchors: the edge pinned, or the middle", () => {
@@ -88,7 +93,7 @@ describe("anchors", () => {
 
 describe("sizing", () => {
   test("a flowing Box's props, with defaults for anything missing", () => {
-    expect(flowOf("row", { gap: 4, padding: 2, justify: "end", items: "start" })).toEqual({
+    expect(flowOf("row", { gap: 4, padding: 2, justify: "end", items: "start" }, BOX)).toEqual({
       direction: "row",
       columns: 1,
       gap: 4,
@@ -97,7 +102,7 @@ describe("sizing", () => {
       align: "start",
     });
     // A toolkit Row's own defaults; a value it does not know is its default.
-    expect(flowOf("column", {})).toEqual({
+    expect(flowOf("column", {}, BOX)).toEqual({
       direction: "column",
       columns: 1,
       gap: 0,
@@ -105,15 +110,26 @@ describe("sizing", () => {
       justify: "start",
       align: "center",
     });
-    expect(flowOf("column", { items: "sideways" }).align).toBe("center");
+    expect(flowOf("column", { items: "sideways" }, BOX).align).toBe("center");
   });
   test("a grid's Row Sizes ride its flow; a row's or column's ignore them", () => {
-    expect(flowOf("grid", { gridColumns: 2, gridRowSizes: "1 1 2" }).rowSizes).toBe("1 1 2");
-    expect(flowOf("grid", {}).rowSizes).toBeUndefined();
-    expect(flowOf("grid", { gridRowSizes: "" }).rowSizes).toBeUndefined();
-    expect(flowOf("column", { gridRowSizes: "1 1 2" }).rowSizes).toBeUndefined();
+    expect(flowOf("grid", { gridColumns: 2, gridRowSizes: "1 1 2" }, BOX).rowSizes).toBe("1 1 2");
+    expect(flowOf("grid", {}, BOX).rowSizes).toBeUndefined();
+    expect(flowOf("grid", { gridRowSizes: "" }, BOX).rowSizes).toBeUndefined();
+    expect(flowOf("column", { gridRowSizes: "1 1 2" }, BOX).rowSizes).toBeUndefined();
     // A value the Box refuses is not carried.
-    expect(flowOf("grid", { gridRowSizes: "1 x" }).rowSizes).toBeUndefined();
+    expect(flowOf("grid", { gridRowSizes: "1 x" }, BOX).rowSizes).toBeUndefined();
+  });
+  test("a placed container flows by the rows its @wren-container names, and only those", () => {
+    expect(BOX).toEqual({ direction: "flow", columns: "gridColumns", rowSizes: "gridRowSizes" });
+    expect(flowDirection({ flow: "grid" }, BOX)).toBe("grid");
+    expect(flowDirection({ flow: "free" }, BOX)).toBeNull();
+    // A container that declares no flow rows stays placed whatever it stores.
+    expect(flowDirection({ flow: "row" }, undefined)).toBeNull();
+    // The rows are the declaration's: another container's names would do.
+    const other = { direction: "arrange", columns: "across" };
+    expect(flowDirection({ arrange: "column" }, other)).toBe("column");
+    expect(flowOf("grid", { across: 3 }, other).columns).toBe(3);
   });
   test("each axis is Fixed unless it says Hug or Fill", () => {
     expect(modesOf({})).toEqual({ width: "fixed", height: "fixed" });

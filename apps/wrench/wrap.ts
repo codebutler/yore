@@ -3,6 +3,7 @@
 import {
   absoluteRect,
   addControl,
+  CONTAINER_TYPE,
   isLocked,
   parentMap,
   type FormDoc,
@@ -87,7 +88,7 @@ export function wrapControls(
     ? Math.max(...placed.map((c) => c.rect.height))
     : placed.reduce((sum, c) => sum + c.rect.height, gap * (placed.length - 1));
   const origin = parent ? absoluteRect(geometry, parent) : null;
-  const added = addControl(doc, "Box", {
+  const added = addControl(doc, CONTAINER_TYPE, {
     parent,
     slot,
     rect: { x: x - (origin?.x ?? 0), y: y - (origin?.y ?? 0), width, height },

@@ -1,6 +1,8 @@
 // Strict ESRI shapefile (.shp) reader: PolyLine (3) and Polygon (5) records,
 // plus null records. The .shx is ignored; records are walked in order and
-// must be numbered 1, 2, 3 … Headers are big-endian, contents little-endian.
+// must be numbered 1, 2, 3 … (the same numbers the DBF's messages use for its
+// rows, row i being record i+1). The whole file is one Uint8Array (see dbf.ts's
+// scale note: TIGER 2007+ shapefiles are per county). Headers are big-endian, contents little-endian.
 // Each caller names the shape types it accepts, so a file of another kind
 // fails the build with its source named. Pure and headless.
 
@@ -77,6 +79,10 @@ export function readShp(
         );
       const idx: number[] = [];
       for (let p = 0; p < numParts; p++) idx.push(dv.getInt32(start + 44 + p * 4, true));
+      if (numParts > 0 && idx[0] !== 0)
+        throw new Error(
+          `${what}: record ${String(n)} first part starts at ${String(idx[0])}, not 0`,
+        );
       idx.push(numPoints);
       const pts = start + 44 + numParts * 4;
       const parts: Float64Array[] = [];

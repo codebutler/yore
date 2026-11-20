@@ -41,24 +41,71 @@ describe("readDbf", () => {
     expect(encodingFromCpg(null, "x")).toBe("latin1");
     expect(() => encodingFromCpg("GB2312", "x")).toThrow(/unsupported \.cpg/);
   });
-  test("failures name the source", () => {
+  const HEADER = 32 + FIELDS.length * 32 + 1;
+  const REC = 1 + FIELDS.reduce((n, f) => n + f.length, 0);
+  const rowAt = (i: number, field: number): number =>
+    HEADER + i * REC + 1 + FIELDS.slice(0, field).reduce((n, f) => n + f.length, 0);
+  const fails = (b: Uint8Array, re: RegExp): void => {
+    expect(() => read(b)).toThrow(re);
+  };
+  test("bad version byte", () => {
     const v = make();
     v[0] = 0x83;
-    expect(() => read(v)).toThrow(/src: .*version/);
+    fails(v, /src: .*version/);
+  });
+  test("record count disagrees with the body", () => {
     const c = make();
     new DataView(c.buffer).setUint32(4, 4, true);
-    expect(() => read(c)).toThrow(/src: .*record count/);
-    const header = 32 + FIELDS.length * 32 + 1;
-    const recLen = 1 + FIELDS.reduce((n, f) => n + f.length, 0);
+    fails(c, /src: .*record count/);
+  });
+  test("deleted record (numbered from 1)", () => {
     const d = make();
-    d[header + 2 * recLen] = 0x2a;
-    expect(() => read(d)).toThrow(/src: deleted record 2/);
-    const n = writeDbf(FIELDS, [["a", null, null, null, null]], "latin1");
-    n.set(new TextEncoder().encode("     12a"), 1 + 32 + FIELDS.length * 32 + 12);
-    expect(() => read(n)).toThrow(/src: .*not numeric/);
+    d[HEADER + REC] = 0x2a;
+    fails(d, /src: deleted record 2/);
+  });
+  test("flag byte neither blank nor deleted", () => {
+    const d = make();
+    d[HEADER] = 0x41;
+    fails(d, /src: record 1 has flag byte 0x41/);
+  });
+  test("N holding 12a", () => {
+    const n = make();
+    n.set(new TextEncoder().encode("     12a"), rowAt(0, 1));
+    fails(n, /src: record 1 field N not numeric/);
+  });
+  test("bad D and bad L", () => {
+    const d = make();
+    d.set(new TextEncoder().encode("2018-7-4!"), rowAt(0, 3));
+    fails(d, /src: record 1 field D not a date/);
+    const l = make();
+    l[rowAt(1, 4)] = "x".charCodeAt(0);
+    fails(l, /src: record 2 field L not logical/);
+  });
+  test("field type M", () => {
     const m = make();
     m[32 + 11] = "M".charCodeAt(0);
-    expect(() => read(m)).toThrow(/src: field type M/);
+    fails(m, /src: field type M/);
+  });
+  test("field lengths disagree with the record length", () => {
+    const m = make();
+    new DataView(m.buffer).setUint16(10, REC + 1, true);
+    fails(m, /src: dbf fields total/);
+  });
+  test("header without its terminator, or too short", () => {
+    const m = make();
+    m[HEADER - 1] = 0;
+    fails(m, /src: dbf (header has no field terminator|field descriptor truncated)/);
+    const s = make();
+    new DataView(s.buffer).setUint16(8, 20, true);
+    fails(s, /src: .*header length/);
+    fails(make().subarray(0, 20), /src: dbf truncated/);
+  });
+  test("invalid utf-8 names the file, record and field", () => {
+    const b = writeDbf([FIELDS[0] as DbfField], [["ok"], ["bad"]], "utf-8");
+    b[32 + 32 + 1 + 13 + 1] = 0xff;
+    expect(() => readDbf(b, { encoding: "utf-8", what: "src" })).toThrow(
+      /src: record 2 field NAME not valid utf-8/,
+    );
   });
   test("assertFields", () => {
     const t = read(make());

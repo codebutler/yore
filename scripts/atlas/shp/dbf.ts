@@ -2,7 +2,15 @@
 // (and, in phase 3, shapefile TIGER) read. Anything it does not understand
 // fails the build with the source named: an unknown version byte, a record
 // count that disagrees with the body, a deleted record, a field type outside
-// C N F D L, or a number that is not one. Pure and headless.
+// C N F D L, or a cell that does not parse. Every cell is checked when the
+// table is read, so a bad file stops the build there, not at some later row.
+// Records are numbered from 1 in messages, as the .shp's records are, so row i
+// of this table (0-based, as row(i) takes it) is "record i+1" in both readers.
+//
+// Scale: the whole file is one Uint8Array and every row is walked up front.
+// That fits every input this reader is for (the history sources; TIGER
+// 2007+ shapefiles, which ship per county as tl_YYYY_ssccc_edges), and no
+// single national file exists. It is not a streaming reader.
 
 export type DbfType = "C" | "N" | "F" | "D" | "L";
 export interface DbfField {
@@ -52,7 +60,10 @@ export function readDbf(
   const count = dv.getUint32(4, true);
   const headerLength = dv.getUint16(8, true);
   const recordLength = dv.getUint16(10, true);
-  if (headerLength > bytes.length) throw new Error(`${what}: dbf header runs past the end`);
+  if (headerLength < 33 || headerLength > bytes.length)
+    throw new Error(
+      `${what}: dbf header length ${String(headerLength)} invalid for ${String(bytes.length)} bytes`,
+    );
 
   const fields: DbfField[] = [];
   const offsets: number[] = [];
@@ -71,6 +82,10 @@ export function readDbf(
     rec += length;
     at += 32;
   }
+  if (at + 1 !== headerLength || bytes[at] !== 0x0d)
+    throw new Error(
+      `${what}: dbf header has no field terminator at byte ${String(headerLength - 1)}`,
+    );
   if (rec !== recordLength)
     throw new Error(
       `${what}: dbf fields total ${String(rec)} bytes, record length says ${String(recordLength)}`,
@@ -86,7 +101,13 @@ export function readDbf(
   const decoder = new TextDecoder(opts.encoding, { fatal: opts.encoding === "utf-8" });
   const raw = (i: number, f: number): string => {
     const start = headerLength + i * recordLength + must(offsets[f]);
-    return decoder.decode(bytes.subarray(start, start + must(fields[f]).length));
+    try {
+      return decoder.decode(bytes.subarray(start, start + must(fields[f]).length));
+    } catch {
+      throw new Error(
+        `${what}: record ${String(i + 1)} field ${must(fields[f]).name} not valid ${opts.encoding}`,
+      );
+    }
   };
   const value = (i: number, f: number): DbfValue => {
     const field = must(fields[f]);
@@ -100,7 +121,7 @@ export function readDbf(
         if (t === "") return null;
         if (!NUMBER.test(t))
           throw new Error(
-            `${what}: record ${String(i)} field ${field.name} not numeric (${JSON.stringify(t)})`,
+            `${what}: record ${String(i + 1)} field ${field.name} not numeric (${JSON.stringify(t)})`,
           );
         return Number(t);
       }
@@ -108,7 +129,7 @@ export function readDbf(
         if (t === "" || /^0+$/.test(t)) return null;
         if (!/^\d{8}$/.test(t))
           throw new Error(
-            `${what}: record ${String(i)} field ${field.name} not a date (${JSON.stringify(t)})`,
+            `${what}: record ${String(i + 1)} field ${field.name} not a date (${JSON.stringify(t)})`,
           );
         return Number(t);
       }
@@ -117,33 +138,29 @@ export function readDbf(
         if ("TtYy".includes(t)) return true;
         if ("FfNn".includes(t)) return false;
         throw new Error(
-          `${what}: record ${String(i)} field ${field.name} not logical (${JSON.stringify(t)})`,
+          `${what}: record ${String(i + 1)} field ${field.name} not logical (${JSON.stringify(t)})`,
         );
       }
     }
   };
 
-  // Eager checks: a deleted record, or a number that is not one, stops the
-  // build here rather than at whichever row a caller happens to read.
+  // Eager checks: deleted flags first, then every cell of every field.
   for (let i = 0; i < count; i++) {
     if (bytes[headerLength + i * recordLength] === 0x2a)
-      throw new Error(`${what}: deleted record ${String(i)}`);
+      throw new Error(`${what}: deleted record ${String(i + 1)}`);
     if (bytes[headerLength + i * recordLength] !== 0x20)
       throw new Error(
-        `${what}: record ${String(i)} has flag byte 0x${(bytes[headerLength + i * recordLength] ?? 0).toString(16)}`,
+        `${what}: record ${String(i + 1)} has flag byte 0x${(bytes[headerLength + i * recordLength] ?? 0).toString(16)}`,
       );
   }
-  const checked = fields
-    .map((f, k) => (f.type === "N" || f.type === "F" ? k : -1))
-    .filter((k) => k >= 0);
-  for (let i = 0; i < count; i++) for (const k of checked) value(i, k);
+  for (let i = 0; i < count; i++) for (let k = 0; k < fields.length; k++) value(i, k);
 
   return {
     fields,
     count,
     row(i: number) {
       if (!Number.isInteger(i) || i < 0 || i >= count)
-        throw new Error(`${what}: record ${String(i)} out of range (${String(count)})`);
+        throw new Error(`${what}: row ${String(i)} out of range (${String(count)})`);
       const out: Record<string, DbfValue> = {};
       for (let f = 0; f < fields.length; f++) out[must(fields[f]).name] = value(i, f);
       return out;

@@ -11,16 +11,17 @@
 // mirror's). A root under /Volumes/<v>/ is refused, before anything is
 // written, when /Volumes/<v> is not a mounted volume.
 //
-// Sequential: one request at a time, through curlTo (no retries of curl's
-// own). A non-200 answer, a body that is HTML, or bytes that disagree with
+// Sequential: one request at a time, through curl with no retries of its
+// own, as `HISTORY_USER_AGENT` (generic and true; not TIGER's mirror UA). A non-200 answer, a body that is HTML, or bytes that disagree with
 // the source table stop the run with the source named; nothing is retried.
 // nhpn-ds6 reads one member of a 437 MB archive with an HTTP range (206
 // checked) and mirrors the inflated member. A file already present whose
 // sha256 matches its manifest entry is not fetched again; one that does not
 // match stops the run (the mirror is never silently rewritten).
 //
-// Sources marked `unavailable` (NBER: its robots.txt disallows automated
-// access) are refused by name and never requested.
+// NBER's files come from their Wayback Machine captures (raw `id_` URLs,
+// sources.ts); data.nber.org is never requested. archive.org requests are
+// paced ARCHIVE_PAUSE_MS apart, and each entry records its capture.
 //
 // After fetching, newberry-us's shapefile is opened with the strict reader
 // and its fields and CRS checked, so a changed upstream file fails here.
@@ -39,13 +40,14 @@ import {
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { readShapefile } from "../shp/shapefile.ts";
-import { curlTo, run, sha256File } from "../tiger/archive.mjs";
+import { run, sha256File } from "../tiger/archive.mjs";
 import { checkMirrorRoot } from "../tiger/sources.ts";
-import { USER_AGENT } from "../tiger/uchicago.ts";
 import {
   HISTORY_SOURCES,
+  HISTORY_USER_AGENT,
   expectedBytes,
   extractMember,
+  fetchUrl,
   memberRange,
   mirrorPath,
   refuseHtml,
@@ -54,6 +56,25 @@ import { listZip, readMember } from "./zip.mjs";
 
 export const DEFAULT_ROOT = join(homedir(), "Library", "Caches", "pc", "tiger-sources");
 const NEWBERRY_PAGE = "https://digital.newberry.org/ahcb/downloads/";
+/** The pause before each archive.org request after the first. */
+const ARCHIVE_PAUSE_MS = 5000;
+
+/**
+ * GETs `url` into `file` (an HTTP range when given): the status, 0 when the
+ * transfer failed. No retries.
+ * @param {string} url
+ * @param {string} file
+ * @param {string} [range]
+ */
+async function curlGet(url, file, range) {
+  mkdirSync(dirname(file), { recursive: true });
+  rmSync(file, { force: true });
+  const args = ["-sSL", "--max-time", "600", "-A", HISTORY_USER_AGENT];
+  if (range) args.push("-r", range);
+  args.push("-o", file, "-w", "%{http_code}", url);
+  const r = await run("download", "curl", args, { ok: () => true });
+  return r.code === 0 ? Number(r.stdout.trim()) || 0 : 0;
+}
 
 /** @param {string[]} argv */
 function parseArgs(argv) {
@@ -99,36 +120,16 @@ async function fetchSource(spec, file) {
   const part = file + ".part";
   if (spec.member) {
     const ranged = part + ".range";
-    mkdirSync(dirname(part), { recursive: true });
-    rmSync(ranged, { force: true });
-    const r = await run(
-      "download",
-      "curl",
-      [
-        "-sSL",
-        "--max-time",
-        "600",
-        "-A",
-        USER_AGENT,
-        "-r",
-        memberRange(spec.member),
-        "-o",
-        ranged,
-        "-w",
-        "%{http_code}",
-        spec.url,
-      ],
-      { ok: () => true },
-    );
-    const status = r.code === 0 ? Number(r.stdout.trim()) || 0 : 0;
+    const status = await curlGet(spec.url, ranged, memberRange(spec.member));
     if (status !== 206)
       throw new Error(`${spec.id}: HTTP ${String(status)} for a ranged read (expected 206)`);
     refuseHtml(head(ranged), spec.id);
     writeFileSync(part, extractMember(readFileSync(ranged), spec.member, spec.id));
     rmSync(ranged, { force: true });
   } else {
-    const got = await curlTo(spec.url, part);
-    if (got.status !== 200) throw new Error(`${spec.id}: HTTP ${String(got.status)} ${spec.url}`);
+    const url = fetchUrl(spec);
+    const status = await curlGet(url, part);
+    if (status !== 200) throw new Error(`${spec.id}: HTTP ${String(status)} ${url}`);
     refuseHtml(head(part), spec.id);
   }
   const size = statSync(part).size;
@@ -189,11 +190,8 @@ export async function fetchMirror({ root, log = console.log }) {
   checkMirrorRoot(root, (p) => (existsSync(p) ? statSync(p).dev : null));
   const manifestPath = join(root, "history", "manifest.json");
   const manifest = readManifest(manifestPath);
+  let archiveRequests = 0;
   for (const spec of HISTORY_SOURCES) {
-    if (spec.unavailable) {
-      log(`${spec.id}: refused, not fetched: ${spec.unavailable}`);
-      continue;
-    }
     const rel = mirrorPath(spec);
     const file = join(root, rel);
     const listed = manifest.entries.find((e) => e.id === spec.id);
@@ -206,16 +204,19 @@ export async function fetchMirror({ root, log = console.log }) {
       log(`${spec.id}: present, sha256 matches`);
       continue;
     }
-    log(`${spec.id}: fetching ${spec.url}`);
+    if (spec.wayback && archiveRequests++ > 0)
+      await new Promise((r) => setTimeout(r, ARCHIVE_PAUSE_MS));
+    log(`${spec.id}: fetching ${fetchUrl(spec)}`);
     await fetchSource(spec, file);
     /** @type {HistoryManifestEntry} */
     const entry = {
       id: spec.id,
       path: rel,
-      url: spec.url,
+      url: fetchUrl(spec),
       bytes: statSync(file).size,
       sha256: sha256File(file),
       fetched: today(),
+      ...(spec.wayback ? { capture: spec.wayback } : {}),
     };
     manifest.entries = [...manifest.entries.filter((e) => e.id !== spec.id), entry];
     writeManifest(manifestPath, manifest);
@@ -226,15 +227,16 @@ export async function fetchMirror({ root, log = console.log }) {
   if (!newberry) throw new Error("no newberry-us source");
   await checkNewberry(join(root, mirrorPath(newberry)), log);
 
-  const pageRel = `history/newberry-us/download-page-${today()}.html`;
-  if (!manifest.pages.some((p) => p.path === pageRel)) {
+  // Saved once: a later run keeps the first copy.
+  if (!manifest.pages.some((p) => p.path.startsWith("history/newberry-us/download-page-"))) {
+    const pageRel = `history/newberry-us/download-page-${today()}.html`;
     const pageFile = join(root, pageRel);
-    const got = await curlTo(NEWBERRY_PAGE, pageFile);
-    if (got.status !== 200) throw new Error(`newberry download page: HTTP ${String(got.status)}`);
+    const status = await curlGet(NEWBERRY_PAGE, pageFile);
+    if (status !== 200) throw new Error(`newberry download page: HTTP ${String(status)}`);
     manifest.pages.push({
       path: pageRel,
       url: NEWBERRY_PAGE,
-      bytes: got.size,
+      bytes: statSync(pageFile).size,
       sha256: sha256File(pageFile),
       fetched: today(),
     });

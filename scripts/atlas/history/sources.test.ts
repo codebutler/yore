@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { deflateRawSync } from "node:zlib";
 import {
   HISTORY_SOURCES,
+  HISTORY_USER_AGENT,
   expectedBytes,
   extractMember,
+  fetchUrl,
   memberRange,
   mirrorPath,
   refuseHtml,
@@ -55,10 +57,19 @@ describe("HISTORY_SOURCES", () => {
     }
   });
 
-  test("NBER is refused (robots.txt disallows it); every other source is fetched", () => {
-    for (const s of HISTORY_SOURCES)
-      if (s.id.startsWith("nber-")) expect(s.unavailable).toMatch(/robots\.txt/);
-      else expect(s.unavailable).toBeUndefined();
+  test("NBER is fetched from its Wayback captures, never from data.nber.org", () => {
+    for (const s of HISTORY_SOURCES) {
+      const u = fetchUrl(s);
+      if (s.id.startsWith("nber-")) {
+        expect(s.wayback).toMatch(/^\d{14}$/);
+        expect(u).toBe(`https://web.archive.org/web/${s.wayback ?? ""}id_/${s.url}`);
+        expect(new URL(u).host).toBe("web.archive.org");
+      } else {
+        expect(s.wayback).toBeUndefined();
+        expect(u).toBe(s.url);
+      }
+    }
+    expect(HISTORY_USER_AGENT).not.toMatch(/census|tiger/i);
   });
 
   test("NHPN reads one member by range; its mirrored file is the inflated member", () => {

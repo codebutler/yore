@@ -3,15 +3,13 @@
 // each one once into <root>/history/<id>/<file name> and records its sha256
 // in <root>/history/manifest.json; the build reads the mirror only.
 //
-// Rows marked `unavailable` are kept so the table stays the plan's source
-// list, but the fetcher refuses them by name: their host's robots.txt
-// disallows automated access (data.nber.org: `User-agent: * Disallow: /`,
-// checked 2026-11-20). No permitted host was found: web searches turned up
-// no FHWA, data.gov or university copy, and openICPSR needs a login. The
-// Wayback Machine holds byte-matching captures (2025-05-01); whether an
-// archive copy of a bot-disallowed site may be used is the owner's ruling,
-// so they are not fetched. The project does not evade a site's bot policy
-// with another User-Agent.
+// NBER's four PR-511 files are listed by their original URL but never
+// requested there: data.nber.org's robots.txt disallows automated access
+// (`User-agent: * Disallow: /`, checked 2026-11-20). They are fetched once
+// from the Wayback Machine's raw (`id_`) captures instead, by the owner's
+// ruling (2026-11-20): archive.org is the serving host and permits it. Each
+// row names its capture; the bytes are the original's, checked against the
+// table.
 
 import { inflateRawSync } from "node:zlib";
 
@@ -36,16 +34,17 @@ export interface HistorySourceSpec {
   bytes: number | null;
   /** For a ranged read: the one zip member read out of a larger archive. */
   member?: { name: string; offset: number; compressed: number; inflated: number };
-  /** Why the fetcher refuses this source; absent for a source it fetches. */
-  unavailable?: string;
+  /** A Wayback Machine capture (YYYYMMDDhhmmss) to fetch instead of `url`, whose host is never contacted. */
+  wayback?: string;
 }
+
+/** The User-Agent of every history fetch: generic, and true to what they are. */
+export const HISTORY_USER_AGENT = "YoreAtlasBuilder/1.0 (historic map data)";
 
 const VU = "https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133";
 const NEWBERRY = "https://digital.newberry.org/ahcb/downloads/gis";
 const GNIS = "https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames";
 const NBER = "https://data.nber.org/transportation/HighwayData/data";
-const NBER_REFUSED =
-  "data.nber.org's robots.txt disallows all automated access (User-agent: * Disallow: /), and no host that permits it was found";
 
 export const HISTORY_SOURCES: readonly HistorySourceSpec[] = [
   { id: "atack-rail", url: `${VU}/2024/09/RR1826-1911Modified103123.zip`, bytes: 16_333_253 },
@@ -78,10 +77,10 @@ export const HISTORY_SOURCES: readonly HistorySourceSpec[] = [
       inflated: 30_916_351,
     },
   },
-  { id: "nber-roads1", url: `${NBER}/roads1_final.csv`, bytes: 456_965, unavailable: NBER_REFUSED },
-  { id: "nber-roads2", url: `${NBER}/roads2_final.csv`, bytes: 456_929, unavailable: NBER_REFUSED },
-  { id: "nber-roads3", url: `${NBER}/roads3_final.csv`, bytes: 31_603, unavailable: NBER_REFUSED },
-  { id: "nber-routelog", url: `${NBER}/routelog.csv`, bytes: 13_233, unavailable: NBER_REFUSED },
+  { id: "nber-roads1", url: `${NBER}/roads1_final.csv`, bytes: 456_965, wayback: "20250501154307" },
+  { id: "nber-roads2", url: `${NBER}/roads2_final.csv`, bytes: 456_929, wayback: "20250501154307" },
+  { id: "nber-roads3", url: `${NBER}/roads3_final.csv`, bytes: 31_603, wayback: "20250501154309" },
+  { id: "nber-routelog", url: `${NBER}/routelog.csv`, bytes: 13_233, wayback: "20250501154310" },
 ];
 
 /** One mirrored file, as recorded in <root>/history/manifest.json. */
@@ -94,12 +93,19 @@ export interface HistoryManifestEntry {
   sha256: string;
   /** The fetch date, YYYY-MM-DD. */
   fetched: string;
+  /** For a source fetched from the Wayback Machine: its capture (YYYYMMDDhhmmss); `url` is then the capture's. */
+  capture?: string;
 }
 
 /** The mirror's manifest: one entry per fetched source, plus saved provenance pages. */
 export interface HistoryManifest {
   entries: HistoryManifestEntry[];
   pages: { path: string; url: string; bytes: number; sha256: string; fetched: string }[];
+}
+
+/** The URL actually requested: the raw Wayback capture when the row names one, else `url`. */
+export function fetchUrl(spec: HistorySourceSpec): string {
+  return spec.wayback ? `https://web.archive.org/web/${spec.wayback}id_/${spec.url}` : spec.url;
 }
 
 /** A source's file name in the mirror: the member it reads, else the URL's last segment. */

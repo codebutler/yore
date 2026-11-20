@@ -122,7 +122,7 @@ describe("readDbf", () => {
       assertFields(t, ["InOpBy"], "rail");
     }).toThrow(/rail: missing field InOpBy/);
   });
-  test("real headers: canals 155×175, CT Newberry 140×761, railroads CT clip 309×187", () => {
+  test("real headers: canals 155×175, CT Newberry clip 21×761, railroads CT clip 309×187", () => {
     const d = "test-fixtures/atlas-history/ct";
     const head = (name: string, encoding: DbfEncoding) => {
       const t = readDbf(new Uint8Array(readFileSync(`${d}/${name}.dbf`)), {
@@ -132,7 +132,7 @@ describe("readDbf", () => {
       return [t.count, 1 + t.fields.reduce((n, f) => n + f.length, 0)];
     };
     expect(head("canals", "windows-1252")).toEqual([155, 175]);
-    expect(head("newberry", "latin1")).toEqual([140, 761]);
+    expect(head("newberry", "latin1")).toEqual([21, 761]);
     expect(head("rail", "utf-8")).toEqual([309, 187]);
     expect(head("nhpn", "latin1")).toEqual([852, 96]);
     expect(head("nhpn-t01", "latin1")).toEqual([852, 91]);

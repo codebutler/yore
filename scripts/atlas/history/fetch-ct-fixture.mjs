@@ -12,11 +12,18 @@
 //   rail.{shp,dbf,prj,cpg}       Atack railroads, STATENAM = "Connecticut"
 //   steamboat.{shp,dbf,prj,cpg}  Atack steamboat rivers whose bbox meets CT's
 //                                Albers bbox (from [-73.73, 40.98, -71.78, 42.05])
-//   newberry.{shp,dbf,prj}       Newberry CT_Historical_Counties, as-is
+//   newberry.{shp,dbf,prj}       Newberry CT_Historical_Counties: every version
+//                                that covers Middletown (MIDDLETOWN), the
+//                                Middlesex seat — the colony, Hartford's and
+//                                Middlesex's versions (21 of 140)
 //   gnis-hist.txt.gz             GNIS 2021 historical features, STATE_ALPHA = CT
 //   gnis-desc.txt.gz             GNIS feature descriptions for those ids
 //   nhpn.{shp,dbf,prj}           NHPN v1995 links with STFIPS = 9
 //   nhpn-t01.dbf                 their NHPN_T01 attribute rows
+//   pr511.csv                    PR-511 (NBER roads1–3, no header): every CT
+//                                record (state 9) in file order, then the five
+//                                PA I-76 rows starting `6,1,760,4,42,10970`
+//   routelog.csv                 NBER routelog: the header plus the CT rows
 //
 // Clipped tables copy the source's records byte for byte (clipDbf); clipped
 // .shp files are rewritten with writeShp. Every clip is read back with the
@@ -24,9 +31,8 @@
 // any difference stops the run. Text clips keep each source line verbatim
 // and are gzip -9 with no timestamp, so a rerun over the same mirror writes
 // byte-identical files.
-//
-// Not written: pr511.csv and routelog.csv. Their source (NBER) is not
-// fetched — its robots.txt disallows automated access (sources.ts).
+// The CSV clips are not gzipped: they are small, and kept with their CRLF
+// line ends.
 
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -49,6 +55,10 @@ const OUT = join(
   dirname(fileURLToPath(import.meta.url)),
   "../../../test-fixtures/atlas-history/ct",
 );
+/** Middletown, Connecticut (lon, lat): the Newberry clip keeps every version that covers it. */
+export const MIDDLETOWN = [-72.6506, 41.5623];
+/** The first of the five PA I-76 rows kept in the PR-511 clip. */
+const PA_I76 = "6,1,760,4,42,10970,";
 /** CT's lon/lat box: west, south, east, north. */
 export const CT_BOX = [-73.73, 40.98, -71.78, 42.05];
 
@@ -241,16 +251,20 @@ export async function writeCtFixture({ root, log = console.log }) {
     log(`steamboat: ${String(n)} of ${String(sf.table.count)} rows`);
   }
 
-  // Newberry: the CT state file's CT_Historical_Counties, as-is.
+  // Newberry: the CT state file's versions that cover Middletown.
   {
     const m = await shapefileMembers(sourceZip(root, manifest, "newberry-ct"), (n) =>
       n.endsWith("/CT_Historical_Counties.shp"),
     );
     const sf = open(m, "newberry");
-    write("newberry.shp", m.shp);
-    write("newberry.dbf", m.dbf);
-    write("newberry.prj", m.prj);
-    log(`newberry: ${String(sf.table.count)} rows (as-is)`);
+    const [x = 0, y = 0] = MIDDLETOWN;
+    /** @type {number[]} */
+    const rows = [];
+    sf.shapes.forEach((s, i) => {
+      if (inPolygon(s.parts, x, y)) rows.push(i);
+    });
+    const n = writeClip("newberry", m, sf, rows);
+    log(`newberry: ${String(n)} of ${String(sf.table.count)} rows (versions covering Middletown)`);
   }
 
   // GNIS 2021 historical features: STATE_ALPHA = CT.
@@ -323,6 +337,34 @@ export async function writeCtFixture({ root, log = console.log }) {
     log(`nhpn: ${String(rows.length)} of ${String(sf.table.count)} links`);
   }
 
+  // PR-511: CT records from roads1–3, then the five PA I-76 rows.
+  {
+    /** @type {string[]} */
+    const ct = [];
+    /** @type {string[]} */
+    let pa = [];
+    for (const id of /** @type {const} */ (["nber-roads1", "nber-roads2", "nber-roads3"])) {
+      const all = lines(readFileSync(sourceZip(root, manifest, id)));
+      for (const l of all) if (l.split(",")[4] === "9") ct.push(l);
+      const at = all.findIndex((l) => l.startsWith(PA_I76));
+      if (at >= 0) pa = all.slice(at, at + 5);
+    }
+    if (pa.length !== 5 || pa.some((l) => !/^\d+,\d+,760,\d+,42,/.test(l)))
+      throw new Error(`pr511: expected five PA I-76 rows from ${PA_I76}, got ${String(pa.length)}`);
+    write("pr511.csv", Buffer.from([...ct, ...pa].join(""), "latin1"));
+    log(`pr511: ${String(ct.length)} CT rows + ${String(pa.length)} PA I-76 rows`);
+  }
+
+  // Routelog: the header plus the CT rows.
+  {
+    const all = lines(readFileSync(sourceZip(root, manifest, "nber-routelog")));
+    const header = all[0] ?? "";
+    if (!header.startsWith("statenm,")) throw new Error("routelog: no statenm header");
+    const kept = all.slice(1).filter((l) => l.startsWith("CT,"));
+    write("routelog.csv", Buffer.from([header, ...kept].join(""), "latin1"));
+    log(`routelog: ${String(kept.length)} CT rows`);
+  }
+
   let total = 0;
   for (const f of [
     "canals.shp",
@@ -346,6 +388,8 @@ export async function writeCtFixture({ root, log = console.log }) {
     "nhpn.dbf",
     "nhpn.prj",
     "nhpn-t01.dbf",
+    "pr511.csv",
+    "routelog.csv",
   ])
     total += statSync(join(OUT, f)).size;
   log(`${OUT}: ${String(total)} bytes`);
@@ -378,6 +422,26 @@ export function albersBox(p, box) {
     add(e, lat);
   }
   return [x0, y0, x1, y1];
+}
+
+/**
+ * Whether (x, y) is inside a polygon record: even-odd over every ring, so a
+ * hole counts out.
+ * @param {readonly Float64Array[]} parts
+ * @param {number} x
+ * @param {number} y
+ */
+export function inPolygon(parts, x, y) {
+  let inside = false;
+  for (const p of parts)
+    for (let i = 0, j = p.length - 2; i + 1 < p.length; j = i, i += 2) {
+      const xi = p[i] ?? 0;
+      const yi = p[i + 1] ?? 0;
+      const xj = p[j] ?? 0;
+      const yj = p[j + 1] ?? 0;
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+  return inside;
 }
 
 /** @param {readonly Float64Array[]} parts @returns {number[] | null} */

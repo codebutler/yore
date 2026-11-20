@@ -27,7 +27,7 @@
 // Every output is deterministic: the same counties give the same bytes,
 // whatever order they were added in.
 
-import { atIndex } from "../../../apps/atlas/must.ts";
+import { atIndex, must } from "../../../apps/atlas/must.ts";
 import {
   appendFileSync,
   closeSync,
@@ -74,6 +74,7 @@ import {
   type BucketStats,
 } from "./buckets.ts";
 import { assembleCounty, type CountyStats } from "./county.ts";
+import { memProbe, memWorst, memWorstReport } from "./mem-debug.ts";
 import { countyDisplayName, geomLines, highwayRows, placesFile } from "./find.ts";
 import {
   buildGraphFrom,
@@ -257,23 +258,35 @@ function addCounts(into: Record<string, number>, from: Record<string, number>, p
   for (const [k, n] of Object.entries(from)) into[prefix + k] = (into[prefix + k] ?? 0) + n;
 }
 
-/** A growable typed column. */
+/**
+ * A growable typed column, in blocks of 2^20 rows: growing never copies,
+ * and holds at most one block of slack (a doubling array held up to twice
+ * its rows, plus a copy while it grew: 8.7M graph chains' columns peaked
+ * near 1.4 GB that way in a national 1992 build).
+ */
 class Column<T extends Float64Array | Int32Array | Uint32Array | Uint8Array> {
-  #a: T;
+  static readonly SHIFT = 20;
+  #blocks: T[] = [];
   length = 0;
-  constructor(private readonly make: (n: number) => T) {
-    this.#a = make(1024);
-  }
+  constructor(private readonly make: (n: number) => T) {}
   push(v: number): void {
-    if (this.length === this.#a.length) {
-      const b = this.make(this.#a.length * 2);
-      b.set(this.#a);
-      this.#a = b;
-    }
-    this.#a[this.length++] = v;
+    const b = this.length >>> Column.SHIFT;
+    if (b === this.#blocks.length) this.#blocks.push(this.make(1 << Column.SHIFT));
+    must(this.#blocks[b], "column block")[this.length & ((1 << Column.SHIFT) - 1)] = v;
+    this.length++;
   }
   get(i: number): number {
-    return atIndex(this.#a, i);
+    if (i >= this.length)
+      throw new RangeError(`column: row ${String(i)} of ${String(this.length)}`);
+    return atIndex(
+      must(this.#blocks[i >>> Column.SHIFT], "column block"),
+      i & ((1 << Column.SHIFT) - 1),
+    );
+  }
+  /** Lets go of every row. */
+  release(): void {
+    this.#blocks = [];
+    this.length = 0;
   }
 }
 
@@ -334,9 +347,9 @@ export class GraphSpool {
   source(): GraphSource & { close(): void } {
     closeSync(this.#fd);
     const n = this.count;
-    const order = Array.from({ length: n }, (_, i) => i).sort(
-      (a, b) => this.#tlid.get(a) - this.#tlid.get(b),
-    );
+    const order = new Uint32Array(n);
+    for (let i = 0; i < n; i++) order[i] = i;
+    order.sort((a, b) => this.#tlid.get(a) - this.#tlid.get(b) || a - b);
     const fd = openSync(this.path, "r");
     return {
       count: n,
@@ -356,8 +369,13 @@ export class GraphSpool {
           throw new Error(`graph spool: short read of chain ${String(this.#tlid.get(j))}`);
         return decodeLine(buf);
       },
+      // The columns go with the source: nothing reads the spool after it.
       close: () => {
         closeSync(fd);
+        for (const c of [this.#tlid, this.#ends, this.#layers, this.#cm, this.#road, this.#at])
+          c.release();
+        this.#roadIndex.clear();
+        this.#roadKeys.length = 0;
       },
     };
   }
@@ -599,7 +617,12 @@ export class TigerDiscBuild {
     addCounts(t.nameConflicts, s.nameConflicts);
     addCounts(t.quirks, s.quirks, `${fips} `);
     this.#countyFips.push(fips);
+    memWorst("county pass", () => `county ${fips} (${String(a.chains.length)} chains)`);
     if (this.#countyFips.length % 25 === 0) collectGarbage();
+    if (this.#countyFips.length % 250 === 0)
+      memProbe(
+        `county pass: ${String(this.#countyFips.length)} counties, ${String(this.#localities.length)} localities, ${String(this.#landmarks.length)} landmarks`,
+      );
     else sampleRss();
   }
 
@@ -611,6 +634,8 @@ export class TigerDiscBuild {
    */
   endCounties(): Record<string, number> {
     collectGarbage();
+    memWorstReport("county pass");
+    memProbe("county pass done");
     return Object.fromEntries(Object.entries(this.#unknown).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
   }
 
@@ -742,7 +767,9 @@ export class TigerDiscBuild {
     const src = spool.source();
     let built: ReturnType<typeof buildGraphFrom>;
     try {
-      built = this.clock.time("graph build", () => buildGraphFrom(src));
+      built = this.clock.time("graph build", () =>
+        buildGraphFrom(src, { collect: () => collectGarbageIfGrown() }),
+      );
     } finally {
       src.close();
     }
@@ -833,6 +860,7 @@ export class TigerDiscBuild {
     );
     flush();
     collectGarbage();
+    memProbe(`street pass done: graph spool ${String(spool.count)} chains`);
     this.#drop(join(this.#work, "buckets"));
     log(
       `street pass: ${String(pass.tiles)} tiles, ${String(pass.chains)} chains (${String(pass.drawnOnly)} drawn only), ${String(pass.nudges)} nudges, ${String(pass.visitors)} visitors, ${String(pass.interiorNodePoints)} interior node points; rss ${String(Math.round(sampleRss() / 1048576))} MB`,
@@ -842,6 +870,7 @@ export class TigerDiscBuild {
     );
     this.#drop(join(this.#work, "streets-spool.bin"));
     collectGarbage();
+    memProbe("streets.bin written");
 
     // The graph, its lines and Find; the built graph never leaves this block.
     const g = ((): {
@@ -853,21 +882,32 @@ export class TigerDiscBuild {
       highwayRows: number;
     } => {
       const src = spool.source();
+      memProbe("graph source sorted");
       let built: ReturnType<typeof buildGraphFrom>;
       try {
-        built = this.clock.time("graph build", () => buildGraphFrom(src));
+        built = this.clock.time("graph build", () =>
+          buildGraphFrom(src, { collect: () => collectGarbageIfGrown() }),
+        );
       } finally {
         src.close();
       }
       this.#drop(join(this.#work, "graph-lines.bin"));
+      // Each graph step's garbage goes before the next step makes its own
+      // (Bun collects lazily; the national 1992 graph steps peaked together).
+      collectGarbage();
+      memProbe("graph built");
       const graph = { ...built.graph, memberReversed: built.memberReversed };
       // graph3 keeps edges in index order (never swapped), so edge e's line
       // here is edge e's in graph.bin.
       const line = geomLines(built.graph, built.geom);
       const graphBin = this.clock.time("graph encode", () => encodeGraph3(graph, deflateRaw9));
       writeFileSync(join(disc, "routing", "graph.bin"), graphBin);
+      collectGarbage();
+      memProbe("graph.bin encoded");
       const linesBin = this.clock.time("lines encode", () => encodeLines(graph, line, deflateRaw9));
       writeFileSync(join(disc, "routing", "lines.bin"), linesBin);
+      collectGarbage();
+      memProbe("lines.bin encoded");
       log(
         `graph: ${String(built.stats.nodes)} nodes, ${String(built.stats.edges)} edges from ${String(built.stats.chains)} chains; rss ${String(Math.round(sampleRss() / 1048576))} MB`,
       );
@@ -886,6 +926,7 @@ export class TigerDiscBuild {
         gzip(utf8.encode(JSON.stringify(rows))),
       );
       writeFileSync(join(disc, "find", "highways.json.gz"), highways);
+      memProbe("places + highways written");
       return {
         stats: built.stats,
         graph: graphBin.length,
@@ -896,6 +937,7 @@ export class TigerDiscBuild {
       };
     })();
     collectGarbage();
+    memProbe("graph released");
 
     // Address shards, one state at a time. The builder sorts its postings,
     // so the order they were filed in (which follows the processing bucket
@@ -924,8 +966,10 @@ export class TigerDiscBuild {
           });
         addressEntries[st] = builder.count;
         sampleRss();
+        memProbe(`address ${st}: ${String(builder.count)} ranges read`);
         return builder.finish(deflateRaw9);
       });
+      memProbe(`address ${st}: shard ${String(shard.length)} bytes`);
       writeFileSync(join(disc, "address", `${st}.bin`), shard);
       address += shard.length;
       collectGarbage();

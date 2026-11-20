@@ -103,6 +103,7 @@ import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
 import { BUCKET_DEG } from "./tiger/buckets.ts";
 import { archiveGap } from "./tiger/expected-counties.ts";
 import { TigerDiscBuild, cpuMs, discMeta, gzip, peakRssMb, sampleRss } from "./tiger/disc.ts";
+import { memProbe } from "./tiger/mem-debug.ts";
 import { RELEASE_TYPES } from "./tiger/layouts.ts";
 import { recordFileName } from "./tiger/reader.ts";
 import { ALL_STATES, stateName } from "./tiger/states.ts";
@@ -574,12 +575,14 @@ async function main() {
 
   mkdirSync(dirname(out), { recursive: true });
   writingOut = true;
+  memProbe("before ISO");
   // xorriso runs synchronously: its CPU is not this process's, so only wall time.
   clock.time("xorriso (ISO)", () => {
     buildIsoFromDir({ volumeLabel, dir: disc, out });
   });
   const bytes = statSync(out).size;
   const sha256 = clock.time("sha256", () => sha256File(out));
+  memProbe("ISO written");
   // Accepted dictionary quirks (`CountyStats.quirks`), listed only when a
   // county had one, so the record of a release without them is unchanged.
   const { quirks: countyQuirks, ...totals } = build.totals;

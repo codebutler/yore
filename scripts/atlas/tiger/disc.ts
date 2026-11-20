@@ -767,7 +767,9 @@ export class TigerDiscBuild {
     const src = spool.source();
     let built: ReturnType<typeof buildGraphFrom>;
     try {
-      built = this.clock.time("graph build", () => buildGraphFrom(src));
+      built = this.clock.time("graph build", () =>
+        buildGraphFrom(src, { collect: () => collectGarbageIfGrown() }),
+      );
     } finally {
       src.close();
     }
@@ -883,7 +885,9 @@ export class TigerDiscBuild {
       memProbe("graph source sorted");
       let built: ReturnType<typeof buildGraphFrom>;
       try {
-        built = this.clock.time("graph build", () => buildGraphFrom(src));
+        built = this.clock.time("graph build", () =>
+          buildGraphFrom(src, { collect: () => collectGarbageIfGrown() }),
+        );
       } finally {
         src.close();
       }

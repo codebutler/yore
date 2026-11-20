@@ -197,7 +197,17 @@ function indexNodes(src: GraphSource): {
  * key per node, an array per node and an object per walk: 9.2 GB at its
  * peak, against the 4,500 MiB CI container (`ATLAS_MEM_DEBUG`).
  */
-export function buildGraphFrom(src: GraphSource): {
+export function buildGraphFrom(
+  src: GraphSource,
+  o: {
+    /**
+     * Called every few thousand chains read, so the caller can collect the
+     * decoded lines' garbage before it piles up (the disc build passes
+     * `collectGarbageIfGrown`).
+     */
+    collect?: () => void;
+  } = {},
+): {
   graph: TigerGraph;
   geom: Uint8Array;
   memberReversed: Uint8Array;
@@ -237,9 +247,11 @@ export function buildGraphFrom(src: GraphSource): {
   let geomBytes = header.length;
 
   /** The line of the walk whose members are members[from, to), µdeg. */
+  let read = 0;
   const walkLine = (from: number, to: number): [number, number][] => {
     const line: [number, number][] = [];
     for (let j = from; j < to; j++) {
+      if (++read % 65536 === 0) o.collect?.();
       const pts = src.pts(atIndex(members.a, j));
       const seq = atIndex(reversed.a, j) === 0 ? pts : pts.slice().reverse();
       for (let k = line.length === 0 ? 0 : 1; k < seq.length; k++) line.push(atIndex(seq, k));

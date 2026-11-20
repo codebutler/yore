@@ -395,12 +395,16 @@ export function assembleShpCounty(
       .map((x) => must(x.feature, "x.feature"));
     let cls: TigerClass | null;
     try {
+      // An S code codeClass would not read as an MTFCC ("S14X0") is an unknown MTFCC too.
+      if (!/^S\d{4}$/.test(code)) throw new UnknownMtfccError(code);
       cls = codeClass(code, chainRoute(primary, alts, routeCtx));
     } catch (e) {
-      if (!(e instanceof UnknownMtfccError) || !opts.unknownCfcc)
-        throw e instanceof UnknownMtfccError
-          ? new Error(`${edgesWhat}.dbf: record ${String(i + 1)} ${e.message}`, { cause: e })
-          : e;
+      if (!(e instanceof UnknownMtfccError)) throw e;
+      if (!opts.unknownCfcc) {
+        // The same error, so callers can still tell it by class, naming the file and record.
+        e.message = `${edgesWhat}.dbf: record ${String(i + 1)} (TLID ${String(tlid)}) ${e.message}`;
+        throw e;
+      }
       opts.unknownCfcc[code] = (opts.unknownCfcc[code] ?? 0) + 1;
       continue;
     }

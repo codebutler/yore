@@ -311,16 +311,21 @@ describe("assembleShpCounty strict paths", () => {
 
   test("an S1810 road edge", () => {
     const files = build([{ tlid: 10 }, { tlid: 11, mtfcc: "S1810" }]);
-    expect(() => run(files)).toThrow(/tl_2010_09007_edges\.dbf: record 2 unknown MTFCC "S1810"/);
-    try {
-      run(files);
-    } catch (e) {
-      expect((e as Error).cause).toBeInstanceOf(UnknownMtfccError);
-    }
+    expect(() => run(files)).toThrow(UnknownMtfccError);
+    expect(() => run(files)).toThrow(/tl_2010_09007_edges\.dbf: record 2 .*unknown MTFCC "S1810"/);
     const unknown: Record<string, number> = {};
     const a = run(files, unknown);
     expect(unknown).toEqual({ S1810: 1 });
     expect(a.chains.map((c) => c.tlid)).toEqual([10]);
+  });
+
+  test("a malformed S code is an unknown MTFCC", () => {
+    const files = build([{ tlid: 10, mtfcc: "S14X0" }]);
+    expect(() => run(files)).toThrow(UnknownMtfccError);
+    expect(() => run(files)).toThrow(/tl_2010_09007_edges\.dbf: record 1 .*"S14X0"/);
+    const unknown: Record<string, number> = {};
+    run(files, unknown);
+    expect(unknown).toEqual({ S14X0: 1 });
   });
 
   test("a ROADFLG Y edge coded R1011 with no S-coded primary", () => {

@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
+  codeClass,
   drawClass,
   effectiveClass,
   inGraph,
+  mtfccClass,
+  MTFCC_ROADS,
   TIGER_MAX_MPH,
   TIGER_MPH,
   UnknownCfccError,
+  UnknownMtfccError,
 } from "./classes.ts";
 import { dictionary } from "../../../scripts/atlas/tiger/dictionaries.ts";
 
@@ -165,4 +171,67 @@ test("drawClass keeps the tile LOD and classes A0x by effect", () => {
   expect(drawClass(effectiveClass("A01", { kind: "S", number: "154" }), "A01")).toBe("A");
   expect(drawClass(effectiveClass("A01", null), "A01")).toBe("L");
   for (const c of ["A6", "ramp", "ferry", null] as const) expect(drawClass(c, "A51")).toBe("O");
+});
+
+describe("mtfccClass", () => {
+  test("routed codes", () => {
+    expect(mtfccClass("S1100", null)).toBe("A1");
+    expect(mtfccClass("S1200", { kind: "US", number: "9" })).toBe("A2");
+    expect(mtfccClass("S1200", { kind: "I", number: "9" })).toBe("A2");
+    expect(mtfccClass("S1200", { kind: "S", number: "9" })).toBe("A3");
+    expect(mtfccClass("S1200", null)).toBe("A3");
+    expect(mtfccClass("S1400", null)).toBe("A4");
+    expect(mtfccClass("S1630", null)).toBe("ramp");
+    expect(mtfccClass("S1640", null)).toBe("A6");
+  });
+
+  test("the nine drawn codes do not route", () => {
+    const drawn = Object.entries(MTFCC_ROADS).filter(([, v]) => v === "drawn");
+    expect(drawn.map(([k]) => k)).toEqual([
+      "S1500",
+      "S1710",
+      "S1720",
+      "S1730",
+      "S1740",
+      "S1750",
+      "S1780",
+      "S1820",
+      "S1830",
+    ]);
+    for (const [k] of drawn) expect(mtfccClass(k, null)).toBeNull();
+  });
+
+  test("an unknown code throws, naming it", () => {
+    for (const bad of ["S1810", "S2000", "s1400", "S140", "S14000", ""]) {
+      expect(() => mtfccClass(bad, null)).toThrow(UnknownMtfccError);
+    }
+    try {
+      mtfccClass("S1810", null);
+    } catch (e) {
+      expect((e as UnknownMtfccError).mtfcc).toBe("S1810");
+    }
+  });
+
+  test("codeClass dispatches on the code's shape", () => {
+    expect(codeClass("A41", null)).toBe("A4");
+    expect(codeClass("S1400", null)).toBe("A4");
+    expect(codeClass("S1740", null)).toBeNull();
+    expect(codeClass("H11", null)).toBeNull();
+    expect(() => codeClass("S1810", null)).toThrow(UnknownMtfccError);
+    expect(() => codeClass("A99", null)).toThrow(UnknownCfccError);
+  });
+
+  test("MTFCC_ROADS is the documented 14 codes of both editions", () => {
+    const dir = join(import.meta.dir, "../../../scripts/atlas/tiger/dictionaries");
+    const codes = (y: number): string[] =>
+      (
+        JSON.parse(readFileSync(join(dir, `mtfcc-${String(y)}.json`), "utf8")) as {
+          roads: { code: string }[];
+        }
+      ).roads.map((r) => r.code);
+    const want = Object.keys(MTFCC_ROADS).sort();
+    expect(want).toHaveLength(14);
+    expect(codes(2010).sort()).toEqual(want);
+    expect(codes(2020).sort()).toEqual(want);
+  });
 });

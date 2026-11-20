@@ -169,3 +169,31 @@ describe("TIGER/Line dictionaries", () => {
     });
   }
 });
+
+describe("MTFCC dictionaries (shapefile editions)", () => {
+  for (const y of [2010, 2020]) {
+    test(`${String(y)} MTFCC dictionary is complete`, () => {
+      const d = JSON.parse(
+        readFileSync(join(import.meta.dir, "dictionaries", `mtfcc-${String(y)}.json`), "utf8"),
+      ) as {
+        year: number;
+        source: { url: string; sha256: string };
+        pagesAre: string;
+        roads: { code: string; name: string; definition: string }[];
+        addrTypes: Record<string, string>;
+      };
+      expect(d.year).toBe(y);
+      expect(d.pagesAre).toBe("PDF page index");
+      expect(d.source.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(d.source.url).toMatch(/^https:\/\//);
+      expect(d.roads).toHaveLength(14);
+      for (const r of d.roads) {
+        expect(r.code).toMatch(/^S1\d{3}$/);
+        expect(r.name.length).toBeGreaterThan(0);
+        expect(r.definition.length).toBeGreaterThan(0);
+      }
+      expect(new Set(d.roads.map((r) => r.code)).size).toBe(14);
+      expect(Object.keys(d.addrTypes).sort()).toEqual(["", "I"]);
+    });
+  }
+});

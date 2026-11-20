@@ -356,8 +356,10 @@ builds read the mirror:
   --platform linux/arm64 --memory=4500m --memory-swap=4500m` (Debian trixie +
   Bun 1.4.2 + xorriso 1.5.6, `ATLAS_POOL` default 6, `--source uchicago`
   from a `--cache`; M1 Pro host), the cgroup's `anon` peak (sampled every
-  2 s) was **2,889 MiB for 1992, 2,322 for 2000, 2,599 for 2006**, no OOM
-  kill, each ISO byte-identical to the one built before the fix. Before it,
+  2 s) was **2,889 MiB for 1992, 2,322 for 2000, 2,599 for 2006** (kernel
+  peak RSS 3,124 / 2,538 / 2,622 MiB), no OOM kill, each ISO byte-identical
+  to the one built before the fix. Single runs; expect a few hundred MiB of
+  noise between runs of the same code. Before it,
   unlimited, the same builds peaked at 9,166 / 3,904 / 4,801 MiB: all in
   `buildGraphFrom`, which kept a string key and an array per node and an
   object and a `Uint8Array` per walk over 8.7M graph chains (1992). It is
@@ -365,9 +367,8 @@ builds read the mirror:
   lines measured in one pass and written in a second), the `GraphSpool`'s
   columns grow in blocks and go when the graph is built, and the graph
   steps collect garbage between them. What remains is spread out: the
-  county pass ~2.2–2.6 GB (its largest counties, LA and Harris, six at a
-  time), street pass 2 ~2.6–2.7 GB, the graph ~2.3–3.1 GB, address shards
-  ≤ 2 GB. **Measure in the container, not on macOS:** Bun on macOS never
+  county pass ~2.2–2.6 GB (six counties in flight at once), street pass 2
+  ~2.6–2.7 GB, the graph ~2.0–3.1 GB, address shards ≤ 2 GB. **Measure in the container, not on macOS:** Bun on macOS never
   hands freed pages back (they stay resident or are compressed), so its RSS
   is a high-water mark of garbage (the 1992 build read 7.5 GB RSS and a
   13.6 GB footprint) while Linux returns them within a second or two.

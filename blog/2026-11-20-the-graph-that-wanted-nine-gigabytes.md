@@ -76,7 +76,7 @@ columns as it ends. The lines get two passes: the first only measures each
 encoded line, and the second writes each one into a single buffer of the
 measured size, so the geometry is never held twice. A comparator sort of 17
 million `Uint32Array` indices takes about six seconds, and the graph step got
-faster overall (46 s to 24 s).
+faster overall (47 s to 29 s, even reading every chain's line twice).
 
 Two more holders came out of the same probe lines. The `GraphSpool` keeps
 per-chain columns for the graph build: about 460 MB of rows in arrays that
@@ -87,27 +87,30 @@ the end of `buildStreets`. The graph steps also collect garbage between them,
 and the walk hands the caller a hook so the decoded lines are collected as
 they pile up.
 
-The first container run after the rewrite measured 3,480 MiB. It fit, but the
-peak had moved to the second line pass's garbage, and adding the collection
-hook brought it down to 2,889.
+The first container run after the rewrite measured 3,318 MiB anon (3,700 MiB
+kernel peak RSS): it fit, with the geometry still joined from blocks at the
+end. The two-pass write came next and measured 3,545 MiB. A single run is
+noisy by a few hundred MiB, but the probes showed the peak had moved into the
+second line pass's undecoded garbage. Adding the collection hook brought it
+down to 2,889 MiB anon, 3,124 MiB kernel peak.
 
 ## Results
 
-National street builds in `docker run --memory=4500m --memory-swap=4500m`,
-cgroup `anon` peak:
+National street builds in `docker run --memory=4500m --memory-swap=4500m`
+(the "before" builds ran unlimited), cgroup `anon` peak sampled every two
+seconds, and the kernel's peak RSS:
 
-| Year | Before | After |
-|---|---|---|
-| 1992 | 9,166 MiB | 2,889 MiB |
-| 2000 | 3,904 MiB | 2,322 MiB |
-| 2006 | 4,801 MiB | 2,599 MiB |
+| Year | Before anon | After anon | After peak RSS |
+|---|---|---|---|
+| 1992 | 9,166 MiB | 2,889 MiB | 3,124 MiB |
+| 2000 | 3,904 MiB | 2,322 MiB | 2,538 MiB |
+| 2006 | 4,801 MiB | 2,599 MiB | 2,622 MiB |
 
 Each rebuilt ISO is byte-identical to the one its baseline built in the same
 container. The Connecticut street pins for all three years, the 1992 pmtiles
 pin and a California plus Texas build also match. The peak is now spread
-across the build: the county pass handling Los Angeles and Harris counties
-six at a time, street pass 2's densest buckets, and the graph, each around
-2.3 to 3.1 GB.
+across the build: the county pass (six counties in flight at a time), street
+pass 2's densest buckets, and the graph, each between about 2 and 3.1 GB.
 
 ## What to keep
 

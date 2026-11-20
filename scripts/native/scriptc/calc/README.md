@@ -12,7 +12,7 @@ compiler="$work/scriptc-src"
 export LLVM_BIN="$(brew --prefix llvm@22)/bin"
 export PATH="$LLVM_BIN:$PATH"
 git clone --branch calc-standalone-0.4.15 https://github.com/codebutler/scriptc.git "$compiler"
-git -C "$compiler" checkout --detach dff8e569c77428a9974b429ad44615980fed63c9
+git -C "$compiler" checkout --detach f5103e84f582737b80124d00fc4ffbbd8e144bf6
 (
   cd "$compiler" &&
   pnpm install --frozen-lockfile &&
@@ -58,4 +58,4 @@ otool -L ./calc
 
 The Skia and Yoga commands build and exercise the two static interfaces. The last build embeds the assets and invokes ScriptC with Node islands disabled. Only `calc` needs to travel. To check the input path, type `7-2=` to display `5`, then click `+`, `4` and `=` to display `9`. Close the macOS window to exit.
 
-The pinned compiler has a known issue with the native command palette. Clicking the inner Calc title opens the palette and terminates the process during list construction. The browser palette works.
+Click the inner Calc title to open the command palette. The standalone window has no desktop-shell commands, so the list opens empty. Press Escape to dismiss the palette and return keyboard input to the calculator. The earlier compiler revision `dff8e569c` terminated during palette construction when resolving an inherited ListView method. The pinned revision includes the fix.

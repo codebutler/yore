@@ -20,6 +20,7 @@ import {
   SkiaWidgetRenderer,
   type SkiaLayoutProvider,
   type SkiaTarget,
+  type SkiaTree,
 } from "../../../../sdk/platform/renderer/skia-renderer-core.ts";
 import { SkiaText } from "../../../../sdk/platform/renderer/skia-text.ts";
 import { themePalette } from "../../../../sdk/platform/theme-palette.ts";
@@ -55,7 +56,7 @@ export async function runCalc(
   const text = new SkiaText(native.kit, fonts);
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
-  const renderer = new SkiaWidgetRenderer(layout);
+  const renderer = new SkiaWidgetRenderer(layout, "broker");
   const palette = themePalette("light", "blue");
   const peer = native.createWindow(320, 480);
   let status = peer.poll();
@@ -81,6 +82,14 @@ export async function runCalc(
   };
   const target: SkiaTarget = {
     assets,
+    editingHost: {
+      keyboardPlatform: "mac",
+      readClipboard: () => peer.readClipboardText(),
+      writeClipboard: (value) => peer.writeClipboardText(value),
+      textInput: (rect, active) => {
+        peer.textInput(rect, active);
+      },
+    },
     kit: native.kit,
     get surface() {
       return surface;
@@ -101,10 +110,14 @@ export async function runCalc(
       dirty = true;
     },
   };
+  const trees: SkiaTree[] = [];
+  let pointerOwner: SkiaTree | undefined;
+  let policy: SingleWindowPolicy | undefined;
   const environment = new UiEnvironment(
     {
       scheduler,
       keyboard,
+      textInput: true,
       geometry: { read: () => status.geometry.geometry, subscribe: () => () => {} },
       assets,
       fonts: {
@@ -124,11 +137,26 @@ export async function runCalc(
         },
       },
     },
-    (widget, owner, options) => widget._mountAsRoot(renderer, target, owner, options),
+    (widget, owner, options) => {
+      // The window and its popovers are separate roots on the same native surface.
+      const mount = widget._mountAsRoot(renderer, target, owner, options);
+      const mounted = renderer.tree(
+        widget instanceof Window ? windowSystem(widget).frameId() : widget.id,
+      );
+      trees.push(mounted);
+      widget.own(() => {
+        const index = trees.indexOf(mounted);
+        if (index >= 0) trees.splice(index, 1);
+        if (pointerOwner === mounted) pointerOwner = undefined;
+        if (trees.length === 1) policy?.restoreInputLead();
+        dirty = true;
+      });
+      dirty = true;
+      return mount;
+    },
   );
   const root = new Window({ frame: CALC_FRAME_OPTIONS });
   const engine = new Engine();
-  let policy: SingleWindowPolicy | undefined;
   try {
     environment.mount(root);
     policy = new SingleWindowPolicy(root);
@@ -174,10 +202,17 @@ export async function runCalc(
               capture = "refused";
             }
           }
-          renderer.pointer(tree, {
+          const x = eventValue(v, 2);
+          const y = eventValue(v, 3);
+          const destination =
+            pointerOwner ??
+            trees.findLast((candidate) => renderer.pointerHit(candidate, x, y)) ??
+            tree;
+          if (kind === 3) pointerOwner = destination;
+          renderer.pointer(destination, {
             type: kind === 2 ? "move" : kind === 3 ? "down" : "up",
-            x: eventValue(v, 2),
-            y: eventValue(v, 3),
+            x,
+            y,
             pointerId: 1,
             pointerType: "mouse",
             primary: true,
@@ -185,7 +220,10 @@ export async function runCalc(
             modifiers: nativeShortcutModifiers(eventValue(v, 8)),
             streamCapture: capture,
           });
-          if (kind === 4) peer.capture(false);
+          if (kind === 4) {
+            pointerOwner = undefined;
+            peer.capture(false);
+          }
         } else if (kind === 6 || kind === 7) {
           const location = v[15];
           if (location !== 0 && location !== 1 && location !== 2 && location !== 3)
@@ -199,10 +237,40 @@ export async function runCalc(
             modifiers: eventValue(v, 8),
             repeat: v[9] !== 0,
           });
-          if (key.status === "mapped") renderer.keySample(tree, { ...key.value, composing: false });
+          if (key.status === "mapped") {
+            const value = key.value;
+            const editor = renderer.editingTarget();
+            keyboard.dispatch({
+              kind: value.kind,
+              key: value.key,
+              code: value.code,
+              keyCode: value.keyCode,
+              location: value.location,
+              repeat: value.repeat,
+              ...value.modifiers,
+              inText: editor !== null,
+              inMultilineText: editor?.multiline ?? false,
+              composing: editor?.composing ?? false,
+              consume() {},
+              preventDefault() {},
+            });
+          }
+        } else if (kind === 8) {
+          renderer.textInput({ type: "text", text: e.text });
+        } else if (kind === 9) {
+          const offset = (count: number) =>
+            Array.from(e.text).slice(0, Math.max(0, count)).join("").length;
+          const start = eventValue(v, 13);
+          renderer.textInput({
+            type: "preedit",
+            text: e.text,
+            start: offset(start),
+            length: offset(start + Math.max(0, eventValue(v, 14))) - offset(start),
+          });
         } else if (kind === 10 || kind === 11) {
+          renderer.textInput({ type: "focus", focused: kind === 11 });
           if (kind === 10) {
-            renderer.pointer(tree, {
+            renderer.pointer(pointerOwner ?? tree, {
               type: "cancel",
               x: 0,
               y: 0,
@@ -210,7 +278,9 @@ export async function runCalc(
               pointerType: "mouse",
               primary: true,
             });
-            renderer.observeHostBlur(tree);
+            pointerOwner = undefined;
+            keyboard.captureCancellation().finish();
+            for (const mounted of trees) renderer.observeHostBlur(mounted);
           }
           policy.setActive(kind === 11);
         }
@@ -223,14 +293,17 @@ export async function runCalc(
         try {
           const frame = peer.acquireFrame(status.geometry);
           try {
-            renderer.draw(tree);
-            const image = surface.makeImageSnapshot();
-            try {
-              frame.surface.getCanvas().drawImage(image, 0, 0);
-            } finally {
-              image.delete();
+            if (renderer.drawSurface(target, trees).drawn) {
+              const image = surface.makeImageSnapshot();
+              try {
+                frame.surface.getCanvas().drawImage(image, 0, 0);
+              } finally {
+                image.delete();
+              }
+              if (!frame.present()) dirty = true;
+            } else {
+              dirty = true;
             }
-            if (!frame.present()) dirty = true;
           } finally {
             frame.release();
           }

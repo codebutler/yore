@@ -187,6 +187,62 @@ describe("HistorySource", () => {
     expect(src.view.lines).toEqual([]);
   });
 
+  test("an empty ask goes idle: pans change no signature, fire no onLoad, post nothing", async () => {
+    const f = fleet();
+    const src = await openHistorySource(files, f.spawn, f.options);
+    let loads = 0;
+    src.onLoad = () => loads++;
+    const w = atIndex(f.workers, 0);
+    src.refresh(800, 600, screen(-73, 42, 0.002));
+    w.emit(answer(must(w.views()[0]?.seq), [batch("rail", [[1840, null, null]])]));
+    expect(loads).toBe(1);
+    // Off a year's map: one change (the lines go), one post (in-flight views abandoned).
+    src.setLayers(new Set());
+    const sig = src.signature;
+    const posted = w.posted.length;
+    expect(src.view.lines).toEqual([]);
+    // Its answer is not adopted.
+    w.emit(answer(must(w.views().at(-1)?.seq), []));
+    expect(src.signature).toBe(sig);
+    expect(loads).toBe(1);
+    for (let i = 1; i <= 6; i++) src.refresh(800, 600, screen(-73 + i * 0.3, 42, 0.002));
+    expect(w.posted.length).toBe(posted);
+    // Layers back on: the last screen is asked again (one post).
+    src.setLayers(new Set(HISTORY_LAYERS));
+    expect(w.posted.length).toBe(posted + 1);
+    expect(must(w.views().at(-1)).layers).toEqual([...HISTORY_LAYERS]);
+    // Zoomed out below every layer's zoom (about z2): idle again, told once,
+    // then pans post nothing.
+    src.refresh(800, 600, screen(-125, 50, 0.6));
+    src.refresh(800, 600, screen(-120, 50, 0.6));
+    src.refresh(800, 600, screen(-115, 50, 0.6));
+    expect(w.posted.length).toBe(posted + 2);
+    expect(src.signature).toBe(sig);
+    expect(loads).toBe(1);
+  });
+
+  test("a source that starts idle posts once and then nothing", async () => {
+    const f = fleet();
+    const src = await openHistorySource(files, f.spawn, f.options);
+    src.setLayers(new Set());
+    const sig = src.signature;
+    for (let i = 0; i < 5; i++) src.refresh(800, 600, screen(-73 + i * 0.3, 42, 0.002));
+    expect(atIndex(f.workers, 0).views().length).toBe(1);
+    expect(src.signature).toBe(sig);
+  });
+
+  test("alive is false once stopped or disposed", async () => {
+    const f = fleet();
+    const a = await openHistorySource(files, f.spawn, f.options);
+    expect(a.alive).toBe(true);
+    a.dispose();
+    expect(a.alive).toBe(false);
+    const b = await openHistorySource(files, f.spawn, f.options);
+    b.refresh(800, 600, screen(-73, 42, 0.002));
+    for (let i = 1; i <= 1 + MAX_RESPAWNS; i++) atIndex(f.workers, i).die();
+    expect(b.alive).toBe(false);
+  });
+
   test("the layers posted follow the zoom (historyPlan)", async () => {
     const f = fleet();
     const src = await openHistorySource(files, f.spawn, f.options);
@@ -346,5 +402,55 @@ describe("HistorySource as an overlay", () => {
     src.refresh(800, 600, screen(-73, 42, 0.002));
     w.emit(answer(must(w.views()[0]?.seq), [batch("rail", [[1840, null, null]])]));
     expect(src.history.lines.length).toBe(1);
+  });
+});
+
+describe("history worker's (cell, zoom) cache", () => {
+  async function ctDrawer(opts?: { cacheCells?: number; cacheBytes?: number }) {
+    const { readFileSync } = await import("node:fs");
+    const { isoReader } = await import("../../scripts/atlas/tiger/iso-files.ts");
+    const file = await isoReader(
+      new Uint8Array(readFileSync("test-fixtures/atlas-history-ct.iso")),
+    );
+    const blob = (path: string) => new Blob([file(path).slice()]);
+    return openHistoryDrawer(
+      { history: blob("/history.bin"), places: blob("/history/places.json.gz") },
+      undefined,
+      opts,
+    );
+  }
+  const box = [-73.75, 40.95, -71.75, 42.1] as const;
+
+  test("a view at the same zoom simplifies nothing again; another zoom does", async () => {
+    const d = await ctDrawer();
+    const a = must(await d.view(box, 9, [...HISTORY_LAYERS], false));
+    const first = d.simplifiedCells();
+    expect(first).toBeGreaterThan(0);
+    expect(a.stats.simplified).toBe(first);
+    // A pan inside the same cells, a subset of layers: all from the cache.
+    const b = must(await d.view([-73.5, 41, -72, 42] as const, 9, ["rail"], false));
+    expect(b.stats.simplified).toBe(0);
+    expect(b.lines.map((x) => x.layer)).toEqual(["rail"]);
+    const c = must(await d.view(box, 10, ["rail"], false));
+    expect(c.stats.simplified).toBeGreaterThan(0);
+  });
+
+  test("the cache is bounded by count", async () => {
+    const d = await ctDrawer({ cacheCells: 1 });
+    await d.view(box, 9, [...HISTORY_LAYERS], false);
+    const n = d.simplifiedCells();
+    await d.view(box, 9, [...HISTORY_LAYERS], false);
+    // Only one entry was kept: the second view simplifies all but (at most) it again.
+    expect(d.simplifiedCells() - n).toBeGreaterThanOrEqual(n - 1);
+  });
+
+  test("the same view's lines with and without the cache are identical", async () => {
+    const warm = await ctDrawer();
+    await warm.view(box, 9, [...HISTORY_LAYERS], false);
+    const again = must(await warm.view(box, 9, [...HISTORY_LAYERS], false));
+    const cold = must(await (await ctDrawer()).view(box, 9, [...HISTORY_LAYERS], false));
+    expect(again.lines.map((b) => [b.layer, Array.from(b.coords)])).toEqual(
+      cold.lines.map((b) => [b.layer, Array.from(b.coords)]),
+    );
   });
 });

@@ -287,6 +287,33 @@ describe("inBox cell reads", () => {
   });
 });
 
+describe("cellsIn / cellLines", () => {
+  test("the cells inBox reads, and per cell every line of the asked layers", async () => {
+    const reader = await openHistory(blobOf(encodeHistory([undated, canal, interstate], deflate)));
+    const cells = reader.cellsIn(WORLD, ALL);
+    expect(cells.length).toBeGreaterThan(0);
+    const per = await Promise.all(cells.map((ci) => reader.cellLines(ci, 1, ALL)));
+    const whole = await reader.inBox(WORLD, 1, ALL);
+    const count = (bs: HistoryLines[], layer: HistoryLayer) =>
+      bs.filter((b) => b.layer === layer).reduce((n, b) => n + b.from.length, 0);
+    for (const layer of ALL)
+      expect(per.reduce((n, bs) => n + count(bs, layer), 0)).toBe(count(whole, layer));
+    // A layer no cell has: no cells.
+    expect(reader.cellsIn(WORLD, ["county"])).toEqual([]);
+    // Fresh arrays per call.
+    const [a] = await reader.cellLines(cells[0] ?? 0, 2, ALL);
+    const [b] = await reader.cellLines(cells[0] ?? 0, 2, ALL);
+    expect(a?.coords).not.toBe(b?.coords);
+    expect(a?.coords).toEqual(b?.coords ?? new Int32Array());
+  });
+
+  test("a cell outside the directory or a bad level is refused", async () => {
+    const reader = await openHistory(blobOf(encodeHistory([canal], deflate)));
+    await rejects(reader.cellLines(99, 0, ALL), /no cell 99/);
+    await rejects(reader.cellLines(0, 4 as 0, ALL), /level 4/);
+  });
+});
+
 describe("openHistory guards", () => {
   const good = (): Uint8Array => encodeHistory([undated, canal, interstate], deflate);
 

@@ -25,6 +25,7 @@ import { readBlob, stat as vfsStat } from "../../sdk/system/files.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { openStreetSource, type StreetSource } from "./street-source.ts";
 import { openHistorySource, type HistorySource } from "./history-source.ts";
+import { discIdentityOf, pickOverlay } from "./overlay-merge.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
@@ -219,6 +220,8 @@ async function readShard(base: string, path: string): Promise<JsonValue> {
 interface OverlayRecord {
   id: string;
   provides: string[];
+  /** The disc it was opened on (overlay-merge.ts `discIdentityOf`): a later load reuses `src` only for this disc. */
+  disc: string;
   src: TiledSource | HistorySource;
 }
 
@@ -382,7 +385,11 @@ export function overlayEnabled(id: string) {
 function setOverlayEnabled(id: string, on: boolean) {
   writeSetting(overlayKey(id), on ? "1" : "0");
 }
-const overlayInstalled = (id: string) => editionInstalled(id);
+/** The installed disc's identity (package, installed version, stored .iso), or null when none is installed. */
+async function overlayIdentity(id: string): Promise<string | null> {
+  const file = await vfsStat(isoPathOf(id));
+  return file ? discIdentityOf(id, file) : null;
+}
 
 // Open an overlay's disc (instant when already installed; ensureDisc runs
 // the Setup wizard otherwise): the history disc (meta.format "history") as a
@@ -413,22 +420,27 @@ async function openOverlaySource(id: string): Promise<TiledSource | HistorySourc
 export type ReuseOverlay = (id: string) => OverlayRecord | undefined;
 
 // Attach every enabled+installed overlay to a dataset — silent no-op for ones
-// that aren't (never triggers an install/wizard). One `reuse` returns is
-// attached as it is.
+// that aren't (never triggers an install/wizard). The record `reuse` returns
+// is attached as it is only when its source is alive and was opened on the
+// disc installed now (overlay-merge.ts `pickOverlay`); else the disc is
+// opened afresh, and a disc no longer installed is skipped.
 async function attachOverlays(ds: AtlasDataset, reuse?: ReuseOverlay): Promise<AtlasDataset> {
   ds.overlays = [];
   for (const o of OVERLAY_SOURCES) {
     if (!overlayEnabled(o.id)) continue;
+    const disc = await overlayIdentity(o.id);
     const kept = reuse?.(o.id);
-    if (kept) {
+    const pick = pickOverlay(kept, disc);
+    if (pick === "skip" || disc === null) continue;
+    if (pick === "reuse" && kept) {
       ds.overlays.push(kept);
       continue;
     }
-    if (!(await overlayInstalled(o.id))) continue;
     try {
       ds.overlays.push({
         id: o.id,
         provides: o.provides,
+        disc,
         src: await openOverlaySource(o.id),
       });
     } catch (err) {
@@ -448,7 +460,7 @@ export async function installOverlay(id: string) {
   if (!o) throw new Error(`atlas: unknown overlay "${id}"`);
   const src = await openOverlaySource(id);
   setOverlayEnabled(id, true);
-  return { id, provides: o.provides, src };
+  return { id, provides: o.provides, disc: (await overlayIdentity(id)) ?? id, src };
 }
 export function disableOverlay(id: string) {
   setOverlayEnabled(id, false);

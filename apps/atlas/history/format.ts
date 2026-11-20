@@ -124,6 +124,18 @@ export interface HistoryReader {
   ): Promise<HistoryLines[]>;
   /** Cells decoded so far (cache misses), for a debug line's numbers. */
   cellsDecoded(): number;
+  /**
+   * The cells (directory indices, in directory order) whose extent meets
+   * `box` (µdeg) and whose layer mask meets `layers`: what `inBox` reads.
+   */
+  cellsIn(box: [number, number, number, number], layers: readonly HistoryLayer[]): number[];
+  /**
+   * Every line of `layers` filed in cell `ci` at `level`, whatever box it
+   * lies in: one batch per layer in `layers` order (empty ones left out),
+   * lines in record order. Fresh arrays per call (a caller may transfer
+   * them). With `cellsIn`, a caller can cache per cell.
+   */
+  cellLines(ci: number, level: 0 | 1 | 2, layers: readonly HistoryLayer[]): Promise<HistoryLines[]>;
 }
 
 /** A year's stored code: 0 for none, else year − 1500 (1501 ..= NEVER). */
@@ -513,6 +525,58 @@ export async function openHistory(
 
   return {
     cellsDecoded: () => decodes,
+    cellsIn(box, layers) {
+      let want = 0;
+      for (const l of layers) want |= 1 << layerIndex(l, F);
+      const [w, s, e, n] = box;
+      const hits: number[] = [];
+      dir.forEach((c, ci) => {
+        if ((c.mask & want) === 0) return;
+        if (c.box[0] <= e && c.box[2] >= w && c.box[1] <= n && c.box[3] >= s) hits.push(ci);
+      });
+      return hits;
+    },
+    async cellLines(ci, level, layers) {
+      const lv: number = level;
+      if (lv !== 0 && lv !== 1 && lv !== 2)
+        throw new RangeError(`${F}: level ${String(level)} is not 0, 1 or 2`);
+      if (!Number.isInteger(ci) || ci < 0 || ci >= dir.length)
+        throw new RangeError(`${F}: no cell ${String(ci)}`);
+      const d = await cell(ci);
+      const out: HistoryLines[] = [];
+      const done = new Set<number>();
+      for (const layer of layers) {
+        const k = layerIndex(layer, F);
+        if (done.has(k)) continue;
+        done.add(k);
+        const picks: number[] = [];
+        let total2 = 0;
+        d.levels[level].forEach((pts, i) => {
+          if (atIndex(d.layer, i) !== k) return;
+          picks.push(i);
+          total2 += pts.length;
+        });
+        if (picks.length === 0) continue;
+        const coords = new Int32Array(total2);
+        const starts = new Uint32Array(picks.length + 1);
+        const from = new Int16Array(picks.length);
+        const until = new Int16Array(picks.length);
+        const building = new Int16Array(picks.length);
+        let at = 0;
+        picks.forEach((i, j) => {
+          const pts = atIndex(d.levels[level], i);
+          starts[j] = at / 2;
+          coords.set(pts, at);
+          at += pts.length;
+          from[j] = atIndex(d.from, i);
+          until[j] = atIndex(d.until, i);
+          building[j] = atIndex(d.building, i);
+        });
+        starts[picks.length] = at / 2;
+        out.push({ layer, coords, starts, from, until, building });
+      }
+      return out;
+    },
     async inBox(box, level, layers) {
       // A worker message is untyped at run time: check the level it names.
       const lv: number = level;

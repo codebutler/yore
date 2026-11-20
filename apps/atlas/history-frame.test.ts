@@ -118,6 +118,18 @@ describe("historyFrame", () => {
     expect(historyFrame(input({ view: v, z: 11, on: off })).dots).toEqual([]);
   });
 
+  test("a layer below its zoom draws nothing at once, even while the view still holds it", () => {
+    const v = view([batch("county", 1800), batch("rail", 1840), batch("interstate", 1960)]);
+    // z4: counties start at z5 (HISTORY_MINZOOM); rail and Interstates draw.
+    const f = historyFrame(input({ view: v, z: 4, year: 1970 }));
+    expect(f.under.map((s) => (s.op === "line" ? s.ink : s.op))).toEqual(["rail"]);
+    expect(f.hideBaseCounties).toBe(false);
+    expect(f.over.length).toBe(1);
+    // z2: nothing at all.
+    const z2 = historyFrame(input({ view: v, z: 2, year: 1970 }));
+    expect([...z2.under, ...z2.over]).toEqual([]);
+  });
+
   test("a layer turned off draws nothing even while the view still holds it", () => {
     const on = new Set<HistoryLayer | "places">(["canal"]);
     const f = historyFrame(input({ view: view([batch("rail", 1840)]), on }));

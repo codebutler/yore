@@ -79,6 +79,7 @@ import { FERRY_DASH } from "./map-inks.ts";
 import type { LineBatch } from "./tiger/lines.ts";
 import { appendBatchPieces, zoomFor } from "./street-draw.ts";
 import { createSourceOwner, createSourceSetOwner } from "./source-owner.ts";
+import { mergeOverlays, replaceOverlay } from "./overlay-merge.ts";
 import { historyFrame, type HistoryFrame } from "./history-frame.ts";
 import type { HistoryView } from "./history-source.ts";
 import type { HistoryLayer } from "./history/format.ts";
@@ -173,10 +174,14 @@ interface OverlaySrc {
   adoptHeld?(): boolean;
   /** Ends what it holds (the history worker). */
   dispose?(): void;
+  /** False once disposed or stopped: never reused (history-source.ts). */
+  readonly alive?: boolean;
 }
 interface OverlayRec {
   id: string;
   provides: string[];
+  /** The disc its source was opened on (overlay-merge.ts). */
+  disc: string;
   src: OverlaySrc;
 }
 /** A built-in map town (us.json), ranked 0 (biggest) to 8. */
@@ -586,19 +591,17 @@ export function mountAtlasEngine(
 
   // Adopt a freshly-loaded dataset and wire tile streaming → redraw.
   function adoptData(ds: AtlasData): void {
-    // An overlay the map shows keeps its source (a load that began before a
-    // toggle may carry a stale one), and one turned off meanwhile is dropped.
-    const loaded = (ds.overlays ?? []).map((o) => o.src);
-    const prev = data?.overlays ?? [];
-    ds.overlays = (ds.overlays ?? [])
-      .filter((o) => overlayEnabled(o.id))
-      .map((o) => prev.find((p) => p.id === o.id) ?? o);
+    // Which overlays show (overlay-merge.ts): one turned off while the load
+    // ran is dropped, a reused source that died meanwhile gives way to the
+    // shown one; the owner ends what no longer shows.
+    const merged = mergeOverlays(data?.overlays ?? [], ds.overlays ?? [], overlayEnabled);
+    ds.overlays = merged.shown;
     data = ds;
     // The engine owns its dataset's source: one no longer shown is ended
     // (a street disc's worker), unless the new dataset shows the same one.
     sources.show(ds.tiled);
-    overlaySources.show(ds.overlays.map((o) => o.src));
-    overlaySources.discard(loaded);
+    overlaySources.show(merged.shown.map((o) => o.src));
+    overlaySources.discard(merged.discard);
     syncHistoryLayers();
     // The towns "All" adds, once per dataset: those not already a city,
     // biggest rank first.
@@ -620,7 +623,7 @@ export function mountAtlasEngine(
       ds.tiled.onLoad = () => {
         scheduleDraw("tile");
       };
-    for (const o of ds.overlays)
+    for (const o of merged.shown)
       o.src.onLoad = () => {
         scheduleDraw("overlay");
       };
@@ -948,8 +951,8 @@ export function mountAtlasEngine(
       routePath && layers.route && selectedStep !== null ? planSteps[selectedStep] : undefined;
     if (sel && sel.path.length > 1)
       steps.push({ op: "line", lines: [linePoints(sel.path)], ink: "highlight", width: 1.6 });
+    // Former places are labelled as towns are: not at all with City labels Off.
     if (layers.cityLabels !== "off") drawCities(d, history.labels);
-    else if (history.labels.length) drawCities(null, history.labels);
     // Former places' dots follow the cities.
     steps.push(...history.dots);
     if (layers.pins)
@@ -1111,7 +1114,7 @@ export function mountAtlasEngine(
   }
 
   function drawCities(
-    dataset: AtlasData | null,
+    dataset: AtlasData,
     former: readonly { x: number; y: number; name: string }[] = [],
   ): void {
     const { width: W, height: H } = size;
@@ -1127,27 +1130,28 @@ export function mountAtlasEngine(
         return;
       cities.push([sx, sy, !!c.cap, String(c.name)]);
     };
-    if (dataset) {
-      const major = dataset.tiled ? dataset.tiled.cities : dataset.cities;
-      for (const c of major) add(c);
-      if (layers.cityLabels === "all") {
-        const limit = townRankLimit(view.scale);
-        for (const t of towns) {
-          if ((t.rank ?? 8) > limit) break;
-          add(t);
-        }
+    const major = dataset.tiled ? dataset.tiled.cities : dataset.cities;
+    for (const c of major) add(c);
+    if (layers.cityLabels === "all") {
+      const limit = townRankLimit(view.scale);
+      for (const t of towns) {
+        if ((t.rank ?? 8) > limit) break;
+        add(t);
       }
     }
-    // Former places last: the placer labels in order, so towns win collisions.
+    // Former places after them: the placer labels in order, so towns win
+    // collisions. Labels only: their dots are the history frame's.
+    const labels: [number, number, string][] = [];
     for (const p of former) {
       const { x, y } = p;
       if (x < -W * margin || x > W * (1 + margin) || y < -H * margin || y > H * (1 + margin))
         continue;
-      cities.push([x, y, false, p.name]);
+      labels.push([x, y, p.name]);
     }
     steps.push({
       op: "cities",
       cities,
+      ...(labels.length ? { labels } : {}),
       budget: Math.min(90, Math.round(8 + view.scale / 18)),
       plate: "plate",
       plateBorder: "plateBorder",
@@ -1857,10 +1861,8 @@ export function mountAtlasEngine(
         return;
       }
       // Splice at the catalog position so coarse→fine provider order holds.
-      const order = (x: OverlayRec) =>
-        (OVERLAY_SOURCES as SourceRow[]).findIndex((s) => s.id === x.id);
-      data.overlays = [...(data.overlays || []).filter((o) => o.id !== id), rec].sort(
-        (a, b) => order(a) - order(b),
+      data.overlays = replaceOverlay(data.overlays ?? [], rec, (x) =>
+        (OVERLAY_SOURCES as SourceRow[]).findIndex((s) => s.id === x),
       );
       overlaySources.show(data.overlays.map((o) => o.src));
       rec.src.onLoad = () => {

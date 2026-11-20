@@ -7,7 +7,7 @@
 import type { MapStep } from "./map-frame.ts";
 import { HISTORY_STROKES } from "./map-inks.ts";
 import { linesForYear, type HistoryView } from "./history-source.ts";
-import type { HistoryLayer } from "./history/format.ts";
+import { historyPlan, type HistoryLayer } from "./history/format.ts";
 import { atIndex } from "./must.ts";
 
 export interface HistoryFrameInput {
@@ -29,10 +29,6 @@ export interface HistoryFrame {
   /** Lines in the view, and lines drawn this year (the debug log's numbers). */
   counts: { linesIn: number; linesDrawn: number };
 }
-
-/** Former places' dots from this zoom, their labels from LABELS_ZOOM (history/format.ts historyPlan). */
-const DOTS_ZOOM = 9;
-const LABELS_ZOOM = 11;
 
 const UNDER = ["rail", "canal", "steamboat", "county"] as const;
 
@@ -80,8 +76,12 @@ export function historyFrame(i: HistoryFrameInput): HistoryFrame {
     interstate: [],
   };
   const building: number[][] = [];
+  // The zoom plan the worker was asked with (historyPlan): a layer below its
+  // zoom, or switched off, draws nothing at once, before the next answer.
+  const plan = historyPlan(i.z, i.on);
+  const shown = new Set<HistoryLayer>(plan.layers);
   for (const b of linesForYear(i.view, i.year)) {
-    if (!i.on.has(b.layer)) continue;
+    if (!shown.has(b.layer)) continue;
     f.counts.linesDrawn += b.starts.length - 1;
     const into = b.layer === "interstate" && b.state === "building" ? building : lines[b.layer];
     project(b.coords, b.starts, i.project, into);
@@ -118,12 +118,12 @@ export function historyFrame(i: HistoryFrameInput): HistoryFrame {
       width: S.interstateBuilding.width,
       dash: [...S.interstateBuilding.dash],
     });
-  if (i.on.has("places") && i.z >= DOTS_ZOOM && i.view.places.length > 0) {
+  if (plan.placeDots && i.view.places.length > 0) {
     const dots: [number, number][] = [];
     for (const p of i.view.places) {
       const [x, y] = i.project(p.lon, p.lat);
       dots.push([x, y]);
-      if (i.z >= LABELS_ZOOM) f.labels.push({ x, y, name: p.name });
+      if (plan.placeLabels) f.labels.push({ x, y, name: p.name });
     }
     f.dots.push({ op: "dots", dots, ink: "formerPlace", radius: S.formerPlace.radius });
   }

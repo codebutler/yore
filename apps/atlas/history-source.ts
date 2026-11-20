@@ -133,6 +133,7 @@ export class HistorySource {
   #screen: { box: Box; z: number; ask: string } | null = null;
   #refreshArgs: { W: number; H: number; unproject: Unproject; margin: number } | null = null;
   #failures = 0;
+  #idle = false;
   #stopped = false;
   #disposed = false;
   #ready: { resolve: () => void; reject: (e: Error) => void } | null = null;
@@ -230,6 +231,11 @@ export class HistorySource {
     this.signature = `history:${String(m.seq)}`;
   }
 
+  /** False once disposed or stopped after MAX_RESPAWNS: a map must not reuse it. */
+  get alive(): boolean {
+    return !this.#disposed && !this.#stopped;
+  }
+
   /** Shows the held answer when it covers the screen (the engine is
    *  rebuilding anyway). True when `signature` changed. */
   adoptHeld(): boolean {
@@ -317,13 +323,26 @@ export class HistorySource {
     const key = `${String(z)}|${String(gw)}|${String(gs)}|${String(ge)}|${String(gn)}|${ask}`;
     if (key === this.#key) return;
     this.#key = key;
-    // Nothing on at this zoom: the map shows nothing of history at once.
-    if (plan.layers.length === 0 && !plan.placeDots && this.view !== EMPTY) {
+    // Nothing asked (not a year's map, every switch off, or below every
+    // layer's zoom): the source goes idle. The map shows no history at once
+    // (one signature change, only when something was shown), the worker is
+    // told once (so a view in flight is abandoned) and its answer is not
+    // adopted; pans while idle change nothing and post nothing.
+    if (plan.layers.length === 0 && !plan.placeDots) {
+      if (this.#idle) return;
+      this.#idle = true;
       this.#held = null;
       this.#shown = null;
-      this.view = EMPTY;
-      this.signature = `history:${String(this.#seq + 1)}:empty`;
+      this.#post([gw * g, gs * g, ge * g, gn * g], z, [], false);
+      this.#last = null;
+      if (this.view !== EMPTY) {
+        this.view = EMPTY;
+        this.signature = `history:${String(this.#seq)}:idle`;
+      }
+      this.#log("idle");
+      return;
     }
+    this.#idle = false;
     this.#post([gw * g, gs * g, ge * g, gn * g], z, plan.layers, plan.placeDots);
   }
 

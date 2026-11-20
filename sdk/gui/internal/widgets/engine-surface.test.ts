@@ -41,6 +41,7 @@ const hosted = () =>
     host: {
       sessions: {
         engine: (kind) => registered.get(kind) ?? null,
+        webContent: () => null,
         pdf: () => null,
       },
     },
@@ -430,7 +431,7 @@ test("a surface whose host offers no sessions, or not its engine, starts nothing
       new MeasuringRenderer(),
       "app",
       recordingEnvironment(320, true, {
-        host: { sessions: { engine: () => null, pdf: () => null } },
+        host: { sessions: { engine: () => null, webContent: () => null, pdf: () => null } },
       }).environment,
     );
     other.load({ url: "test://x" });

@@ -9,5 +9,3 @@ export function readEmbeddedAsset(path: string): Promise<ArrayBuffer> {
     throw new Error(`Could not copy embedded asset: ${path}`);
   return Promise.resolve(bytes.buffer);
 }
-
-export const readEmbeddedFont = readEmbeddedAsset;

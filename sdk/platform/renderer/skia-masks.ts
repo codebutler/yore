@@ -777,14 +777,6 @@ class SharedMasks {
 }
 
 export class SkiaMasks<TKey = WidgetId> {
-  readonly #owner: MaskOwner = {
-    restored: (source) => {
-      this.restored(source);
-    },
-    atlasReady: (variants) => {
-      this.atlasReady(variants);
-    },
-  };
   readonly #sources = new Map<TKey, string>();
   /** Variants drawn as fallback pixels that still need a convergence repaint.
    * One source can be drawn at several sizes (including mirrors) by an owner.
@@ -811,7 +803,7 @@ export class SkiaMasks<TKey = WidgetId> {
     private readonly rasterScale: () => number = () => 1,
     private readonly invalidateAtlas?: () => void,
   ) {
-    this.cache.owners.add(this.#owner);
+    this.cache.owners.add(this);
   }
   get revision(): number {
     return this.#revision;
@@ -875,7 +867,7 @@ export class SkiaMasks<TKey = WidgetId> {
     for (const source of this.#sources.values()) cache.release(source);
     this.#sources.clear();
     this.#pendingAtlas.clear();
-    cache.owners.delete(this.#owner);
+    cache.owners.delete(this);
     if (!cache.owners.size) cache.dispose();
   }
   atlasReady(variants: ReadonlySet<string>): void {

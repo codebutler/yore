@@ -1,4 +1,3 @@
-import { registerWebContentHost } from "./web-content-host.ts";
 import { promiseFrom } from "../std/promise.ts";
 import type {
   WindowFrameAuthoredGeometry,
@@ -38,12 +37,11 @@ export interface TestSessionHostOptions {
 
 /** A session host offering exactly the given engines; everything else none. */
 export function testSessionHost(options: TestSessionHostOptions = {}): SessionHost {
-  const host: SessionHost = {
+  return {
     engine: (kind) => options.engines?.[kind] ?? null,
+    webContent: () => options.webContent ?? null,
     pdf: () => options.pdf ?? null,
   };
-  registerWebContentHost(host, () => options.webContent ?? null);
-  return host;
 }
 
 /** A file host over a fixed tree of folders (path → entries) and file URLs

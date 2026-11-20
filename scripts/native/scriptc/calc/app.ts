@@ -244,12 +244,18 @@ export async function runCalc(
   } finally {
     policy?.dispose();
     environment.dispose();
-    await environment.retirement.settled();
-    surface.dispose();
-    peer.dispose();
-    scheduler.dispose();
-    keyboard.dispose();
-    await text.layoutsSettled();
-    text.dispose();
+    try {
+      await environment.retirement.settled();
+    } finally {
+      surface.dispose();
+      peer.dispose();
+      scheduler.dispose();
+      keyboard.dispose();
+      try {
+        await text.layoutsSettled();
+      } finally {
+        text.dispose();
+      }
+    }
   }
 }

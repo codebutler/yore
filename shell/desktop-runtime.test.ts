@@ -1,7 +1,3 @@
-import { composeDesktopHostServices } from "./desktop-host-service-composition.ts";
-import type { SessionHost } from "../sdk/gui/internal/host-services.ts";
-import type { WebContentSessionFactory } from "../sdk/gui/internal/engine-sessions.ts";
-import { webContentFactoryOf } from "../sdk/gui/web-content-host.ts";
 import assert from "node:assert/strict";
 import { requiredProperty } from "../sdk/std/testing/required.ts";
 import { fixturePromise } from "../sdk/std/testing/promise.ts";
@@ -322,7 +318,12 @@ test("the desktop attaches its host services to an environment that has none", a
         "the desktop attaches its host services to an environment that has none requires services.sessions",
       ).engine("nonesuch"),
     ).toBeNull();
-    expect(webContentFactoryOf(services.sessions)?.label).toBe("Gecko");
+    expect(
+      requiredFixtureValue(
+        services.sessions,
+        "the desktop attaches its host services to an environment that has none requires services.sessions",
+      ).webContent()?.label,
+    ).toBe("Gecko");
     expect(
       requiredFixtureValue(
         services.sessions,
@@ -430,58 +431,4 @@ test("an environment whose host attached its own services keeps them", async () 
     await owner.dispose();
     await f.dispose();
   }
-});
-
-test("desktop composition snapshots offered methods and invokes them on its session host", () => {
-  const reads: string[] = [];
-  const receivers: SessionHost[] = [];
-  let current: WebContentSessionFactory | null = null;
-  function engine(this: SessionHost, _kind: string) {
-    receivers.push(this);
-    return null;
-  }
-  function webContent(this: SessionHost) {
-    receivers.push(this);
-    return current;
-  }
-  let offeredEngine: SessionHost["engine"] = engine;
-  let offeredWebContent: (this: SessionHost) => WebContentSessionFactory | null = webContent;
-  // Offer web content first so observable getter order follows object spread,
-  // even when the host's property order differs from the interface's.
-  const engines = {
-    get webContent() {
-      reads.push("webContent");
-      return offeredWebContent;
-    },
-    set webContent(value: (this: SessionHost) => WebContentSessionFactory | null) {
-      offeredWebContent = value;
-    },
-    get engine() {
-      reads.push("engine");
-      return offeredEngine;
-    },
-    set engine(value: SessionHost["engine"]) {
-      offeredEngine = value;
-    },
-  };
-  const services = composeDesktopHostServices(engines);
-  const sessions = requiredFixtureValue(services.sessions, "composed sessions");
-  expect(reads).toEqual(["webContent", "engine"]);
-  expect(sessions).toHaveProperty("engine", engine);
-  expect("webContent" in sessions).toBe(false);
-  engines.engine = () => {
-    throw new Error("replacement engine must not be read");
-  };
-  engines.webContent = () => {
-    throw new Error("replacement web-content method must not be read");
-  };
-  expect(sessions.engine("test")).toBeNull();
-  expect(webContentFactoryOf(sessions)).toBeNull();
-  current = {
-    label: "Now available",
-    start: () => Promise.reject(new Error("lookup must not start a session")),
-  };
-  expect(webContentFactoryOf(sessions)).toBe(current);
-  expect(reads).toEqual(["webContent", "engine"]);
-  expect(receivers).toEqual([sessions, sessions, sessions]);
 });

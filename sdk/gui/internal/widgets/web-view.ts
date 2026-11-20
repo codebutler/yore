@@ -1,6 +1,5 @@
 // Retained WebView widget (#950).
 
-import { webContentFactoryOf } from "../../web-content-host.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type {
   WebViewMessage,
@@ -150,7 +149,7 @@ export class WebView extends Widget {
       this.#showOverlay("This view needs a desktop to show a page.");
       return;
     }
-    const factory = webContentFactoryOf(services.sessions);
+    const factory = services.sessions?.webContent() ?? null;
     if (!factory) {
       console.error("[web-view] this host offers no web engine for this renderer");
       this.#showOverlay("This desktop has no web engine.");

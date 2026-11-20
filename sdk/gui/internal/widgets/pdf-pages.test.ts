@@ -31,6 +31,7 @@ function pdfHost() {
     host: {
       sessions: {
         engine: () => null,
+        webContent: () => null,
         pdf: () => current,
       },
     },

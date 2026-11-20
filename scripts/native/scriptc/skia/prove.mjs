@@ -59,9 +59,9 @@ const flags = [
   "-I" + join(skiaCache, "skia"),
   "-I" + join(frameCache, "sdl3-static/install/include"),
 ];
+const rendererSources = [join(here, "strings.cc"), join(here, "callbacks.cc")];
 const sources = [
-  join(here, "strings.cc"),
-  join(here, "callbacks.cc"),
+  ...rendererSources,
   join(here, "probe.mm"),
   join(repository, "scripts/native/text-accessibility-probe.mm"),
 ];
@@ -72,7 +72,7 @@ const manifest = jsonRecord(
   JSON.parse(readFileSync(join(base, "link/ffi.json"), "utf8")),
   "Frame FFI manifest",
 );
-manifest.functions = [
+const rendererFunctions = [
   ...jsonArray(
     jsonRecord(
       JSON.parse(readFileSync(join(here, "symbols.ffi.json"), "utf8")),
@@ -87,6 +87,18 @@ manifest.functions = [
     ).functions,
     "Callback FFI functions",
   ),
+];
+const frameLibraries = jsonStrings(manifest.libraries, "Frame FFI libraries").map((path) =>
+  resolve(base, "link", path),
+);
+const rendererProfile = {
+  ...manifest,
+  functions: rendererFunctions,
+  libraries: [...objects.slice(0, rendererSources.length), ...frameLibraries],
+};
+writeFileSync(join(scratch, "renderer.ffi.json"), JSON.stringify(rendererProfile, null, 2) + "\n");
+manifest.functions = [
+  ...rendererFunctions,
   {
     name: "probeTreeFrame",
     symbol: "ysc_probe_tree_frame",
@@ -100,12 +112,7 @@ manifest.functions = [
     returns: "i32",
   },
 ];
-manifest.libraries = [
-  ...objects,
-  ...jsonStrings(manifest.libraries, "Frame FFI libraries").map((path) =>
-    resolve(base, "link", path),
-  ),
-];
+manifest.libraries = [...objects, ...frameLibraries];
 const ffi = join(scratch, "ffi.json");
 writeFileSync(ffi, JSON.stringify(manifest, null, 2) + "\n");
 const executable = join(scratch, "skia-static-api");

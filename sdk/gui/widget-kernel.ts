@@ -654,53 +654,15 @@ function mergeStatePatch(state: WidgetState, patch: StatePatch): void {
 }
 
 function renderStatePatch(id: WidgetId, patch: StatePatch): StateRenderPatch {
-  switch (patch.type) {
-    case "layout":
-      return { type: patch.type, id, changes: patch.changes };
-    case "paint":
-      return { type: patch.type, id, changes: patch.changes };
-    case "content":
-      return { type: patch.type, id, changes: patch.changes };
-    case "control":
-      return { type: patch.type, id, changes: patch.changes };
-    case "semantics":
-      return { type: patch.type, id, changes: patch.changes };
-    case "interactions":
-      return { type: patch.type, id, changes: patch.changes };
-  }
+  return Object.assign({ type: patch.type, id }, patch);
 }
 
 function coalesceStatePatch(
   previous: PendingRenderPatch | undefined,
   patch: StateRenderPatch,
 ): StateRenderPatch {
-  if (!previous) return patch;
-  switch (patch.type) {
-    case "layout":
-      return previous.type === "layout"
-        ? { ...patch, changes: { ...previous.changes, ...patch.changes } }
-        : patch;
-    case "paint":
-      return previous.type === "paint"
-        ? { ...patch, changes: { ...previous.changes, ...patch.changes } }
-        : patch;
-    case "content":
-      return previous.type === "content"
-        ? { ...patch, changes: { ...previous.changes, ...patch.changes } }
-        : patch;
-    case "control":
-      return previous.type === "control"
-        ? { ...patch, changes: { ...previous.changes, ...patch.changes } }
-        : patch;
-    case "semantics":
-      return previous.type === "semantics"
-        ? { ...patch, changes: { ...previous.changes, ...patch.changes } }
-        : patch;
-    case "interactions":
-      return previous.type === "interactions"
-        ? { ...patch, changes: { ...previous.changes, ...patch.changes } }
-        : patch;
-  }
+  if (previous?.type !== patch.type) return patch;
+  return Object.assign({}, patch, { changes: { ...previous.changes, ...patch.changes } });
 }
 
 function strongerEventResponse(current: WidgetEventResponse, next: unknown): WidgetEventResponse {

@@ -126,7 +126,15 @@ class WindowRecord {
   streak = 0;
   totalMs = 0;
   slices = 0;
-  readonly byKind = new Map<WindowBudgetKind, number>();
+  readonly byKind: Record<WindowBudgetKind, number> = {
+    layout: 0,
+    text: 0,
+    paint: 0,
+    input: 0,
+    key: 0,
+    event: 0,
+    update: 0,
+  };
   constructor(frames: number) {
     this.ring = new Float64Array(frames);
     this.sliceRing = new Float64Array(frames);
@@ -259,7 +267,7 @@ export class WindowBudgetLedger {
     record.frameMs += self;
     record.totalMs += self;
     record.slices++;
-    record.byKind.set(slice.kind, (record.byKind.get(slice.kind) ?? 0) + self);
+    record.byKind[slice.kind] += self;
     if (own > record.frameSliceMs) record.frameSliceMs = own;
     if (own > record.worstSliceMs) {
       record.worstSliceMs = own;
@@ -373,8 +381,6 @@ export class WindowBudgetLedger {
       if (ms > recentWorstFrameMs) recentWorstFrameMs = ms;
       if (slice > recentWorstSliceMs) recentWorstSliceMs = slice;
     }
-    const byKind = {} as Record<WindowBudgetKind, number>;
-    for (const kind of WINDOW_BUDGET_KINDS) byKind[kind] = record.byKind.get(kind) ?? 0;
     return Object.freeze({
       recentMs: Object.freeze(recentMs),
       lastFrameMs: kept ? checkedInvariant(recentMs[kept - 1], "required recentMs[kept - 1]") : 0,
@@ -384,7 +390,7 @@ export class WindowBudgetLedger {
       worstSliceMs: record.worstSliceMs,
       worstSliceKind: record.worstSliceKind,
       overBudgetStreak: record.streak,
-      byKind: Object.freeze(byKind),
+      byKind: Object.freeze({ ...record.byKind }),
       totalMs: record.totalMs,
       slices: record.slices,
     });

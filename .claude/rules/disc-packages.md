@@ -208,7 +208,13 @@ builds read the mirror:
 
 - **Where:** `~/Library/Caches/pc/tiger-sources` for 1992, 2000 and 2006, and
   the NAS, `/Volumes/mediaz/Data/GIS/tiger-sources` (`NAS_MIRROR` in
-  `scripts/atlas/tiger/sources.ts`), for 1999, 2002, 2003 and 2005 SE. Under
+  `scripts/atlas/tiger/sources.ts`), for 1999, 2002, 2003 and 2005 SE and
+  the shapefile years (2010 and 2020 so far: 12,675 files a year — per county
+  EDGES, FEATNAMES, ADDR and FACES, per state PLACE and COUSUB, the national
+  COUNTY; 2010 is 25.49 GB, EDGES 11.61 and FACES 11.53, FEATNAMES 1.29, ADDR
+  0.60, the state and national files 0.46; 2020 is 24.27 GB, EDGES 11.31,
+  FACES 10.74, FEATNAMES 1.15, ADDR 0.56, the rest 0.51; all from UChicago,
+  each year's 10 Census oracle samples matched). Under
   either root: `<year>/<path as on the Census archive>`
   (`2006/tiger2006se/CT/TGR09007.ZIP`) plus `<year>/manifest.json` — every
   file's `path`, `bytes`, `sha256`, `source` (`uchicago`, `census` or
@@ -345,6 +351,41 @@ builds read the mirror:
     0.05° tile), `/address/<ss>.bin` (v1 shards), `/places.json.gz` and
     `/find/highways.json.gz`. It needs the pinned tippecanoe.
 
+  - **Shapefile years (2010, 2020; `scripts/atlas/tiger/shp-years.ts`)** —
+    the same `street` layout, built from TIGER/Line Shapefiles by
+    `county-shp.ts`: per county EDGES (`.shp` + `.dbf`; a road is
+    `ROADFLG = Y`), FEATNAMES, ADDR, and FACES's `.dbf` only (each side's
+    state, county, place and county subdivision), with names from the
+    per-state PLACE and COUSUB files and the national COUNTY file.
+    `meta.tiger.codes = "mtfcc"`, and `<iso>.json` counts `byMtfcc`. A year
+    builds only with a `SHP_YEARS` row (tree, prefix, field names, TNID,
+    `dpMeters`). No landmarks (no layer the build reads has them) and no
+    ferries (L4165 is not a road). Measured nationally on 2026-11-20 (from
+    the NAS mirror, M1 Pro host):
+
+    | Year | DP | ISO bytes | streets | names | address | graph + lines | Ships |
+    |---|---|---|---|---|---|---|---|
+    | 2010 | 4 m | 707,330,048 | 407.9 MB | 87.2 MB | 257.0 MB | 38.7 MB | over the CD |
+    | 2010 | 8 m | 666,173,440 | 366.7 MB | 87.2 MB | 257.0 MB | 38.7 MB | **yes** (`dpMeters: 8`) |
+    | 2020 | 4 m | 680,394,752 | 394.9 MB | 86.3 MB | 244.7 MB | 37.0 MB | **yes**, 1,179,648 bytes under |
+
+    `streets` includes `names`. DP acts on geometry only: 8 m took 41 MB off
+    2010. 2020 fits at 4 m with almost no room, so any change that grows
+    its parts must be checked against the CD gate. Before the national
+    builds, a survey read every county of both years for every condition
+    the strict reader fails on. It found four that Connecticut never
+    showed, and each is now read and counted in `counts.quirks` rather
+    than failing the build: a `.prj` with TIGER_PRJ's numbers written
+    another way (`prj-number-format`, 2 counties in 2010), road edges off
+    the microdegree grid (`off-grid-edge`, rounded: 846 in 2010, 37 in 2020),
+    blank TFIDL/TFIDR on road edges (`side-without-face`: 1,067 sides in
+    2010, 372 in 2020) and a TLID filed twice (`duplicate-tlid`, both rows
+    left out: one in 2010). 2020 also has 9 S1810 edges (Alaska, not in the
+    documented 14), listed as unknown and left out. ADDR rows on edges that
+    are not roads (`addr-off-road`) number 95,246 in 2010 and 59,681 in 2020.
+    A county pass reads the mirror in about 56–67 minutes, the street data
+    takes 22–30 more.
+
   A disc without `meta.routing` draws only. The build runs in bounded memory
   (0.5° buckets on disk, `scripts/atlas/tiger/buckets.ts`/`disc.ts`/
   `street-pass.ts`) and writes `<iso>.json` beside the ISO (size, sha256,
@@ -383,6 +424,19 @@ builds read the mirror:
   (`AddressShardBuilder`, `forEachLine` in `disc.ts`) that build was
   OOM-killed on California's 508 MB address NDJSON. Measure the cgroup's
   `anon` (`/sys/fs/cgroup/memory.stat`), not Bun's RSS, when a stage grows.
+  **Shapefile years:** the national 2010 build at 8 m (the heaviest
+  shapefile year so far) measured 2026-11-20 in the same container shape
+  (Ubuntu noble + Bun 1.4.2 + xorriso 1.5.6, `ATLAS_POOL` 6, the NAS mirror
+  bind-mounted read-only) exits 0 with the cgroup's `anon` peak at
+  **3,942 MiB**, Bun's peak RSS 3,948 MB, and no OOM kill. `memory.peak`
+  reached the 4,500 MiB limit through page cache (`max` 1,713 reclaim events),
+  which is reclaimable. The peak is the county pass at Los Angeles (06037,
+  414,344 chains; its EDGES `.dbf` is 136 MB), where the DBF and SHP are
+  read whole with five other counties in flight. That leaves about
+  560 MiB. If a later year runs out, lower `ATLAS_POOL` before anything else.
+  The container's disc matched the host build's parts except one locality
+  longitude's 17th digit (Linux and macOS libm), so its `places` part was
+  one byte smaller.
 - **Static package** (`sample`, in-repo fixtures): bump `version` + `sha256` in
   `registry.js`, upload the new versioned object, ship the registry change.
 

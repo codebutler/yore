@@ -20,6 +20,12 @@ verify-*.png
 # Installed from the root package.json; the site itself still has no build step.
 /node_modules/
 
+# Temporary executables from Bun's standalone build.
+.*.bun-build
+
+# Local compiler recovery bundles, patches, and cached build outputs.
+/.desktop-compiler-recovery/
+
 # vendor/build.sh installs into vendor/node_modules — the bundled
 # outputs (vendor/<name>/<name>.mjs) are checked in, the workspace isn't.
 # vendor/bun.lock is part of that workspace (deps are pinned in

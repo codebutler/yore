@@ -57,3 +57,5 @@ otool -L ./calc
 ```
 
 The Skia and Yoga commands build and exercise the two static interfaces. The last build embeds the assets and invokes ScriptC with Node islands disabled. Only `calc` needs to travel. To check the input path, type `7-2=` to display `5`, then click `+`, `4` and `=` to display `9`. Close the macOS window to exit.
+
+The pinned compiler has a known issue with the native command palette. Clicking the inner Calc title opens the palette and terminates the process during list construction. The browser palette works.

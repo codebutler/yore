@@ -1,3 +1,4 @@
+import { plainEqual } from "./plain-equal.ts";
 import { itemAt } from "../../std/array.ts";
 import { resolveRichFontStack } from "./rich-text-families.ts";
 import { richParagraphLayoutStyle } from "./rich-text-style.ts";
@@ -89,7 +90,7 @@ export function skiaRichParagraphPlan(
     // One run draws its lines in one colour: CSS gives each line the colour
     // of the box that drew it, so two different ones cannot be honoured.
     const lines = [text.underline, text.strike].filter((value) => value !== null);
-    if (lines.length === 2 && JSON.stringify(lines[0]) !== JSON.stringify(lines[1]))
+    if (lines.length === 2 && !plainEqual(lines[0], lines[1]))
       throw new Error("Rich underline and line-through in different colours");
     const decorationColor = itemAt(lines, 0);
     for (const color of text.backgrounds)
@@ -108,8 +109,7 @@ export function skiaRichParagraphPlan(
         foreground: run.computed.foreground,
         ...(text.underline ? { underline: true } : {}),
         ...(text.strike ? { strike: true } : {}),
-        ...(decorationColor &&
-        JSON.stringify(decorationColor) !== JSON.stringify(run.computed.foreground)
+        ...(decorationColor && !plainEqual(decorationColor, run.computed.foreground)
           ? { decorationColor }
           : {}),
         ...(text.baselineShift ? { baselineShift: text.baselineShift } : {}),

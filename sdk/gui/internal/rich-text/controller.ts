@@ -465,12 +465,14 @@ export class RichEditingController {
     this.#lifetime.abort(this.#disposedError);
     this.#preparing?.abort(this.#disposedError);
     this.#installed?.abort(this.#disposedError);
-    const work = this.#tail ?? Promise.resolve();
+    const work = this.#tail;
     const retirement = this.#worker.dispose();
-    this.#disposal = Promise.allSettled([work, retirement, ...this.#transfers]).then((results) => {
+    const pending: Promise<unknown>[] = [retirement, ...this.#transfers];
+    if (work) pending.push(work);
+    this.#disposal = Promise.allSettled(pending).then(([retired]) => {
       // Operation failures belong to their returned promises. Retirement is a
       // separate owned obligation and its exact failure must reach the caller.
-      if (results[1].status === "rejected") throw results[1].reason;
+      if (retired?.status === "rejected") throw retired.reason;
     });
     return this.#disposal;
   }

@@ -354,13 +354,43 @@ pushpins), `READ_ONLY` (a trip shared with you read-only) and `CANCELLED`
     least two installed editions.
   - In a trip shared with you read-only, or before its host has been
     reached, the Edition controls are greyed out.
-- **Overlays**: detailed terrain and US hydrography, installed with their
-  **Install** buttons.
+- **Overlays**: detailed terrain, US hydrography and History, installed with
+  their **Install** buttons. History adds the layers described under
+  **History layers**, below.
 - **Show**: switch map layers on and off. Each has a sample of its line, so
   the list is also the map's legend: Interstates, Highways, Ferries, State
   lines, Lakes & rivers, City labels (Major or All), Pushpins, Route and the
-  scale bar.
+  scale bar. With History on, a year's map also lists its six history
+  layers, and a note under them when the year is past the railroad data.
 - **Terrain opacity** for the terrain overlay.
+
+## History layers
+
+Install **History** under **Overlays** in Layers, set the edition to **By
+year**, and drag the cursor: the map shows what existed in that year. The
+layers are drawn on top of the road map, and on years before 1992, where there
+is no road map, they are the map. Each one has its own switch under **Show**.
+
+- Railroads 1830–1916 (Atack)
+- Canals, with the years each opened and closed
+- Steamboat rivers, with the years each was navigated
+- County lines in force on 1 January of the year (Newberry Atlas of Historical County Boundaries)
+- Places that no longer exist (no dates)
+- Interstates as they opened, from FHWA PR-511 (to 1990)
+
+A line is drawn in the years it was open. An Interstate that was still being
+built is dashed. Former places have no dates: they are drawn in every year,
+and **Find** lists them under Former places.
+
+**Railroads stop at 1916.** The railroad data ends in 1916, so for any later
+year Atlas keeps drawing the lines as they were in 1916.
+
+Railroads are shown as of 1916, the last year of the data.
+
+Atlas does not know which lines were closed or built after that. The other
+layers carry on by their own dates.
+
+Some Interstate segments could not be placed on the map and are left out.
 
 ## Map editions (optional)
 

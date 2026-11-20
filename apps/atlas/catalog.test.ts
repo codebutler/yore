@@ -208,3 +208,22 @@ test("address search accepts every catalog TIGER edition and nothing else", asyn
   for (const id of ["base", "atlas-data", "atlas-1993"])
     expect(await searchAddress(null, noShard, id, query)).toEqual({ kind: "needTiger" });
 });
+
+test("Help's History layers section names each layer's source and years", () => {
+  const help = readFileSync(join(import.meta.dir, "help.md"), "utf8");
+  const at = help.indexOf("## History layers");
+  expect(at).toBeGreaterThan(-1);
+  const next = help.indexOf("\n## ", at + 1);
+  const section = help.slice(at, next === -1 ? undefined : next);
+  for (const line of [
+    "Railroads 1830–1916 (Atack)",
+    "Canals, with the years each opened and closed",
+    "Steamboat rivers, with the years each was navigated",
+    "County lines in force on 1 January of the year (Newberry Atlas of Historical County Boundaries)",
+    "Places that no longer exist (no dates)",
+    "Interstates as they opened, from FHWA PR-511 (to 1990)",
+    "Some Interstate segments could not be placed on the map and are left out.",
+    "Railroads are shown as of 1916, the last year of the data.",
+  ])
+    expect(section).toContain(line);
+});

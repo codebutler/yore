@@ -238,6 +238,7 @@ test("base and Detailed cards", () => {
     unavailable: null,
     note: null,
     onMap: null,
+    overlays: null,
   });
   expect(
     editionCard({ map: "detailed", year: 1993 }, () => ({
@@ -426,4 +427,31 @@ test("a refused settle leaves the year uncommitted, so it can be settled again",
   editable = true;
   cursor.settle(2000);
   expect(commits).toEqual([{ map: "year", year: 2000 }]);
+});
+
+test("before the first edition the card says what History shows for the year", () => {
+  const history =
+    (state: DiscStatus["state"]) =>
+    (id: string): DiscStatus | null =>
+      id === "atlas-history" ? { state, bytes: 1, published: true } : missingAll();
+  expect(editionCard({ map: "year", year: 1850 }, history("current")).overlays).toBe(
+    "History shows railroads, canals, rivers, county lines and Interstates as they were in 1850.",
+  );
+  expect(editionCard({ map: "year", year: 1850 }, history("missing")).overlays).toBe(
+    "Install History in Overlays to see railroads, canals and county lines for 1850.",
+  );
+  // From the first edition on there is a road map: no line.
+  expect(editionCard({ map: "year", year: 1992 }, history("current")).overlays).toBeNull();
+  expect(editionCard({ map: "year", year: 2010 }, history("current")).overlays).toBeNull();
+  expect(editionCard({ map: "base", year: 1850 }, history("current")).overlays).toBeNull();
+});
+
+test("past the railroad data the card says railroads are shown as of 1916", () => {
+  const current = (id: string): DiscStatus | null =>
+    id === "atlas-history" ? { state: "current", bytes: 1, published: true } : missingAll();
+  const rail = "Railroads are shown as of 1916, the last year of the data.";
+  expect(editionCard({ map: "year", year: 1916 }, current).overlays).not.toContain(rail);
+  for (const year of [1917, 1930, 1985])
+    expect(editionCard({ map: "year", year }, current).overlays).toEndWith(rail);
+  expect(editionCard({ map: "year", year: 1930 }, () => missingAll()).overlays).toEndWith(rail);
 });

@@ -49,6 +49,8 @@ import {
   LAYERS_TRACK_PX,
   createYearCursor,
   editionCard,
+  RAIL_AS_OF,
+  RAIL_LAST_YEAR,
   timelineMarks,
   timelineScale,
   timelineSlots,
@@ -426,6 +428,7 @@ function buildEditionSection(ctx: AtlasContext, settled: () => void): Widget[] {
         .child(installButton),
       line(computed(() => card.get().unavailable)),
       line(computed(() => card.get().onMap)),
+      line(computed(() => card.get().overlays)),
       line(computed(() => card.get().note)),
     ]);
 
@@ -463,7 +466,7 @@ function swatch(color: Color, width: number, pattern: "solid" | "dashed" = "soli
 /** The history disc's six Show rows, in the map's own inks. They apply only
  *  while History is on in Overlays and the map is By year, and say which
  *  is missing when dimmed. */
-function historyRows(ctx: AtlasContext, historyOn: ReadSignal<boolean>): Box[] {
+function historyRows(ctx: AtlasContext, historyOn: ReadSignal<boolean>): Widget[] {
   const L = ctx.layers;
   const S = HISTORY_STROKES;
   const byYear = computed(() => ctx.mapChoice.get().map === "year");
@@ -492,6 +495,18 @@ function historyRows(ctx: AtlasContext, historyOn: ReadSignal<boolean>): Box[] {
       swatch(INKS.interstateHistory, S.interstateOpen.width),
       applies,
     ),
+    // The railroad data ends in 1916: after it the same lines keep drawing.
+    new Text(RAIL_AS_OF)
+      .size(13)
+      .foreground(foregroundColor(0.6))
+      .bindVisible(
+        computed(() => {
+          const c = ctx.mapChoice.get();
+          return (
+            historyOn.get() && c.map === "year" && (ctx.liveYear.get() ?? c.year) > RAIL_LAST_YEAR
+          );
+        }),
+      ),
   ];
 }
 

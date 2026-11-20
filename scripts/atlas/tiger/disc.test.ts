@@ -1,7 +1,6 @@
 import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -477,10 +476,9 @@ describe("the DP lever", () => {
 
   test("the default DP keeps the street store's bytes; 8 m keeps fewer points", () => {
     const def = memoryStreetDisc(2006);
-    // memoryStreetDisc(2006).streets before dpMeters existed (Task 4's base).
-    expect(createHash("sha256").update(def.streets).digest("hex")).toBe(
-      "19b9a386d6c7897220224c3913bbb89fe32f4bc709f748be59b42f426975b8f9",
-    );
+    // The graph lines' points before dpMeters existed (Task 4's base): no
+    // compression in the count, so it holds on every platform. The CT pins
+    // carry "same bytes as before" for whole discs.
     expect(points(def.lines)).toBe(6512);
     const same = memoryStreetDisc(2006, undefined, STREET_DP_METERS);
     expect(Buffer.from(same.streets).equals(Buffer.from(def.streets))).toBe(true);

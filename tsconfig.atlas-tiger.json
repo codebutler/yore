@@ -4,6 +4,6 @@
   "compilerOptions": {
     "types": ["bun"]
   },
-  "include": ["scripts/atlas/tiger/**/*.ts"],
+  "include": ["scripts/atlas/tiger/**/*.ts", "scripts/atlas/shp/**/*.ts"],
   "exclude": ["**/*.test.ts", "node_modules", "vendor"]
 }

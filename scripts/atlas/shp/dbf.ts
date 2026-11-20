@@ -1,0 +1,157 @@
+// Strict dBase III reader for the shapefile attribute tables the history disc
+// (and, in phase 3, shapefile TIGER) read. Anything it does not understand
+// fails the build with the source named: an unknown version byte, a record
+// count that disagrees with the body, a deleted record, a field type outside
+// C N F D L, or a number that is not one. Pure and headless.
+
+export type DbfType = "C" | "N" | "F" | "D" | "L";
+export interface DbfField {
+  name: string;
+  type: DbfType;
+  length: number;
+  decimals: number;
+}
+/** C → trimmed string; N/F → number, or null when blank; D → YYYYMMDD number or null; L → boolean or null. */
+export type DbfValue = string | number | boolean | null;
+export type DbfEncoding = "latin1" | "utf-8" | "windows-1252";
+export interface DbfTable {
+  readonly fields: readonly DbfField[];
+  readonly count: number;
+  row(i: number): Readonly<Record<string, DbfValue>>;
+}
+
+function must<T>(v: T | undefined): T {
+  if (v === undefined) throw new Error("dbf: internal index out of range");
+  return v;
+}
+
+const FIELD_TYPES: readonly string[] = ["C", "N", "F", "D", "L"];
+const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+
+/** The .cpg values seen in the sources; none (or Latin-1) decodes as Latin-1. */
+export function encodingFromCpg(cpg: string | null, what: string): DbfEncoding {
+  if (cpg === null) return "latin1";
+  const v = cpg.trim().toUpperCase();
+  if (v === "UTF-8" || v === "UTF8") return "utf-8";
+  if (v === "ANSI 1252" || v === "1252" || v === "CP1252" || v === "WINDOWS-1252")
+    return "windows-1252";
+  if (v === "ISO-8859-1" || v === "LATIN1") return "latin1";
+  throw new Error(`${what}: unsupported .cpg ${JSON.stringify(cpg.trim())}`);
+}
+
+export function readDbf(
+  bytes: Uint8Array,
+  opts: { encoding: DbfEncoding; what: string },
+): DbfTable {
+  const { what } = opts;
+  if (bytes.length < 33) throw new Error(`${what}: dbf truncated (${String(bytes.length)} bytes)`);
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const version = bytes[0] ?? 0;
+  if (version !== 0x03)
+    throw new Error(`${what}: dbf version byte 0x${version.toString(16)}, expected 0x03`);
+  const count = dv.getUint32(4, true);
+  const headerLength = dv.getUint16(8, true);
+  const recordLength = dv.getUint16(10, true);
+  if (headerLength > bytes.length) throw new Error(`${what}: dbf header runs past the end`);
+
+  const fields: DbfField[] = [];
+  const offsets: number[] = [];
+  let at = 32;
+  let rec = 1; // the deleted flag
+  while (at < headerLength && bytes[at] !== 0x0d) {
+    if (at + 32 > headerLength) throw new Error(`${what}: dbf field descriptor truncated`);
+    let end = at;
+    while (end < at + 11 && bytes[end] !== 0) end++;
+    const name = new TextDecoder("latin1").decode(bytes.subarray(at, end));
+    const type = String.fromCharCode(bytes[at + 11] ?? 0);
+    if (!FIELD_TYPES.includes(type)) throw new Error(`${what}: field type ${type} (${name})`);
+    const length = bytes[at + 16] ?? 0;
+    fields.push({ name, type: type as DbfType, length, decimals: bytes[at + 17] ?? 0 });
+    offsets.push(rec);
+    rec += length;
+    at += 32;
+  }
+  if (rec !== recordLength)
+    throw new Error(
+      `${what}: dbf fields total ${String(rec)} bytes, record length says ${String(recordLength)}`,
+    );
+
+  let body = bytes.length - headerLength;
+  if (body > 0 && bytes[bytes.length - 1] === 0x1a) body--;
+  if (count * recordLength !== body)
+    throw new Error(
+      `${what}: dbf record count ${String(count)} × ${String(recordLength)} ≠ body length ${String(body)}`,
+    );
+
+  const decoder = new TextDecoder(opts.encoding, { fatal: opts.encoding === "utf-8" });
+  const raw = (i: number, f: number): string => {
+    const start = headerLength + i * recordLength + must(offsets[f]);
+    return decoder.decode(bytes.subarray(start, start + must(fields[f]).length));
+  };
+  const value = (i: number, f: number): DbfValue => {
+    const field = must(fields[f]);
+    const text = raw(i, f);
+    const t = text.trim();
+    switch (field.type) {
+      case "C":
+        return text.replaceAll("\u0000", "").trim();
+      case "N":
+      case "F": {
+        if (t === "") return null;
+        if (!NUMBER.test(t))
+          throw new Error(
+            `${what}: record ${String(i)} field ${field.name} not numeric (${JSON.stringify(t)})`,
+          );
+        return Number(t);
+      }
+      case "D": {
+        if (t === "" || /^0+$/.test(t)) return null;
+        if (!/^\d{8}$/.test(t))
+          throw new Error(
+            `${what}: record ${String(i)} field ${field.name} not a date (${JSON.stringify(t)})`,
+          );
+        return Number(t);
+      }
+      case "L": {
+        if (t === "" || t === "?") return null;
+        if ("TtYy".includes(t)) return true;
+        if ("FfNn".includes(t)) return false;
+        throw new Error(
+          `${what}: record ${String(i)} field ${field.name} not logical (${JSON.stringify(t)})`,
+        );
+      }
+    }
+  };
+
+  // Eager checks: a deleted record, or a number that is not one, stops the
+  // build here rather than at whichever row a caller happens to read.
+  for (let i = 0; i < count; i++) {
+    if (bytes[headerLength + i * recordLength] === 0x2a)
+      throw new Error(`${what}: deleted record ${String(i)}`);
+    if (bytes[headerLength + i * recordLength] !== 0x20)
+      throw new Error(
+        `${what}: record ${String(i)} has flag byte 0x${(bytes[headerLength + i * recordLength] ?? 0).toString(16)}`,
+      );
+  }
+  const checked = fields
+    .map((f, k) => (f.type === "N" || f.type === "F" ? k : -1))
+    .filter((k) => k >= 0);
+  for (let i = 0; i < count; i++) for (const k of checked) value(i, k);
+
+  return {
+    fields,
+    count,
+    row(i: number) {
+      if (!Number.isInteger(i) || i < 0 || i >= count)
+        throw new Error(`${what}: record ${String(i)} out of range (${String(count)})`);
+      const out: Record<string, DbfValue> = {};
+      for (let f = 0; f < fields.length; f++) out[must(fields[f]).name] = value(i, f);
+      return out;
+    },
+  };
+}
+
+export function assertFields(t: DbfTable, need: readonly string[], what: string): void {
+  const have = new Set(t.fields.map((f) => f.name));
+  for (const n of need) if (!have.has(n)) throw new Error(`${what}: missing field ${n}`);
+}

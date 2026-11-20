@@ -782,21 +782,22 @@ Environment as above: agent-browser, DOM renderer, headless Chromium, dpr 1, Atl
 - **Railroads.** Three changes, each measured:
   1. *At build* (`scripts/atlas/history/chain.ts`): Atack pieces are joined where exactly two pieces (of any year) end at one point and both have the same years, within one 1° cell. National railroads: 84,609 pieces → 35,860 lines; level-0 points 187,597 → 97,604. Disc 17,825,792 bytes, sha256 `cae9d7db8e8dc87e9613c11f7ee5c6a6db286376f83776699c0460e476eee353`. CT fixture 589,824 bytes, sha256 `0040e5511e3d341a203cbe35b26998a84660ec7b2258eaeebca546f2ea5dab32` (rail 376 → 231 lines, canal 154 → 139).
   2. *In the worker, per (cell, zoom)* (`joinLines`): lines that meet end to end with the same years are drawn as one, junctions included. It runs after simplifying, so no point moves.
-  3. *In the worker, railroads only* (`dropSubPixel`): a railroad line that fits inside one pixel at the zoom is left out. National z4: 7,142 of 15,536 railroad lines.
+  3. *In the worker, railroads only* (`dropSubPixel`): a railroad line that fits inside 1/√2 of a pixel at the zoom is left out (the view's zoom is rounded, so that is under one pixel on screen). National z4: 6,025 of 15,536 railroad lines. At the top of a zoom's scale range (z4.45 and z6.45, the West in 1900), 563 and 266 of 835,380 map pixels differ with and without it.
 
-  National z4 lines in view: 99,647 → 11,609. Screenshots against the Task 12 revision at z4 1850/1900, NE z6 1880 and CT z9 1870 show the same network.
+  National z4 lines in view (the bench box): 99,647 → 16,979. Screenshots against the Task 12 revision at z4 1850/1900, NE z6 1880 and CT z9 1870 show the same network.
 
   | View | Disc / worker | Main p95 | Paint p95 | Latency p95 |
   |---|---|---|---|---|
   | National z4 | before | 18.7 ms | 40.8 ms | 123 ms |
   | National z4 | chained | 8.1 | 24.6 | 66 |
-  | National z4 | + joinLines | 4.8 | 22.1 | 52 |
-  | National z4 | + dropSubPixel | 3.7 | 19.0 | 40 |
+  | National z4 | + joinLines | 4.5–4.6 | 23.1–23.5 | 53–54 |
+  | National z4 | + dropSubPixel (1/√2 px) | 3.5–3.8 | 17.8–19.2 | 37–40 |
   | National z4 | Railroads off (floor) | 2.1 | 11.1 | 15 |
   | NE z6 | before | 19.9 | 38.5 | 116 |
   | NE z6 | chained | 11.3 | 30.0 | 81 |
-  | NE z6 | + joinLines + dropSubPixel | 6.4 | 25.3 | 62 |
+  | NE z6 | + joinLines | 6.9–7.0 | 27.1–29.7 | 68–74 |
+  | NE z6 | + dropSubPixel (1/√2 px) | 6.5–6.7 | 24.5–24.7 | 55–60 |
   | NE z6 | Railroads off (floor) | 3.8 | 14.8 | 29 |
 
-  NE z6's page-side rebuild is under 16 ms. National paint is 19 ms p95, still over 16 ms; the floor with Railroads off is 11 ms.
+  Ranges are three 10 s runs in one session; single rows are one run (the same disc gave 45.6 ms paint in Task 12 and 40.8 ms here, so a single run is about ±5 ms). NE z6's page-side rebuild is under 16 ms. National paint is 18–19 ms p95, still over 16 ms. A national z4 paint is about 6–10 ms of base map (`rings`) and 11–25 ms of lines; the floor with Railroads off is 11 ms, so history has about 5 ms left within 16 ms. More line reduction gains little (1 px simplification: −5% points); the next lever is in the painter, which rebuilds every path on each year change.
 - **Find.** The route worker keeps the former places and answers each query (`searchFormer`, the first 50 hits and the count, in a latest-wins lane); the index answer no longer carries them. With History on: index answer 18,862,189 → 450,279 JSON characters, 101–127 ms (a long task each) → 2 ms, no long task. A keystroke, Chrome, median of 5: before, the page's search took "l" 67, "li" 572, "lit" 867, "literary" 22, "mill" 119 ms. After, worker round trip "l" 6, "li" 21, "lit" 22, "literary" 26, "mill" 18 ms, then 0.3–0.9 ms on the page, with no long task. Rows, marks and counts match ranking every place (tested).

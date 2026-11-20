@@ -1078,6 +1078,13 @@ describe("slots", () => {
       width: 112,
       height: 88,
     });
+    // A resize starts from the measured size, not the stored one: dragging
+    // the bottom handle (surface y 16 + 88 = 104) up by 10.
+    s.selection.set(["f"]);
+    s.pointer("down", 150, 104);
+    s.pointer("move", 150, 94);
+    s.pointer("up", 150, 94);
+    expect(s.changes.at(-1)).toMatchObject({ type: "resize", id: "f", width: 112, height: 78 });
     // Made Fixed again, it lets go of the far edge.
     s.items.set(s.items.get().map((i) => (i.id === "f" ? { ...i, sizing: undefined } : i)));
     await Promise.resolve();

@@ -62,7 +62,7 @@
 //                    tolerance, meters (default: the year row's `dpMeters`
 //                    for a shapefile year, STREET_DP_METERS for a record
 //                    year); recorded as `levers` in `<iso>.json`
-//   --allow-oversize keep a street disc over the 650 MiB CD (681,574,400
+//   --allow-oversize keep a disc over the 650 MiB CD (681,574,400
 //                    bytes). Without it such a build writes `<iso>.json`,
 //                    removes the ISO and exits 1. For measurement only: a
 //                    disc built with it is never published
@@ -837,9 +837,9 @@ async function main() {
     `[${String(year)}] WROTE ${out} ${mb(bytes)} sha256 ${sha256}; peak rss ${String(record.peakRssMb)} MB`,
   );
   writingOut = false; // finished: the disc stands whatever happens next
-  // The CD gate (street discs): over 650 MiB, the record stays for the
+  // The CD gate, every format: over 650 MiB, the record stays for the
   // measurement and the ISO goes, unless --allow-oversize keeps it.
-  const cd = street ? cdVerdict(bytes, allowOversize) : { ok: true, line: null };
+  const cd = cdVerdict(bytes, allowOversize);
   if (cd.line !== null && cd.ok)
     logp(`${basename(out)} ${cd.line} (kept by --allow-oversize: never publish it)`);
   if (!cd.ok) {

@@ -6,8 +6,12 @@
 // Rows marked `unavailable` are kept so the table stays the plan's source
 // list, but the fetcher refuses them by name: their host's robots.txt
 // disallows automated access (data.nber.org: `User-agent: * Disallow: /`,
-// checked 2026-11-20), and no host that permits it carries the same files.
-// The project does not evade a site's bot policy with another User-Agent.
+// checked 2026-11-20). No permitted host was found: web searches turned up
+// no FHWA, data.gov or university copy, and openICPSR needs a login. The
+// Wayback Machine holds byte-matching captures (2025-05-01); whether an
+// archive copy of a bot-disallowed site may be used is the owner's ruling,
+// so they are not fetched. The project does not evade a site's bot policy
+// with another User-Agent.
 
 import { inflateRawSync } from "node:zlib";
 
@@ -41,7 +45,7 @@ const NEWBERRY = "https://digital.newberry.org/ahcb/downloads/gis";
 const GNIS = "https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames";
 const NBER = "https://data.nber.org/transportation/HighwayData/data";
 const NBER_REFUSED =
-  "data.nber.org's robots.txt disallows all automated access (User-agent: * Disallow: /), and no host that permits it carries these files";
+  "data.nber.org's robots.txt disallows all automated access (User-agent: * Disallow: /), and no host that permits it was found";
 
 export const HISTORY_SOURCES: readonly HistorySourceSpec[] = [
   { id: "atack-rail", url: `${VU}/2024/09/RR1826-1911Modified103123.zip`, bytes: 16_333_253 },

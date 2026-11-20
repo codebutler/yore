@@ -25,7 +25,9 @@ every clip back and compares it with its source rows.
 **Not here:** `pr511.csv` and `routelog.csv`. Their only known source,
 `data.nber.org/transportation/HighwayData/`, has a robots.txt of
 `User-agent: * / Disallow: /`. The project does not fetch from a host that
-disallows automated access, and no permitted host carries the files.
+disallows automated access, and no permitted host was found. The Wayback
+Machine holds byte-matching captures from 2025-05-01, but they are not used
+until the owner rules on archive copies.
 
 ## Licences and credit
 

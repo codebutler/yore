@@ -12,6 +12,55 @@
 
 **Base.** This branch (`atlas-shp-years`) is cut from **`origin/atlas-history` at 274f37f3c**, because PR #2450 (the history disc, which adds `scripts/atlas/shp/`) had not merged when this plan was written. `origin/atlas-history` already contains `main` through #2448, the memory-bounded graph build. Rebase onto `origin/main` once #2450 merges, before Task 1's first commit if that is possible.
 
+## Global Constraints
+
+- **Every year fits a 650 MiB CD [O]:** the ISO must be ≤ **681,574,400** bytes. The build exits 1 above it unless `--allow-oversize` is given, and that flag is for measurement only. A disc built with that flag is never published.
+- **No logins [O].** Skip anything that is not easily downloadable [O]. **Respect each site's robots.txt and use a generic User-Agent [O]**: the existing `USER_AGENT` (`uchicago.ts`) for UChicago, and the existing Census `CURL` arguments.
+- **Nothing is published without the owner's go-ahead, edition by edition [O].** The first publish subset is 2010 and 2020 (with 2000 and the fixed-width years from earlier phases).
+- **Existing discs must not change.** After every change to a shared module, the statewide CT 1992, 2000 and 2006 street builds reproduce `test-fixtures/tiger/pins/atlas-{1992,2000,2006}-ct-street.json` (`compare-pin` prints `identical`), and the pmtiles pins and `test-fixtures/atlas-1992-ct.iso` still reproduce.
+- **No change to `scripts/lib/iso-builder.ts`** (spec, "iso-builder auto-publish").
+- **Strict readers.** A malformed record, an unknown MTFCC on a road edge, a `.prj` other than the exact NAD83 GEOGCS above, a deleted DBF record, a shape type other than PolyLine in EDGES, a multipart road edge, or a coordinate off the microdegree grid fails the build, naming the file and record. A national build lists every unknown MTFCC once at the end, as `unknownCfcc` does today.
+- **Per-year differences are table rows** (`SHP_YEARS`), never `if (year === …)`. A year with no row does not build: lookup throws.
+- **Paths only from listings**, never constructed. UChicago is read first, at no more than 4 requests in parallel. Census is the sampled sha256 oracle: 10 files per year, sequential, with backoff. 2025 is Census-only and sequential.
+- **Mirror** for these years: `/Volumes/mediaz/Data/GIS/tiger-sources` (`NAS_MIRROR`), passed as `--mirror`. An unmounted volume is refused before anything is written.
+- **Do not probe `/Volumes` or run `find /` in an agent shell**: both hung while this plan was being written. Use the mirror tool's own mount check.
+- **Datum:** NAD83 on file and on the disc, with no shift. A shapefile year's `datumFor` is NAD83.
+- **Environment.** Run targeted tests only (`bun test <paths>`). Before each commit run `bun run lint` and `bun run format:check`, and run `bun run typecheck` before each task's last commit. Stage files by explicit path. End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Use at most one agent-browser session and close it afterwards. Open URLs with `?user=X&saver=0&welcome=0`. Do not commit `blog/feed.xml` or `apps/help/sdk-index.json`. Builds and dev servers may need an unsandboxed shell.
+
+### Rulings (spec conflicts this plan settles)
+
+1. **Node identity stays the coordinate.** The shared model joins chains by microdegree endpoint. TNID is 1:1 with that endpoint in both measured years, so TNID becomes an assertion: a county where one TNID has two endpoints, or one endpoint has two TNIDs, counts each case in `quirks["tnid-coordinate"]` and does not fail. A year without TNID (2007 FE) skips the check. This replaces the spec's "the build uses TNID".
+2. **The code system is per build, not per chain.** `TigerChain.cfcc` keeps its name and holds the code: a CFCC (`A41`) or an MTFCC (`S1400`). A disc never mixes the two. `codeClass(code, route)` dispatches on the code's shape: `^S\d{4}$` is MTFCC, anything else is CFCC. `mergeDuplicate` uses it. `meta.tiger.codes = "mtfcc"` is written **only** on shapefile discs; absent means CFCC, so RT discs keep their sha256. `<iso>.json` writes the code counts as `byMtfcc` on shapefile discs and `byCfcc` on RT discs. Renaming the field in every module would be churn with no change in behaviour.
+3. **The MTFCC class table is the spec's, with three corrections:**
+   - S1640 maps to class `A6`. There is no `A64` class; A64 is a CFCC code whose class is A6.
+   - S1750 ("Internal Census Bureau use") is drawn-only.
+   - S1720, S1730, S1820 and S1830 are drawn-only.
+   - Full table: S1100 → A1; S1200 → A2 when the route kind is I or US, else A3; S1400 → A4; S1630 → `ramp`; S1640 → A6; S1500, S1710, S1720, S1730, S1740, S1750, S1780, S1820, S1830 → null (drawn, not routed). S1740 stays drawn per decision 7.
+4. **What counts as a road edge.** An edge is a road when `ROADFLG = Y`. Its code is the edge's MTFCC when that is `S1…`; otherwise the primary FEATNAMES row's MTFCC when that is `S1…`; otherwise it is counted in `quirks["road-without-s-code"]` and left out. In Middlesex the first case covers every road edge.
+5. **No ferries on shapefile editions.** The ferry crossing is `L4165`, not a road (`ROADFLG = N`), and is not read. Help says so.
+6. **Field names differ by year,** so `SHP_YEARS` carries a field map per year. `DIVROAD` and `DECKEDROAD` are not read, so their absence (DIVROAD is gone in 2020) never fails a build. The required fields are exactly those `county-shp.ts` reads.
+7. **County names come from the national COUNTY layer** (`tl_<y>_us_county*`, `NAME`), and place and cousub names from the per-state layers (`NAME`, which has no legal suffix). **Shapefile discs carry no landmarks** in this phase: the spec's layers have no landmark source, and POINTLM is Point-typed, which `shp.ts` does not read. Find still lists towns, counties and ZIPs.
+8. **Side geography comes from FACES.** A side whose `TFID` is not in this county's FACES belongs to the neighbouring county: its state, place and cousub stay blank, and `mergeDuplicate` fills them from that county's copy, as it already does for RT boundary chains. The order of ADDR ranges is all L rows, then all R rows, each in file order.
+9. **Missing layer files.** EDGES and FACES are required for every county the EDGES listing names. A county absent from the FEATNAMES or ADDR listing has zero names or ranges, and the build logs `(0 records)`. A listed file that cannot be fetched or read fails the build.
+10. **The tree shape is code; the year values are data.** Task 2 writes both tree readers: nested (2007–2009) and flat (2010–2024, including 2010's `2010/` subdirectory). Task 9 then adds years as rows only. 2025 uses the existing `--source census` path.
+11. **One size lever, in a fixed order; then stop and report.** `dpMeters` defaults to the shared `STREET_DP_METERS` (4), so the pins hold.
+    - A year over the cap at 4 m is rebuilt at 8 m. The measured point reduction for 2010 is 0.84×.
+    - A year still over at 8 m is not shipped. Its measured part sizes go to the owner. The owner's options are leaving S1740 out of drawing (reverses decision 7), address-alternate references (a format change) or a 700 MB CD-R.
+    - The chosen `dpMeters` is a `SHP_YEARS` row value, recorded in `<iso>.json` as `levers`.
+12. **The fixture clip is the town of Haddam** (COUSUB 35230), the same in every year. In 2022 and later it lies in county 09130. The clip holds 1,805 edges in 2010 and 1,606 in 2020. It contains CT 9 (S1100) with its ramps, so limited access is in the fixture.
+13. **Encoding comes from each file's `.cpg`.** No `.cpg` means Latin-1 (2010 has none); `UTF-8` means UTF-8 (2020). This is `encodingFromCpg`, unchanged. The spec's "character data in Latin-1" holds only for the early years.
+14. **Two PRs.** PR A is Tasks 1–8 (2010 and 2020). PR B is Tasks 9–10 (the other 17 years and the workflow). Each carries its own blog post. Catalog rows for unpublished discs read "Not published yet" (the phase 0–1 ruling 10), so either PR can merge before publishing.
+
+## Review Focus
+
+1. **Text encoding by year.** 2010 has no `.cpg` (Latin-1) and 2020 is UTF-8. A name with a non-ASCII letter (Puerto Rico is out of scope, but New Mexico's and Louisiana's names are not) must read the same as the source in both. Test in Task 5: a hand-built DBF with "Peñasco" in each encoding.
+2. **Listings at the 1,000-entry cap.** A flat layer directory lists about 3,234 files, over the UChicago API's cap. Listing must use per-state prefixes (`EDGES/tl_2010_48`; Texas has 254). A listing that returns exactly 1,000 entries must throw, never be truncated silently. Test in Task 2.
+3. **Malformed geometry.** A road edge with two parts, a coordinate off the microdegree grid, or a record whose `.shp` and `.dbf` counts disagree fails with the file and record named. Tests in Task 5.
+4. **The largest counties in memory.** The DBF and SHP are read whole. Los Angeles (06037) or Cook (17031) EDGES and FACES, with `ATLAS_POOL` counties in flight, must stay inside the 4,500 MiB container. Measured in Task 8; the build's `[atlas-mem]` worst-county line names the county.
+5. **An unknown or undocumented code nationally.** An S code outside the 14 (such as S1810 or S2000), or a `ROADFLG = Y` edge with a non-S code and no S-coded primary name, must be listed once at the end of a national build, never dropped silently. Tests in Tasks 1 and 5; the national survey in Task 8 reports them.
+
+---
+
 ## Measurements taken for this plan (2026-11-20)
 
 These were taken from the network and from files downloaded into `$TMPDIR`. Nothing is committed.
@@ -64,6 +113,7 @@ These were taken from the network and from files downloaded into `$TMPDIR`. Noth
 | **Total** | **18,342** | **16,466** |
 
 More measured facts from the same county:
+- ADDR TLIDs: 0 of 20,131 (2010) and 0 of 17,045 (2020) are missing from EDGES or sit on a `ROADFLG ≠ Y` edge.
 - FEATNAMES `PAFLAG`: 2010 has P 20,579 and A 3,305; 2020 has P 18,586 and A 3,303. In 2020, 3,942 P rows have a blank `NAME`: every unnamed edge has one. A blank P row means "no name".
 - ADDR `FROMTYP`/`TOTYP` = `I`: 2010 has 4,892/5,197 of 20,131 rows; 2020 has 3,831/4,115 of 17,045. `FROMHN` is not always digits: TLID 113904524 has `GA00`–`GA98`.
 - **Coordinates are exact microdegrees**: 0 of 519,724 (2010) and 0 of 466,828 (2020) coordinate values are off the 1e-6 grid. **TNID and microdegree endpoint are 1:1**: in both years, no TNID has two coordinates and no coordinate has two TNIDs (18,703 and 15,822 nodes).
@@ -73,9 +123,11 @@ More measured facts from the same county:
   - address ranges: 2010 1.07×, 2020 0.90×.
 - **Names.** The FEATNAMES → `Feature` mapping in Task 5 gives the same `displayName` as 2006's RT primary for 9,331 of 9,857 shared TLIDs (2010) and 7,810 of 8,276 (2020). The route agrees for 185/186 (2010) and 133/142 (2020). The 2020 misses are real data changes: CT 17 ramps that are unnamed in 2020, and TLID 113905307 renamed Meriden Rd.
 
-**Size forecast** (not a measurement). The CT 2006 street pin's parts split roughly 41% geometry, 40% address, 13% names and 6% graph and lines. Scaling each part by the ratios above, and starting from the owner's 2006 national street disc of 611 MB:
-- 2010 comes to about 720 MB at DP 4 m and about 670 MB at DP 8 m;
-- 2020 comes to about 640 MB at DP 4 m.
+**Size forecast** (not a measurement). The CT 2006 street pin's parts (`streetsNames` is inside `streets`) split roughly 32% geometry, 45% address, 15% names and 7% graph and lines. Scaling each part by the ratios above, and starting from the owner's 2006 national street disc of 611 MB:
+- 2010 comes to about 710 MB at DP 4 m and about 670 MB at DP 8 m;
+- 2020 comes to about 630 MB at DP 4 m.
+
+The one lever (DP) acts on about a third of the disc, so 2010 at 8 m has little margin.
 
 The cap is 650 MiB = **681,574,400 bytes**. **2010 is expected to be over at the default**, so Task 8's lever ladder is the expected path, not a contingency.
 
@@ -90,54 +142,6 @@ The cap is 650 MiB = **681,574,400 bytes**. **2010 is expected to be over at the
 - 2020 defines S1100 as "limited-access highways that connect to other roads only at interchanges and not at at-grade intersections"; 2010 says "generally".
 - Both say an imputed range end has its FROMTYP/TOTYP "set to imputed value", and the 2020 doc gives that value as `"I"`.
 - The ferry crossing is `L4165`, a Miscellaneous linear feature and not a road. Middlesex has none in either year.
-
-## Global Constraints
-
-- **Every year fits a 650 MiB CD [O]:** the ISO must be ≤ **681,574,400** bytes. The build exits 1 above it unless `--allow-oversize` is given, and that flag is for measurement only. A disc built with that flag is never published.
-- **No logins [O].** Skip anything that is not easily downloadable [O]. **Respect each site's robots.txt and use a generic User-Agent [O]**: the existing `USER_AGENT` (`uchicago.ts`) for UChicago, and the existing Census `CURL` arguments.
-- **Nothing is published without the owner's go-ahead, edition by edition [O].** The first publish subset is 2010 and 2020 (with 2000 and the fixed-width years from earlier phases).
-- **Existing discs must not change.** After every change to a shared module, the statewide CT 1992, 2000 and 2006 street builds reproduce `test-fixtures/tiger/pins/atlas-{1992,2000,2006}-ct-street.json` (`compare-pin` prints `identical`), and the pmtiles pins and `test-fixtures/atlas-1992-ct.iso` still reproduce.
-- **No change to `scripts/lib/iso-builder.ts`** (spec, "iso-builder auto-publish").
-- **Strict readers.** A malformed record, an unknown MTFCC on a road edge, a `.prj` other than the exact NAD83 GEOGCS above, a deleted DBF record, a shape type other than PolyLine in EDGES, a multipart road edge, or a coordinate off the microdegree grid fails the build, naming the file and record. A national build lists every unknown MTFCC once at the end, as `unknownCfcc` does today.
-- **Per-year differences are table rows** (`SHP_YEARS`), never `if (year === …)`. A year with no row does not build: lookup throws.
-- **Paths only from listings**, never constructed. UChicago is read first, at no more than 4 requests in parallel. Census is the sampled sha256 oracle: 10 files per year, sequential, with backoff. 2025 is Census-only and sequential.
-- **Mirror** for these years: `/Volumes/mediaz/Data/GIS/tiger-sources` (`NAS_MIRROR`), passed as `--mirror`. An unmounted volume is refused before anything is written.
-- **Do not probe `/Volumes` or run `find /` in an agent shell**: both hung while this plan was being written. Use the mirror tool's own mount check.
-- **Datum:** NAD83 on file and on the disc, with no shift. A shapefile year's `datumFor` is NAD83.
-- **Environment.** Run targeted tests only (`bun test <paths>`). Before each commit run `bun run lint` and `bun run format:check`, and run `bun run typecheck` before each task's last commit. Stage files by explicit path. End commit messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Use at most one agent-browser session and close it afterwards. Open URLs with `?user=X&saver=0&welcome=0`. Do not commit `blog/feed.xml` or `apps/help/sdk-index.json`. Builds and dev servers may need an unsandboxed shell.
-
-### Rulings (spec conflicts this plan settles)
-
-1. **Node identity stays the coordinate.** The shared model joins chains by microdegree endpoint. TNID is 1:1 with that endpoint in both measured years, so TNID becomes an assertion: a county where one TNID has two endpoints, or one endpoint has two TNIDs, counts each case in `quirks["tnid-coordinate"]` and does not fail. A year without TNID (2007 FE) skips the check. This replaces the spec's "the build uses TNID".
-2. **The code system is per build, not per chain.** `TigerChain.cfcc` keeps its name and holds the code: a CFCC (`A41`) or an MTFCC (`S1400`). A disc never mixes the two. `codeClass(code, route)` dispatches on the code's shape: `^S\d{4}$` is MTFCC, anything else is CFCC. `mergeDuplicate` uses it. `meta.tiger.codes = "mtfcc"` is written **only** on shapefile discs; absent means CFCC, so RT discs keep their sha256. `<iso>.json` writes the code counts as `byMtfcc` on shapefile discs and `byCfcc` on RT discs. Renaming the field in every module would be churn with no change in behaviour.
-3. **The MTFCC class table is the spec's, with three corrections:**
-   - S1640 maps to class `A6`. There is no `A64` class; A64 is a CFCC code whose class is A6.
-   - S1750 ("Internal Census Bureau use") is drawn-only.
-   - S1720, S1730, S1820 and S1830 are drawn-only.
-   - Full table: S1100 → A1; S1200 → A2 when the route kind is I or US, else A3; S1400 → A4; S1630 → `ramp`; S1640 → A6; S1500, S1710, S1720, S1730, S1740, S1750, S1780, S1820, S1830 → null (drawn, not routed). S1740 stays drawn per decision 7.
-4. **What counts as a road edge.** An edge is a road when `ROADFLG = Y`. Its code is the edge's MTFCC when that is `S1…`; otherwise the primary FEATNAMES row's MTFCC when that is `S1…`; otherwise it is counted in `quirks["road-without-s-code"]` and left out. In Middlesex the first case covers every road edge.
-5. **No ferries on shapefile editions.** The ferry crossing is `L4165`, not a road (`ROADFLG = N`), and is not read. Help says so.
-6. **Field names differ by year,** so `SHP_YEARS` carries a field map per year. `DIVROAD` and `DECKEDROAD` are not read, so their absence (DIVROAD is gone in 2020) never fails a build. The required fields are exactly those `county-shp.ts` reads.
-7. **County names come from the national COUNTY layer** (`tl_<y>_us_county*`, `NAME`), and place and cousub names from the per-state layers (`NAME`, which has no legal suffix). **Shapefile discs carry no landmarks** in this phase: the spec's layers have no landmark source, and POINTLM is Point-typed, which `shp.ts` does not read. Find still lists towns, counties and ZIPs.
-8. **Side geography comes from FACES.** A side whose `TFID` is not in this county's FACES belongs to the neighbouring county: its state, place and cousub stay blank, and `mergeDuplicate` fills them from that county's copy, as it already does for RT boundary chains. The order of ADDR ranges is all L rows, then all R rows, each in file order.
-9. **Missing layer files.** EDGES and FACES are required for every county the EDGES listing names. A county absent from the FEATNAMES or ADDR listing has zero names or ranges, and the build logs `(0 records)`. A listed file that cannot be fetched or read fails the build.
-10. **The tree shape is code; the year values are data.** Task 2 writes both tree readers: nested (2007–2009) and flat (2010–2024, including 2010's `2010/` subdirectory). Task 9 then adds years as rows only. 2025 uses the existing `--source census` path.
-11. **One size lever, in a fixed order; then stop and report.** `dpMeters` defaults to the shared `STREET_DP_METERS` (4), so the pins hold.
-    - A year over the cap at 4 m is rebuilt at 8 m. The measured point reduction for 2010 is 0.84×.
-    - A year still over at 8 m is not shipped. Its measured part sizes go to the owner. The owner's options are leaving S1740 out of drawing (reverses decision 7), address-alternate references (a format change) or a 700 MB CD-R.
-    - The chosen `dpMeters` is a `SHP_YEARS` row value, recorded in `<iso>.json` as `levers`.
-12. **The fixture clip is the town of Haddam** (COUSUB 35230), the same in every year. In 2022 and later it lies in county 09130. The clip holds 1,805 edges in 2010 and 1,606 in 2020. It contains CT 9 (S1100) with its ramps, so limited access is in the fixture.
-13. **Two PRs.** PR A is Tasks 1–8 (2010 and 2020). PR B is Tasks 9–10 (the other 17 years and the workflow). Each carries its own blog post. Catalog rows for unpublished discs read "Not published yet" (the phase 0–1 ruling 10), so either PR can merge before publishing.
-
-## Review Focus
-
-1. **Text encoding by year.** 2010 has no `.cpg` (Latin-1) and 2020 is UTF-8. A name with a non-ASCII letter (Puerto Rico is out of scope, but New Mexico's and Louisiana's names are not) must read the same as the source in both. Test in Task 5: a hand-built DBF with "Peñasco" in each encoding.
-2. **Listings at the 1,000-entry cap.** A flat layer directory lists about 3,234 files, over the UChicago API's cap. Listing must use per-state prefixes (`EDGES/tl_2010_48`; Texas has 254). A listing that returns exactly 1,000 entries must throw, never be truncated silently. Test in Task 2.
-3. **Malformed geometry.** A road edge with two parts, a coordinate off the microdegree grid, or a record whose `.shp` and `.dbf` counts disagree fails with the file and record named. Tests in Task 5.
-4. **The largest counties in memory.** The DBF and SHP are read whole. Los Angeles (06037) or Cook (17031) EDGES and FACES, with `ATLAS_POOL` counties in flight, must stay inside the 4,500 MiB container. Measured in Task 8; the build's `[atlas-mem]` worst-county line names the county.
-5. **An unknown or undocumented code nationally.** An S code outside the 14 (such as S1810 or S2000), or a `ROADFLG = Y` edge with a non-S code and no S-coded primary name, must be listed once at the end of a national build, never dropped silently. Tests in Tasks 1 and 5; the national survey in Task 8 reports them.
-
----
 
 ## File map
 
@@ -282,7 +286,8 @@ The cap is 650 MiB = **681,574,400 bytes**. **2010 is expected to be over at the
     - 2010: AK −02201, −02232, −02280; +02105, +02230 (2007); +02195, +02198, +02275 (2008).
     - 2020: those, plus VA −51515 (2013); SD −46113 +46102 (2015); AK −02270 +02158 (2015); AK −02261 +02063 +02066 (2019).
 
-    Verify each against the listing. A listing that disagrees fails the guard. Fix the row, never the guard.
+    These were checked against the 2010 and 2020 EDGES listings while writing this plan (AK, 46113/46102, 51515 present or absent as listed; 91 non-state files in each). A listing that disagrees fails the guard. Fix the row, never the guard.
+  - `RELEASE_ROOT` and `COUNTY_CHANGES` become `Partial<Record<SourceYear, …>>` with a throwing lookup (`releaseRoot(y)`, `countyChanges(y)`), because PR A has rows for 2010 and 2020 only. The RT years' values are unchanged.
   - `mirror.mjs --year 2010|2020` lists through `shpListPrefixes` and fetches all four layers per county, plus the state and national name files. The manifest uses the same layout and keys. A present-but-unlisted file is accepted once `unzip -l` shows its `.dbf`.
   - The mirror's oracle reads 10 sampled files from Census, one at a time.
 - [ ] **Step 5: Run** the tests. Expected: PASS.
@@ -424,7 +429,7 @@ The cap is 650 MiB = **681,574,400 bytes**. **2010 is expected to be over at the
     - a `.prj` that differs from `TIGER_PRJ` by one character;
     - a two-part road edge;
     - a coordinate of `-72.5725425`;
-    - an ADDR row whose TLID is not a road edge;
+    - an ADDR row whose TLID is not in EDGES (0 in Middlesex both years) throws; one on an edge that is not read as a road (a `road-without-s-code` edge, or `ROADFLG ≠ Y`) is counted in `quirks["addr-off-road"]` and dropped with that edge;
     - `FROMTYP = "X"`;
     - a FACES file missing `PLACEFP10` (2010 spec);
     - an `S1810` road edge throws `UnknownMtfccError` without `unknownCfcc`, and with it is counted and left out;
@@ -532,14 +537,14 @@ The cap is 650 MiB = **681,574,400 bytes**. **2010 is expected to be over at the
   - Expected: exit 0, and a manifest total within 2% of the table at the top, less territories.
   - Any `STOP` halts that year until a human looks.
   - Record each year's real total bytes per layer.
-- [ ] **Step 2: Survey before building.** Run a report-only script under `$TMPDIR` (not committed) over every county's EDGES DBF in the mirror. It counts road-edge MTFCCs and `road-without-s-code` cases nationally, and finds the five largest EDGES and FACES DBFs.
-  - Expected: no code outside the 14 (Review Focus 5). Any new code goes to the owner with its counties before building.
+- [ ] **Step 2: Survey before building.** Run a report-only script under `$TMPDIR` (not committed) over every county in the mirror. It counts, nationally and by county, every condition the strict reader would fail or count: road-edge MTFCCs outside the 14, `road-without-s-code`, multipart road edges, off-grid coordinates, ADDR TLIDs not in EDGES, `FROMTYP`/`TOTYP` values other than `""`/`I`, `.prj` texts other than `TIGER_PRJ`, `.cpg` values, and TNID/coordinate disagreements. It also lists the five largest EDGES and FACES DBFs.
+  - Expected: none of the failing conditions (Review Focus 5). Any found go to the owner with their counties before building, so the national build never meets them one failure at a time.
 - [ ] **Step 3: Build 2010 nationally at the default:** `ATLAS_PROGRESS=$TMPDIR/atlas-2010.log ATLAS_MEM_DEBUG=1 bun scripts/atlas/build-tiger-edition.mjs --year 2010 --states all --mirror /Volumes/mediaz/Data/GIS/tiger-sources --allow-oversize --dp-meters 4`. Record the bytes, parts, wall time and stages from `<iso>.json`.
 - [ ] **Step 4: Apply the lever ladder** (ruling 11).
   - If the size is > 681,574,400 bytes, rebuild with `--dp-meters 8` (without `--allow-oversize`).
   - If that passes, set `SHP_YEARS[2010].dpMeters = 8`.
   - If it still fails, **stop**: report each part's bytes at 4 m and at 8 m to the owner, with the three options, and ship no 2010 disc.
-  - Then do 2020 the same way. The forecast is about 640 MB at 4 m.
+  - Then do 2020 the same way. The forecast is about 630 MB at 4 m.
 - [ ] **Step 5: Measure memory in the CI container.** Run `docker run --platform linux/arm64 --memory=4500m --memory-swap=4500m` on Ubuntu noble with Bun 1.4.2, the repo and the mirror mounted read-only. Build 2010 with its chosen `dpMeters`. Sample the cgroup's `anon` every 2 s (as `.claude/rules/disc-packages.md` describes).
   - Expected: exit 0 under 4,500 MiB. Record the peak `anon`, the kernel peak and the `[atlas-mem]` worst county (Review Focus 4).
   - If it is OOM-killed, lower `ATLAS_POOL` to 3 and rerun. Record the pool that fits as the workflow's `ATLAS_POOL` for shapefile years (Task 10).

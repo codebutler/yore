@@ -6,7 +6,9 @@ import {
 } from "../../platform/code-editor-collaboration.ts";
 import type { CodeEditorCollaborationId } from "../../platform/renderer/code-editor-contract.ts";
 import type { EditingSelection } from "./editing-session-contract.ts";
-import type { ThemeColor } from "../../platform/renderer/types.ts";
+import type { ThemeColor } from "../../platform/renderer/color-contract.ts";
+import type { RemoteEditingSelection, CollaborationEdits } from "./text-collaboration-contract.ts";
+export type { RemoteEditingSelection, CollaborationEdits } from "./text-collaboration-contract.ts";
 
 function presenceRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -35,13 +37,6 @@ function relativePresence(value: unknown): Y.RelativePosition | null {
     return null;
   return Y.createRelativePositionFromJSON(value);
 }
-
-export interface RemoteEditingSelection extends EditingSelection {
-  readonly client: number;
-  readonly name: string;
-  readonly color: ThemeColor;
-}
-export type CollaborationEdits = readonly { from: number; to: number; text: string }[];
 
 /** One binding to the application's existing Y.Text and per-user undo manager.
  * Uses the same cursor awareness shape as y-codemirror.next for mixed peers. */

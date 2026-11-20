@@ -36,7 +36,7 @@ import type { EditorLineMarker } from "../../gui/internal/editor-line-markers.ts
 import type {
   RemoteEditingSelection,
   CollaborationEdits,
-} from "../../gui/internal/text-collaboration.ts";
+} from "../../gui/internal/text-collaboration-contract.ts";
 
 export type EditingInput =
   | { readonly type: "accept-inlay"; readonly document: string; readonly hint: EditorInlineHint }

@@ -1,6 +1,6 @@
 import type { NativeFontAssets } from "../font-assets.ts";
 import type { TypographyState } from "./types.ts";
-import type { StyledParagraph } from "./skia-paragraph.ts";
+import type { ParagraphTypography, StyledParagraph } from "./skia-paragraph.ts";
 import type { WrapBand } from "./float-wrap.ts";
 
 export interface MeasureWorkerInit {
@@ -12,7 +12,7 @@ export interface MeasureRequest {
   readonly type: "measure";
   readonly id: number;
   readonly text: string;
-  readonly style: TypographyState;
+  readonly style: ParagraphTypography;
   readonly width?: number;
   readonly styled: StyledParagraph | null;
   readonly wrap: readonly WrapBand[] | null;

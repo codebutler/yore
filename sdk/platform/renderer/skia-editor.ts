@@ -52,6 +52,9 @@ const TEST_MARK_COLORS = CODE_EDITOR_TEST_MARK_COLORS;
 // raw, a block grew taller than its newline count and the fixed-strut
 // layout refused it (a binary or a form-fed text file took the desktop down).
 const PROJECTED_CHARACTERS = /[\r\t\v\f\u2028\u2029]/;
+type InlayHintRange = TextRangeState & { hint: EditingPresentation["inlayHints"][number] };
+type ProjectedRange = TextRangeState | InlayHintRange;
+
 const INLINE_BREAKS = new Set(["\v", "\f", "\u2028", "\u2029"]);
 
 /** Projection only: the toolkit session supplied through execute owns text,
@@ -233,11 +236,11 @@ export class SkiaEditorSurface {
   #lineCount = 1;
   #lines: { from: number; to: number; number: number }[] = [];
   #hintKey = "";
-  #hintRanges: (TextRangeState & { hint: EditingPresentation["inlayHints"][number] })[] = [];
+  #hintRanges: InlayHintRange[] = [];
   isCodeEditor = false;
   drawFoldIcon?: (canvas: SkiaCanvas, name: "chevron-right" | "chevron-down", rect: Rect) => void;
   #rangeSource: { syntax: readonly TextRangeState[]; projection: number } | null = null;
-  #projectedRanges: TextRangeState[] = [];
+  #projectedRanges: ProjectedRange[] = [];
   #rangeColors: ThemeColor[] = [];
   #rangeRevision = 0;
   #color: InputColor | undefined;
@@ -286,17 +289,7 @@ export class SkiaEditorSurface {
   #reveal = true;
   #executionRevealRevision = 0;
   #dragging = false;
-  readonly #dragScroll = new EditorDragScroll(
-    () => this.box,
-    (point, dx, dy) => {
-      if (!this.#dragging) return false;
-      const left = this.#left,
-        top = this.#top;
-      this.scroll(dx, dy);
-      if (left === this.#left && top === this.#top) return false;
-      return this.pointer("move", point.x, point.y, false, false, false, true);
-    },
-  );
+  readonly #dragScroll: EditorDragScroll<Rect>;
   /** A filled right-pointing triangle centred in a 16px gutter cell. */
   #drawPlay(canvas: SkiaCanvas, paint: SkiaPaint, left: number, top: number, height: number) {
     const middle = top + height / 2;
@@ -377,7 +370,19 @@ export class SkiaEditorSurface {
       session: EditingPresentation["session"],
       offset: number,
     ) => Promise<readonly EditingPointerRun[]>,
-  ) {}
+  ) {
+    this.#dragScroll = new EditorDragScroll(
+      () => this.box,
+      (point, dx, dy) => {
+        if (!this.#dragging) return false;
+        const left = this.#left,
+          top = this.#top;
+        this.scroll(dx, dy);
+        if (left === this.#left && top === this.#top) return false;
+        return this.pointer("move", point.x, point.y, false, false, false, true);
+      },
+    );
+  }
 
   /** Host side effects (including clipboard writes) share this input order. */
   dispatchInput(action: () => void): boolean {
@@ -1010,7 +1015,7 @@ export class SkiaEditorSurface {
       const ranges = view.syntax.flatMap((r) => {
         const end = this.#toRendered(r.end);
         let start = this.#toRendered(r.start);
-        const pieces: TextRangeState[] = [];
+        const pieces: ProjectedRange[] = [];
         while (
           hintIndex < this.#hintRanges.length &&
           skiaAt(this.#hintRanges, hintIndex, "Inline hint range").end <= start
@@ -1098,19 +1103,18 @@ export class SkiaEditorSurface {
           : false,
         deferred && !this.style.vertical
           ? (value, ranges, signal) =>
-              this.text.deferredEditingLayout(
-                this.invalidate,
-                value,
-                { ...this.style, nowrap: !this.wrap },
-                width,
-                this.#color,
-                { state: { text: value + "\u200b", ranges, links: [] } },
-                {
+              this.text.deferredEditingLayout(this.invalidate, {
+                value: value,
+                style: { ...this.style, nowrap: !this.wrap },
+                width: width,
+                color: this.#color,
+                styled: { state: { text: value + "\u200b", ranges, links: [] } },
+                paint: {
                   color: (value) => this.colorFor?.(value) ?? this.#color ?? this.kit.BLACK,
                   icon: () => {},
                 },
-                signal,
-              )
+                signal: signal,
+              })
           : null,
       );
       this.#shaped = next;

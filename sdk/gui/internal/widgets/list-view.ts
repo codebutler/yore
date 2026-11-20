@@ -16,7 +16,6 @@ import {
   type ReadSignal,
 } from "../../../std/signal.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
-import type { WidgetKind } from "../../../platform/renderer/types.ts";
 import {
   ListViewRow,
   defaultRowLabel,
@@ -70,6 +69,9 @@ export interface ListViewRowRequest<K extends ListKey = ListKey> {
   readonly row: ListViewRow;
 }
 
+/** Constructs a string-keyed list for a palette with its row template installed. */
+export let makePaletteList: (fill: (request: ListViewRowRequest) => void) => ListView<string>;
+
 /** Above this many rows a list windows itself: only the rows near the
  *  view are built (below it every row is, laid out in flow). */
 export const AUTO_VIRTUAL_ROWS = 400;
@@ -93,15 +95,15 @@ const MAX_DETAIL = "60%";
 const DETAIL_SHRINK = 12;
 
 /** The default row: a compact one-line row for a ListViewItem or a string. */
-class ItemRow<K extends ListKey> extends ListViewRow {
-  readonly #item = signal<ListViewItem<K>>({ id: "" as K, label: "" });
+class ItemRow extends ListViewRow {
+  readonly #item = signal<ListViewItem>({ id: "", label: "" });
   readonly #label = rowLabel();
   #leading: WidgetNode | null = null;
   #detail: Text | null = null;
   #shortcut: Text | null = null;
   #muted = false;
 
-  constructor(item: ListViewItem<K>) {
+  constructor(item: ListViewItem) {
     super();
     this.#item.set(item);
     this.itemLook().child(this.#label);
@@ -133,7 +135,7 @@ class ItemRow<K extends ListKey> extends ListViewRow {
     });
   }
 
-  update(item: ListViewItem<K>): void {
+  update(item: ListViewItem): void {
     this.#item.set(item);
   }
 
@@ -217,11 +219,8 @@ function itemSignature(item: ListViewItem | undefined): string {
 }
 
 /** An item as the default row draws it (a row given by key alone shows its key). */
-function asItem<K extends ListKey>(
-  item: ListViewItem<K> | undefined,
-  key: RepeaterKey,
-): ListViewItem<K> {
-  return item ?? { id: key as K, label: String(key) };
+function asItem(item: ListViewItem | undefined, key: RepeaterKey): ListViewItem {
+  return item ?? { id: key, label: String(key) };
 }
 
 /** The keys a focused list acts on itself (only while its rows are
@@ -269,7 +268,7 @@ const LIST_VIEW_KEYS: readonly string[] = [
  *   { id: "grace", label: "Grace", detail: "1906" },
  * ])
  *   .bindValue(picked)
- *   .onChange((id) => picked.set(id));
+ *   .onChange((id) => { if (typeof id === "string") picked.set(id); });
  * const lines = signal<ListViewItem<string>[]>([{ id: "1", label: "ready" }]);
  * const log = new ListView<string>().virtual({ estimateSize: 20 }).bindRows(lines);
  * log.onRowNeeded(({ key, row }) =>
@@ -291,13 +290,22 @@ const LIST_VIEW_KEYS: readonly string[] = [
  * @wren-container
  */
 export class ListView<K extends ListKey = ListKey> extends Repeater {
-  protected static override readonly widgetKind: WidgetKind = "list";
+  static {
+    makePaletteList = (fill) => {
+      const list = new ListView<string>();
+      list.#setRowTemplate(fill);
+      return list;
+    };
+  }
+
+  /** The widget kind of a list view. */
+  override readonly kind = "list";
   // The items behind the rows.
-  #items: readonly ListViewItem<K>[] = [];
+  #items: readonly ListViewItem[] = [];
   /** The picked key, kept while its key is out of the rows (it is picked
    *  again when it comes back). */
-  #value: K | null = null;
-  #rowNeeded: ((request: ListViewRowRequest<K>) => void) | null = null;
+  #value: ListKey | null = null;
+  #fillRow: ((request: ListViewRowRequest) => void) | null = null;
   #selectOnPress = false;
   /** The list took the window's size for a program's rows. */
   #programFace = false;
@@ -307,7 +315,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   #picking = true;
   /** Someone hears the double-click, so Enter is the list's key too. */
   #activating = false;
-  readonly #change: ((value: K) => void)[] = [];
+  readonly #keyChanges: ((value: ListKey) => void)[] = [];
   readonly #built = new Map<RepeaterKey, BuiltRow>();
   /** Set while the list changes its own rows: a pick whose key leaves
    *  them is kept, not let go. */
@@ -319,6 +327,20 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   /** Makes a list of those items. */
   constructor(items: readonly ListViewItem<K>[] = []) {
     super();
+    this.setRowBehavior({
+      makeRow: (index, key) => this.#makeListRow(index, key),
+      // Default rows have a label even offscreen. Program rows use their rendered text.
+      label: (index, key) =>
+        this.#fillRow ? undefined : asItem(this.#itemAt(index, key), key).label,
+      inFlow: (count) => {
+        if (count > AUTO_VIRTUAL_ROWS) this.#windowed = true;
+        return !this.#windowed;
+      },
+      pickOnPress: () => this.#selectOnPress || this.isDraggable(),
+      released: (request, taken) => {
+        this.#releaseListRow(request, taken);
+      },
+    });
     this.p(0).border(foregroundColor(0.35)).size(this.#faceSize).relative().rowsSelectable(true);
     this.#claimKeys();
     super.onRowNeeded((request) => {
@@ -354,12 +376,12 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   keys(values: readonly string[], versions?: readonly string[]): this {
     if (versions && versions.length !== values.length)
       throw new Error("ListView.keys: versions must match keys");
-    this.#setItems(values.map((id, i) => ({ id: id as K, label: versions?.[i] ?? id })));
+    this.#setItems(values.map((id, i) => ({ id, label: versions?.[i] ?? id })));
     return this;
   }
 
   /** The rows' items. */
-  getRows(): readonly ListViewItem<K>[] {
+  getRows(): readonly ListViewItem[] {
     return this.#items;
   }
 
@@ -386,15 +408,20 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
    *
    * @wren-template default=defaultRow
    */
-  override onRowNeeded(handler: (request: ListViewRowRequest<K>) => void): this {
-    this.#rowNeeded = handler;
+  override onRowNeeded(handler: (request: ListViewRowRequest) => void): this {
+    this.#setRowTemplate(handler);
+    return this;
+  }
+
+  /** Installs the template that fills visible rows. */
+  #setRowTemplate(handler: (request: ListViewRowRequest) => void): void {
+    this.#fillRow = handler;
     // The 16px list-box face is the default row's; a program's rows read
     // the size their window gives them, as the standalone rows they replaced did.
     this.#face("inherit");
     this.#programFace = true;
     // Every row is built again, as the program's.
     this.refreshRows(new Set(this.#built.keys()));
-    return this;
   }
 
   /**
@@ -424,18 +451,18 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   }
 
   /** The key of the item at `index`. */
-  keyAt(index: number): K | null {
+  keyAt(index: number): ListKey | null {
     return this.#items[index]?.id ?? null;
   }
 
   /** The index of the item with key `id`, or -1. */
-  indexOfKey(id: K): number {
+  indexOfKey(id: ListKey): number {
     return this.#items.findIndex((item) => item.id === id);
   }
 
   /** The item at a row's place, when it is the row's (rows given by key
    *  alone, `rowKeys`, have none). */
-  #itemAt(index: number, key: RepeaterKey): ListViewItem<K> | undefined {
+  #itemAt(index: number, key: RepeaterKey): ListViewItem | undefined {
     const item = this.#items[index];
     return item?.id === key ? item : undefined;
   }
@@ -455,7 +482,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
     this.#faceSize = size;
   }
 
-  #setItems(items: readonly ListViewItem<K>[]): void {
+  #setItems(items: readonly ListViewItem[]): void {
     if (items === this.#items) return;
     this.#items = items;
     untrack(() => {
@@ -488,14 +515,14 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
       built.signature = signature;
       // A program's row shows what its item says, so it is asked for
       // again; the default row follows its item in place.
-      if (this.#rowNeeded) changed.add(key);
-      else if (built.row instanceof ItemRow) built.row.update(asItem<K>(item, key));
+      if (this.#fillRow) changed.add(key);
+      else if (built.row instanceof ItemRow) built.row.update(asItem(item, key));
     }
     this.refreshRows(changed);
   }
 
-  protected override makeRow(index: number, key: RepeaterKey): RepeaterRow {
-    if (this.#rowNeeded) {
+  #makeListRow(index: number, key: RepeaterKey): RepeaterRow {
+    if (this.#fillRow) {
       const row = makeListViewRow();
       // A program that fills its rows with the default row (`defaultRow`,
       // Wren's items with no block) gets the default rows' face back.
@@ -504,35 +531,14 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
       });
       return row;
     }
-    return new ItemRow<K>(asItem<K>(this.#itemAt(index, key), key));
-  }
-
-  /** Typing matches the default row's label, built or not (a windowed list
-   *  finds a row out of view); a program's rows match what they show. */
-  protected override rowLabel(index: number, key: RepeaterKey): string | null {
-    if (!this.#rowNeeded) return asItem<K>(this.#itemAt(index, key), key).label;
-    return super.rowLabel(index, key);
-  }
-
-  /** ListView's rows carry their own hover and selected looks. */
-  protected override dressRow(_row: RepeaterRow, _picking: boolean): void {}
-
-  /** A short list is laid out in flow, every row built (it hugs its rows);
-   *  a long one, or one the program windows, is windowed. */
-  protected override inFlowRows(count: number): boolean {
-    if (count > AUTO_VIRTUAL_ROWS) this.#windowed = true;
-    return !this.#windowed;
-  }
-
-  protected override pickOnPress(): boolean {
-    return this.#selectOnPress || this.isDraggable();
+    return new ItemRow(asItem(this.#itemAt(index, key), key));
   }
 
   /** A row coming into view: the program fills a ListViewRow, or the
    *  default row already shows its item. */
   #fill({ index, key, row }: RepeaterRowRequest): void {
     const item = this.#itemAt(index, key);
-    const handler = this.#rowNeeded;
+    const handler = this.#fillRow;
     let end: (() => void) | null = null;
     if (handler && row instanceof ListViewRow) {
       // The program fills it in a reactive scope of its own, untracked: the
@@ -540,7 +546,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
       untrack(() => {
         ownerRoot((dispose) => {
           end = dispose;
-          handler({ key: key as K, index, row });
+          handler({ key, index, row });
         });
       });
     }
@@ -551,7 +557,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   /** A row leaving the view (or the list) goes, with the program's scope
    *  for it: the list disposes it, unless a listener took it back
    *  (`onRowReleased`: a script's rows, which it disposes when it is done). */
-  protected override rowReleased({ key, row }: RepeaterRowRequest, taken: boolean): void {
+  #releaseListRow({ key, row }: RepeaterRowRequest, taken: boolean): void {
     const built = this.#built.get(key);
     if (built?.row === row) {
       this.#built.delete(key);
@@ -563,26 +569,26 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   // ── Selection ────────────────────────────────────────────────────────────
 
   /** Selects the row with key `id` (null for none). */
-  value(id: K | null): this {
+  value(id: ListKey | null): this {
     this.#value = id;
     this.selectedKey(id);
     return this;
   }
 
   /** The selected row's key, or null. */
-  getValue(): K | null {
+  getValue(): ListKey | null {
     return this.#value;
   }
 
   /** `value()` that follows a signal. */
-  bindValue(value: ReadSignal<K | null>): this {
+  bindValue(value: ReadSignal<ListKey | null>): this {
     return this.own(effect(() => this.value(value.get())));
   }
 
   /** The engine's pick changed: the user picked a row, or the picked row's
    *  key left the rows. */
   #picked(): void {
-    const key = this.getSelectedKey() as K | null;
+    const key = this.getSelectedKey();
     if (key === null) {
       // The list's own rows keep the value (it is picked again when its key
       // comes back); rows set by key alone (`rowKeys`) let it go.
@@ -590,7 +596,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
       return;
     }
     this.#value = key;
-    for (const fn of this.#change) fn(key);
+    for (const fn of this.#keyChanges) fn(key);
   }
 
   /** Whether a click or the arrow keys pick a row (on by default). A list of
@@ -639,8 +645,8 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
    *
    * @wren-design
    */
-  onChange(handler: (value: K) => void): this {
-    this.#change.push(handler);
+  onChange(handler: (value: ListKey) => void): this {
+    this.#keyChanges.push(handler);
     return this;
   }
 
@@ -649,13 +655,13 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
    *
    * @wren-design
    */
-  onItemDoubleClick(handler: (value: K) => void): this {
+  onItemDoubleClick(handler: (value: ListKey) => void): this {
     if (!this.#activating) {
       this.#activating = true;
       this.#claimKeys();
     }
     return this.onItemActivate((index) => {
-      handler(this.rowKeyAt(index) as K);
+      handler(this.rowKeyAt(index));
     });
   }
 

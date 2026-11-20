@@ -241,6 +241,7 @@ export class HistoryPanel extends Widget {
         .bindRows(savedRows)
         .bindValue(currentSaved)
         .onChange((id) => {
+          if (typeof id !== "string") return;
           const row = savedRows.get().find((r) => r.id === id);
           if (!row) return;
           pickedRow.set(id);

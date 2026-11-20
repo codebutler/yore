@@ -19,7 +19,6 @@ import { keySequenceKey } from "./keyboard.ts";
 interface RegistrationLane {
   readonly name: string;
   readonly registrations: Set<Registration>;
-  receipt: KeyboardRegistrationLane;
   active: boolean;
 }
 
@@ -93,7 +92,7 @@ export class UiKeyboard {
   readonly #captures = new Set<CancellationCapture>();
 
   constructor() {
-    this.#defaultLane = this.#makeLane("default");
+    this.#defaultLane = this.#makeLane("default").lane;
   }
 
   /**
@@ -641,11 +640,10 @@ export class UiKeyboard {
     if (capture.records.size === 0) this.#captures.delete(capture);
   }
 
-  #makeLane(name: string): RegistrationLane {
+  #makeLane(name: string): { lane: RegistrationLane; receipt: KeyboardRegistrationLane } {
     const lane: RegistrationLane = {
       name,
       registrations: new Set(),
-      receipt: null as unknown as KeyboardRegistrationLane,
       active: true,
     };
     const push: KeyboardRegistrationPort["push"] = (handlerName, handler, options = {}) =>
@@ -660,10 +658,9 @@ export class UiKeyboard {
         this.#retireLane(lane);
       },
     });
-    lane.receipt = receipt;
     this.#lanes.add(lane);
     this.#laneRecords.set(receipt, lane);
-    return lane;
+    return { lane, receipt };
   }
 
   #retireLane(lane: RegistrationLane): void {

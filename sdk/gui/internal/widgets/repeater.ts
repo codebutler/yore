@@ -16,7 +16,6 @@ import {
 import { ListTypeAhead } from "../list-typeahead.ts";
 import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
-import type { WidgetKind } from "../../../platform/renderer/types.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
@@ -41,6 +40,15 @@ export interface RepeaterRowRequest {
   readonly key: RepeaterKey;
   /** The row: an empty box the program puts the row's content in (`child`). */
   readonly row: RepeaterRow;
+}
+
+/** Row behavior supplied by a list after its own row state is initialized. */
+interface RepeaterRowBehavior {
+  makeRow(index: number, key: RepeaterKey): RepeaterRow;
+  label(index: number, key: RepeaterKey): string | undefined;
+  inFlow(count: number): boolean;
+  pickOnPress(): boolean;
+  released(request: RepeaterRowRequest, taken: boolean): void;
 }
 
 /** A key a list may move its pick by (`moveByKey`): its value and the
@@ -159,8 +167,7 @@ interface RepeaterFrame {
  * @wren-container
  */
 export class Repeater extends Widget {
-  /** The widget kind a list draws as (a subclass's own: ListView's "list"). */
-  protected static readonly widgetKind: WidgetKind = "box";
+  #rowBehavior: RepeaterRowBehavior | null = null;
   #virtual = false;
   #allRows: WidgetNode[] = [];
   #lazyItems: readonly unknown[] | null = null;
@@ -228,29 +235,30 @@ export class Repeater extends Widget {
   /** Typed characters find the next row whose text starts with them. */
   readonly #typeAhead = new ListTypeAhead();
   /** "No items" while it has no rows. */
-  readonly #emptyNote = new EmptyNote(
-    () => {
-      // Both read every time: which one counts changes with the mode, and a
-      // check that read only one would not follow the other.
-      const lazy = this.#lazyCount.get();
-      const rows = this.#rows.get().length;
-      return (this.#lazyItems ? lazy : rows) === 0;
-    },
-    (note) => {
-      this.relative();
-      // The note is no row: it goes in whatever the rows are.
-      this.#replacing = true;
-      try {
-        super.append(note);
-      } finally {
-        this.#replacing = false;
-      }
-    },
-  );
+  readonly #emptyNote: EmptyNote;
 
   /** Makes an empty list. */
   constructor() {
-    super(new.target.widgetKind);
+    super("box");
+    this.#emptyNote = new EmptyNote(
+      () => {
+        // Both read every time: which one counts changes with the mode, and a
+        // check that read only one would not follow the other.
+        const lazy = this.#lazyCount.get();
+        const rows = this.#rows.get().length;
+        return (this.#lazyItems ? lazy : rows) === 0;
+      },
+      (note) => {
+        this.relative();
+        // The note is no row: it goes in whatever the rows are.
+        this.#replacing = true;
+        try {
+          super.append(note);
+        } finally {
+          this.#replacing = false;
+        }
+      },
+    );
     // It scrolls its own rows (a long list draws only those near the view,
     // as it scrolls), so in a column it takes the room it is given.
     this.flexCol().scrollY();
@@ -875,7 +883,9 @@ export class Repeater extends Widget {
    * of view have none). A list whose rows stand for items with labels (a
    * ListView's) answers from the item, built or not.
    */
-  protected rowLabel(index: number, _key: RepeaterKey): string | null {
+  protected rowLabel(index: number, key: RepeaterKey): string | null {
+    const label = this.#rowBehavior?.label(index, key);
+    if (label !== undefined) return label;
     const row = this.#builtRowAt(index);
     return row ? rowText(row) : null;
   }
@@ -1374,33 +1384,40 @@ export class Repeater extends Widget {
     return super.scrollTo(this.#scrollLeft, this.#scrollTop);
   }
 
+  /** Installs the behavior of a list whose rows supply their own selection styling. */
+  protected setRowBehavior(behavior: RepeaterRowBehavior): void {
+    this.#rowBehavior = behavior;
+  }
+
   /** The row a row on request is built in: a subclass's own kind of row. */
-  protected makeRow(_index: number, _key: RepeaterKey): RepeaterRow {
-    return makeRepeaterRow();
+  protected makeRow(index: number, key: RepeaterKey): RepeaterRow {
+    return this.#rowBehavior?.makeRow(index, key) ?? makeRepeaterRow();
   }
 
   /** Gives a row the pick looks while the rows may be picked (or takes
    *  them off): a subclass whose rows carry their own looks leaves them. */
   protected dressRow(row: RepeaterRow, picking: boolean): void {
-    dressRepeaterRow(row, picking);
+    if (!this.#rowBehavior) dressRepeaterRow(row, picking);
   }
 
   /** Whether that many rows on request are laid out in flow, every one
    *  built, instead of windowed (never, here: a subclass keeps a short list
    *  unwindowed). Asked whenever the rows change. */
-  protected inFlowRows(_count: number): boolean {
-    return false;
+  protected inFlowRows(count: number): boolean {
+    return this.#rowBehavior?.inFlow(count) ?? false;
   }
 
   /** A row on request went back (`onRowReleased` has been told): `taken`
    *  when someone listens, and so disposes it. A subclass that builds its
    *  own rows disposes those nobody took. */
-  protected rowReleased(_request: RepeaterRowRequest, _taken: boolean): void {}
+  protected rowReleased(request: RepeaterRowRequest, taken: boolean): void {
+    this.#rowBehavior?.released(request, taken);
+  }
 
   /** Whether a press picks its row as the button goes down (here), or as
    *  the press completes. */
   protected pickOnPress(): boolean {
-    return true;
+    return this.#rowBehavior?.pickOnPress() ?? true;
   }
 
   /** The rows built now with those keys are given back and asked for

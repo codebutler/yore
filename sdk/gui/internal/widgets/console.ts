@@ -520,6 +520,7 @@ export class Console extends Widget {
           .noBorder()
           .virtual({ estimateSize: ROW_ESTIMATE, measureRows: true })
           .onRowNeeded(({ key, row }) => {
+            if (typeof key !== "string") return;
             // A transcript line is the row: no row padding, wash or pointer.
             row.plain().items("stretch");
             const entry = this.#byId.get(key);

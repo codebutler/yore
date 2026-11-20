@@ -4,7 +4,7 @@ import {
   EditorSelection,
   ChangeSet,
 } from "../../../vendor/editor-state/editor-state.mjs";
-import type { TransactionSpec, SelectionRange } from "@codemirror/state";
+import type { TransactionSpec } from "@codemirror/state";
 import { validEditingBidi, type EditingSelection } from "./editing-session-contract.ts";
 import { itemAt } from "../../std/array.ts";
 
@@ -18,7 +18,7 @@ const selectionRange = (range: EditingSelection) => {
     range.anchor === range.focus ? range.bidi?.association : undefined,
   );
 };
-const editingSelection = (range: SelectionRange): EditingSelection => ({
+const editingSelection = (range: ReturnType<typeof EditorSelection.range>): EditingSelection => ({
   anchor: range.anchor,
   focus: range.head,
   ...(range.bidiLevel === null

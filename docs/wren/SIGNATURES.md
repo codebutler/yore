@@ -1913,6 +1913,7 @@ A list of rows, one per item: a `ListViewItem` (an id, a label and, when given, 
 
 - `static new()` (Wren) — `new()`. Makes a list of those items.
 - `static new(_)` (Wren) — `new(items as List(of ListViewItem))`. Makes a list of those items.
+- `kind` → `gui/lists.ListView.kind` — `kind as String (read-only)`. The widget kind of a list view.
 - `rows` (Wren) — `rows as List(of ListViewItem)`. Replaces the rows: items the default row draws.
 - `rows=(_)` (Wren) — `rows=(value as List(of ListViewItem) or Signal(of List(of ListViewItem)) or Computed(of List(of ListViewItem)) or (Fn() as List(of ListViewItem)))`. Replaces the rows: items the default row draws.
 - `value` (Wren) — `value as String or Num or Null`. Selects the row with key `id` (null for none).

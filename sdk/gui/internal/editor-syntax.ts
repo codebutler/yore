@@ -15,10 +15,12 @@ import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-con
 import type { TextRangeState, TextRangeFormat } from "../../platform/renderer/types.ts";
 import type { EditorCommentKind, EditorCommentRegion } from "./editor-comments.ts";
 
+type LiteralRange = Pick<TextRangeState, "start" | "end"> | TextRangeState;
+
 export interface EditorSyntaxSnapshot {
   readonly nodes: readonly EditorSyntaxNode[];
   readonly ranges: readonly TextRangeState[];
-  readonly literals: readonly { readonly start: number; readonly end: number }[];
+  readonly literals: readonly LiteralRange[];
   readonly comments: readonly EditorCommentRegion[];
 }
 
@@ -135,7 +137,7 @@ function wren(text: string, base = 0): TextRangeState[] {
 
 export function editorLiteralAt(
   text: string,
-  literals: readonly { readonly start: number; readonly end: number }[],
+  literals: readonly LiteralRange[],
   offset: number,
 ): boolean {
   return literals.some((range) => {
@@ -171,7 +173,7 @@ export class EditorSyntax {
   #text = "";
   #tree: ReturnType<typeof jsonParser.parse> | null = null;
   #ranges: readonly TextRangeState[] = [];
-  #literals: { start: number; end: number }[] = [];
+  #literals: LiteralRange[] = [];
   #comments: readonly EditorCommentRegion[] = [];
   #nodes: readonly EditorSyntaxNode[] = [];
 

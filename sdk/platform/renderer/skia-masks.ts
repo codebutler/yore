@@ -1,3 +1,4 @@
+import { storageHost } from "../storage-host.ts";
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import { SkiaMaskJobs } from "./skia-mask-jobs.ts";
@@ -20,6 +21,11 @@ type Mask =
 
 type ParsedPath = { d: string; opacity: number; evenOdd: boolean };
 type ParsedSvg = { width: number; height: number; paths: ParsedPath[] };
+
+interface MaskOwner {
+  restored(source: string): void;
+  atlasReady(variants: ReadonlySet<string>): void;
+}
 
 // Pixelarticons' plain filled paths can be recorded once at their viewBox
 // size. More elaborate SVGs retain the browser/host decoder's full semantics.
@@ -236,10 +242,7 @@ class SharedMasks {
   readonly tokens = new Map<string, object>();
   readonly ready = new Map<string, Entry>();
   readonly rebuilding = new Map<string, Promise<void>>();
-  readonly owners = new Set<{
-    restored(source: string): void;
-    atlasReady(variants: ReadonlySet<string>): void;
-  }>();
+  readonly owners = new Set<MaskOwner>();
   readonly references = new Map<string, number>();
   readonly idleIcons = new Map<string, number>();
   idleBytes = 0;
@@ -277,20 +280,13 @@ class SharedMasks {
   constructor(readonly kit: SkiaApi) {
     let atlasEnabled = true;
     try {
-      atlasEnabled =
-        (
-          globalThis as { localStorage?: { getItem(key: string): string | null } }
-        ).localStorage?.getItem("yore.skia.iconCacheAtlas") !== "0";
+      atlasEnabled = storageHost().local.get("yore.skia.iconCacheAtlas") !== "0";
     } catch {
-      // Native hosts and workers may not expose localStorage.
+      // Unbound or unavailable host storage keeps the default atlas policy.
     }
     this.atlasEnabled = atlasEnabled;
     try {
-      if (
-        (
-          globalThis as { localStorage?: { getItem(key: string): string | null } }
-        ).localStorage?.getItem("yore.skia.iconCacheDebug") === "1"
-      ) {
+      if (storageHost().local.get("yore.skia.iconCacheDebug") === "1") {
         vectorJobs.profiling = true;
         (globalThis as { yoreSkiaIconCache?: unknown }).yoreSkiaIconCache = {
           dump: () => {
@@ -327,7 +323,7 @@ class SharedMasks {
         };
       }
     } catch {
-      /* Workers and native hosts may have no localStorage. */
+      /* Diagnostic preferences are optional when host storage is unavailable. */
     }
   }
   atlas(source: string, width: number, height: number, dpr: number): MaskAtlas | null {

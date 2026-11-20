@@ -18,7 +18,7 @@ import { TabbedPane } from "../../gui/internal/widgets/tabbed-pane.ts";
 import { CodeEditor } from "../../gui/internal/widgets/code-editor.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
-import { YogaLayoutBox } from "./yoga-layout.ts";
+import { EngineLayoutBox } from "./yoga-layout-core.ts";
 import { FRAME_INACTIVE_OPACITY } from "./frame-defaults.ts";
 import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
 import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
@@ -793,7 +793,8 @@ test("standalone and nested WindowBody wrappers preserve neutral host sizing", (
 
 test("flushes touch Yoga only where its input changed", () => {
   const calls = { children: 0, invalidate: 0, measure: 0 };
-  const proto = YogaLayoutBox.prototype;
+  // Both engine compositions use this shared box implementation.
+  const proto = EngineLayoutBox.prototype;
   const original = {
     // Capture the original prototype hook; forwarding below supplies the actual receiver.
     // oxlint-disable-next-line typescript/unbound-method

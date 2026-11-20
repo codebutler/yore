@@ -33,7 +33,7 @@ import {
 } from "./canvas-painting.ts";
 import { spawnPainterWorker } from "../painter-workers.ts";
 import { painterWorkerOf, type PainterWorker } from "./painter-worker.ts";
-import { definePaintSurface } from "./paint-surface.ts";
+import { paintSurface, type PaintSurfaceAccess } from "./paint-surface.ts";
 import { Widget } from "./widget.ts";
 
 export type { CanvasPaintEvent, CanvasUpdateEvent };
@@ -166,21 +166,22 @@ export class Canvas extends Widget {
   #painting: CanvasPainting | null = null;
   #software = false;
 
-  static {
-    paintingOf = (canvas) => canvas.#paintingOf();
-    // A paint surface (`@wren-paint-surface`): what its program last
-    // painted, at the backing it fixed.
-    definePaintSurface(Canvas, (canvas) => ({
-      picture: () => canvas.#paintingOf().shownPicture(),
-      backing: () => fixedBacking(canvas),
+  [paintSurface](): PaintSurfaceAccess {
+    return {
+      picture: () => this.#paintingOf().shownPicture(),
+      backing: () => fixedBacking(this),
       resized: (width, height) => {
-        canvas.#paintingOf().resized(width, height);
+        this.#paintingOf().resized(width, height);
       },
       previewColorScheme: (mode) => {
-        canvas.#paintingOf().previewColorScheme(mode);
+        this.#paintingOf().previewColorScheme(mode);
       },
-      refresh: () => canvas.refresh(),
-    }));
+      refresh: () => this.refresh(),
+    };
+  }
+
+  static {
+    paintingOf = (canvas) => canvas.#paintingOf();
     provideFixedBacking((canvas) =>
       canvas.#fixed && canvas.#mode !== "worker"
         ? { width: canvas.#width, height: canvas.#height }

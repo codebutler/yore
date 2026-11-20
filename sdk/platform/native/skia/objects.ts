@@ -358,6 +358,7 @@ interface NativeResourceOwner {
 }
 
 class NativeResource {
+  readonly resourceKind: string = "Resource";
   #owner: NativeResourceOwner;
   #handle: number;
   constructor(owner: NativeResourceOwner, handle: number) {
@@ -399,6 +400,7 @@ class NativeResource {
 }
 
 class Surface extends NativeResource implements API.SkiaSurface {
+  override readonly resourceKind = "Surface";
   #context: NativeResourceOwner;
   #makeCanvas: (handle: number) => NativeOwnedCanvas;
   #makeImage: (handle: number) => API.SkiaImage;
@@ -448,6 +450,7 @@ class Surface extends NativeResource implements API.SkiaSurface {
 
 /** An SkPicture, released once by its caller or its owning backend. */
 class Picture extends NativeResource implements API.SkiaPicture {
+  override readonly resourceKind = "Picture";
   #context: NativeResourceOwner;
   constructor(owner: NativeResourceOwner, handle: number) {
     super(owner, handle);
@@ -459,6 +462,7 @@ class Picture extends NativeResource implements API.SkiaPicture {
 }
 
 class NativePictureRecorder extends NativeResource implements API.SkiaPictureRecorder {
+  override readonly resourceKind = "PictureRecorder";
   #context: NativeResourceOwner;
   #canvas: NativeOwnedCanvas | null = null;
   #makeCanvas: (handle: number) => NativeOwnedCanvas;
@@ -497,6 +501,7 @@ class NativePictureRecorder extends NativeResource implements API.SkiaPictureRec
 }
 
 class Paragraph extends NativeResource implements API.SkiaParagraph {
+  override readonly resourceKind = "Paragraph";
   #context: NativeResourceOwner;
   constructor(owner: NativeResourceOwner, handle: number) {
     super(owner, handle);
@@ -710,6 +715,7 @@ export function createNativeSkiaFromBindings(
     return NativeResource.handleFor(value, owner);
   }
   class SvgDocument extends Resource implements API.SkiaSvgDocument {
+    override readonly resourceKind = "SvgDocument";
     width: number | null = null;
     height: number | null = null;
     render(canvas: API.SkiaCanvas, x: number, y: number, width: number, height: number) {
@@ -717,6 +723,7 @@ export function createNativeSkiaFromBindings(
     }
   }
   class Paint extends Resource implements API.SkiaPaint {
+    override readonly resourceKind = "Paint";
     constructor() {
       super(s.ys_paint_create());
     }
@@ -771,11 +778,13 @@ export function createNativeSkiaFromBindings(
     }
   }
   class Path extends Resource implements API.SkiaPath {
+    override readonly resourceKind = "Path";
     setFillType(value: API.FillType) {
       status(s.ys_path_fill(this.handle, value.value));
     }
   }
   class PathBuilder extends Resource implements API.SkiaPathBuilder {
+    override readonly resourceKind = "PathBuilder";
     constructor() {
       super(s.ys_path_builder());
     }
@@ -849,6 +858,7 @@ export function createNativeSkiaFromBindings(
     }
   }
   class Image extends Resource implements API.SkiaImage {
+    override readonly resourceKind = "Image";
     width() {
       return status(s.ys_image_width(this.handle));
     }
@@ -886,6 +896,7 @@ export function createNativeSkiaFromBindings(
     }
   }
   class Canvas extends Resource implements API.SkiaCanvas {
+    override readonly resourceKind = "Canvas";
     getTotalMatrix(): number[] {
       const out = new Float32Array(9);
       status(s.ys_canvas_matrix(this.handle, out, out));
@@ -1144,6 +1155,7 @@ export function createNativeSkiaFromBindings(
     return new Resource(s.ys_text_style(values, values, names, names, axes, axes));
   }
   class Fonts extends Resource implements API.SkiaTypefaceFontProvider {
+    override readonly resourceKind = "Fonts";
     constructor() {
       // Desktop hosts may use OS fonts only after the registered asset stack.
       // Deterministic/test clients retain the strict asset-only default.
@@ -1180,6 +1192,7 @@ export function createNativeSkiaFromBindings(
     }
   }
   class Builder extends Resource implements API.SkiaParagraphBuilder {
+    override readonly resourceKind = "Builder";
     prepareAsync() {
       status(s.ys_builder_async_prepare(this.handle));
     }
@@ -2193,7 +2206,7 @@ export function createNativeSkiaFromBindings(
     get resourceKinds(): Record<string, number> {
       const counts: Record<string, number> = {};
       for (const resource of resources) {
-        const kind = resource.constructor.name;
+        const kind = resource.resourceKind;
         counts[kind] = (counts[kind] ?? 0) + 1;
       }
       return counts;

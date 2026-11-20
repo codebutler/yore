@@ -134,6 +134,7 @@ export function buildPinsPanel(ctx: AtlasContext): Widget {
     .bindRows(pinRows)
     .bindValue(pinPick)
     .onChange((id) => {
+      if (typeof id !== "string") return;
       pinPick.set(id);
       goToPin(id);
     })
@@ -154,6 +155,7 @@ export function buildPinsPanel(ctx: AtlasContext): Widget {
     .bindRows(viewRows)
     .bindValue(viewPick)
     .onChange((id) => {
+      if (typeof id !== "string") return;
       viewPick.set(id);
       goToView(id);
     })

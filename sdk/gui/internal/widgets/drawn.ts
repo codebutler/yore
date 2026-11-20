@@ -9,7 +9,7 @@
 
 import type { PictureCommand } from "../../../platform/drawing/surfaces.ts";
 import { Canvas, canvasPainting } from "./canvas.ts";
-import { definePaintSurface } from "./paint-surface.ts";
+import { paintSurface, type PaintSurfaceAccess } from "./paint-surface.ts";
 import { Widget } from "./widget.ts";
 
 /**
@@ -18,21 +18,17 @@ import { Widget } from "./widget.ts";
  * @wren-paint-surface
  */
 export abstract class Drawn extends Widget {
-  static {
-    // A paint surface (`@wren-paint-surface`) that paints itself: its
-    // picture at whatever size a host asks for, whatever size it is laid
-    // out at now (a headless host — a test's form snapshot, where nothing is
-    // laid out — composes it from that).
-    definePaintSurface(Drawn, (drawn) => ({
+  [paintSurface](): PaintSurfaceAccess {
+    return {
       picture: (width, height) =>
-        drawn.picture(Math.max(1, Math.round(width)), Math.max(1, Math.round(height))),
+        this.picture(Math.max(1, Math.round(width)), Math.max(1, Math.round(height))),
       backing: () => null,
       resized: () => {},
       previewColorScheme: (mode) => {
-        canvasPainting(drawn.#canvas).previewColorScheme(mode);
+        canvasPainting(this.#canvas).previewColorScheme(mode);
       },
-      refresh: () => void drawn.repaint(),
-    }));
+      refresh: () => void this.repaint(),
+    };
   }
 
   #canvas = new Canvas().fill().noPointer();

@@ -124,7 +124,7 @@ test("a program fills its rows: a ListViewRow with slots and a rule", () => {
       row
         .leading(new Text("•").style("inline"))
         .rule()
-        .child(new Text(`${key}@${String(index)}`));
+        .child(new Text(`${String(key)}@${String(index)}`));
     })
     .rows([{ id: "ada", label: "Ada" }]);
   const row = list.childNodes[0];
@@ -196,7 +196,7 @@ test("keys publish a large on-request list and refresh visible content for uncha
   let asks = 0;
   const list = new ListView<string>().virtual({ estimateSize: 24 }).onRowNeeded(({ key, row }) => {
     asks++;
-    row.child(new Text(`${key}: ${label}`));
+    row.child(new Text(`${String(key)}: ${label}`));
   });
   const keys = Array.from({ length: 5000 }, (_, i) => `task-${String(i)}`);
   list.keys(keys, keys);
@@ -216,7 +216,9 @@ test("keys publish a large on-request list and refresh visible content for uncha
 });
 
 test("keys preserve Unicode and separators", () => {
-  const list = new ListView<string>().onRowNeeded(({ key, row }) => row.child(new Text(key)));
+  const list = new ListView<string>().onRowNeeded(({ key, row }) =>
+    row.child(new Text(String(key))),
+  );
   list.keys(["a:\n🎵", "other"], ["v\n1", ""]);
   expect(list.keyAt(0)).toBe("a:\n🎵");
   expect(list.keyAt(1)).toBe("other");
@@ -232,7 +234,7 @@ test("building a list of a program's rows inside an effect leaves that effect al
     runs++;
     new ListView<string>()
       .virtual({ estimateSize: 20 })
-      .onRowNeeded(({ key, row }) => row.child(new Text(key)))
+      .onRowNeeded(({ key, row }) => row.child(new Text(String(key))))
       .bindRows(computed(() => items.get().map((item) => ({ id: item.id, label: item.id }))));
   });
   items.set([{ id: "a" }, { id: "b" }]);
@@ -246,7 +248,10 @@ const BOUNDS = { left: 0, top: 0, right: 200, bottom: 24, width: 200, height: 24
 const NO_MODIFIERS = { ctrl: false, meta: false, shift: false, alt: false };
 
 test("ListView is a Repeater", () => {
-  expect(new ListView() instanceof Repeater).toBe(true);
+  const list = new ListView();
+  expect(list instanceof Repeater).toBe(true);
+  expect(list.kind).toBe("list");
+  expect(new Repeater().kind).toBe("box");
 });
 
 test("Enter on the picked row reports onItemDoubleClick", () => {
@@ -422,7 +427,7 @@ test("typing finds a row by its item's label, even one a long list has not built
     id: `r${String(i)}`,
     label: i === 900 ? "Zebra" : `Row ${String(i)}`,
   }));
-  const picked: string[] = [];
+  const picked: (string | number)[] = [];
   const list = new ListView<string>(items).h(200).onChange((id) => picked.push(id));
   const renderer = new RecordingRenderer();
   const mounted = list.mount(renderer, "typeahead-list");
@@ -514,4 +519,28 @@ test("layout: a long detail ellipsizes and gives up width before the label does"
   // A short detail is not shrunk at all.
   const short = measure({ id: "b", label: "Phoenix", detail: "AZ" });
   expect(short.detail).toBe(20);
+});
+
+test("string-key and indexed sources preserve their actual selection keys", () => {
+  const named = new ListView<number>().keys(["one", "two"]);
+  const indexed = new ListView<string>().rowKeys([0, 1]);
+  for (const list of [named, indexed]) {
+    const renderer = new RecordingRenderer();
+    const mounted = list.mount(renderer, "pick-list");
+    renderer.emit({
+      type: "key",
+      id: list.id,
+      kind: "down",
+      key: "End",
+      code: "End",
+      repeat: false,
+      composing: false,
+      modifiers: NO_MODIFIERS,
+    });
+    const expected = list === named ? "two" : 1;
+    expect(list.getValue()).toBe(expected);
+    mounted.dispose();
+  }
+  expect(named.keyAt(1)).toBe("two");
+  expect(named.indexOfKey("two")).toBe(1);
 });

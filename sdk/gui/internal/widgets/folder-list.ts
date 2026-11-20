@@ -53,6 +53,7 @@ export class FolderList extends Widget {
       .bindRows(this.#rows)
       .onChange((index) => this.#list.value(index))
       .onItemDoubleClick((index) => {
+        if (typeof index !== "number") return;
         const row = itemAt(this.#listed, index);
         if (!row || row.path === this.#folder) return;
         this.folder(row.path);

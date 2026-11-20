@@ -142,12 +142,16 @@ function screensaverView(
         .noBorder()
         .bindValue(selected)
         .onChange((id) => {
+          if (typeof id !== "string") return;
           selected.set(id);
         })
         .onItemDoubleClick((id) => {
+          if (typeof id !== "string") return;
           preview(id);
         })
-        .onRowNeeded(({ key, row }) => saverRow(key, row))
+        .onRowNeeded(({ key, row }) => {
+          if (typeof key === "string") saverRow(key, row);
+        })
         .rows(ids.map((id: string) => ({ id, label: labelFor(id) })))
         .gap(2)
         .minH(0),

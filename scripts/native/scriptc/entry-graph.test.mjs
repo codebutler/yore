@@ -229,3 +229,18 @@ test("scriptc preferences reach the real policy without Bun storage or desktop c
       expect(edge.path).not.toMatch(/^(bun:|node:v8$|node:sqlite$)/);
   }
 });
+
+test("explicit Skia renderer core has no Wasm Yoga loader in its runtime graph", async () => {
+  const result = await Bun.build({
+    entrypoints: [resolve(root, "sdk/platform/renderer/skia-renderer-core.ts")],
+    target: "bun",
+    write: false,
+    metafile: true,
+  });
+  expect(result.success).toBe(true);
+  const inputs = Object.keys(result.metafile.inputs);
+  expect(inputs).toContain("sdk/platform/renderer/scene-layout-core.ts");
+  expect(inputs).not.toContain("sdk/platform/renderer/scene-layout.ts");
+  expect(inputs).not.toContain("sdk/platform/renderer/yoga-wasm-engine.ts");
+  expect(inputs).not.toContain("vendor/yoga/yoga.mjs");
+});

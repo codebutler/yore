@@ -42,6 +42,7 @@ export const ListView = defineClass("ListView", {
     ),
   },
   props: {
+    kind: prop(t.string, "The widget kind of a list view.", { readOnly: true }),
     rows: prop(
       t.list(
         t.record(

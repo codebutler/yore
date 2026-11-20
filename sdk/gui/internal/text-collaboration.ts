@@ -1,7 +1,7 @@
 import { isUnknownArray } from "../../std/array.ts";
-import { Y } from "../../../vendor/yjs/yjs.mjs";
+import { Y, type awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
 import {
-  codeEditorCollaborationOptions,
+  type CodeEditorCollaborationBinding,
   onCodeEditorCollaborationDispose,
 } from "../../platform/code-editor-collaboration.ts";
 import type { CodeEditorCollaborationId } from "../../platform/renderer/code-editor-contract.ts";
@@ -40,8 +40,14 @@ function relativePresence(value: unknown): Y.RelativePosition | null {
 
 /** One binding to the application's existing Y.Text and per-user undo manager.
  * Uses the same cursor awareness shape as y-codemirror.next for mixed peers. */
-export class TextCollaboration {
-  readonly #options;
+export interface CodeEditorCollaborationOptions {
+  readonly text: Y.Text;
+  readonly awareness: awarenessProtocol.Awareness;
+  readonly undoManager: Y.UndoManager;
+}
+
+export class TextCollaboration implements CodeEditorCollaborationBinding {
+  readonly #options: CodeEditorCollaborationOptions;
   readonly #origin = {};
   readonly #receive: (edits: CollaborationEdits) => void;
   readonly #changed: () => void;
@@ -51,10 +57,11 @@ export class TextCollaboration {
 
   constructor(
     readonly id: CodeEditorCollaborationId,
+    options: CodeEditorCollaborationOptions,
     receive: (edits: CollaborationEdits) => void,
     changed: () => void,
   ) {
-    this.#options = codeEditorCollaborationOptions(id);
+    this.#options = options;
     this.#receive = receive;
     this.#changed = changed;
     this.#options.undoManager.trackedOrigins.add(this.#origin);

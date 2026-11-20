@@ -230,6 +230,23 @@ test("a sheet opened on a background window stays inactive until its parent is r
   }
 });
 
+test("a screen modal is active while it is up: focus inside it shows", () => {
+  const { window: other } = semanticWindow();
+  windowSystem.bringToFront(other);
+  const { window: modal } = semanticWindow();
+  // A window mounts inactive; admission is what activates a modal.
+  modal.applyFrameState({ active: false });
+  const release = windowSystem.presentTransient(modal, null);
+  try {
+    expect(modal.frameState().active).toBe(true);
+    // A press anywhere goes to the modal, and it stays active.
+    windowSystem.bringToFront(other);
+    expect(modal.frameState().active).toBe(true);
+  } finally {
+    release();
+  }
+});
+
 test("raising an ordinary window leaves a screen modal in its higher band", () => {
   const { window: other } = semanticWindow();
   const { window: modal } = semanticWindow();

@@ -83,18 +83,26 @@ import { FORM_OBJECT, findClass, outline, tokenize, type EventObject } from "./c
 import { commandChildren, tidySeparators } from "./command-tree.ts";
 import {
   COLOR_CLASS,
+  CONTAINER_CLASS,
   FONT_CLASS,
   buildClassName,
   buildClassSource,
   controlImports,
   rowBuilderName,
-  widgetClass,
 } from "./control-source.ts";
+import { CONTAINER_DESIGN, containerNames } from "./controls/catalog.ts";
 import { codeProperties } from "./controls/code-properties.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
 import { builtinControlType } from "./controls/registry.ts";
 import type { EventSpec, PropValue } from "./controls/types.ts";
-import { staticTableRows, type DataTableSpec } from "./datatable-model.ts";
+import {
+  rowValueSource,
+  rowsFromItems,
+  specsOf,
+  type ControlSpecs,
+  type DesignLookup,
+  builtinDesign,
+} from "./spec-model.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import type {
   CommandSpec,
@@ -104,19 +112,27 @@ import type {
   PopupSpec,
   RaisedEvent,
 } from "./form-model.ts";
-import { propertyAt } from "../../std/record.ts";
 import { recordSource, type RecordUnit } from "./record-model.ts";
 import {
   REPEATER_GHOST_ROWS,
   REPEATER_ITEMS_KEY,
   REPEATER_SELECTED_KEY,
-  REPEATER_TYPE,
   ROW_INDEX,
   ROW_ITEM,
   repeaterItemType,
   templateMap,
+  rowsRunAcross,
+  templateOf,
 } from "./repeater-model.ts";
-import { trayKind, trayMakerSource, type TrayItemSpec } from "./tray-model.ts";
+import {
+  TRAY_KINDS_ALL,
+  trayDropSource,
+  trayImports,
+  trayItemSources,
+  trayKind,
+  trayMakerSource,
+  type TrayItemSpec,
+} from "./tray-model.ts";
 import { wrenLiteral, wrenString } from "./wren-literal.ts";
 
 /** A control as the prelude needs it. */
@@ -129,7 +145,8 @@ export interface PreludeControl {
   readonly parent?: string;
   /** Its bound rows (F16 § 5); absent: none. */
   readonly binds?: Readonly<Record<string, { readonly formula: string; readonly twoWay?: true }>>;
-  readonly table?: DataTableSpec;
+  /** Its structured design properties (`@wren-spec`), by key; absent: none. */
+  readonly specs?: ControlSpecs;
   readonly handlers?: Readonly<Record<string, string>>;
   /** Where it is, how big, its Tab place, its slot, its stored values and
    *  its state looks (what its form's build_ makes it from); absent: the
@@ -188,19 +205,13 @@ function parsed(kind: string, expr: string): string {
   return expr;
 }
 
-/** A Box's Visible, Enabled and Tag rows: what a UserControl's surface
- *  takes from the form that places it. */
-const SURFACE_ROWS = (() => {
-  const box = defined(
-    DESIGNER_CONTROLS.find((d) => d.widget === "Box"),
-    'DESIGNER_CONTROLS.find((d) => d.widget === "Box") must exist',
-  );
-  return ["visible", "enabled", "tag"].map((key) => {
-    const row = box.rows.find((r) => r.key === key);
-    if (!row) throw new Error(`Box has no ${key} row.`);
-    return { key, setter: row.setter, reader: row.reader };
-  });
-})();
+/** The plain container's (`@wren-role container`) Visible, Enabled and Tag
+ *  rows: what a UserControl's surface takes from the form that places it. */
+const SURFACE_ROWS = ["visible", "enabled", "tag"].map((key) => {
+  const row = CONTAINER_DESIGN.rows.find((r) => r.key === key);
+  if (!row) throw new Error(`${CONTAINER_DESIGN.widget} has no ${key} row.`);
+  return { key, setter: row.setter, reader: row.reader };
+});
 
 /** A UserControl's forwarded properties (F15.3): each reads and writes its
  *  control's row, through the row's generated setter and reader. */
@@ -235,7 +246,7 @@ function forwardedLines(u: {
  *  TabbedPane's `pane(name, box)`) — from each Toolbox type's designer
  *  metadata, the same slots a designed one has. */
 function containerSlotsSource(): string {
-  const box = `${widgetClass("Box")}.new().relative().overflow("hidden")`;
+  const box = `${CONTAINER_CLASS}.new().relative().overflow("hidden")`;
   const cases = DESIGNER_CONTROLS.filter((d) => d.container && d.slots.length).map((d) => {
     const named: string[] = [];
     const made: string[] = [];
@@ -341,7 +352,8 @@ export function commandBindings(commands: readonly CommandSpec[]): BootBinding[]
       const fallback: PropValue =
         key === "enabled"
           ? c.enabled
-          : key === "checked"
+          : // wren-name-ok: a command's own Checked field (CommandSpec), not a control's member
+            key === "checked"
             ? c.checked
             : key === "text"
               ? c.text
@@ -410,13 +422,16 @@ function bindingsOf(
   return out;
 }
 
-/** One Repeater as the form's base class drives it (F16 § 6): its Items
- *  formula, its Selected cell, and the bound rows of its template controls
- *  (`rowBindings_` runs them once per row). */
+/** One template container as the form's base class drives it (F16 § 6): its
+ *  Items formula, its Selected cell, and the bound rows of its template
+ *  controls (`rowBindings_` runs them once per row). */
 export interface BootRepeater {
   /** The control's id (what the host knows the rows by) and its name (the form's getter). */
   readonly id: string;
   readonly name: string;
+  /** The generated members its rows and its pick go through (its widget's
+   *  `@wren-template`: `items`, `selectedItem`). */
+  readonly members: { readonly items: string; readonly selected: string };
   /** The Items formula; null when unbound (no rows are ever built). */
   readonly items: string | null;
   /** The Selected formula (a cell, linked two ways); null when unbound. */
@@ -426,30 +441,41 @@ export interface BootRepeater {
   /** A row's size along the list (its height; its width when the rows run
    *  across), from the template: what a row not yet built is taken to be. */
   readonly rowSize: number;
+  /** No template controls, and the widget declares a default row (its
+   *  `@wren-template default=`): the rows are that default row, through the
+   *  block-less `items(source)`, and there is no row builder. */
+  readonly defaultRow: boolean;
 }
 
-/** A form's Repeaters, from its controls. */
+/** A form's template containers, from its controls. */
 export function formRepeaters(controls: readonly PreludeControl[]): BootRepeater[] {
   const under = templateMap(controls);
-  return controls
-    .filter((c) => c.type === REPEATER_TYPE)
-    .map((r) => ({
-      id: r.id,
-      name: r.name,
-      items: r.binds?.[REPEATER_ITEMS_KEY]?.formula ?? null,
-      selected: r.binds?.[REPEATER_SELECTED_KEY]?.formula ?? null,
-      rows: bindingsOf(
-        controls.filter((c) => under.get(c.id) === r.id),
-        (c) => c.name,
-      ).map((b) => ({ ...b, label: `${r.name}.${b.label}` })),
-      rowSize: rowSizeOf(controls, r),
-    }));
+  return controls.flatMap((r) => {
+    const template = templateOf(r.type);
+    if (!template) return [];
+    const templated = controls.some((c) => under.get(c.id) === r.id);
+    return [
+      {
+        id: r.id,
+        name: r.name,
+        members: { items: template.items, selected: template.selected },
+        items: r.binds?.[REPEATER_ITEMS_KEY]?.formula ?? null,
+        selected: r.binds?.[REPEATER_SELECTED_KEY]?.formula ?? null,
+        rows: bindingsOf(
+          controls.filter((c) => under.get(c.id) === r.id),
+          (c) => c.name,
+        ).map((b) => ({ ...b, label: `${r.name}.${b.label}` })),
+        rowSize: rowSizeOf(controls, r),
+        defaultRow: !templated && template.default !== undefined,
+      },
+    ];
+  });
 }
 
 /** A Repeater's row size along its list: the template's extent (its
  *  direct controls' far edge), 24 when it has none. */
 function rowSizeOf(controls: readonly PreludeControl[], repeater: PreludeControl): number {
-  const across = repeater.props?.direction === "row";
+  const across = rowsRunAcross(repeater);
   let size = 0;
   for (const c of controls)
     if (c.parent === repeater.id)
@@ -457,25 +483,56 @@ function rowSizeOf(controls: readonly PreludeControl[], repeater: PreludeControl
   return size > 0 ? size : 24;
 }
 
-export interface BootDataTable {
+/** A control whose widget declares structured design properties
+ *  (`@wren-spec`) or rows that are values (`@wren-rows`): each spec handed
+ *  whole to its method, and its rows made from its Items by the formulas
+ *  its specs hold. */
+export interface BootDesigned {
   readonly id: string;
   readonly name: string;
-  readonly spec: DataTableSpec;
-  readonly items: string | null;
-  readonly selected: string | null;
+  /** Each spec's method and stored value, in declaration order. */
+  readonly specs: readonly { readonly member: string; readonly value: unknown }[];
+  /** Its rows, when they are values: the generated members, the Items and
+   *  Selected formulas and the block that makes one row from an item. */
+  readonly rows?: {
+    readonly items: string;
+    readonly selected: string;
+    readonly itemsFormula: string;
+    readonly selectedFormula: string | null;
+    readonly render: string;
+  };
 }
 
-export function formDataTables(controls: readonly PreludeControl[]): BootDataTable[] {
+/** A form's controls with specs or value rows (not template controls). */
+export function formDesigned(
+  controls: readonly PreludeControl[],
+  lookup: DesignLookup = builtinDesign,
+): BootDesigned[] {
   const under = templateMap(controls);
-  return controls
-    .filter((c) => c.type === "DataTable" && c.table && !under.has(c.id))
-    .map((c) => ({
-      id: c.id,
-      name: c.name,
-      spec: defined(c.table, "c.table must exist"),
-      items: (c.binds && propertyAt(c.binds, "items"))?.formula ?? null,
-      selected: (c.binds && propertyAt(c.binds, "selected"))?.formula ?? null,
-    }));
+  return controls.flatMap((c) => {
+    if (under.has(c.id)) return [];
+    const design = lookup(c.type);
+    if (!design) return [];
+    const specs = specsOf(c.type, lookup).flatMap((spec) =>
+      c.specs?.[spec.key] !== undefined ? [{ member: spec.member, value: c.specs[spec.key] }] : [],
+    );
+    // Rows from Items, unless a spec says they are its own (a static table).
+    const values = rowsFromItems(design, c.specs) === false ? undefined : design.rowValues;
+    const itemsFormula = c.binds?.[REPEATER_ITEMS_KEY]?.formula ?? null;
+    const render = values ? rowValueSource(c.type, c.specs, "      ", lookup) : null;
+    const rows =
+      values && itemsFormula !== null && render !== null
+        ? {
+            items: values.items,
+            selected: values.selected,
+            itemsFormula,
+            selectedFormula: c.binds?.[REPEATER_SELECTED_KEY]?.formula ?? null,
+            render,
+          }
+        : undefined;
+    if (!specs.length && !rows) return [];
+    return [{ id: c.id, name: c.name, specs, ...(rows ? { rows } : {}) }];
+  });
 }
 
 /** A form as the prelude needs it: its id, class name, controls, and its
@@ -616,15 +673,28 @@ const HOST_SOURCE = `class WrenchHost_ {
     if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| form.raise_(method, [a0]) })
   }
   // A row control's event reaches the handler with the row's item and its
-  // place now (the row goes, events and all, with its item).
-  static wireRow_(form, rid, item, object, event, method, subscribe, arity) {
-    if (arity == 0) subscribe.call(Fn.new { form.raise_(method, [null, item, WrenchRepeat_.index_(form, rid, item)]) })
-    if (arity == 1) subscribe.call(Fn.new {|a0| rowWired_(form, rid, item, method, a0) })
-    if (arity == 2) subscribe.call(Fn.new {|a0, a1| rowWired_(form, rid, item, method, a0) })
-    if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| rowWired_(form, rid, item, method, a0) })
+  // place now (at, the row's index cell std/signal's rows_ keeps; the row
+  // goes, events and all, with its item).
+  static wireRow_(form, at, item, object, event, method, subscribe, arity) {
+    if (arity == 0) subscribe.call(Fn.new { form.raise_(method, [null, item, at.value]) })
+    if (arity == 1) subscribe.call(Fn.new {|a0| rowWired_(form, at, item, method, a0) })
+    if (arity == 2) subscribe.call(Fn.new {|a0, a1| rowWired_(form, at, item, method, a0) })
+    if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| rowWired_(form, at, item, method, a0) })
   }
-  static rowWired_(form, rid, item, method, e) {
-    form.raise_(method, [e, item, WrenchRepeat_.index_(form, rid, item)])
+  // A tray item's event (a Timer's Tick): raised like a control's, except
+  // once its form has begun unloading (WrenchTray_.unloading_) — a Tick due
+  // while another item's unload work waits (a Store's save) reaches nothing.
+  static wireTray_(form, object, event, method, subscribe, arity) {
+    if (arity == 0) subscribe.call(Fn.new { trayRaise_(form, method, null) })
+    if (arity == 1) subscribe.call(Fn.new {|a0| trayRaise_(form, method, a0) })
+    if (arity == 2) subscribe.call(Fn.new {|a0, a1| trayRaise_(form, method, a0) })
+    if (arity == 3) subscribe.call(Fn.new {|a0, a1, a2| trayRaise_(form, method, a0) })
+  }
+  static trayRaise_(form, method, e) {
+    if (WrenchTray_.live_(form)) form.raise_(method, [e])
+  }
+  static rowWired_(form, at, item, method, e) {
+    form.raise_(method, [e, item, at.value])
   }
 
 }
@@ -811,7 +881,6 @@ class WrenchForms_ {
   }
   static unloading_(form) {
     WrenchBind_.drop_(form)
-    WrenchTable_.drop_(form)
     form.trayDrop_()
     // Its UserControls go with it: their Unload, then they are let go; its
     // Repeater rows' too (WrenchParts_.row_), before its lifetime ends.
@@ -838,7 +907,7 @@ class WrenchForms_ {
   // formula leaves the others.
   static preview_(form) {
     WrenchBind_.isolate_ = true
-    WrenchRepeat_.limit_ = ${String(REPEATER_GHOST_ROWS)}
+    WrenchBind_.limit_ = ${String(REPEATER_GHOST_ROWS)}
     form.loaded_ = true
     form.commands_()
     form.build_()
@@ -923,6 +992,11 @@ class WrenchForms_ {
 // (its type's when it has none), anchored to the frame's top-left, in front
 // of everything there, after every designed control in Tab order.
 class WrenchPlace_ {
+  // A new row's id suffix, for its controls' ids.
+  static next_() {
+    __serial = (__serial == null ? 0 : __serial) + 1
+    return __serial
+  }
   static made_() { {"c": {}, "list": [], "groups": {}, "parts": [], "slots": [], "containers": []} }
   static group_(made, name, control) {
     if (!made["groups"].containsKey(name)) made["groups"][name] = []
@@ -991,7 +1065,7 @@ class WrenchPlace_ {
       if (Object.same(container, control)) Fiber.abort("%(control.type) cannot hold itself.")
       var known = false
       for (c in made["containers"]) if (Object.same(c, container)) known = true
-      if (!known) Fiber.abort("A control goes inside a container on the form (a Frame, Box, SplitView, TabbedPane…).")
+      if (!known) Fiber.abort(${wrenString(`A control goes inside a container on the form (a ${containerNames(DESIGNER_CONTROLS).slice(0, 4).join(", ")}…).`)})
       var box = slot_(made, container, slot)
       frame = box == null ? container : box
     }
@@ -1060,25 +1134,34 @@ class WrenchTray_ {
     if (items == null || !items.containsKey(id)) Fiber.abort("The form's components exist once it has loaded.")
     return items[id]
   }
-  // Unload: a Timer is cancelled, a Store disposed (its pending save
-  // written), a Share's session left; the rest are let go with the form.
-  static drop_(form, timers, stores, shares) {
-    if (__items == null) return
-    var items = __items[form.fid_]
-    if (items == null) return
-    for (id in timers) if (items.containsKey(id)) items[id].cancel()
-    for (id in stores) if (items.containsKey(id)) items[id].dispose()
-    for (id in shares) if (items.containsKey(id)) items[id].leave()
-    __items.remove(form.fid_)
+  // A form (or UserControl) has begun unloading: its tray items' events
+  // are no longer raised to it (WrenchHost_.wireTray_) until drop_ has let
+  // them go.
+  static unloading_(form) {
+    if (__unloading == null) __unloading = {}
+    __unloading[form.fid_] = true
   }
-  // A tray Share's session name: its Session row, else its owner's
-  // (trayName_: a form's title, a UserControl's class name).
-  static sessionName_(owner) { owner.trayName_ }
-  // A tray Share's invite: its Invite row, else the one the program was
-  // launched with (Program.launchUrl: a made app opened by an invite) —
-  // the first Share a FORM makes takes it; a UserControl's never does
-  // (takesLaunchInvite_), so which Share joins does not depend on whether a
-  // UserControl's tray was made first — else null: it hosts.
+  static live_(form) { __unloading == null || !__unloading.containsKey(form.fid_) }
+  // Unload: each item whose kind declares what lets it go (a tray kind's
+  // dispose member, tray-model.ts) has it called, newest first — the
+  // unit's trayDrop_() hands [id, Fn] pairs; the rest are let go with the
+  // form.
+  static drop_(form, drops) {
+    var items = __items == null ? null : __items[form.fid_]
+    if (items != null) {
+      for (drop in drops) if (items.containsKey(drop[0])) drop[1].call(items[drop[0]])
+      __items.remove(form.fid_)
+    }
+    if (__unloading != null) __unloading.remove(form.fid_)
+  }
+  // An item's owner's name, for a "title" row left empty (a Share's
+  // Session): trayName_, a form's title or a UserControl's class name.
+  static ownerName_(owner) { owner.trayName_ }
+  // An "invite" row (a Share's Invite): its text, else the invite the
+  // program was launched with (Program.launchUrl: a made app opened by an
+  // invite) — the first such item a FORM makes takes it; a UserControl's
+  // never does (takesLaunchInvite_), so which item joins does not depend on
+  // whether a UserControl's tray was made first — else null.
   static invite_(owner, text) {
     if (text is String && text.trim() != "") return text
     if (!owner.takesLaunchInvite_) return null
@@ -1087,21 +1170,22 @@ class WrenchTray_ {
     var url = WrenchProgram_.launchUrl()
     return url is String && url.contains(":join?") ? url : null
   }
-  // A form's first Store's history is its window's (F16 § 10.5, R6): an
-  // UndoHistory that follows the Store's timeline, whose Undo, Redo and
-  // jump are the Store's own — the History panel shows its steps, and Undo
-  // and Redo act on it. Not on a document window, whose history is its
-  // document's.
-  static history_(form, id) {
+  // A form's first item whose kind declares a history (#trayHistory, a
+  // Store's) gives its window that history (F16 § 10.5, R6): an
+  // UndoHistory that follows its timeline, whose Undo, Redo and jump are
+  // its own — the History panel shows its steps, and Undo and Redo act on
+  // it. "of" reads the history from the item. Not on a document window,
+  // whose history is its document's.
+  static history_(form, id, of) {
     if (form.document_ != null) return
-    var store = own_(form, id)
+    var history = of.call(own_(form, id))
     var shown = WrenchUndoHistory_.new()
-    var follow = Fn.new { shown.timeline(store.history.timeline) }
-    store.history.subscribe(follow)
+    var follow = Fn.new { shown.timeline(history.timeline) }
+    history.subscribe(follow)
     follow.call()
-    shown.onUndo {|e| store.history.undo() }
-    shown.onRedo {|e| store.history.redo() }
-    shown.onJumpTo {|e| store.history.jumpTo(e.position) }
+    shown.onUndo {|e| history.undo() }
+    shown.onRedo {|e| history.redo() }
+    shown.onJumpTo {|e| history.jumpTo(e.position) }
     form.undoHistory(shown)
     title_(form, ["edit.undo", "edit.redo", "edit.history"])
   }
@@ -1141,6 +1225,31 @@ class WrenchBind_ {
     if (message.startsWith("Null does not implement '")) return null
     Fiber.abort(fiber.error)
   }
+  // The items an Items row gives now: a Store or Query's items, or what
+  // std/signal reads as a list (a List, or a Signal, Computed or Fn holding
+  // one), read inside the effect that calls it, so the rows follow it.
+  static items_(v, label) {
+    var held = WrenchItems_.items_(v)
+    if (held != null) return items_(held, label)
+    if (v is Fn) return items_(v.call(), label)
+    if (v is Signal || v is Computed) return items_(v.value, label) // wren-name-ok: std/signal's cells: the reactive core a binding reads (F16), not a tray kind
+    return Signal.list_(v, label)
+  }
+  // A design-time preview builds only the rows the designer itself shows
+  // (its ghost rows): a row per item would cost time growing with the data.
+  static limit_=(n) { __limit = n }
+  // A template container's Items (F16 § 6): the list its rows follow, cut
+  // to the ghost rows in a preview; yore.wrench.rowsDebug times each read.
+  static rows_(formula, label, id) {
+    var start = System.clock
+    var list = items_(formula.call(), label)
+    if (__limit != null && list.count > __limit) list = list.take(__limit).toList
+    if (WrenchRowsDebug_.on) {
+      var ms = ((System.clock - start) * 10000).round / 10
+      System.print("[wrench-rows] %(id): %(list.count) rows, read in %(ms) ms")
+    }
+    return list
+  }
   // A design preview isolates its bindings: a formula that fails is
   // reported with its error and shows its default, and the form's other
   // bound rows still read (one bad formula must not blank them all).
@@ -1166,13 +1275,21 @@ class WrenchBind_ {
       Host.postJSON("wrench.bindingFailed", [fid, label])
       Fiber.abort(fiber.error)
     }
-    if (v is Signal || v is Computed) v = v.value
+    if (v is Signal || v is Computed) v = v.value // wren-name-ok: std/signal's cells: the reactive core a binding reads (F16), not a tray kind
     pulse_(fid, pulse)
     return v == null ? default : v
   }
+  // A formula's result in a row value (a spec's @wren-formula with a
+  // target): text and numbers as they are, null as "", anything else as
+  // its text.
+  static value_(v) {
+    if (v == null) return ""
+    if (v is String || v is Num) return v
+    return v.toString
+  }
   // A two-way row needs a cell: what the formula gives must be a Signal.
   static cell_(v, label) {
-    if (v is Signal) return v
+    if (v is Signal) return v // wren-name-ok: std/signal's cells: the reactive core a binding reads (F16), not a tray kind
     Fiber.abort("%(label): the formula is not a cell, so it cannot be written back. Link a Signal (a tray Signal, a record field).")
   }
   // A two-way row whose formula is a chain (store.selection.value.name):
@@ -1210,219 +1327,6 @@ class WrenchBind_ {
     }, label)
   }
 }
-// A DataTable designed in Wrench: the VM projects its Items into the
-// toolkit's ordinary rows. IDs follow item identity across moves and sorts;
-// a Selected cell holds the item, rather than a row number.
-class WrenchTable_ {
-  static cell_(value) {
-    if (value == null) return ""
-    if (value is String || value is Num) return value
-    return value.toString
-  }
-  static bind_(form, id, widget, label, source, project, selectedSource) {
-    if (__tableStates == null) __tableStates = {}
-    var key = "%(form.fid_)/%(id)"
-    var state = {"items": {}, "keys": [], "next": 0}
-    __tableStates[key] = state
-    if (selectedSource != null) {
-      widget.rowSelection(true)
-      widget.onRowClick(Fn.new {|e|
-        var cell = WrenchBind_.cell_(selectedSource.call(), "%(label).Selected")
-        cell.set(state["items"][e.id])
-      })
-    }
-    Signal.effect(Fn.new {
-      var list = WrenchRepeat_.list_(source, "%(label).Items")
-      var selected = selectedSource == null ? null : WrenchBind_.cell_(selectedSource.call(), "%(label).Selected").value
-      var oldItems = state["items"]
-      var oldKeys = state["keys"]
-      var nextItems = {}
-      var nextKeys = []
-      var rows = []
-      var index = 0
-      for (item in list) {
-        var rowId = null
-        for (old in oldKeys) {
-          if (!nextItems.containsKey(old) && Object.same(oldItems[old], item)) {
-            rowId = old
-            break
-          }
-        }
-        if (rowId == null) {
-          rowId = state["next"].toString
-          state["next"] = state["next"] + 1
-        }
-        nextItems[rowId] = item
-        nextKeys.add(rowId)
-        var cellsAndSort = project.call(item, index)
-        var cells = cellsAndSort[0].map {|value| cell_(value) }.toList
-        var sorts = cellsAndSort[1].map {|value| cell_(value) }.toList
-        rows.add({"id": rowId, "cells": cells, "sortKeys": sorts, "selected": selected != null && Object.same(selected, item)})
-        index = index + 1
-      }
-      state["items"] = nextItems
-      state["keys"] = nextKeys
-      widget.data(rows)
-    }, label)
-  }
-  static drop_(form) {
-    if (__tableStates == null) return
-    var prefix = "%(form.fid_)/"
-    var gone = []
-    for (key in __tableStates.keys) if (key.startsWith(prefix)) gone.add(key)
-    for (key in gone) __tableStates.remove(key)
-  }
-}
-// A Repeater's rows (F16 § 6, § 10.2): its rows are the generated
-// Widget.each over its Items — an item kept by identity keeps its row, a
-// new one gets a row the form's row_<id>_(item) builds, a removed one's row
-// (its controls, bindings and wiring) is disposed. A row's event reaches
-// the handler with its item and its place in the list now.
-class WrenchRepeat_ {
-  static items_(form) {
-    if (form.repeatItems_ == null) form.repeatItems_ = {}
-    return form.repeatItems_
-  }
-  // The items a source gives now: a List, or a Signal, Computed or Fn
-  // holding one (read inside the effect, so the rows follow it).
-  static list_(v, label) {
-    var held = WrenchStore_.items_(v)
-    if (held != null) return list_(held, label)
-    if (v is Signal || v is Computed) return list_(v.value, label)
-    if (v is Fn) return list_(v.call(), label)
-    if (v == null) return []
-    if (v is List) return v
-    if (v is Sequence) return v.toList
-    Fiber.abort("%(label): Items must be a List (or a Signal, Computed or Fn holding one), not %(v.type).")
-  }
-  // A design-time preview builds only the rows the designer itself shows
-  // (its ghost rows): a row per item would cost time growing with the data.
-  static limit_=(n) { __limit = n }
-  // The rows are each's over Items. The list each made them from is kept
-  // (a Signal per Repeater): a row's handler finds its item's place in it,
-  // and Selected follows it, without running the Items formula again.
-  static rows_(form, id, repeater, label, source, render, rowSize) {
-    var current = Signal.new([])
-    items_(form)[id] = current
-    // The rows built now, by index: [item, row, dispose]. A row is built
-    // only while the list shows it (the Repeater asks, and gives it back
-    // as it leaves), so a list of thousands costs the rows on screen.
-    var shown = {}
-    var build = Fn.new {|index, row|
-      var list = Signal.untrack { current.value }
-      if (index >= list.count) return
-      var item = list[index]
-      var c = System.clock
-      Signal.root {|dispose|
-        var w = render.call(item, index)
-        // The row's content goes with its scope (rebuilt for another item,
-        // or given back), as each's rows do.
-        Signal.onCleanup { w.dispose() }
-        row.child(w)
-        shown[index] = [item, row, dispose]
-      }
-      if (WrenchRowsDebug_.on) System.print("[wrench-rows] %(id): row %(index) built in %(((System.clock - c) * 10000).round / 10) ms")
-    }
-    var drop = Fn.new {|index|
-      var entry = shown.remove(index)
-      if (entry != null) entry[2].call()
-    }
-    repeater.estimatedRowSize = rowSize
-    repeater.onRowNeeded {|e| build.call(e.index, e.row) }
-    repeater.onRowReleased {|e|
-      var entry = shown[e.index]
-      if (entry != null && Object.same(entry[1], e.row)) drop.call(e.index)
-      e.row.dispose()
-    }
-    Signal.effect(Fn.new {
-      var start = System.clock
-      var list = list_(source.call(), label)
-      if (__limit != null && list.count > __limit) list = list.take(__limit).toList
-      Signal.untrack {
-        // The pick is a place to the Repeater; it belongs to an item. The
-        // item picked before the change is looked for in the new list, and
-        // the pick moves with it (or goes, when the item has).
-        var before = current.value
-        var at = repeater.selectedIndex
-        var picked = at != null && at < before.count ? before[at] : null
-        var now = picked == null ? null : indexOf_(list, picked)
-        // Moved first, where the old count allows: a shorter list would
-        // otherwise drop a pick past its end, and report it.
-        if (picked != null && now != at && (now == null || now < before.count)) {
-          repeater.selectedIndex = now
-        }
-        current.set(list)
-        repeater.rowCount = list.count
-        if (now != null && now != at) repeater.selectedIndex = now
-        // A row still shown whose place now holds another item is built
-        // again for it (its index and item are what its formulas read).
-        for (index in shown.keys.toList) {
-          var entry = shown[index]
-          if (index < list.count && !Object.same(entry[0], list[index])) {
-            var row = entry[1]
-            drop.call(index)
-            build.call(index, row)
-          }
-        }
-      }
-      if (WrenchRowsDebug_.on) {
-        var ms = ((System.clock - start) * 10000).round / 10
-        System.print("[wrench-rows] %(id): %(list.count) rows, %(shown.count) shown, update %(ms) ms")
-      }
-    }, label)
-    // The rows built when the form goes go with it.
-    Signal.onCleanup {
-      for (index in shown.keys.toList) drop.call(index)
-    }
-  }
-  // Where an item is in a list, by identity (null: not there).
-  static indexOf_(list, item) {
-    var i = 0
-    for (other in list) {
-      if (Object.same(other, item)) return i
-      i = i + 1
-    }
-    return null
-  }
-  // Where an item's row is now (null once it has gone).
-  static index_(form, id, item) {
-    var current = items_(form)[id]
-    if (current == null) return null
-    var i = 0
-    for (other in Signal.untrack { current.value }) {
-      if (Object.same(other, item)) return i
-      i = i + 1
-    }
-    return null
-  }
-  // A new row's id suffix, for its controls' ids.
-  static next_() {
-    __serial = (__serial == null ? 0 : __serial) + 1
-    return __serial
-  }
-  // Selected (two-way): the cell picks the row holding its item; a pick
-  // writes the row's item to the cell (null: no row).
-  static selected_(form, id, widget, cell, label) {
-    var current = items_(form)[id]
-    var previous = []
-    Signal.effect(Fn.new {
-      var item = cell.value
-      // The rows' list, tracked: a pick follows the rows as they change.
-      var list = current == null ? [] : current.value
-      var at = item == null ? null : indexOf_(list, item)
-      // The picked item left the list: the cell lets go of it too.
-      var left = at == null && item != null && indexOf_(previous, item) != null
-      previous = list
-      widget.selectedIndex = at
-      if (left) Signal.untrack { cell.set(null) }
-    }, label)
-    widget.onSelectionChange(Fn.new {|e|
-      var i = e.selectedIndex
-      var list = current == null ? [] : Signal.untrack { current.value }
-      cell.set(i == null || i >= list.count ? null : list[i])
-    })
-  }
-}
 class WrenchParts_ {
   // A design-time preview builds parts but runs no wiring and no Load.
   static preview_=(on) { __preview = on }
@@ -1450,15 +1354,15 @@ class WrenchParts_ {
     }
   }
   // They stop (the form unloads, the row goes): each one's Unload, then its
-  // bound rows, tables and components, then it is let go.
+  // bound rows and components, then it is let go.
   static stop_(fid, parts) {
     for (part in parts) {
       var work = Fn.new {
+      WrenchTray_.unloading_(part)
       if (__ran != null && __ran.remove(part.fid_) == true) {
         WrenchForms_.wired_(part, "Unload", Refs_.value("FormUnloadEvent", {}))
       }
       WrenchBind_.drop_(part)
-      WrenchTable_.drop_(part)
       part.trayDrop_()
       }
       var scope = __scopes == null ? null : __scopes[part.fid_]
@@ -1644,6 +1548,8 @@ export function preludeSource(
   records: readonly RecordUnit[] = [],
   opts: PreludeOptions = {},
 ): string {
+  /** Every tray item of the program's forms and UserControls. */
+  const tray = [...forms, ...userControls].flatMap((f) => f.tray ?? []);
   const parts = [
     HOST_SOURCE,
     // Close to tray (Project Properties ▸ App): a close box hides its form
@@ -1664,45 +1570,36 @@ export function preludeSource(
     // prelude's own WrenchBind_ names both classes, so the import is
     // unconditional.
     'import "std/signal" for Signal, Computed',
-    // A tray Timer is std/timers' Timer (F16 § 4.4).
-    ...([...forms, ...userControls].some((f) => f.tray?.some((t) => t.kind === "Timer"))
-      ? ['import "std/timers" for Timer']
-      : []),
-    // A tray Store is lib/store's (F16 § 7): imported when one exists, and
-    // a Repeater's Items reads a Store or Query through WrenchStore_ — the
-    // one class in the prelude that names them, so a project without a
-    // Store never loads the module.
-    ...([...forms, ...userControls].some((f) => f.tray?.some((t) => t.kind === "Store"))
-      ? [
-          'import "lib/store" for Store, Query',
-          'import "gui/undo-history" for UndoHistory as WrenchUndoHistory_',
-          "class WrenchStore_ {",
-          "  static items_(v) { (v is Store || v is Query) ? v.items : null }",
-          "}",
-        ]
-      : [
-          "class WrenchStore_ {",
-          "  static items_(v) { null }",
-          "}",
-          // Named by WrenchTray_.history_, which only a Store reaches.
-          "class WrenchUndoHistory_ {}",
-        ]),
-    // A tray Share is lib/share's (F16 § 7.5): imported when one exists.
-    ...([...forms, ...userControls].some((f) => f.tray?.some((t) => t.kind === "Share"))
-      ? ['import "lib/share" for Share']
-      : []),
-    // The running program (a tray Share's launch invite; the Verbs and
+    // A tray kind is its declared module's class (a Store is lib/store's, a
+    // Timer std/timers', F16 § 4.4), imported only when a tray holds one;
+    // its module's #items classes come with it.
+    // wren-name-ok: what the std/signal import above already brings in
+    ...trayImports(tray, TRAY_KINDS_ALL, ["Signal", "Computed"]),
+    // A Repeater's Items reads the rows of a #items class (a Store, a
+    // Query) through WrenchItems_ — the one class in the prelude that names
+    // them, made from the declarations of the classes the tray imports.
+    "class WrenchItems_ {",
+    `  static items_(v) { ${[
+      ...trayItemSources(tray).map((s) => `v is ${s.className} ? v.${s.member} :`),
+      "null",
+    ].join(" ")} }`,
+    "}",
+    // A kind whose history a window follows (#trayHistory: a Store's) needs
+    // the toolkit's UndoHistory; WrenchTray_.history_ names it either way.
+    ...(tray.some((t) => trayKind(t.kind)?.history)
+      ? ['import "gui/undo-history" for UndoHistory as WrenchUndoHistory_']
+      : ["class WrenchUndoHistory_ {}"]),
+    // The running program (a tray item's launch invite; the Verbs and
     // Exports registered after the project compiles, verbsSource).
     'import "system/program" for Program as WrenchProgram_',
     'import "system/wallpaper" for Wallpaper as WrenchWallpaper_',
     'import "std/color" for Color as WrenchLayerColor_',
     // A form's commands and popups are the toolkit's Command and Menu
-    // (formCommandLines), and so is a tray Share's Share…: imported under
-    // names of the prelude's own, so the project may still declare a
-    // class Command or Menu.
-    ...([...forms, ...userControls].some(
-      (f) => f.commands?.length || f.tray?.some((t) => t.kind === "Share"),
-    )
+    // (formCommandLines), and so is a tray item's declared command (a
+    // Share's Share…): imported under names of the prelude's own, so the
+    // project may still declare a class Command or Menu.
+    ...([...forms, ...userControls].some((f) => f.commands?.length) ||
+    tray.some((t) => trayKind(t.kind)?.command)
       ? ['import "gui/commands" for Command as WrenchCommand_']
       : []),
     ...([...forms, ...userControls].some((f) => f.popups?.length)
@@ -1790,8 +1687,8 @@ export interface BootForm {
   readonly bindings?: readonly BootBinding[];
   /** Its Repeaters (F16 § 6); absent: none. */
   readonly repeaters?: readonly BootRepeater[];
-  /** Tables whose columns and row source Wrench designed. */
-  readonly tables?: readonly BootDataTable[];
+  /** Controls with specs or value rows (`@wren-spec`, `@wren-rows`); absent: none. */
+  readonly designed?: readonly BootDesigned[];
 }
 
 /** A form's controls, commands and popups, as its base class's getters. */
@@ -1833,7 +1730,7 @@ export function bootFormParts(doc: {
   | "tray"
   | "bindings"
   | "repeaters"
-  | "tables"
+  | "designed"
   | "controls"
   | "commands"
   | "popups"
@@ -1843,7 +1740,7 @@ export function bootFormParts(doc: {
 > {
   const bindings = [...formBindings(doc.controls), ...commandBindings(doc.commands ?? [])];
   const repeaters = formRepeaters(doc.controls);
-  const tables = formDataTables(doc.controls);
+  const designed = formDesigned(doc.controls);
   return {
     objects: formObjects(doc),
     controls: doc.controls,
@@ -1855,8 +1752,24 @@ export function bootFormParts(doc: {
     ...(doc.tray?.length ? { tray: doc.tray } : {}),
     ...(bindings.length ? { bindings } : {}),
     ...(repeaters.length ? { repeaters } : {}),
-    ...(tables.length ? { tables } : {}),
+    ...(designed.length ? { designed } : {}),
   };
+}
+
+/** The name of a row's index cell in rowWire_ / rowBindings_ (std/signal's
+ *  `Signal.rowIndex_`, which the row builder passes on). */
+const ROW_AT = "rowAt_";
+
+/** A row control's bound row whose formula reads `index`: it reads the
+ *  row's index cell, so it follows the row as rows_ moves it. */
+function rowFormula(b: BootBinding): BootBinding {
+  if (!new RegExp(`\\b${ROW_INDEX}\\b`).test(b.formula)) return b;
+  return { ...b, formula: `Fn.new {|${ROW_INDEX}| ${b.formula} }.call(${ROW_AT}.value)` };
+}
+
+/** `selectedItem` → `SelectedItem` (a generated `link<Stem>` member). */
+function capital(name: string): string {
+  return defined(name[0], "required name[0]").toUpperCase() + name.slice(1);
 }
 
 /** One bound row's line in bindings_() / rowBindings_(): a one-way row is
@@ -1873,39 +1786,23 @@ function bindingLine(target: string, b: BootBinding): string {
 }
 
 /** A bound table's two arrays, evaluated once per item inside its effect. */
-function tableProjectionSource(table: BootDataTable): string {
-  const lines = table.spec.columns.map((column, i) => {
-    const cell = column.cell.trim() || '""';
-    return `var cell${String(i)} = ${cell}`;
-  });
-  const cells = table.spec.columns.map((_, i) => `cell${String(i)}`).join(", ");
-  const sorts = table.spec.columns
-    .map((column, i) => (column.sort?.trim() ? column.sort : `cell${String(i)}`))
-    .join(", ");
-  return `Fn.new {|item, index|\n        ${lines.join("\n        ")}\n        return [[${cells}], [${sorts}]]\n      }`;
-}
-
-function tableLines(table: BootDataTable): string[] {
-  const target = `this.${table.name}`;
-  const columns = table.spec.columns.map(({ id, header, width, align, sortable }) => ({
-    id,
-    header,
-    width,
-    align,
-    sortable,
-  }));
+/** A designed control's lines in `bindings_()`: each spec handed to its
+ *  method, then its value rows following its Items, and its Selected cell
+ *  linked to the picked row (as a template container's is). */
+function designedLines(d: BootDesigned): string[] {
+  const target = `this.${d.name}`;
   return [
-    `      ${target}.columns(${wrenLiteral(columns)})`,
-    ...(table.spec.persistKey
-      ? [`      ${target}.persist(${wrenString(table.spec.persistKey)})`]
+    ...d.specs.map((s) => `      ${target}.${s.member}(${wrenLiteral(s.value)})`),
+    ...(d.rows
+      ? [
+          `      ${target}.${d.rows.items}(Fn.new { WrenchBind_.rows_(Fn.new { ${d.rows.itemsFormula} }, ${wrenString(`${d.name}.Items`)}, ${wrenString(d.id)}) }) ${d.rows.render}`,
+          ...(d.rows.selectedFormula !== null
+            ? [
+                `      ${target}.link${capital(d.rows.selected)}(WrenchBind_.cell_(${d.rows.selectedFormula}, ${wrenString(`${d.name}.Selected`)}))`,
+              ]
+            : []),
+        ]
       : []),
-    ...(table.spec.source === "static"
-      ? [`      ${target}.data(${wrenLiteral(staticTableRows(table.spec))})`]
-      : table.items
-        ? [
-            `      WrenchTable_.bind_(this, ${wrenString(table.id)}, ${target}, ${wrenString(table.name)}, Fn.new { ${table.items} }, ${tableProjectionSource(table)}, ${table.selected ? `Fn.new { ${table.selected} }` : "null"})`,
-          ]
-        : []),
   ];
 }
 
@@ -1917,16 +1814,19 @@ function wireLine(
   method: string,
   arity: number,
   row?: { rid: string; key: string },
+  /** "tray": a tray item's event, which an unloading form no longer raises. */
+  source: "control" | "tray" = "control",
 ): string {
   const label = [
     form,
-    ...(!row ? [] : [wrenString(row.rid), row.key]),
+    ...(!row ? [] : [ROW_AT, row.key]),
     wrenString(object),
     wrenString(event),
     wrenString(method),
   ];
   const subscription = `Fn.new {|fn| ${target}.on${event}(fn) }`;
-  return `WrenchHost_.${row ? "wireRow_" : "wire_"}(${[...label, subscription, arity].join(", ")})`;
+  const wire = row ? "wireRow_" : source === "tray" ? "wireTray_" : "wire_";
+  return `WrenchHost_.${wire}(${[...label, subscription, arity].join(", ")})`;
 }
 
 function controlWires(
@@ -2033,6 +1933,8 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     // through Unload; unloading_ makes the next access create a fresh one.
     `    super.onUnload {|e|`,
     `      closed_ = true`,
+    // From here its tray items' events reach nothing (WrenchTray_).
+    `      WrenchTray_.unloading_(this)`,
     `      WrenchForms_.wired_(this, "Unload", e)`,
     `    }`,
     `    super.onUnload {|e| WrenchForms_.unloading_(this) }`,
@@ -2102,7 +2004,7 @@ function trayWires(unit: Pick<BootForm, "tray">): string[] {
   return (unit.tray ?? []).flatMap((t) =>
     Object.entries(t.handlers ?? {}).map(
       ([event, method]) =>
-        `    ${wireLine("this", t.name, `this.${t.name}`, event, method, trayKind(t.kind)?.events.find((e) => e.name === event)?.params.length ?? 1)}`,
+        `    ${wireLine("this", t.name, `this.${t.name}`, event, method, trayKind(t.kind)?.events.find((e) => e.name === event)?.params.length ?? 1, undefined, "tray")}`,
     ),
   );
 }
@@ -2114,11 +2016,11 @@ function trayWires(unit: Pick<BootForm, "tray">): string[] {
  *  window (a form) also gives its first Store's history and its first
  *  Share's Share... to its window; a UserControl has no window. */
 function boundRowsLines(
-  unit: Pick<BootForm, "name" | "controls" | "tray" | "bindings" | "repeaters" | "tables">,
+  unit: Pick<BootForm, "name" | "controls" | "tray" | "bindings" | "repeaters" | "designed">,
   opts: { readonly window: boolean },
 ): string[] {
   return [
-    "  rowWire_(id, row, item) {",
+    `  rowWire_(id, row, item, ${ROW_AT}) {`,
     ...(unit.repeaters ?? []).flatMap((r) => [
       `    if (id == ${wrenString(r.id)}) {`,
       ...controlWires(unit, { rid: r.id, key: "item" }).map((line) => `      ${line}`),
@@ -2133,25 +2035,20 @@ function boundRowsLines(
     ...(unit.tray ?? []).flatMap((t) => [
       `    WrenchTray_.make_(this, ${wrenString(t.id)}, Fn.new { ${trayMakerSource(t)} })`,
     ]),
-    // The form's first Store's history is its window's (History, Undo, Redo).
+    // The form's first item whose kind declares a history (#trayHistory: a
+    // Store's) gives its window History, Undo and Redo.
     ...(!opts.window ? [] : (unit.tray ?? []))
-      .filter((t) => t.kind === "Store")
+      .filter((t) => trayKind(t.kind)?.history)
       .slice(0, 1)
-      .map((t) => `    WrenchTray_.history_(this, ${wrenString(t.id)})`),
-    // The form's first Share gives its window Share… (F16 § 7.5): a
-    // command that shows the session's own invite window.
-    ...(opts.window ? shareCommandLines(unit.tray ?? []) : []),
+      .map(
+        (t) =>
+          `    WrenchTray_.history_(this, ${wrenString(t.id)}, Fn.new {|item| item.${String(defined(trayKind(t.kind), "required trayKind(t.kind)").history)} })`,
+      ),
+    // Each command a tray kind declares (#trayCommand: a Share's Share…,
+    // F16 § 7.5) is given to the window by the form's first such item.
+    ...(opts.window ? trayCommandLines(unit.tray ?? []) : []),
     "  }",
-    `  trayDrop_() { WrenchTray_.drop_(this, [${(unit.tray ?? [])
-      .filter((t) => t.kind === "Timer")
-      .map((t) => wrenString(t.id))
-      .join(", ")}], [${(unit.tray ?? [])
-      .filter((t) => t.kind === "Store")
-      .map((t) => wrenString(t.id))
-      .join(", ")}], [${(unit.tray ?? [])
-      .filter((t) => t.kind === "Share")
-      .map((t) => wrenString(t.id))
-      .join(", ")}]) }`,
+    `  trayDrop_() { WrenchTray_.drop_(this, ${trayDropSource(unit.tray ?? [])}) }`,
     // The bound rows (F16 § 5): bindings_() makes them after tray_() and
     // before Load, inside one reactive root the form disposes at unload. A
     // one-way row is a computed over the formula (a cell or computed the
@@ -2159,31 +2056,39 @@ function boundRowsLines(
     "  bindings_() {",
     "    WrenchBind_.start_(this, Fn.new {",
     ...(unit.bindings ?? []).map((b) => `      ${bindingLine(`this.${b.control}`, b)}`),
-    ...(unit.tables ?? []).flatMap(tableLines),
-    // Each Repeater (F16 § 6): its rows follow its Items (the host builds a
-    // template copy per item and this class runs rowBindings_ on it), and
-    // its Selected cell is linked to the picked row.
+    ...(unit.designed ?? []).flatMap(designedLines),
+    // Each template container (F16 § 6): its rows follow its Items (the
+    // host builds a template copy per item and this class runs rowBindings_
+    // on it; with no template, a widget's own default row, when it declares
+    // one), and its Selected cell is linked to the picked row.
     ...(unit.repeaters ?? []).flatMap((r) => [
-      ...(r.items !== null
+      ...(r.items !== null && r.defaultRow
         ? [
-            `      WrenchRepeat_.rows_(this, ${wrenString(r.id)}, this.${r.name}, ${wrenString(`${r.name}.Items`)}, Fn.new { ${r.items} }, Fn.new {|item, index| ${buildClassName(unit.name)}.${rowBuilderName(r.id)}(this, item, index) }, ${String(r.rowSize)})`,
+            `      this.${r.name}.${r.members.items}(Fn.new { WrenchBind_.rows_(Fn.new { ${r.items} }, ${wrenString(`${r.name}.Items`)}, ${wrenString(r.id)}) })`,
+          ]
+        : []),
+      ...(r.items !== null && !r.defaultRow
+        ? [
+            `      this.${r.name}.estimatedRowSize(${String(r.rowSize)})`,
+            `      this.${r.name}.${r.members.items}(Fn.new { WrenchBind_.rows_(Fn.new { ${r.items} }, ${wrenString(`${r.name}.Items`)}, ${wrenString(r.id)}) }) {|item, index| ${buildClassName(unit.name)}.${rowBuilderName(r.id)}(this, item, index) }`,
           ]
         : []),
       ...(r.selected !== null
         ? [
-            `      WrenchRepeat_.selected_(this, ${wrenString(r.id)}, this.${r.name}, WrenchBind_.cell_(${r.selected}, ${wrenString(`${r.name}.Selected`)}), ${wrenString(`${r.name}.Selected`)})`,
+            `      this.${r.name}.link${capital(r.members.selected)}(WrenchBind_.cell_(${r.selected}, ${wrenString(`${r.name}.Selected`)}))`,
           ]
         : []),
     ]),
     "    })",
     "  }",
     // One row's bindings: `row` is the row's controls by name, `item` the
-    // item it stands for and `index` its place when it was made (a handler
-    // gets the live index). The formulas read `item`/`index` as names.
-    `  rowBindings_(id, row, ${ROW_ITEM}, ${ROW_INDEX}) {`,
+    // item it stands for and `at` its place, a cell kept as the row moves.
+    // The formulas read `item`/`index` as names: one that reads `index`
+    // reads the cell, so it follows the row.
+    `  rowBindings_(id, row, ${ROW_ITEM}, ${ROW_AT}) {`,
     ...(unit.repeaters ?? []).flatMap((r) => [
       `    if (id == ${wrenString(r.id)}) {`,
-      ...r.rows.map((b) => `      ${bindingLine(`row[${wrenString(b.control)}]`, b)}`),
+      ...r.rows.map((b) => `      ${bindingLine(`row[${wrenString(b.control)}]`, rowFormula(b))}`),
       "    }",
     ]),
     "  }",
@@ -2283,24 +2188,28 @@ function formCommandLines(
   return ["  commands__ { _commands }", "  commands_() {", "    _commands = {}", ...body, "  }"];
 }
 
-/** A tray Share's Share… command's id. */
-export const FORM_SHARE_COMMAND = "form.share";
-
-/** The Share… command (`form.share`) a form's first tray Share gives its
- *  window, after its tray is made: the generated Command, run by showing
- *  the session's invite (`Share.showInvite`), listed at the end of the
- *  window's title palette. */
-function shareCommandLines(tray: readonly { readonly kind: string; readonly name: string }[]) {
-  const share = tray.find((t) => t.kind === "Share");
-  if (!share) return [];
-  return [
-    `    var share = WrenchCommand_.new(${wrenString(FORM_SHARE_COMMAND)}, "Share…").icon("handshake").group("Share")`,
-    `    share.onRun {|e| this.${share.name}.showInvite() }`,
-    // Live while the session is: once left, its invite has nothing to show.
-    `    share.bindEnabled(Fn.new { this.${share.name}.state.value != "left" })`,
-    "    this.addCommand(share)",
-    "    WrenchTray_.title_(this, [share.id])",
-  ];
+/** The commands a form's tray gives its window (`#trayCommand`, a Share's
+ *  Share…): for each declared command, the form's first item whose kind
+ *  declares it, after its tray is made. The generated Command runs the
+ *  item's declared method, is enabled while its declared getter is true,
+ *  and is listed at the end of the window's title palette. */
+function trayCommandLines(tray: readonly TrayItemSpec[]): string[] {
+  const seen = new Set<string>();
+  return tray.flatMap((t) => {
+    const command = trayKind(t.kind)?.command;
+    if (!command || seen.has(command.id)) return [];
+    seen.add(command.id);
+    const v = `command${String(seen.size)}`;
+    return [
+      `    var ${v} = WrenchCommand_.new(${wrenString(command.id)}, ${wrenString(command.label)}).icon(${wrenString(command.icon)}).group(${wrenString(command.group)})`,
+      `    ${v}.onRun {|e| this.${t.name}.${command.run}() }`,
+      ...(command.enabled
+        ? [`    ${v}.bindEnabled(Fn.new { this.${t.name}.${command.enabled} })`]
+        : []),
+      `    this.addCommand(${v})`,
+      `    WrenchTray_.title_(this, [${v}.id])`,
+    ];
+  });
 }
 
 /** The members a placed UserControl's object has whatever it exposes: the

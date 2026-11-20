@@ -119,7 +119,14 @@ offers "Shut Down & Remove" and quits the app via `quitApp` (#401).
   For a `channel: true` package (`omnia`, `omnia-images`) it overlays the LIVE
   `{version, image:{url,bytes,sha256}}` from `packages/<id>/latest.json` on R2
   (served no-cache) onto the static row; non-channel rows pass through. Fallback
-  chain: online → installed disc (offline) → static row (no pointer yet). The
+  chain: online → installed disc (offline) → static row (no pointer yet). With
+  nothing installed, only a real 404 for `latest.json` says what is published
+  (an empty seed is then `unpublished`, "Not published yet"); any other
+  failure — offline, a non-404 status, a malformed pointer — marks the row
+  `unreachable` ("Can't reach the package host"), and `PackageInfo.published`
+  is `null`. The Worker's `/packages` 404 carries `Access-Control-Allow-Origin`
+  so the page can read it; a Worker without that header makes every missing
+  pointer read as unreachable. The
   install seams (`ensureDisc`/`ensureApp`/`ensurePackageBlob`) and the Add/Remove
   panel resolve through it. This is the generic form of `linux-channel.js` (#297)
   — a republish is pure R2 writes (versioned `.iso` + overwrite `latest.json`),
@@ -192,10 +199,79 @@ already dedicated, so the `/packages/<id>/…` URL maps to the bucket key `<id>/
 (The heavy nars/narinfos are NOT in R2 at all — they proxy Cachix; only the tiny
 `pkgs.nix`/`paths.nix` index files live in `pc-packages` under `linux/<v>/nix-cache/`.)
 
+### TIGER source mirror (local and NAS; UChicago first, checked by Census)
+
+The vintage Atlas builds read about 3,200 county archives per year. The
+Census archive's FTP throttles and its edge caches a "Request Rejected" page
+(HTTP 200) for hours, so the archives are mirrored once to disk and local
+builds read the mirror:
+
+- **Where:** `~/Library/Caches/pc/tiger-sources` for 1992, 2000 and 2006, and
+  the NAS, `/Volumes/mediaz/Data/GIS/tiger-sources` (`NAS_MIRROR` in
+  `scripts/atlas/tiger/sources.ts`), for 1999, 2002, 2003 and 2005 SE. Under
+  either root: `<year>/<path as on the Census archive>`
+  (`2006/tiger2006se/CT/TGR09007.ZIP`) plus `<year>/manifest.json` — every
+  file's `path`, `bytes`, `sha256`, `source` (`uchicago`, `census` or
+  `wayback`), `url`, Wayback `capture` timestamp, `fetched` date and, once
+  Census agreed, `censusChecked`; and the year's `oracle` record. Persistent
+  (not `$TMPDIR`); writing there needs an unsandboxed shell. A root under
+  `/Volumes/<v>/` is refused before anything is written when the volume is
+  not mounted.
+- **Filling it:** `bun scripts/atlas/tiger/mirror.mjs --year <Y> [--states …]
+  [--from uchicago|census] [--oracle] [--seed <a build's --cache dir>]`.
+  UChicago first (`--from uchicago`, the default): the UChicago Data Mirror's
+  R2 copy of the Census archive, at most 4 requests at a time, its throttle
+  body retried, HTML refused. A file UChicago fails after its retries comes
+  from Census, then the newest valid Wayback Machine capture (`id_` raw
+  bytes, at most two requests to archive.org at a time); the manifest records
+  where each really came from. After 3 whole-file UChicago failures in a row
+  the rest of the run goes straight to Census (logged once). Resumable:
+  listed files are verified by sha256 and never fetched again;
+  present-but-unlisted ones are checked and listed; only missing ones are
+  fetched (at most `ATLAS_NET` connections).
+- **The Census oracle:** after a run that fetched from UChicago (or with
+  `--oracle`), a sample of the year's UChicago files (Middlesex CT first) is
+  fetched from Census one at a time and compared by sha256. A match sets
+  `censusChecked`; a difference is recorded in the manifest and prints STOP.
+  Exit codes: 0 ok; 1 a recorded mismatch (every run, until a human looks)
+  or an unmounted root; 3 samples Census never served (unchecked, not
+  different).
+- **A short state fails.** Every state's county listing (UChicago, Census or
+  the manifest; the mirror and the build alike) must be exactly the
+  release's county set (`scripts/atlas/tiger/expected-counties.ts`: the
+  2002–2006 set, plus and minus each release's dated county changes, each
+  with its reason). An empty or short state, or an unexpected county, fails
+  the run naming the year, state and counties. A county whose archive is
+  simply missing from every source is not a county change: it goes in
+  `ARCHIVE_GAPS` (owner's ruling only, with its reason), the guard lets
+  exactly those counties be missing, the build records them in
+  `<iso>.json` `counts.archiveGaps`, and the edition's catalog note says
+  so. The one today: 1999 Nebraska 31137–31185 (listed in the release's
+  counts31.txt, on neither Census, UChicago nor Wayback); 1999 ships
+  without western Nebraska rather than borrow another year. File names match
+  in any case (2002's AR/LA/OK/TX are `TGR<ssccc>.ZIP`).
+- **Reading it:** `build-tiger-edition.mjs --mirror <root>` (the same as
+  `--source dir:<root>`) lists counties from the manifest and fails on a
+  missing file or one whose bytes or sha256 differ. It refuses a year with a
+  recorded Census mismatch, or with UChicago files none of which Census has
+  checked (`oracleRefusal`). `--source census` (the build's default) reads
+  the Census archive directly; `--source uchicago` (the vintage workflow's
+  default, `source: uchicago`) reads the UChicago R2 copy first, with no
+  oracle during the build: a state listing it fails comes from Census, a
+  file from Census then the Wayback Machine, with the same breaker as the
+  mirror, and `<iso>.json`'s `sources` counts where each file came from. It
+  also writes `<iso>.sources.json` (every archive read, with its sha256);
+  `tiger/build-oracle.mjs` runs the mirror's Census oracle over it, and the
+  workflow runs that before any upload when `publish` is set (exit 1 on a
+  disagreement or when no sample was checked).
+- **Planned follow-up:** the same layout in a private R2 bucket (not bound to
+  the preview Worker — `pc-packages` is served publicly) so CI builds read a
+  checked mirror.
+
 ## Adding a new package
 
 1. **Build a deterministic `.iso`.** Write `scripts/build-<pkg>-iso-package.mjs`
-   using `buildIso` from `sdk/system/files/internal/iso-builder.ts` (a thin deterministic wrapper
+   using `buildIso` from `scripts/lib/iso-builder.ts` (a thin deterministic wrapper
    around the `xorriso` CLI — issue #293; requires `apt-get install xorriso`
    locally and in CI; pattern: `scripts/build-sample-iso-package.mjs`). Add a
    determinism test (build twice → identical sha256). Run it; it prints the byte
@@ -221,6 +297,92 @@ already dedicated, so the `/packages/<id>/…` URL maps to the bucket key `<id>/
   redeploy. The "Rebuild Omnia disc" workflow does this automatically (version
   auto-bumps from the live `latest.json`). Installed clients see "Update
   Available" on next `ensureDisc` once `latest.json` flips.
+- **Atlas discs** (`atlas-data`, `atlas-1992`/`2000`/`2006`): channel packages
+  too, but their workflows (`atlas-data-disc.yml`, `atlas-vintage-disc.yml`) are
+  `workflow_dispatch` only — no merge to `main` republishes them. The vintage
+  workflow also needs `publish=true` to upload (default `false` builds and
+  reports sizes only); it has no GDAL (our own TIGER reader). Its `format`
+  input is `street` (the default: no tippecanoe at all) or `pmtiles` (the
+  legacy layout); only a `pmtiles` run builds tippecanoe, from `felt/tippecanoe`
+  source since it is not packaged for the ARM64 noble lima runner — at the
+  commit pinned in `scripts/atlas/tippecanoe.ref` (`<version> <commit>`, today
+  2.79.0, the version Homebrew installs locally). With `--format pmtiles`,
+  `build-tiger-edition.mjs` refuses any other tippecanoe version unless given
+  `--any-tippecanoe`; it records the tools' versions in `<iso>.json` (`tools`):
+  a pmtiles disc's sha256 only
+  repeats with the same tippecanoe (and xorriso). Bump the pin file to move
+  every workflow and local build together. Publishing a
+  rebuilt Atlas disc changes every user's install, so it needs Eric's explicit
+  go-ahead at the time. Build locally (`bun scripts/build-atlas-data-iso.mjs
+  --source <dir> --out test-fixtures/atlas-data.iso`) to test it first.
+- **TIGER disc layouts** (`atlas-1992`/`2000`/`2006`, built by
+  `scripts/atlas/build-tiger-edition.mjs --format street|pmtiles` — no GDAL;
+  our own record reader in `scripts/atlas/tiger/`, then `xorriso`). The app
+  reads both, dispatching on `meta.json`'s top-level `format` (absent =
+  `pmtiles`); formats are `apps/atlas/tiger/format.ts` and its siblings.
+  - **`street` (the default, `docs/superpowers/specs/2026-11-18-atlas-compact-disc-design.md`)**
+    — the compact "CD-size" layout, no tippecanoe: `/meta.json` (gzip JSON,
+    `format: "street"`, `routing: 1`, `datum: "NAD83"`, `tiger: {year,
+    tileDeg, bucketDeg, q, streets, graph, lines, places, highways, address,
+    states, classes}`), `/streets.bin` (every road chain by 0.05° home tile,
+    names per 0.5° bucket; the map draws from it in a street worker and the
+    router reads its tiles), `/routing/graph.bin` v3 (`ATG3`),
+    `/routing/lines.bin` (the graph's lines at two levels, for z4–9),
+    `/address/<ss>.bin` v3 (`ATA3`), `/places.json.gz` (towns, counties,
+    ZIPs and the RT7 landmarks) and `/find/highways.json.gz`. Measured: the
+    CT 1992 street ISO is **3.9 MB** against 21.8 MB for the pmtiles one
+    (`test-fixtures/atlas-1992-ct-street.iso` / `atlas-1992-ct.iso`). The
+    target is a **650 MiB CD for every year**; the national builds that
+    decide it (and 2006's levers) are Phase 4 of the spec.
+  - **`pmtiles` (legacy)** — the layout every published disc has today, kept
+    byte-identical (its pins: `compare-pin` against
+    `test-fixtures/tiger/pins/atlas-1992-ct.json`) and still read, so
+    installed discs keep working until Phase 5 republishes each year:
+    `/meta.json` (`format: "pmtiles"`, `tiger: {year, tileDeg, graph,
+    graphGeom, local, places, highways, address, states}`), `/roads.pmtiles`
+    (tippecanoe drawing tiles), `/routing/graph.bin` +
+    `/routing/graph-geom.bin`, `/routing/local.bin` (every routable chain by
+    0.05° tile), `/address/<ss>.bin` (v1 shards), `/places.json.gz` and
+    `/find/highways.json.gz`. It needs the pinned tippecanoe.
+
+  A disc without `meta.routing` draws only. The build runs in bounded memory
+  (0.5° buckets on disk, `scripts/atlas/tiger/buckets.ts`/`disc.ts`/
+  `street-pass.ts`) and writes `<iso>.json` beside the ISO (size, sha256,
+  each part's bytes, stats totals, peak RSS). The committed CT fixtures are
+  statewide builds: `test-fixtures/atlas-1992-ct.iso` (pmtiles,
+  `--max-zoom 12`) and `test-fixtures/atlas-1992-ct-street.iso`.
+- **TIGER build memory (the lima runner's 4,500 MiB cap).** National
+  **street** builds fit, every year measured: 2026-11-20 in `docker run
+  --platform linux/arm64 --memory=4500m --memory-swap=4500m` (Debian trixie +
+  Bun 1.4.2 + xorriso 1.5.6, `ATLAS_POOL` default 6, `--source uchicago`
+  from a `--cache`; M1 Pro host), the cgroup's `anon` peak (sampled every
+  2 s) was **2,889 MiB for 1992, 2,322 for 2000, 2,599 for 2006** (kernel
+  peak RSS 3,124 / 2,538 / 2,622 MiB), no OOM kill, each ISO byte-identical
+  to the one built before the fix. Single runs; expect a few hundred MiB of
+  noise between runs of the same code. Before it,
+  unlimited, the same builds peaked at 9,166 / 3,904 / 4,801 MiB: all in
+  `buildGraphFrom`, which kept a string key and an array per node and an
+  object and a `Uint8Array` per walk over 8.7M graph chains (1992). It is
+  typed arrays now (nodes are the chain ends sorted by (lon, lat, layer),
+  lines measured in one pass and written in a second), the `GraphSpool`'s
+  columns grow in blocks and go when the graph is built, and the graph
+  steps collect garbage between them. What remains is spread out: the
+  county pass ~2.2–2.6 GB (six counties in flight at once), street pass 2
+  ~2.6–2.7 GB, the graph ~2.0–3.1 GB, address shards ≤ 2 GB. **Measure in the container, not on macOS:** Bun on macOS never
+  hands freed pages back (they stay resident or are compressed), so its RSS
+  is a high-water mark of garbage (the 1992 build read 7.5 GB RSS and a
+  13.6 GB footprint) while Linux returns them within a second or two.
+  `ATLAS_MEM_DEBUG=1` (`scripts/atlas/tiger/mem-debug.ts`) prints an
+  `[atlas-mem]` line per stage with RSS, the kernel's peak, the cgroup's
+  `anon`, heap and typed-array memory, and each stage's worst county or
+  bucket; `=2` adds the most numerous object types. A national 2006
+  **pmtiles** build measured 3,639 MiB `anon` on 2026-11-17 (before the
+  graph rewrite, which it shares); the cgroup hit `memory.max` there only
+  through page cache (tippecanoe's mmapped temp files), which is
+  reclaimable. Before the address shards streamed their entries
+  (`AddressShardBuilder`, `forEachLine` in `disc.ts`) that build was
+  OOM-killed on California's 508 MB address NDJSON. Measure the cgroup's
+  `anon` (`/sys/fs/cgroup/memory.stat`), not Bun's RSS, when a stage grows.
 - **Static package** (`sample`, in-repo fixtures): bump `version` + `sha256` in
   `registry.js`, upload the new versioned object, ship the registry change.
 

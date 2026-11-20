@@ -18,7 +18,7 @@ import {
   designTabId,
   codeTabId,
   resourceTabId,
-  storeDataTabId,
+  trayEditorTabId,
   parseTabId,
 } from "./project-store.ts";
 
@@ -89,25 +89,25 @@ describe("project store", () => {
     const first = project.activeForm.get();
     const form = requiredFixtureValue(
       project.storeOf(first),
-      "Store data tabs are unique, belong to their form, and restore only existing Stores requires project.storeOf(first)",
+      "project-store.test.ts:90: expected project.storeOf(first)",
     );
     const item = requiredFixtureValue(
       form.addTrayItem("Store"),
-      'Store data tabs are unique, belong to their form, and restore only existing Stores requires form.addTrayItem("Store")',
+      'project-store.test.ts:91: expected form.addTrayItem("Store")',
     );
-    const id = storeDataTabId(first, item);
+    const id = trayEditorTabId(first, item);
     project.addForm();
-    project.openStoreData(first, item);
-    project.openStoreData(first, item);
+    project.openTrayEditor(first, item);
+    project.openTrayEditor(first, item);
     expect(project.tabs.get().filter((tab) => tab.id === id)).toHaveLength(1);
     expect(project.activeTab.get()).toBe(id);
     expect(project.activeForm.get()).toBe(first);
     expect(parseTabId(id)).toEqual({ id, kind: "data", unit: first, item });
-    expect(project.restoreTabs([id, storeDataTabId(first, "gone")])).toEqual([id]);
+    expect(project.restoreTabs([id, trayEditorTabId(first, "gone")])).toEqual([id]);
     project.closeTab(id);
-    project.openStoreData(first, "gone");
+    project.openTrayEditor(first, "gone");
     expect(project.tabs.get()).toEqual([]);
-    project.openStoreData(first, item);
+    project.openTrayEditor(first, item);
     project.removeForm(first);
     expect(project.tabs.get().some((tab) => tab.id === id)).toBe(false);
   });

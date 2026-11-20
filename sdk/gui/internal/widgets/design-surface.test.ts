@@ -990,12 +990,13 @@ describe("slots", () => {
   }
   // A split at 10,10 200×100: pane a its left 80, pane b the rest.
   const split = { id: "split", x: 10, y: 10, width: 200, height: 100, container: true };
-  function slotSetup() {
+  function slotSetup(extra: readonly DesignItem[] = []) {
     const items = signal<readonly DesignItem[]>([
       { ...split },
       { id: "c1", x: 5, y: 5, width: 30, height: 20, parent: "split", slot: "a" },
       { id: "c2", x: 5, y: 5, width: 30, height: 20, parent: "split", slot: "b" },
       { id: "c3", x: 40, y: 40, width: 30, height: 20, parent: "split" },
+      ...extra,
     ]);
     const selection = signal<string[]>([]);
     const tool = signal<DesignTool>({ kind: "pointer" });
@@ -1042,8 +1043,55 @@ describe("slots", () => {
         bounds: { left: 0, top: 0, width: 300, height: 200, right: 300, bottom: 200 },
         modifiers: { ctrl: false, meta: false, shift: false, alt: false },
       });
-    return { items, selection, tool, changes, surface, panes, pointer, mounted };
+    return { items, selection, tool, changes, surface, panes, pointer, mounted, renderer };
   }
+
+  // A slot has no designed size (a dock panel's body is the panel less its
+  // header): a Fill axis there stretches across the slot's laid-out frame,
+  // keeping its leading inset at the far edge, as the running form does.
+  test("a Fill child of a slot stretches across the slot's frame", async () => {
+    const fill = { width: "fill", height: "fill" } as const;
+    const s = slotSetup([
+      { id: "f", x: 4, y: 6, width: 300, height: 370, parent: "split", slot: "b", sizing: fill },
+      { id: "top", x: 100, y: 100, width: 50, height: 40, sizing: fill },
+    ]);
+    await Promise.resolve();
+    const wrapper = s.panes.b.childNodes[1];
+    const layout = widgetKernel(wrapper).state.layout;
+    expect(layout.left).toEqual({ unit: "px", value: 4 });
+    expect(layout.right).toEqual({ unit: "px", value: 4 });
+    expect(layout.top).toEqual({ unit: "px", value: 6 });
+    expect(layout.bottom).toEqual({ unit: "px", value: 6 });
+    expect(layout.height).toEqual({ unit: "auto" });
+    // A Fixed child of the same slot keeps its rectangle.
+    const fixed = widgetKernel(s.panes.b.childNodes[0]).state.layout;
+    expect(fixed.height).toEqual({ unit: "px", value: 20 });
+    expect(fixed.bottom).toEqual({ unit: "auto" });
+    // A Fill item placed on the surface keeps the rectangle it was given.
+    const onSurface = s.surface.childNodes[1].childNodes[1];
+    expect(widgetKernel(onSurface).state.layout.height).toEqual({ unit: "px", value: 40 });
+    // Its chrome and hit area follow where it was laid out (pane b at 90,10).
+    s.renderer.rects.set(wrapper.id, { left: 94, top: 16, width: 112, height: 88 });
+    expect(s.surface.placed().find((i) => i.id === "f")).toMatchObject({
+      x: 4,
+      y: 6,
+      width: 112,
+      height: 88,
+    });
+    // A resize starts from the measured size, not the stored one: dragging
+    // the bottom handle (surface y 16 + 88 = 104) up by 10.
+    s.selection.set(["f"]);
+    s.pointer("down", 150, 104);
+    s.pointer("move", 150, 94);
+    s.pointer("up", 150, 94);
+    expect(s.changes.at(-1)).toMatchObject({ type: "resize", id: "f", width: 112, height: 78 });
+    // Made Fixed again, it lets go of the far edge.
+    s.items.set(s.items.get().map((i) => (i.id === "f" ? { ...i, sizing: undefined } : i)));
+    await Promise.resolve();
+    expect(widgetKernel(wrapper).state.layout.bottom).toEqual({ unit: "auto" });
+    expect(widgetKernel(wrapper).state.layout.height).toEqual({ unit: "px", value: 370 });
+    s.mounted.dispose();
+  });
 
   test("children sit in their slot's widget; an unknown slot is the first", async () => {
     const s = slotSetup();

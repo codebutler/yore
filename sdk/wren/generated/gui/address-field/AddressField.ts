@@ -38,6 +38,7 @@ export const AddressField = defineClass("AddressField", {
     value: prop(t.string, "Shows another address (what is being typed stays).", {
       wren: { get: "return this.getValue()", set: "this.value(value)" },
       bind: "bindValue",
+      reads: t.string,
     }),
     crumbs: prop(
       t.list(
@@ -52,10 +53,14 @@ export const AddressField = defineClass("AddressField", {
         ),
       ),
       "Sets the crumbs the address reads as, first to last. An empty list goes back to the default, the parts of a slash path.",
-      { wren: { get: "return this.getCrumbs()", set: "this.crumbs(value)" } },
+      {
+        wren: { get: "return this.getCrumbs()", set: "this.crumbs(value)" },
+        reads: t.list(t.value(AddressCrumb)),
+      },
     ),
     placeholder: prop(t.string, "Sets the hint shown while there is no address.", {
       wren: { get: "return this.getPlaceholder()", set: "this.placeholder(value)" },
+      reads: t.string,
     }),
   },
   methods: {

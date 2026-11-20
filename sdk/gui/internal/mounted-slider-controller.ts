@@ -1,11 +1,17 @@
 import { requiredValue } from "./invariant.ts";
 import { requiredItem } from "../../std/array.ts";
 import { sliderState } from "./slider-model.ts";
+import { scaleValue } from "../../platform/renderer/slider-scale.ts";
 import type {
   SliderControlEffect,
   SliderProjectionValue,
 } from "../../platform/renderer/slider-control-contract.ts";
-import type { ControlState, WidgetEventResponse, WidgetId } from "../../platform/renderer/types.ts";
+import type {
+  ControlState,
+  SliderCause,
+  WidgetEventResponse,
+  WidgetId,
+} from "../../platform/renderer/types.ts";
 import {
   initialSliderBehaviorState,
   transitionSlider,
@@ -38,8 +44,8 @@ export interface MountedSliderHooks {
     rollback(): void;
     publish(): void;
   };
-  dispatchInput(value: SliderProjectionValue): WidgetEventResponse;
-  dispatchChange(value: SliderProjectionValue): WidgetEventResponse;
+  dispatchInput(value: SliderProjectionValue, cause: SliderCause): WidgetEventResponse;
+  dispatchChange(value: SliderProjectionValue, cause: SliderCause): WidgetEventResponse;
   projectActive(active: boolean): void;
   /** Exceptional/lifecycle cleanup only. Normal ingress returns the same
    * mechanical release through SliderControlResult for adapter execution. */
@@ -64,6 +70,8 @@ export class MountedSliderController {
   #accepted: MountedSliderSnapshot;
   #admittedThrough = -1;
   readonly #routes = new Map<number, () => boolean>();
+  /** What started each operation (its publishes report it). */
+  readonly #causes = new Map<number, SliderCause>();
 
   constructor(
     readonly id: WidgetId,
@@ -102,26 +110,49 @@ export class MountedSliderController {
     return sliderState({ ...this.hooks.control(), value }).value;
   }
 
+  /** The value at a track fraction (a position along the thumb's travel),
+   *  through the slider's scale, snapped to its step. */
   valueForFraction(fraction: number): number {
-    const range = sliderState(this.hooks.control());
-    const finite = Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0;
-    const candidate = range.min * (1 - finite) + range.max * finite;
-    return sliderState({
-      ...this.hooks.control(),
-      value: String(candidate),
-    }).value;
+    const control = this.hooks.control();
+    const range = sliderState(control);
+    const candidate = scaleValue(fraction, range.min, range.max, control.scale ?? []);
+    return sliderState({ ...control, value: String(candidate) }).value;
   }
 
-  /** A page step the app declared (`Slider.pageStep`). A native range has
-   *  no such setting, so its Page keys run through this policy instead. */
-  declaresPageStep(): boolean {
-    const step = this.hooks.control().pageStep;
-    return step !== undefined && Number.isFinite(step) && step > 0;
+  /** Whether PageUp/PageDown run through this policy rather than a native
+   *  peer: a page step the app declared (`Slider.pageStep`; a native range
+   *  has no such setting), or marks to page between. */
+  pagesThroughPolicy(): boolean {
+    const control = this.hooks.control();
+    const step = control.pageStep;
+    return (
+      (step !== undefined && Number.isFinite(step) && step > 0) || pageStops(control).length > 0
+    );
+  }
+
+  /** Whether every slider key runs through this policy: a declared scale
+   *  makes a native peer's own stepping (which moves in positions, not
+   *  values) wrong. */
+  ownsKeys(): boolean {
+    return (this.hooks.control().scale?.length ?? 0) > 0;
   }
 
   valueForKey(key: string): number | null {
     const control = this.hooks.control();
     const range = sliderState(control);
+    const snap = (value: number) =>
+      sliderState({ ...control, value: String(Math.max(range.min, Math.min(range.max, value))) })
+        .value;
+    if ((key === "PageUp" || key === "PageDown") && pageStops(control).length > 0) {
+      // Step to the next page-stop mark strictly beyond the value, compared
+      // as the step-snapped value the mark would land on; none: no change.
+      const up = key === "PageUp";
+      const targets = pageStops(control)
+        .map(snap)
+        .filter((value) => (up ? value > range.value : value < range.value));
+      if (targets.length === 0) return range.value;
+      return up ? Math.min(...targets) : Math.max(...targets);
+    }
     const declared = control.pageStep;
     const page =
       declared !== undefined && Number.isFinite(declared) && declared > 0
@@ -142,8 +173,7 @@ export class MountedSliderController {
                   ? range.max
                   : null;
     if (candidate === null) return null;
-    const bounded = Math.max(range.min, Math.min(range.max, candidate));
-    return sliderState({ ...this.hooks.control(), value: String(bounded) }).value;
+    return snap(candidate);
   }
 
   receive(
@@ -163,7 +193,10 @@ export class MountedSliderController {
       this.#admittedThrough = operation;
       this.#supersede(input, operation);
     }
-    if (operation !== null && isStart(input)) this.#routes.set(operation, this.hooks.capture());
+    if (operation !== null && isStart(input)) {
+      this.#routes.set(operation, this.hooks.capture());
+      this.#causes.set(operation, input.type === "pointer-start" ? "pointer" : "key");
+    }
     const route = operation === null ? undefined : this.#routes.get(operation);
     if (route && (!route() || !this.hooks.current())) {
       this.#retireOperation(
@@ -232,8 +265,10 @@ export class MountedSliderController {
         };
       throw error;
     } finally {
-      if (operation !== null && !operationLive(this.#state, operation))
+      if (operation !== null && !operationLive(this.#state, operation)) {
         this.#routes.delete(operation);
+        this.#causes.delete(operation);
+      }
     }
     const nativeDefault =
       transitioned.nativeDefault === "suppress" || suppresses(finalResponse) ? "suppress" : "allow";
@@ -256,6 +291,7 @@ export class MountedSliderController {
         }
     } finally {
       this.#routes.clear();
+      this.#causes.clear();
       try {
         this.hooks.retire(error);
       } catch (failure) {
@@ -278,6 +314,7 @@ export class MountedSliderController {
         }
     } finally {
       this.#routes.clear();
+      this.#causes.clear();
     }
     if (failures.length) throw new AggregateError(failures, "Slider cancellation failed");
   }
@@ -340,9 +377,10 @@ export class MountedSliderController {
       this.#project(effect.value, effect.expectedAuthoredRevision);
       return { type: "ignored" };
     }
+    const cause = this.#causes.get(effect.operation) ?? "program";
     return effect.type === "publish-input"
-      ? this.hooks.dispatchInput(this.hooks.snapshot())
-      : this.hooks.dispatchChange(this.hooks.snapshot());
+      ? this.hooks.dispatchInput(this.hooks.snapshot(), cause)
+      : this.hooks.dispatchChange(this.hooks.snapshot(), cause);
   }
 
   #project(value: number, expectedAuthoredRevision: number): void {
@@ -421,6 +459,7 @@ export class MountedSliderController {
           }
     } finally {
       this.#routes.delete(operation);
+      this.#causes.delete(operation);
     }
     if (failures.length) throw new AggregateError(failures, "Slider retirement cleanup failed");
   }
@@ -487,6 +526,21 @@ export class MountedSliderController {
 }
 
 const numeric = (value: string): number => Number(value);
+
+/** The values of the marks PageUp/PageDown stop at: page-stop marks inside
+ *  [min, max] (one outside is not drawn, so it is no stop either). */
+const pageStops = (control: Readonly<ControlState>): number[] => {
+  const { min, max } = sliderState(control);
+  return (control.marks ?? [])
+    .filter(
+      (mark) =>
+        mark.pageStop !== false &&
+        Number.isFinite(mark.value) &&
+        mark.value >= min &&
+        mark.value <= max,
+    )
+    .map((mark) => mark.value);
+};
 
 const isStart = (input: SliderBehaviorInput): boolean =>
   input.type === "pointer-start" || input.type === "key-start" || input.type === "assistive-start";

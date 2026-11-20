@@ -221,6 +221,8 @@ forms:
         handlers:
           Change: selected
           ItemDoubleClick: connect
+        binds:
+          items: "favoriteStore.items.value.map {|f as Favorite| f.name.value }.toList"
         props: {}
       - id: f_connectc_detail
         type: Text
@@ -337,8 +339,8 @@ forms:
 
         formLoad(e as FormLoadEvent(of Connect)) as Null {
           // Edit the Store component's Default Data to change these destinations.
+          // The list shows each favorite's name (its Items formula over the Store).
           _favorites = favoriteStore.items.value
-          favorites.options = _favorites.map {|f as Favorite| f.name.value }.toList
           var index = _favorites.count > 0 ? 0 : null
           if (e.arg != null) {
             index = null
@@ -598,7 +600,7 @@ tests:
       Testie.test("Connect form") {|it|
         it.should("load ten distinct Favorite records from Store defaults") {
           var form = TestRun.open("Connect")
-          var names = form["favorites"].options
+          var names = form["favorites"].getRowWidgets().map {|row| row.childNodes[0].text }.toList
         Expect.value(names.count).toEqual(10)
         var seen = {}
         for (name in names) {
@@ -610,7 +612,7 @@ tests:
 
         it.should("select favorites, validate host and port, and cancel") {
           var form = TestRun.open("Connect")
-          Expect.value(form["favorites"].options.count).toEqual(10)
+          Expect.value(form["favorites"].rowCount).toEqual(10)
           form.select("favorites", "Discworld")
           Expect.value(form["host"].value).toEqual("discworld.starturtle.net")
           Expect.value(form["port"].value).toEqual("4242")

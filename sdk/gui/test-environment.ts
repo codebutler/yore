@@ -61,6 +61,9 @@ export interface RecordingEnvironmentOptions {
    *  state and recorded windows, nothing else. Null: none, so the test can
    *  attach its own. */
   readonly host?: UiHostServices | null;
+  /** The host's reduced-motion preference (`recordingWindowEnvironment`
+   *  only; default true, so motion settles at once). */
+  readonly reducedMotion?: boolean;
 }
 
 /** Deterministic recording host for behavioral tests; never a runtime fallback. */
@@ -86,7 +89,7 @@ export function recordingWindowEnvironment(
   height = 240,
   options: RecordingEnvironmentOptions = {},
 ) {
-  const host = recordingEnvironment(width, true, options);
+  const host = recordingEnvironment(width, options.reducedMotion ?? true, options);
   const original = host.renderer.command.bind(host.renderer);
   const geometry = new WeakMap<object, Map<number, WindowFrameAuthoredGeometry>>();
   const pixels = (value: WindowFrameLength, extent: number, initial: number): number =>

@@ -51,14 +51,14 @@ forms:
           widthSizing: fill
           heightSizing: fill
       - id: c_favorites
-        type: Repeater
+        type: ListView
         name: favoriteList
         parent: c_dock
         slot: Favorites
         width: 220
         height: 492
         handlers:
-          ItemActivate: favoriteOpened
+          ItemDoubleClick: favoriteOpened
         binds:
           items: favorites
           selected:
@@ -66,7 +66,7 @@ forms:
             twoWay: true
         props:
           empty: No favorites. Connect to a host, then Add to Favorites.
-          rowsSelectable: true
+          bordered: false
           widthSizing: fill
           heightSizing: fill
       - id: c_favoriteName
@@ -209,12 +209,12 @@ forms:
     code: |
       import "gui/commands" for CommandRunEvent
       import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
-      import "gui/lists" for Repeater, RepeaterItemActivateEvent
+      import "gui/lists" for ListView, ListViewItemDoubleClickEvent
       import "gui/tools" for DocumentLayout, DocumentLayoutActivateEvent, DocumentLayoutCloseEvent, DocumentLayoutPaneNeededEvent
       import "system/program" for Program, UrlEvent
 
       // The window: favorites is a Store of Favorite records (seeded with the
-      // default list, kept in the user's Library), shown by the Repeater in the
+      // default list, kept in the user's Library), shown by the ListView in the
       // Favorites panel; tabs and active are cells the document area and the
       // status bar and toolbar follow. Each tab is a TelnetSession, whose status,
       // connected and connecting are cells too, so the commands' Enabled rows and
@@ -269,9 +269,9 @@ forms:
           var favorite = favorites.selection.value
           if (favorite != null) favorites.remove(favorite)
         }
-        favoriteOpened(e as RepeaterItemActivateEvent(of Repeater)) {
-          var favorite = favorites.items.value[e.index]
-          open_({"host": favorite.host.value, "port": favorite.port.value})
+        favoriteOpened(e as ListViewItemDoubleClickEvent(of ListView)) {
+          var favorite = favorites.selection.value
+          if (favorite != null) open_({"host": favorite.host.value, "port": favorite.port.value})
         }
         sessionActivated(e as DocumentLayoutActivateEvent(of DocumentLayout)) {
           var session = _sessions[e.id]
@@ -896,6 +896,17 @@ tests:
           var names = form["favoriteList"].rowCount
           Expect.value(names).toEqual(11)
           Expect.value(form["statusText"].text).toEqual("")
+        }
+        it.should("open a favorite's session when it is double-clicked") {
+          var form = TestRun.open("TelnetWindow")
+          Expect.value(form["sessions"].focusedTabs().count).toEqual(0)
+          // The keys pick the second favorite, as a user would.
+          form.click("favoriteList")
+          form.press("ArrowDown")
+          form.press("ArrowDown")
+          form.doubleClick("favoriteList")
+          Expect.value(form["sessions"].focusedTabs()).toEqual(["telehack.com:23"])
+          Expect.value(form["sessions"].getActiveTab()).toEqual("telehack.com:23")
         }
       }
 

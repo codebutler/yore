@@ -45,18 +45,13 @@ forms:
           DragOver: fruitDragOver
           DragStart: fruitDragStart
           Drop: fruitDrop
+        binds:
+          items: fruitItems
         props:
           allowDrop: true
           draggable: true
           dropFilter: widgets
           font: default 14px
-          options: |-
-            Apple
-            Banana
-            Cherry
-            Grape
-            Mango
-            Pear
       - id: c_basket_label
         type: Text
         name: basketLabel
@@ -80,6 +75,8 @@ forms:
           DragOver: basketDragOver
           DragStart: basketDragStart
           Drop: basketDrop
+        binds:
+          items: basketItems
         props:
           allowDrop: true
           draggable: true
@@ -105,6 +102,8 @@ forms:
         tabIndex: 5
         handlers:
           Drop: filesDrop
+        binds:
+          items: fileItems
         props:
           allowDrop: true
           dropFilter: files
@@ -143,6 +142,22 @@ forms:
         tabIndex: 8
         props:
           text: ""
+    tray:
+      - id: t_fruitItems
+        kind: Signal
+        name: fruitItems
+        type: List(of String)
+        value: '["Apple", "Banana", "Cherry", "Grape", "Mango", "Pear"]'
+      - id: t_basketItems
+        kind: Signal
+        name: basketItems
+        type: List(of String)
+        value: "[]"
+      - id: t_fileItems
+        kind: Signal
+        name: fileItems
+        type: List(of String)
+        value: "[]"
     commands: []
     code: |
       import "gui/form" for Form
@@ -158,15 +173,17 @@ forms:
         // Files list takes "files" only, and the form takes anything. Which
         // widget a drag lands on is settled by those properties; the Drop
         // handler decides what the drop means. The helpers serve both lists
-        // through e.source, the list the event is on.
+        // through e.source, the list the event is on; each list shows its own
+        // cell (its Items), which itemsOf_ names.
         fruitDragStart(e as DragStartSample(of ListView)) { pick_(e) }
         basketDragStart(e as DragStartSample(of ListView)) { pick_(e) }
 
         pick_(e as DragStartSample(of ListView)) {
           var list = e.source
           if (list == null) return
-          if (list.selectedOption == null) return e.preventDefault()
-          list.dragData = list.selectedOption
+          var picked = list.selectedItem
+          if (picked == null) return e.preventDefault()
+          list.dragData = picked
           _moved = false
         }
 
@@ -204,19 +221,25 @@ forms:
             status.text = ""
             return
           }
-          list.addOption(e.data)
+          var cell = itemsOf_(list)
+          cell.value = cell.value + [e.data]
           _moved = true
           status.text = "Moved %(e.data) to %(listName_(list))"
         }
 
         listName_(list as ListView) { list == fruit ? "fruit" : "basket" }
+        itemsOf_(list as ListView) { list == fruit ? fruitItems : basketItems }
 
         // The list it came from lets go of it once the other list took it.
         fruitDragEnd(e as DragEndSample(of ListView)) { letGo_(e) }
         basketDragEnd(e as DragEndSample(of ListView)) { letGo_(e) }
 
         letGo_(e as DragEndSample(of ListView)) {
-          if (_moved) e.source.removeOptionAt(e.source.selectedIndex)
+          if (!_moved) return
+          var cell = itemsOf_(e.source)
+          var rest = cell.value.toList
+          rest.removeAt(e.source.selectedIndex)
+          cell.value = rest
         }
 
         // The note (a Draggable Label with no dragData: a drop sees it as
@@ -232,8 +255,27 @@ forms:
         filesDrop(e as DropSample(of ListView)) { addFiles_(e.paths) }
 
         addFiles_(paths as List(of String)) {
-          for (path in paths) files.addOption(path)
+          fileItems.value = fileItems.value + paths
           status.text = paths.count == 1 ? "1 file dropped" : "%(paths.count) files dropped"
         }
       }
 modules: []
+tests:
+  - id: t_1
+    name: BehaviorTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for TestRun
+
+      // The text each row of a list shows.
+      var listed = Fn.new {|list| list.getRowWidgets().map {|row| row.childNodes[0].text }.toList }
+
+      Testie.test("Drag and Drop") {|it|
+        it.should("show the fruit from its Items, and pick one in a list that picks on press") {
+          var form = TestRun.start()
+          Expect.value(listed.call(form["fruit"])).toEqual(["Apple", "Banana", "Cherry", "Grape", "Mango", "Pear"])
+          Expect.value(form["basket"].rowCount).toEqual(0)
+          form.select("fruit", "Cherry")
+          Expect.value(form["fruit"].selectedIndex).toEqual(2)
+        }
+      }

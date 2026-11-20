@@ -21,9 +21,21 @@
 //     --content-type application/x-iso9660-image --remote
 
 import { z } from "zod";
-import { buildIso } from "./lib/iso-builder.ts";
-import { sha256Hex } from "../sdk/system/packages/internal/verify.ts";
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { buildIsoFromDir } from "./lib/iso-builder.ts";
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  existsSync,
+  linkSync,
+  copyFileSync,
+  rmSync,
+  statSync,
+  createReadStream,
+  constants as fsConstants,
+} from "node:fs";
+import { createHash } from "node:crypto";
+import { basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Each entry is a section dir holding the section's image files (flat): the
@@ -40,8 +52,14 @@ const corpusDir = fileURLToPath(new URL("../data/omnia/", import.meta.url));
 // manifest is that list. A file present on disk but absent from the manifest
 // (leftover from an earlier bulk category fetch) is NOT shipped; a referenced
 // file missing from disk is reported. So the disc is precisely the article set.
-/** @type {Record<string,Uint8Array>} */
-const files = {};
+// The plates are laid out in a staging tree (hard links, a copy where the
+// filesystem refuses) and xorriso reads them from disk: the full EB1911 set
+// is several GB, and holding it in memory was OOM-killed in the 4,500 MiB
+// runner container (2026-11-18). The image is the same bytes buildIso made.
+const outDir = fileURLToPath(new URL("../data/omnia-images/_dist/", import.meta.url));
+const stage = `${outDir}stage`;
+rmSync(stage, { recursive: true, force: true });
+mkdirSync(stage, { recursive: true });
 let count = 0;
 let missing = 0;
 for (const section of SECTIONS) {
@@ -61,7 +79,19 @@ for (const section of SECTIONS) {
       missing++;
       continue;
     }
-    files[`/${section}/${name}`] = new Uint8Array(readFileSync(path));
+    // A plate name from the manifest is one plain file name; anything that
+    // could leave the staging tree is refused rather than written.
+    if (name !== basename(name) || name === "." || name === ".." || name.includes("\0")) {
+      console.error(`refusing plate name ${JSON.stringify(name)}`);
+      process.exit(1);
+    }
+    const dest = `${stage}/${section}/${name}`;
+    mkdirSync(dirname(dest), { recursive: true });
+    try {
+      linkSync(path, dest);
+    } catch {
+      copyFileSync(path, dest, fsConstants.COPYFILE_EXCL);
+    }
     count++;
   }
   console.log(
@@ -76,19 +106,15 @@ if (count === 0) {
   process.exit(1);
 }
 
-const image = buildIso({
-  volumeLabel: "Omnia Images",
-  files,
-  joliet: true,
-  rockRidge: true,
-});
-
-const outDir = fileURLToPath(new URL("../data/omnia-images/_dist/", import.meta.url));
-mkdirSync(outDir, { recursive: true });
 const out = `${outDir}omnia-images.iso`;
-writeFileSync(out, image);
-const sha256 = await sha256Hex(image);
-writeFileSync(`${out}.json`, JSON.stringify({ bytes: image.length, sha256 }, null, 2) + "\n");
+rmSync(out, { force: true });
+buildIsoFromDir({ volumeLabel: "Omnia Images", dir: stage, out, joliet: true, rockRidge: true });
+rmSync(stage, { recursive: true, force: true });
+const bytes = statSync(out).size;
+const hash = createHash("sha256");
+for await (const chunk of createReadStream(out)) hash.update(/** @type {Buffer} */ (chunk));
+const sha256 = hash.digest("hex");
+writeFileSync(`${out}.json`, JSON.stringify({ bytes, sha256 }, null, 2) + "\n");
 console.log(`packed ${String(count)} images`);
-console.log("wrote", out, image.length, "bytes");
+console.log("wrote", out, bytes, "bytes");
 console.log("sha256", sha256);

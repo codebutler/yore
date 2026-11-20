@@ -54,11 +54,15 @@ export const Sidebar = defineClass("Sidebar", {
     itemLabels: prop(
       t.list(t.string),
       "Replaces the rows with one per label, in one group (its id is the label).",
-      { wren: { get: "return this.getItemLabels()", set: "this.itemLabels(value)" } },
+      {
+        wren: { get: "return this.getItemLabels()", set: "this.itemLabels(value)" },
+        reads: t.list(t.string),
+      },
     ),
     empty: prop(t.string, 'The note shown while it has no rows ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
     value: prop(t.optional(t.string), "Picks the row whose id is `value` (null: none).", {
       wren: {

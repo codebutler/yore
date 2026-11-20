@@ -4,8 +4,8 @@
 //   • an optional "edition" disc (issue #288), when installed — a sharded,
 //     higher-resolution US map mounted read-only at /Discs/Atlas Data <name>.
 //     Editions are the throwback shelf: the Natural Earth "Detailed" disc plus
-//     the vintage TIGER/Line annual editions (1992 / 2000 / 2006). Each layer is
-//     a gzipped JSON shard (built by scripts/build-atlas-data-iso.mjs and
+//     the vintage TIGER/Line annual editions (the years are catalog.ts's
+//     EDITIONS). Each layer is a gzipped JSON shard (built by scripts/build-atlas-data-iso.mjs and
 //     scripts/atlas/build-tiger-edition.mjs); meta.json lists which layers exist.
 //
 // Every backing returns the SAME shape the renderer consumes, so the app is
@@ -15,15 +15,33 @@
 //     counties?:[{...}], secondaryRoads?:[{pts,cls?}],
 //     detailed: boolean, source: "disc" | "base", edition: string }
 //
-// Edition installs are OPTIONAL and user-driven (the toolbar edition menu →
+// Edition installs are OPTIONAL and user-driven (the Layers panel →
 // loadEdition runs the Setup wizard on demand); launching Atlas never forces one.
 
-import { ensureDisc } from "../../sdk/system/packages.ts";
+import { ensureDisc, packages } from "../../sdk/system/packages.ts";
 import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
 import { readBlob, stat as vfsStat } from "../../sdk/system/files.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
+import { openStreetSource, type StreetSource } from "./street-source.ts";
+import { openHistorySource, type HistorySource } from "./history-source.ts";
+import { discIdentityOf, pickOverlay } from "./overlay-merge.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
+import type { JsonValue } from "../../sdk/std/json-value.ts";
+import { hasDirectionsData } from "./layers.ts";
+import { tigerMeta, type TigerMeta } from "./editions.ts";
+import { tigerFilesOf, type TigerFiles } from "./tiger-files.ts";
+import { NO_ROADS, ROAD_ROWS } from "./catalog.ts";
+import {
+  choiceFromEdition,
+  defaultChoice,
+  parseChoice,
+  shownEdition,
+  type MapChoice,
+  type PublishedLookup,
+} from "./map-choice.ts";
+import type { EditionData } from "./route-client.ts";
 import { parse } from "../../sdk/std/json.ts";
 import {
   ringGeometries,
@@ -38,6 +56,7 @@ import {
   type RingGeom,
   type RoadGeom,
   type CityGeom,
+  type TownGeom,
   type WorldLayer,
   type BaseMapJson,
 } from "./dataset-json.ts";
@@ -45,10 +64,10 @@ import {
 export { CancelError };
 
 // ---- layer-source catalog ---------------------------------------------------
-// ONE declarative catalog of every map data source, in menu order. This is the
+// ONE declarative catalog of every map data source, in Layers panel order. This is the
 // extension point for future datasets (another country's roads, another
 // region's hydrography): add a row here + a package in sdk/system/packages/internal/registry.js
-// + a build script — no renderer or menu changes.
+// + a build script — no renderer or panel changes.
 //
 // Two kinds of row:
 //   • group:"roads" — the road+city network source. Mutually exclusive (a radio
@@ -60,13 +79,31 @@ export { CancelError };
 //     declares the layer types it `provides` (land / water / rivers); catalog
 //     order is coarse→fine, and per layer type the renderer lets the finest
 //     loaded provider win (see draw() in index.js). `region` is descriptive
-//     metadata (labels/menu), not a filter — geometry bounds itself.
-export const LAYER_SOURCES = [
-  { id: "base", group: "roads", label: "Built-in highways", sub: "Natural Earth", builtin: true },
-  { id: "atlas-data", group: "roads", label: "Detailed", sub: "Natural Earth" },
-  { id: "atlas-2006", group: "roads", label: "2006 Edition", sub: "TIGER/Line" },
-  { id: "atlas-2000", group: "roads", label: "2000 Edition", sub: "TIGER/Line" },
-  { id: "atlas-1992", group: "roads", label: "1992 Edition", sub: "TIGER/Line" },
+//     metadata (labels), not a filter — geometry bounds itself.
+/** A Layers road row: one of the mutually exclusive road sources. */
+export interface RoadSource {
+  id: string;
+  group: "roads";
+  label: string;
+  sub: string;
+  builtin?: true;
+  overlay?: never;
+}
+/** A Layers overlay row: a composable streamed layer. */
+export interface OverlaySource {
+  id: string;
+  overlay: true;
+  label: string;
+  sub: string;
+  region: string;
+  provides: string[];
+  group?: never;
+}
+/** One Layers row: a road source or an overlay. */
+export type LayerSource = RoadSource | OverlaySource;
+export const LAYER_SOURCES: LayerSource[] = [
+  // The road rows come from the edition catalog (catalog.ts ROAD_ROWS).
+  ...ROAD_ROWS.map((r): RoadSource => ({ ...r, group: "roads" })),
   {
     id: "atlas-terrain",
     overlay: true,
@@ -83,20 +120,43 @@ export const LAYER_SOURCES = [
     region: "United States",
     provides: ["water", "rivers"],
   },
+  {
+    id: "atlas-history",
+    overlay: true,
+    label: "History",
+    sub: "Atack · Newberry · GNIS · PR-511",
+    region: "United States",
+    provides: ["history"],
+  },
 ];
-export const ROAD_SOURCES = LAYER_SOURCES.filter((s) => s.group === "roads");
-export const OVERLAY_SOURCES = LAYER_SOURCES.filter((s) => s.overlay);
-// Disc-backed road editions (everything in the roads group except the builtin).
-export const EDITIONS = ROAD_SOURCES.filter((s) => !s.builtin);
+export const ROAD_SOURCES = LAYER_SOURCES.filter((s): s is RoadSource => s.group === "roads");
+export const OVERLAY_SOURCES = LAYER_SOURCES.filter((s): s is OverlaySource => s.overlay === true);
 
-// Which edition is active, remembered across launches (restored only if the disc
-// is still installed). "base" = the vendored map.
-const ACTIVE_KEY = "yore.atlas.edition";
-export function getActiveEditionId() {
-  return readSetting(ACTIVE_KEY) || "base";
+// The user's map choice, remembered across launches as JSON. The legacy
+// `yore.atlas.edition` (an edition id) is read as a fallback and never written.
+const MAP_KEY = "yore.atlas.map";
+const LEGACY_EDITION_KEY = "yore.atlas.edition";
+
+/** The user's map choice: the pref, else the legacy edition pref read as a
+ *  choice, else the default. */
+export function getMapChoice(): MapChoice {
+  const raw = readSetting(MAP_KEY);
+  if (raw) {
+    try {
+      const choice = parseChoice(JSON.parse(raw));
+      if (choice) return choice;
+    } catch {
+      /* a damaged pref: fall through */
+    }
+  }
+  const legacy = readSetting(LEGACY_EDITION_KEY);
+  if (legacy) return choiceFromEdition(legacy, defaultChoice().year);
+  return defaultChoice();
 }
-function setActiveEditionId(id: string) {
-  writeSetting(ACTIVE_KEY, id);
+
+/** Remembers the user's map choice (their pick in Layers). */
+export function setMapChoice(c: MapChoice): void {
+  writeSetting(MAP_KEY, JSON.stringify({ map: c.map, year: c.year }));
 }
 
 const isoPathOf = (id: string) => `/Home/Library/Discs/${id}.iso`;
@@ -106,11 +166,38 @@ export async function editionInstalled(id: string) {
   return !!(await vfsStat(isoPathOf(id)));
 }
 
-/** The set of installed edition ids (drives the menu's checkmarks). */
-export async function installedEditionIds() {
-  const out = new Set<string>();
-  for (const e of EDITIONS) if (await editionInstalled(e.id)) out.add(e.id);
-  return out;
+/**
+ * An installed disc's meta.json, read off its mount (the Layers panel asks
+ * whether it carries routing data). Call it only for a disc whose installed
+ * version is current: ensureDisc on a missing or stale one opens the Setup
+ * wizard.
+ */
+export async function discMeta(id: string): Promise<unknown> {
+  const base = await ensureDisc(id);
+  return readShard(base, "/meta.json");
+}
+
+/** Where a disc keeps its routing roads (scripts/build-atlas-data-iso.mjs). */
+const ROUTING_SHARD = "/roads/routing.json";
+
+/** A TIGER disc's files off its mount, as meta.json's `tiger` member names them. */
+function tigerFilesAt(base: string, t: TigerMeta): Promise<TigerFiles> {
+  return tigerFilesOf(t, (path) => readBlob(`${base}${path}`));
+}
+
+/**
+ * What the route worker routes an edition on (route-client.ts EditionData),
+ * decided by the disc's own meta.json: a `tiger` member makes it a TIGER
+ * disc's files, else Detailed's routing roads; null when the disc has no
+ * routing data.
+ */
+export async function editionData(id: string): Promise<EditionData> {
+  const base = await ensureDisc(id);
+  const meta = await readShard(base, "/meta.json");
+  if (!hasDirectionsData(meta)) return null;
+  const t = tigerMeta(meta);
+  if (t) return { kind: "tiger", files: await tigerFilesAt(base, t) };
+  return { kind: "ne", roads: await readBlob(`${base}${ROUTING_SHARD}`) };
 }
 
 // meta.layers key → shard path on the disc.
@@ -125,7 +212,7 @@ const SHARD_PATHS = {
 
 // Read + inflate a gzipped JSON shard off the mounted disc. `path` is rooted
 // ("/meta.json", "/geometry/states.json"), so it joins to `base` directly.
-async function readShard(base: string, path: string): Promise<unknown> {
+async function readShard(base: string, path: string): Promise<JsonValue> {
   const blob = await readBlob(`${base}${path}`);
   return parse(await readMaybeGzText(blob));
 }
@@ -133,7 +220,9 @@ async function readShard(base: string, path: string): Promise<unknown> {
 interface OverlayRecord {
   id: string;
   provides: string[];
-  src: TiledSource;
+  /** The disc it was opened on (overlay-merge.ts `discIdentityOf`): a later load reuses `src` only for this disc. */
+  disc: string;
+  src: TiledSource | HistorySource;
 }
 
 // The shape every backing (disc/base/tiled) resolves to — see the file header
@@ -147,10 +236,11 @@ type AtlasDataset = {
   lakes: RingGeom[];
   roads: RoadGeom[];
   cities: CityGeom[];
+  towns?: TownGeom[];
   counties?: RingGeom[];
   secondaryRoads?: RoadGeom[];
   world?: WorldLayer;
-  tiled?: TiledSource;
+  tiled?: TiledSource | StreetSource;
   overlays?: OverlayRecord[];
 };
 
@@ -161,6 +251,7 @@ async function loadFromDisc(base: string, editionId: string): Promise<AtlasDatas
   // Vintage editions ship a PMTiles vector-tile archive instead of whole-array
   // JSON shards (the national street networks are far too dense to load whole).
   if (meta.format === "pmtiles") return loadTiledDisc(base, meta, editionId);
+  if (meta.format === "street") return loadStreetDisc(base, meta, editionId);
   const layers = layerFlags(meta.layers);
   const ds: AtlasDataset = {
     bbox: mapBounds(meta.bbox),
@@ -175,6 +266,8 @@ async function loadFromDisc(base: string, editionId: string): Promise<AtlasDatas
   if (layers.counties) ds.counties = ringGeometries(await readShard(base, SHARD_PATHS.counties));
   if (layers.secondaryRoads)
     ds.secondaryRoads = roadGeometries(await readShard(base, SHARD_PATHS.secondaryRoads));
+  // City labels "All" adds the built-in towns on every edition.
+  ds.towns = (await loadBase()).towns;
   return ds;
 }
 
@@ -197,6 +290,42 @@ async function loadTiledDisc(
     bbox: land.bbox,
     states: land.states,
     lakes: land.lakes,
+    towns: land.towns,
+    roads: [],
+    cities: [],
+    tiled,
+    detailed: true,
+    source: "disc",
+    edition: editionId,
+  };
+}
+
+// Load a street-format TIGER edition (streets.bin + lines.bin): its roads
+// are drawn by a street worker (street-source.ts) that owns the disc's
+// Blobs; the land context is the base map's, as for a PMTiles edition.
+// `localStorage["yore.atlas.streetDebug"]="1"` logs each answer's reads
+// (`[atlas-street]`).
+async function loadStreetDisc(
+  base: string,
+  meta: Record<string, unknown>,
+  editionId: string,
+): Promise<AtlasDataset> {
+  const t = tigerMeta(meta as JsonValue);
+  if (!t || t.format !== "street") throw new Error(`atlas: ${editionId} has no street files`);
+  const files = await tigerFilesAt(base, t);
+  if (files.format !== "street") throw new Error(`atlas: ${editionId} has no street files`);
+  const land = await loadBase();
+  const tiled = await openStreetSource(
+    { streets: files.streets, lines: files.lines, places: files.places, classes: files.classes },
+    editionId,
+    undefined,
+    { debug: storage.getBool("yore.atlas.streetDebug") },
+  );
+  return {
+    bbox: land.bbox,
+    states: land.states,
+    lakes: land.lakes,
+    towns: land.towns,
     roads: [],
     cities: [],
     tiled,
@@ -256,28 +385,62 @@ export function overlayEnabled(id: string) {
 function setOverlayEnabled(id: string, on: boolean) {
   writeSetting(overlayKey(id), on ? "1" : "0");
 }
-export const overlayInstalled = (id: string) => editionInstalled(id);
+/** The installed disc's identity (package, installed version, stored .iso), or null when none is installed. */
+async function overlayIdentity(id: string): Promise<string | null> {
+  const file = await vfsStat(isoPathOf(id));
+  return file ? discIdentityOf(id, file) : null;
+}
 
-// Open an overlay's disc as a streaming TiledSource (instant when already
-// installed; ensureDisc runs the Setup wizard otherwise).
-async function openOverlaySource(id: string) {
+// Open an overlay's disc (instant when already installed; ensureDisc runs
+// the Setup wizard otherwise): the history disc (meta.format "history") as a
+// HistorySource with its own worker, any other as a streaming TiledSource.
+// `localStorage["yore.atlas.historyDebug"]="1"` logs the history source's
+// views, cell decodes, year filter passes and respawns (`[atlas-history]`).
+async function openOverlaySource(id: string): Promise<TiledSource | HistorySource> {
   const base = await ensureDisc(id);
   const meta = mapMetadata(await readShard(base, "/meta.json"));
+  if (meta.format === "history") {
+    const h = mapMetadata(meta.history);
+    const at = (path: unknown, what: string): Promise<Blob> => {
+      if (typeof path !== "string" || path === "")
+        throw new TypeError(`atlas: ${id} meta.history has no ${what}`);
+      return readBlob(`${base}/${path.replace(/^\/+/, "")}`);
+    };
+    const [history, places] = await Promise.all([at(h.file, "file"), at(h.places, "places")]);
+    return openHistorySource({ history, places }, undefined, {
+      debug: storage.getBool("yore.atlas.historyDebug"),
+    });
+  }
   const blob = await readBlob(`${base}${tilePath(meta.tiles, "/terrain.pmtiles")}`);
   return openTiledSource(blob);
 }
 
+/** An overlay the map already shows, by id: a new dataset takes its source
+ *  instead of opening the disc again (the map engine owns its lifetime). */
+export type ReuseOverlay = (id: string) => OverlayRecord | undefined;
+
 // Attach every enabled+installed overlay to a dataset — silent no-op for ones
-// that aren't (never triggers an install/wizard).
-async function attachOverlays(ds: AtlasDataset): Promise<AtlasDataset> {
+// that aren't (never triggers an install/wizard). The record `reuse` returns
+// is attached as it is only when its source is alive and was opened on the
+// disc installed now (overlay-merge.ts `pickOverlay`); else the disc is
+// opened afresh, and a disc no longer installed is skipped.
+async function attachOverlays(ds: AtlasDataset, reuse?: ReuseOverlay): Promise<AtlasDataset> {
   ds.overlays = [];
   for (const o of OVERLAY_SOURCES) {
     if (!overlayEnabled(o.id)) continue;
-    if (!(await overlayInstalled(o.id))) continue;
+    const disc = await overlayIdentity(o.id);
+    const kept = reuse?.(o.id);
+    const pick = pickOverlay(kept, disc);
+    if (pick === "skip" || disc === null) continue;
+    if (pick === "reuse" && kept) {
+      ds.overlays.push(kept);
+      continue;
+    }
     try {
       ds.overlays.push({
         id: o.id,
-        provides: o.provides ?? [],
+        provides: o.provides,
+        disc,
         src: await openOverlaySource(o.id),
       });
     } catch (err) {
@@ -297,7 +460,7 @@ export async function installOverlay(id: string) {
   if (!o) throw new Error(`atlas: unknown overlay "${id}"`);
   const src = await openOverlaySource(id);
   setOverlayEnabled(id, true);
-  return { id, provides: o.provides, src };
+  return { id, provides: o.provides, disc: (await overlayIdentity(id)) ?? id, src };
 }
 export function disableOverlay(id: string) {
   setOverlayEnabled(id, false);
@@ -305,38 +468,91 @@ export function disableOverlay(id: string) {
 
 /**
  * Load the dataset for the active edition on launch, WITHOUT triggering any
- * install: the remembered edition if its disc is still installed (instant,
- * offline mount), else the base map. A corrupt/unreadable disc also falls back.
+ * install: the map the remembered choice shows (its latest installed, current
+ * edition at or before the year — instant, offline mount; the road-less map
+ * when there is none), else the base map. A corrupt/unreadable disc also falls back.
  * The terrain overlay is attached if the user previously enabled it.
  */
-export async function loadActive() {
-  const id = getActiveEditionId();
+export async function loadActive(published: PublishedLookup) {
+  // The amended rule: the latest installed, current edition at or before the
+  // year (a stale disc would open Setup on mount), else no roads.
+  const current = await currentEditions();
+  const choice = getMapChoice();
+  const id = shownEdition(choice, (e) => current.has(e), published);
+  // A year never falls back to the built-in highways: a disc that cannot be
+  // read leaves it road-less (Detailed falls back to the built-in map).
+  const fallback = () => (choice.map === "year" ? loadRoadless() : loadBase());
   let ds;
-  if (id !== "base" && (await editionInstalled(id))) {
+  if (id === NO_ROADS) ds = await loadRoadless();
+  else if (id !== "base" && (await editionInstalled(id))) {
     try {
       const base = await ensureDisc(id); // already installed → instant mount
       ds = await loadFromDisc(base, id);
     } catch {
-      ds = await loadBase();
+      ds = await fallback();
     }
   } else {
-    ds = await loadBase();
+    ds = await (id === "base" ? loadBase() : fallback());
   }
   return attachOverlays(ds);
 }
 
 /**
- * Switch to an edition from the menu: "base" loads the vendored map; any other
- * id installs the disc on demand (Setup wizard) if needed, mounts it, loads it,
- * and remembers the choice. Rejects with CancelError if the user cancels.
+ * The road-less map (NO_ROADS, ruling 2): the built-in land, water and state
+ * lines with no roads, no cities and no towns — a year with no installed
+ * edition at or before it. Find still searches the built-in places (the
+ * route worker's index), but nothing is drawn to plan on.
  */
-export async function loadEdition(id: string) {
-  if (id === "base") {
-    setActiveEditionId("base");
-    return attachOverlays(await loadBase());
+export async function loadRoadless(): Promise<AtlasDataset> {
+  const { secondaryRoads: _secondary, ...land } = await loadBase();
+  return { ...land, roads: [], cities: [], towns: [], edition: NO_ROADS };
+}
+
+/** Is an edition's disc installed at the catalog's current version? (A
+ *  stale one would open the Setup wizard on mount.) False when the catalog
+ *  cannot be read. */
+export async function editionCurrent(id: string): Promise<boolean> {
+  try {
+    return (await packages()).some((p) => p.id === id && p.state === "current");
+  } catch {
+    return false;
   }
+}
+
+/** "base" and every disc installed at the catalog's current version (an
+ *  empty catalog read leaves only "base"). */
+export async function currentEditions(): Promise<Set<string>> {
+  const out = new Set(["base"]);
+  try {
+    for (const p of await packages()) if (p.state === "current") out.add(p.id);
+  } catch {
+    /* the catalog could not be read: only the built-in map */
+  }
+  return out;
+}
+
+/**
+ * Load an edition for a trip, WITHOUT installing and WITHOUT remembering it
+ * as the user's choice: call it only for "base" or a disc `editionCurrent`
+ * says is current (ensureDisc then mounts it at once).
+ */
+export async function loadInstalledEdition(id: string, reuse?: ReuseOverlay) {
+  if (id === "base") return attachOverlays(await loadBase(), reuse);
+  if (id === NO_ROADS) return attachOverlays(await loadRoadless(), reuse);
   const base = await ensureDisc(id);
-  const ds = await loadFromDisc(base, id);
-  setActiveEditionId(id); // only persisted once the install/mount succeeded
-  return attachOverlays(ds);
+  return attachOverlays(await loadFromDisc(base, id), reuse);
+}
+
+/**
+ * Switch to an edition from the Layers panel: "base" loads the vendored map,
+ * NO_ROADS the road-less map; any other
+ * id installs the disc on demand (Setup wizard) if needed, mounts it and loads it.
+ * Remembers nothing (the caller saves the map choice). Rejects with CancelError
+ * if the user cancels.
+ */
+export async function loadEdition(id: string, reuse?: ReuseOverlay) {
+  if (id === "base") return attachOverlays(await loadBase(), reuse);
+  if (id === NO_ROADS) return attachOverlays(await loadRoadless(), reuse);
+  const base = await ensureDisc(id);
+  return attachOverlays(await loadFromDisc(base, id), reuse);
 }

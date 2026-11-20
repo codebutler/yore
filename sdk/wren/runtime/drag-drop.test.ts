@@ -13,6 +13,7 @@ import { addForm, blankProject, replaceForm, type ProjectDoc } from "./project-m
 import { startTestRun as startRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
 import { dragging } from "../../gui/internal/drag-drop.ts";
+import type { ListView } from "../../gui/lists.ts";
 
 /** The fixtures write their handlers as `button1_Click`; test-wiring.ts
  *  wires them, as the Events panel would. */
@@ -29,29 +30,33 @@ function twoLists(code: string): ProjectDoc {
 }
 
 const MOVE = `import "gui/form" for Form
+import "std/signal" for Signal
 class Form1 is Form {
   Form_Load() {
-    listView1.options = ["apple", "pear"]
+    _one = Signal.new(["apple", "pear"])
+    _two = Signal.new([])
+    listView1.items(_one)
+    listView2.items(_two)
   }
+  lists { [_one.value, _two.value] }
   name_(list) { list == listView1 ? "listView1" : list == listView2 ? "listView2" : list }
   listView1_DragStart(e) {
     System.print("start %(name_(e.source)) at %(e.x),%(e.y)")
-    listView1.dragData = listView1.getOption(1)
+    listView1.dragData = _one.value[1]
   }
   listView2_DragOver(e) {
     System.print("over %(e.state) %(name_(e.source)) from %(name_(e.dragSource)) with %(e.data)")
   }
   listView2_Drop(e) {
     System.print("drop %(e.data) on %(name_(e.source)) at %(e.x),%(e.y)")
-    e.source.addOption(e.data)
+    _two.value = _two.value + [e.data]
   }
   listView1_DragEnd(e) {
     System.print("end dropped=%(e.dropped) target=%(name_(e.target))")
-    if (e.dropped) e.source.removeOptionAt(1)
+    if (e.dropped) _one.value = [_one.value[0]]
   }
 }
 `;
-
 describe("drag and drop events", () => {
   test("DragStart sets what the drag carries; DragOver and Drop see it; DragEnd hears the drop", async () => {
     const run = await startTestRun(twoLists(MOVE));
@@ -62,12 +67,13 @@ describe("drag and drop events", () => {
     await run.fire("listView2", "DragOver", { state: "enter", x: 5, y: 6, ...from });
     await run.fire("listView2", "Drop", { x: 5, y: 6, paths: [], ...from });
     await run.fire("listView1", "DragEnd", { dropped: true, target: run.ref("listView2") });
+    expect(await run.vm.interpret(`System.print(Forms.Form1.lists)`)).toBe(0);
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe(
-      "start listView1 at 3,4\nover enter listView2 from listView1 with pear\ndrop pear on listView2 at 5,6\nend dropped=true target=listView2\n",
+      "start listView1 at 3,4\nover enter listView2 from listView1 with pear\ndrop pear on listView2 at 5,6\nend dropped=true target=listView2\n[[apple], [pear]]\n",
     );
-    expect(run.get("listView1", "options")).toBe("apple");
-    expect(run.get("listView2", "options")).toBe("pear");
+    expect((run.widget("listView1") as ListView).getRowCount()).toBe(1);
+    expect((run.widget("listView2") as ListView).getRowCount()).toBe(1);
     await run.vm.dispose();
   });
 
@@ -123,11 +129,17 @@ class Form1 is Form {
   test("files from Filer: Drop with e.paths and no drag source", async () => {
     const run = await startTestRun(
       twoLists(`import "gui/form" for Form
+import "std/signal" for Signal
 class Form1 is Form {
+  Form_Load() {
+    _files = Signal.new([])
+    listView1.items(_files)
+  }
   Form_Drop(e) {
-    for (path in e.paths) listView1.addOption(path)
+    _files.value = _files.value + e.paths
     System.print("%(e.paths.count) on %(e.source) at %(e.x),%(e.y); source %(e.dragSource)")
   }
+  files { _files.value }
 }
 `),
     );
@@ -138,9 +150,10 @@ class Form1 is Form {
       data: null,
       paths: ["/Home/a.txt", "/Home/b c.txt"],
     });
+    expect(await run.vm.interpret(`System.print(Forms.Form1.files)`)).toBe(0);
     expect(run.vm.errors()).toEqual([]);
-    expect(run.vm.output()).toBe("2 on Form1 at 9,10; source null\n");
-    expect(run.get("listView1", "options")).toBe("/Home/a.txt\n/Home/b c.txt");
+    expect(run.vm.output()).toBe("2 on Form1 at 9,10; source null\n[/Home/a.txt, /Home/b c.txt]\n");
+    expect((run.widget("listView1") as ListView).getRowCount()).toBe(2);
     await run.vm.dispose();
   });
 

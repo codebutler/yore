@@ -27,6 +27,7 @@ export const Tree = defineClass("Tree", {
     empty: prop(t.string, 'The note shown while it has no items ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
   },
   methods: {

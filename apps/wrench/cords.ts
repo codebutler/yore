@@ -7,6 +7,7 @@
 // shares). No widgets, no DOM; the view measures and the worker paints.
 
 import type { FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import { trayKind, trayRowValue } from "../../sdk/wren/runtime/tray-model.ts";
 import {
   REPEATER_ITEMS_KEY,
   REPEATER_SELECTED_KEY,
@@ -126,16 +127,20 @@ export function cordsFor(
         bind.twoWay === true,
         formulaUnitId({ formId, objectId: c.id, key }),
       );
+  // A tray item's formula rows (a Computed's Formula), by their declared role.
   for (const t of doc.tray ?? [])
-    if (t.kind === "Computed" && t.formula?.trim())
-      add(
-        { kind: "tray", id: t.id },
-        "formula",
-        t.name,
-        t.formula,
-        false,
-        formulaUnitId({ formId, objectId: t.id, key: "formula" }),
-      );
+    for (const row of trayKind(t.kind)?.rows ?? []) {
+      const formula = row.role === "formula" ? String(trayRowValue(t, row.key) ?? "") : "";
+      if (formula.trim())
+        add(
+          { kind: "tray", id: t.id },
+          row.key,
+          t.name,
+          formula,
+          false,
+          formulaUnitId({ formId, objectId: t.id, key: row.key }),
+        );
+    }
   return out;
 }
 

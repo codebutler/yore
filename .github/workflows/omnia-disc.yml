@@ -45,10 +45,10 @@ on:
   # is an R2 write to latest.json, which doesn't touch the repo or re-trigger).
   push:
     branches: [main]
+    # Not scripts/lib/iso-builder.ts: a shared ISO-tool change must never republish a disc on merge (owner, 2026-11-18).
     paths:
       - "scripts/build-omnia-iso-package.mjs"
       - "scripts/omnia/**"
-      - "scripts/lib/iso-builder.ts"
       - "data/omnia/_sources/**"
   # Just "Run workflow" — the version is ALWAYS auto-derived (live latest.json
   # + 1), so there is no version to get wrong (a pinned/blank version is what
@@ -72,7 +72,7 @@ concurrency: omnia-disc
 
 jobs:
   rebuild:
-    runs-on: [self-hosted, linux, ARM64, lima]
+    runs-on: [self-hosted, linux, ARM64, lima, heavy] # long job: the separate heavy pool, never a CI slot
     permissions:
       contents: read # publishes to R2 only — no commit-back to the repo (#297)
     steps:
@@ -95,8 +95,11 @@ jobs:
       # (#omnia), so a single run may not finish — a couple of cheap images_only
       # runs accumulate to full coverage. restore-keys grabs the newest prior
       # cache; the run-id suffix makes each save a fresh (immutable) key.
-      - name: Cache plate downloads + manifests
-        uses: actions/cache@v4
+      # Restore and save are separate steps: actions/cache only saves when the
+      # job succeeds, and a throttled crawl fails the coverage gate below, so
+      # the combined action never kept the progress it exists to keep.
+      - name: Restore plate downloads + manifests
+        uses: actions/cache/restore@v4
         with:
           path: |
             data/omnia-images/encyclopedia
@@ -254,6 +257,17 @@ jobs:
           bun scripts/omnia/urllist-from-manifest.mjs encyclopedia:data/omnia/encyclopedia/_images.json
           bun scripts/omnia/fetch-images-paced.mjs
           bun scripts/omnia/fetch-missing-via-imageinfo.mjs encyclopedia:data/omnia/encyclopedia/_images.json
+
+      # Save the crawl's progress whether or not it finished, so a throttled
+      # run can be resumed with images_only.
+      - name: Save plate downloads + manifests
+        if: ${{ always() && steps.params.outputs.build_images == 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/omnia-images/encyclopedia
+            data/omnia/encyclopedia/_images.json
+          key: omnia-images-v1-${{ github.run_id }}
 
       # Gate: a partial fetch must NOT pass as success. The pipeline scripts exit
       # 0 even when downloads are throttled (so every stage runs and the cache

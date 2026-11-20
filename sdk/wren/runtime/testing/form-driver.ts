@@ -20,15 +20,45 @@ import { itemAt } from "../../../std/array.ts";
 // and KeyUp to the focused control's (or the form's) handler route only, so
 // Enter or Space on a focused Button or Checkbox does not click it.
 
-import { promiseFrom } from "../../../std/promise.ts";
-import type { FormDriver, FrameData } from "../../../system/testing/internal/host.ts";
+import type { DialogStep, FormDriver, FrameData } from "../../../system/testing/internal/host.ts";
 import type { DriverModifiers } from "../../../system/testing.ts";
-import { ListView } from "../../../gui/lists.ts";
 import type { Command } from "../../../gui/commands.ts";
 import type { Window } from "../../../gui/toolkit.ts";
+import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { RasterImage, Rasterizer } from "../../../platform/drawing/raster.ts";
 import type { PaintedFrame, ProgramHost, ProgramFormTarget } from "./program-host.ts";
 import { ProgramFailure } from "./program-failure.ts";
+import { promiseFrom } from "../../../std/promise.ts";
+
+/** The rows a list widget shows now, found by its API's shape (a list of
+ *  rows answers `getRowWidgets`), or null for any other control. */
+function listRows(widget: WidgetNode): readonly WidgetNode[] | null {
+  const rows = widget as WidgetNode & { getRowWidgets?(): readonly WidgetNode[] };
+  return typeof rows.getRowWidgets === "function" ? rows.getRowWidgets() : null;
+}
+
+/** How many keyed rows a list has (0: none, or not a list of keyed rows). */
+function rowKeyCount(widget: WidgetNode): number {
+  const keyed = widget as WidgetNode & { getRowKeys?(): readonly unknown[] };
+  return typeof keyed.getRowKeys === "function" ? keyed.getRowKeys().length : 0;
+}
+
+/** Whether a control is filled by entries (values with labels) now. */
+function hasEntries(widget: WidgetNode): boolean {
+  const filled = widget as WidgetNode & { getEntries?(): readonly unknown[] };
+  return typeof filled.getEntries === "function" && filled.getEntries().length > 0;
+}
+
+/** The text a row shows: its first piece of text, depth first. */
+function rowText(node: WidgetNode): string | null {
+  const text = (node as WidgetNode & { getText?(): string }).getText?.();
+  if (typeof text === "string" && text !== "") return text;
+  for (const child of node.childNodes) {
+    const found = rowText(child);
+    if (found !== null) return found;
+  }
+  return null;
+}
 
 /** One driver per adopted Form instance. A reused run id cannot retarget
  *  the driver of a closed window to its replacement. */
@@ -140,6 +170,39 @@ function advanceOn(host: ProgramHost, ms: number): Promise<void> {
   });
 }
 
+/** Queue one step for the dialog form `form` shows next: the program host
+ *  runs it while that dialog's `showDialog()` waits (`modalDo`), with the
+ *  other queued steps in order. The dialog is the live form of that name
+ *  then; its controls are found on it. A step's own settle is the waiting
+ *  call's: the test's action that opened the dialog settles them all. */
+function queueDialogStep(host: ProgramHost, form: string, step: DialogStep): void {
+  host.modalDo(() => {
+    const target = host.formTarget(form);
+    const control = (name: string): string => {
+      const id = host.controlId(name, target.id);
+      if (id === null) throw new Error(`${form} has no control "${name}"`);
+      return id;
+    };
+    const later = (settle: Promise<number>) => void settle.catch(() => {});
+    switch (step.kind) {
+      case "type":
+        later(host.input(control(step.name), step.text));
+        return;
+      case "click":
+        later(host.click(control(step.name)));
+        return;
+      case "press": {
+        const focused = host.focusedControl();
+        const on = (focused !== null && host.controlId(focused, target.id)) || "Form";
+        const data = { key: step.key };
+        later(host.fire(on, "KeyDown", data, target.id));
+        later(host.fire(on, "KeyUp", data, target.id));
+        return;
+      }
+    }
+  });
+}
+
 function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Rasterizer): FormDriver {
   const { id: formId, name: formName } = target;
   const current = () => !host.hasEnded() && host.currentFormTarget(target);
@@ -206,9 +269,9 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
     },
     async doubleClick(name) {
       const id = reachable(name);
-      await act(`doubleClick ${name}`, () =>
-        host.fire(id, host.widget(id) instanceof ListView ? "ItemDoubleClick" : "DoubleClick"),
-      );
+      // A real double-click: on a list it lands on the picked row, which
+      // raises the list's own activation event.
+      await act(`doubleClick ${name}`, () => host.fire(id, "DoubleClick"));
     },
     async type(name, text) {
       const id = reachable(name);
@@ -229,26 +292,28 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
     },
     async select(name, value) {
       const id = reachable(name);
+      // A list of rows (a list filled by its Items): the user clicks the
+      // row that shows the text (the button going down, then the press), as
+      // a click picks it whether the list picks on press or on release.
+      // A drop-down shows its rows once it is open: the user clicks it
+      // first (it has keyed rows, and none of them is shown yet).
+      const shownRow = () => listRows(host.widget(id))?.find((r) => rowText(r) === value);
+      if (listRows(host.widget(id)) && !shownRow() && rowKeyCount(host.widget(id)) > 0)
+        await act(`select ${name}`, () => host.click(id));
+      const rows = listRows(host.widget(id));
+      // A list (even an empty one) is driven by its rows; only a control
+      // filled by entries (values with labels) takes the value directly.
+      if (rows && !hasEntries(host.widget(id))) {
+        const row = shownRow();
+        if (!row) throw new Error(`${name} shows no row "${value}"`);
+        await act(`select ${name}`, () => host.click(row, true));
+        return;
+      }
       await act(`select ${name}`, () => {
-        const options = host.get(id, "options");
-        const rows = Array.isArray(options)
-          ? options
-          : typeof options === "string"
-            ? options === ""
-              ? []
-              : options.split("\n")
-            : null;
-        if (rows) {
-          const index = rows.indexOf(value);
-          if (index < 0) throw new Error(`${name} has no option "${value}"`);
-          host.type(id, "selectedIndex", index);
-        } else {
-          host.type(id, "value", value);
-          // A value control's Change carries the value picked (a Segmented's,
-          // a Select's): its handler reads e.value.
-          return host.fire(id, "Change", { value });
-        }
-        return host.fire(id, "Change");
+        host.type(id, "value", value);
+        // A value control's Change carries the value picked (a Segmented's,
+        // a Select's entries): its handler reads e.value.
+        return host.fire(id, "Change", { value });
       });
     },
     async drag(from, to) {
@@ -311,6 +376,9 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
     async open(form) {
       await act(`open ${form}`, () => host.showForm(form));
       return createFormDriver(host, form, raster);
+    },
+    dialogStep: (form, step) => {
+      queueDialogStep(host, form, step);
     },
   };
   return driver;
@@ -397,6 +465,9 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
     async open(form) {
       await actOn(host, `open ${form}`, () => host.showForm(form));
       return createFormDriver(host, form, raster);
+    },
+    dialogStep: (form, step) => {
+      queueDialogStep(host, form, step);
     },
   };
 }

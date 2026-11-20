@@ -474,7 +474,7 @@ menu is `dock.viewMenu()` — one checkable item per registered panel
 toggle button per panel. It is `dock.panelsButton(shortcut?)` (the standard
 icon menu button with the caret; pass the hint if the app binds a key), and it
 is the LAST child of the app's status bar, at its trailing edge — never on a
-toolbar, which carries the app's tools. Burst, Wrench, Viewer, Filer and Beacon place it there.
+toolbar, which carries the app's tools. Burst, Wrench, Viewer, Filer, Beacon and Atlas place it there.
 
 **Overflow.** `Toolbar` handles a narrow window itself: trailing buttons move
 into a » menu button (the caret standard) and come back when there is room.
@@ -627,7 +627,11 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   insertion lines need no special case; `placed()` and every change report
   only the caller's items. `itemContent` clears an item's slots (its
   children wait in the item, never disposed with the old content) — give
-  them again for the new content. `grid(step)` + `showGrid(on)` + `snap(on)` are
+  them again for the new content. A slot has no designed size (a dock
+  panel's body is the panel less its header), so a placed child's Fill axis
+  in a non-flow slot stretches across the slot's laid-out frame, keeping its
+  leading inset at the far edge (as the running form places it), and is
+  reported at its measured rectangle. `grid(step)` + `showGrid(on)` + `snap(on)` are
   independent (dots can show while gestures land on any pixel; Alt always
   bypasses snap). A `hidden` item is not drawn, hit, swept by the marquee,
   given chrome or moved by a gesture, yet stays in the selection another view
@@ -851,7 +855,8 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   reserved for IDE-class tool apps where rearranging panels is part of the
   work — today that is Burst, Wrench, and, at Eric's direction, Viewer
   (Pages/Contents/Find), Filer (Places/Preview), Beacon (Feeds, beside a
-  plain list/reader `SplitView`) and Help (Contents/Index/Search), and
+  plain list/reader `SplitView`), Help (Contents/Index/Search) and Atlas
+  (Find/Directions/Pins/Layers/Itinerary/Overview around the map), and
   nothing else.** A sidebar,
   a rail, master/detail, an editor with a console or preview: all `SplitView`.
   Do not reach for `DockLayout` to build a sidebar. `DockLayout`
@@ -1129,7 +1134,8 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   `Sidebar` (yore-sidebar on a Signal; item spec takes a Widget label,
   `trailing` for a Badge, `disabled` placeholder rows, nullable value
   signal — beacon/surf/omnia's rails), `Slider` (`onInput` while it moves,
-  `onChangeEvent` once it settles; `.vertical()` / `.orientation(o)` stands it
+  `onChange` once it settles — a held key's repeats settle once, on
+  release; `.vertical()` / `.orientation(o)` stands it
   up with min at the BOTTOM — declared `ControlState.orientation` +
   `aria-orientation`, realized natively in both renderers (DOM: a vertical
   writing-mode range; Skia: transposed geometry), never by rotating a
@@ -1139,9 +1145,20 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   `inverted` flag yet — add one with a caller that needs top-is-min. Wrench's
   VSlider is the first vertical consumer),
   `Progress` (+ `.chunky()`),
-  `Select` (entries with values, or the classic options face —
-  `options`/`addOption`/`sorted`/`selectedIndex` — whose values are indexes;
-  it replaced ComboBox), `TextArea`, `Link`, `Image` (`lazy()` loads it near
+  `Select` (it replaced ComboBox; two ways to fill it, no options face:
+  `entries` — values with labels, headers and trailing icons, for
+  TypeScript callers, whose popup is `openMenu` — or rows by key like a
+  ListView's: `rowKeys`/`selectedKey`/`onRowNeeded`/`onRowReleased`/
+  `onSelectionChange`, so Wren's `items(source)`/`selectedItem` and Wrench's
+  Items/Selected rows and row template come by shape; its popup is then a
+  ListView in a menu-band Popover, framed by the menu's own `menuFrame()`,
+  whose keys the list engine moves by (`Repeater.moveByKey`: the shared
+  list policy and typing, not reported as a pick), and its closed face the
+  picked key's row. Every list whose rows may be picked (a selectable
+  Repeater, a ListView) finds a row by typing — the next row whose text
+  starts with what was typed, reset after a pause: a ListView's item
+  label, else the row's accessible name or first text of a row built now),
+  `TextArea`, `Link`, `Image` (`lazy()` loads it near
   the view; `pixelated()` keeps pixel art crisp), `Icon`, `Glyph` (a host-painted glyph
   whose constructor requires explicit `{ box, icon }` metrics), `Input`,
   `MediaPlayer`/`AudioPlayer`/`VideoPlayer` (controls-less playback surfaces),
@@ -1372,10 +1389,10 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   (`sdk/gui/desktop.ts`: desktop icons, Filer's list and column rows). Filer's icon mode draws it — use it for any file grid instead of re-spelling the
   glyph-over-label recipe),
   `SearchField` (the toolbar/rail search input — atlas/filer; it keeps its
-  own text: `value`/`bindValue` + `onInput`), `ListView` (the one list of rows — a `ListViewItem` row by default (label,
-  glyph, dim detail, key hint, marked characters), a plain string through the
-  classic options face (`options`/`addOption`/`sorted`/`selectedIndex`, the
-  Wrench list box), or the program's own rows: `onRowNeeded(({ key, index,
+  own text: `value`/`bindValue` + `onInput`), `ListView` (the one list of rows — a Repeater with the ListViewItem row: a `ListViewItem` row by default (label,
+  glyph, dim detail, key hint, marked characters) — in Wren any items through
+  `items(source)`, each row the item's text (there is no string-options face:
+  Items is the one way to fill a list) — or the program's own rows: `onRowNeeded(({ key, index,
   row }) => …)` hands it a `ListViewRow` (`leading`/`trailing` slots, a
   `rule`) to fill for each row it shows — the toolkit's on-request idiom
   (`onPaneNeeded`, `onItemNeeded`), so a windowed list builds only the rows
@@ -1384,7 +1401,7 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   only when its item says something new (label, detail, key hint, marks,
   glyph, muted), so items rebuilt as new objects keep their rows;
   `picking(false)` for rows that are not choices; cards, terminal's remote
-  picker, Tasks, Beacon, Filer's columns; one Tab
+  picker, Beacon, Filer's columns, Wrench apps' lists (Telnet's Favorites); one Tab
   stop whose rows never take focus: a click focuses the list, and the same
   navigation keys as `Tree` move the selection through `onChange`; an item's
   `detail` is dim text at the row's right and `marks` bolds the label's
@@ -1753,8 +1770,11 @@ leaves the browser's own default. Tasks' titlebar Print… row and Page's
   in a host of its own — a 0×0, clipped, inert box (`PrintHost`, internal) —
   so on screen nothing shows; when printed the host is an ancestor of the
   target, so the shared sheet un-clamps it and the content flows at page
-  width. The last content stays until the next print (the hold flag needs
-  it). Start a later page with `widget.pageBreakBefore()` (a layout
+  width. The content is disposed once the print ends (its painter workers
+  and canvas contexts too), or held until `yorePrint.release()` under the
+  hold flag; a renderer that cannot report the end (browser Skia's
+  `printWidget`) keeps it until the next print. Printed content paints in the
+  light colour scheme, worker-drawn canvases included. Start a later page with `widget.pageBreakBefore()` (a layout
   fragmentation hint, `break-before: page`; nothing changes on screen) — on a
   child in BLOCK flow, not a flex item. A monospace listing is
   `new Text(text).style("codeBlock").codeFont().preWrap()` (a `<pre>` that

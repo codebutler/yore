@@ -1,0 +1,254 @@
+// apps/atlas/address-search.ts
+// Find's street-address search on a TIGER edition, as the routing worker
+// runs it (never on the page): parse the typed address (tiger/address.ts),
+// choose the state's address shard, look up each distinct street core once
+// (`addressCandidates`), keep the ranges in the town or ZIP that hold the
+// number, and place each on its chain's line, read from the local tile the
+// entry names. Headless: the worker hands it its opened disc, the bun tests
+// the fixture ISO's.
+//
+// The state is the query's own ("…, CT"), else every state holding a town
+// of that name (`places.localities`), else the ZIP's (`places.zips`). A
+// bare street with no town or ZIP is `needLocality` (ruling 4); an edition
+// that is not a TIGER year is `needTiger`, and a TIGER disc built before
+// routing (no address shards) is `noAddressData`.
+//
+// One address is one row. Ranges often meet at a number (one chain's range
+// ends at 100 and the next one's starts there, or two short chains each file
+// 100–100), so the same label in the same town and ZIP within
+// `SAME_PLACE_METERS` of a row already listed is that row. Rows that still
+// read alike are told apart by their block: " · nos. 100–128".
+
+import { atIndex, must } from "./must.ts";
+import type { AddressAnswer } from "./address-answer.ts";
+import { tigerEditionYear } from "./editions.ts";
+import { haversineMeters } from "./network.ts";
+import type { Hit } from "./search-index.ts";
+import { STATE_ABBR, STATE_FIPS } from "./states.ts";
+import {
+  matchEntries,
+  parseAddress,
+  type AddressQuery,
+  interpolate,
+  looksLikeAddress,
+} from "./tiger/address.ts";
+import type { AddressEntry, AddressShard, Locality } from "./tiger/format.ts";
+import { addressCandidates, type TigerSource } from "./tiger/plan.ts";
+import { foldWord } from "./tiger/vocab.ts";
+
+export { addressNote, type AddressAnswer } from "./address-answer.ts";
+
+/** Hits listed at most. */
+export const ADDRESS_HITS = 20;
+
+/** Half the side of the box Go To fits around an address, degrees (~600 m). */
+const ADDRESS_EXTENT_DEG = 0.006;
+
+/** Hits this close with one label, town and ZIP are one address, metres. In
+ *  Clinton, CT 1992, "100 Route 81" is filed on two adjacent chains 82 m apart. */
+export const SAME_PLACE_METERS = 150;
+
+const FIPS_BY_ABBR: ReadonlyMap<string, string> = new Map(
+  Object.entries(STATE_FIPS).flatMap(([fips, name]) => {
+    const abbr = STATE_ABBR[name];
+    return abbr ? [[abbr, fips] as const] : [];
+  }),
+);
+const ABBR_BY_FIPS: ReadonlyMap<string, string> = new Map(
+  [...FIPS_BY_ABBR].map(([abbr, fips]) => [fips, abbr]),
+);
+
+/** Words shown in capitals: directionals, and the route prefixes ("US Hwy 1"). */
+const CAPITALS = new Set(["N", "S", "E", "W", "NE", "NW", "SE", "SW", "US", "I"]);
+
+/** A folded street word as shown: "COW" → "Cow", "1ST" → "1st", "NE" stays. */
+function showWord(w: string): string {
+  if (CAPITALS.has(w) || w.startsWith("I-")) return w;
+  if (/^\d/.test(w)) return w.toLowerCase();
+  return w.charAt(0) + w.slice(1).toLowerCase();
+}
+
+/** An entry's street as Find shows it: "Cow Hill Rd", "State Hwy 9". */
+export function streetLabel(e: Pick<AddressEntry, "dirp" | "core" | "type" | "dirs">): string {
+  return [e.dirp, e.core, e.type, e.dirs]
+    .filter(Boolean)
+    .join(" ")
+    .split(" ")
+    .filter(Boolean)
+    .map(showWord)
+    .join(" ");
+}
+
+/** The states whose shards the query is looked up in, FIPS, in order. */
+function statesFor(q: AddressQuery, src: TigerSource): string[] {
+  if (q.state) {
+    const f = FIPS_BY_ABBR.get(q.state);
+    return f ? [f] : [];
+  }
+  if (q.place !== undefined) {
+    const out: string[] = [];
+    for (const l of src.places.localities)
+      if (foldWord(l.name) === q.place && !out.includes(l.state)) out.push(l.state);
+    return out;
+  }
+  const z = q.zip !== undefined ? src.places.zips[q.zip] : undefined;
+  return z ? [z] : [];
+}
+
+/** The town codes a query's town names in one state. */
+function townCodes(
+  q: AddressQuery,
+  src: TigerSource,
+  state: string,
+): { places: Set<string>; cousubs: Set<string> } {
+  const places = new Set<string>();
+  const cousubs = new Set<string>();
+  if (q.place === undefined) return { places, cousubs };
+  for (const l of src.places.localities) {
+    if (l.state !== state || foldWord(l.name) !== q.place) continue;
+    (l.kind === "place" ? places : cousubs).add(l.code);
+  }
+  return { places, cousubs };
+}
+
+/** A state's localities by `kind:code`. */
+const localityIndex = new WeakMap<TigerSource, Map<string, Locality>>();
+function localityOf(src: TigerSource, state: string, kind: Locality["kind"], code: string) {
+  let m = localityIndex.get(src);
+  if (!m) {
+    m = new Map();
+    for (const l of src.places.localities) m.set(`${l.state}:${l.kind}:${l.code}`, l);
+    localityIndex.set(src, m);
+  }
+  return code ? m.get(`${state}:${kind}:${code}`) : undefined;
+}
+
+/** The town an entry is shown in: the one the query named, else its place, else its county subdivision. */
+function townName(src: TigerSource, state: string, e: AddressEntry, q: AddressQuery): string {
+  const place = localityOf(src, state, "place", e.place);
+  const cousub = localityOf(src, state, "cousub", e.cousub);
+  if (q.place !== undefined) {
+    if (place && foldWord(place.name) === q.place) return place.name;
+    if (cousub && foldWord(cousub.name) === q.place) return cousub.name;
+  }
+  return place?.name ?? cousub?.name ?? "";
+}
+
+/**
+ * Looks an address up on a TIGER edition (see the file header). `src` is
+ * the edition's opened disc, null when the edition has none to read;
+ * `shards(state)` opens a state's address shard (FIPS), and rejects when the
+ * disc has no shard for it. `trace` receives the `[atlas-address]` lines.
+ */
+export async function searchAddress(
+  src: TigerSource | null,
+  shards: (state: string) => Promise<AddressShard>,
+  edition: string,
+  query: string,
+  trace?: (line: string) => void,
+): Promise<AddressAnswer> {
+  const t = (line: string): void => trace?.(line);
+  if (!looksLikeAddress(query)) return { kind: "hits", hits: [] };
+  const editionYear = tigerEditionYear(edition);
+  if (editionYear === null) {
+    t(`${edition}: not a TIGER edition`);
+    return { kind: "needTiger" };
+  }
+  const year = src?.year ?? editionYear;
+  if (!src) {
+    t(`${edition}: the disc has no address data`);
+    return { kind: "noAddressData", year };
+  }
+  const parse = parseAddress(query);
+  t(
+    `parse ${JSON.stringify(query)} → ${parse.kind}` +
+      (parse.kind === "query"
+        ? ` ${parse.queries.map((q) => `[${String(q.number)} ${q.dirp}|${q.core}|${q.type}|${q.dirs} place=${q.place ?? "-"} state=${q.state ?? "-"} zip=${q.zip ?? "-"}]`).join(" ")}`
+        : ""),
+  );
+  if (parse.kind === "no-locality") return { kind: "needLocality" };
+  if (parse.kind !== "query") return { kind: "notFound", year };
+  const first = atIndex(parse.queries, 0);
+  const states = statesFor(first, src);
+  t(`states ${states.join(",") || "(none)"}`);
+
+  const hits: Hit[] = [];
+  /** Each hit's block, for telling alike rows apart. */
+  const blocks = new Map<Hit, string>();
+  const seen = new Set<string>();
+  for (const state of states) {
+    if (hits.length >= ADDRESS_HITS) break;
+    let shard: AddressShard;
+    try {
+      shard = await shards(state);
+    } catch (err) {
+      t(`state ${state}: no address shard (${err instanceof Error ? err.message : String(err)})`);
+      continue;
+    }
+    const entries = await addressCandidates(shard, parse.queries);
+    const codes = townCodes(first, src, state);
+    const matched = matchEntries(parse.queries, entries, codes);
+    t(
+      `state ${state}: ${String(entries.length)} candidates over ${String(new Set(parse.queries.map((q) => q.core)).size)} cores;` +
+        ` town codes place ${[...codes.places].join(",") || "-"} cousub ${[...codes.cousubs].join(",") || "-"};` +
+        ` ${String(matched.length)} in range`,
+    );
+    for (const e of matched) {
+      if (hits.length >= ADDRESS_HITS) break;
+      // One side of one chain is one place, whichever of its names matched.
+      const k = `${String(e.tlid)}:${e.side}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const chain = (await src.tiles.tile(e.tile[0], e.tile[1])).find((c) => c.tlid === e.tlid);
+      if (!chain) {
+        t(`chain ${String(e.tlid)} is not in tile ${e.tile.join(",")}: left out`);
+        continue;
+      }
+      const at = interpolate(e, first.number, chain.pts);
+      const town = townName(src, state, e, first);
+      const where = [town, [ABBR_BY_FIPS.get(state) ?? "", e.zip].filter(Boolean).join(" ")]
+        .filter(Boolean)
+        .join(", ");
+      const approx = at.approx && year !== 1992;
+      const label = `${String(first.number)} ${streetLabel(e)}`;
+      const same = hits.find(
+        (h) =>
+          h.label === label &&
+          h.detail.startsWith(where) &&
+          haversineMeters(h.lon, h.lat, at.lon, at.lat) <= SAME_PLACE_METERS,
+      );
+      if (same) {
+        t(`chain ${String(e.tlid)}${e.side}: the same address as ${same.id}`);
+        continue;
+      }
+      const hit: Hit = {
+        id: `addr:${String(e.tlid)}:${e.side}:${String(first.number)}`,
+        label,
+        detail: approx ? `${where} · approx.` : where,
+        marks: [],
+        lon: at.lon,
+        lat: at.lat,
+        extent: [
+          at.lon - ADDRESS_EXTENT_DEG,
+          at.lat - ADDRESS_EXTENT_DEG,
+          at.lon + ADDRESS_EXTENT_DEG,
+          at.lat + ADDRESS_EXTENT_DEG,
+        ],
+      };
+      hits.push(hit);
+      blocks.set(hit, `nos. ${String(Math.min(e.from, e.to))}–${String(Math.max(e.from, e.to))}`);
+    }
+  }
+  if (hits.length === 0) return { kind: "notFound", year };
+  // Rows that still read alike are different blocks: say which.
+  for (const h of hits) {
+    const alike = hits.filter((x) => x.label === h.label && x.detail === h.detail);
+    if (alike.length < 2) continue;
+    for (const x of alike)
+      if (!x.detail.includes(" · nos. ")) x.detail += ` · ${must(blocks.get(x), "blocks.get(x)")}`;
+  }
+  // The cap kept the first matches (the typed parse's first); listed by town,
+  // a stable sort, so within a town they stay first.
+  hits.sort((a, b) => a.detail.localeCompare(b.detail));
+  return { kind: "hits", hits };
+}

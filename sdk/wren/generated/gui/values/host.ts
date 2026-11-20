@@ -72,12 +72,31 @@ export const membersSlider = (o: M.Slider): ClassImpl<typeof D.Slider> => {
         o.value(a.value);
       },
       getValue: (_a, _c) => o.getValue(),
+      marks: (a, _c) => {
+        o.marks(a.marks.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      },
+      getMarks: (_a, _c) => {
+        const r = o.getMarks();
+        return r.map((x) => x);
+      },
+      valueScale: (a, _c) => {
+        o.valueScale([...a.segments]);
+      },
+      getValueScale: (_a, _c) => {
+        const r = o.getValueScale();
+        return [...r];
+      },
     },
     events: {
       ...base.events,
       Input: (fire) => {
-        o.onInput((p0) => {
-          fire({ e: { value: p0 } });
+        o.onInput((p0, p1) => {
+          fire({ e: { value: p0, cause: p1 } });
+        });
+      },
+      Change: (fire) => {
+        o.onChange((p0, p1) => {
+          fire({ e: { value: p0, cause: p1 } });
         });
       },
     },

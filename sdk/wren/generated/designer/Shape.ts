@@ -201,4 +201,6 @@ export const ShapeDesign: DesignerControl = {
       sample: "DragEndSample",
     },
   ],
+  order: 160,
+  paintSurface: {},
 };

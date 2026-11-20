@@ -7,9 +7,11 @@
 // the widget's generated class. `build` is the one generic build
 // (widget-control.ts).
 
+import type { ControlSpecs } from "../spec-model.ts";
+import type { DesignRows } from "../../../gui/internal/widgets/widget.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { Widget } from "../../../gui/toolkit.ts";
-import type { DesignerControl } from "../../bindings/designer.ts";
+import type { DesignerControl, DesignTextFormat } from "../../bindings/designer.ts";
 import { lineage, type ClassDesc, type EventDesc } from "../../bindings/define.ts";
 import { designRows } from "../../bindings/model.ts";
 import type { StateLooks, StateName } from "../state-looks.ts";
@@ -31,8 +33,10 @@ interface PropSpecBase {
 
 /** One Properties-window row. */
 export type PropSpec = PropSpecBase &
+  /** `format`: what the text is (`DesignTextFormat`): an icon's name, a
+   *  grid's track shares. */
   (
-    | { readonly kind: "text" }
+    | { readonly kind: "text"; readonly format?: DesignTextFormat }
     | { readonly kind: "multiline" }
     | { readonly kind: "dockLayout" }
     | {
@@ -56,8 +60,16 @@ export type PropSpec = PropSpecBase &
     | { readonly kind: "path" }
     /** A row that only a formula fills (a Repeater's Items): it has no value
      *  editor, and `=` or a click asks for the formula. `linkable`: the
-     *  formula may be two-way (`↔`) — the control writes it back. */
-    | { readonly kind: "formula"; readonly linkable?: true }
+     *  formula may be two-way (Link) — the control writes it back.
+     *  `expects`: what the formula must give, so a binding picker offers
+     *  the sources that fit first — `list` a list of items (a List, a Store
+     *  or Query, or a cell or block holding a list), `cell` a writable cell
+     *  holding one item (a list's picked item). */
+    | {
+        readonly kind: "formula";
+        readonly linkable?: true;
+        readonly expects?: "list" | "cell";
+      }
   );
 
 /** One Events row: an event and what its new handler stub declares — `["e"]`
@@ -113,6 +125,14 @@ export interface AnyControlInstance {
   /** The container widget of its slot `name` (its children go in it), or
    *  null when it has no such slot. */
   slot?(name: string): Widget | null;
+  /** In a designer, sketches rows inside a control whose rows a row
+   *  template fills: the template's rows, or its own default rows with
+   *  these labels (null: none). */
+  designRows?(rows: DesignRows | null): void;
+  /** In a designer, applies the control's structured design properties
+   *  (`@wren-spec`) and, for rows that are values (`@wren-rows`), sketches
+   *  rows from its formulas while its Items are bound or written. */
+  designSpecs?(specs: ControlSpecs | undefined, itemsBound: boolean): void;
   dispose(): void;
 }
 

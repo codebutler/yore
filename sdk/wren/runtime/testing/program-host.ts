@@ -53,12 +53,9 @@ import {
   projectControls,
   registryUserControls,
 } from "../controls/project-controls.ts";
-import { builtinControlType } from "../controls/registry.ts";
-/** A UserControl's surface is read as the Box it is. */
-const BOX_KIND = requireFixture(
-  builtinControlType("Box"),
-  'program-host.ts:63: expected builtinControlType("Box")',
-);
+import { builtinControlType, containerControlType } from "../controls/registry.ts";
+/** A UserControl's surface is read as the plain container it is. */
+const CONTAINER_KIND = containerControlType();
 import type { JsonValue } from "../../../std/json-value.ts";
 import { findClass, outline } from "../code-model.ts";
 import {
@@ -81,22 +78,20 @@ import {
   type FormDoc,
   type OutlineEntry,
 } from "../form-model.ts";
-import { Canvas, Repeater, Widget } from "../../../gui/toolkit.ts";
-import { canvasPainting } from "../../../gui/internal/widgets/canvas.ts";
+import { Widget } from "../../../gui/toolkit.ts";
+import { type PaintSurface, paintSurfaceNames, paintSurfaceOf } from "../paint-surface.ts";
+import { eventOf } from "../../bindings/define.ts";
 import {
   registerSurface,
   unregisterSurface,
   replayPicture,
-  type PictureCommand,
 } from "../../../platform/drawing/surfaces.ts";
 import {
   RecordingSurface,
   replayCommands,
   type PainterCommand,
 } from "../../../platform/drawing/recording-surface.ts";
-import { Drawn, drawnPicture } from "../../../gui/internal/widgets/drawn.ts";
 import type { DrawingSurfaceSize } from "../../../platform/drawing/thread.ts";
-import { fixedBacking } from "../../../gui/internal/widgets/canvas-painting.ts";
 import { makePainter } from "../../../gui/internal/painters.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { HostBindings } from "../../bindings/dispatch.ts";
@@ -228,10 +223,6 @@ export interface TestRun {
   /** A tray Store's history as its form's window shows it (F16 § 10.5,
    *  its UndoHistory's timeline): null until the form has one. */
   storeHistory(formId: string): unknown;
-  /** A control's retained picture as it last committed it (the
-   *  PictureCommand[] a Shape's canvas shows), by control name: a picture is
-   *  committed a moment after it changes, so this waits for it. */
-  picture(name: string): Promise<readonly PictureCommand[]>;
   /** One frame of a Canvas, by control name: its form's Paint handler runs
    *  with a Painter that records instead of drawing, and what it drew comes
    *  back, one value per Painter call. The painter's size is the canvas's
@@ -268,8 +259,10 @@ export interface TestRun {
   emit(event: WidgetEvent): Promise<number>;
   /** A mouse click on a widget in a shown window, or on a loaded form's
    *  control (by name or id) — a checkbox's through the shared check
-   *  executor, as a real click — then the blocks and handlers it fired. */
-  click(widget: WidgetNode | string): Promise<number>;
+   *  executor, as a real click — then the blocks and handlers it fired.
+   *  `withPointer` sends the primary button's pointer-down first, as a real
+   *  mouse does (a list that picks on press picks then). */
+  click(widget: WidgetNode | string, withPointer?: boolean): Promise<number>;
   /** The ids of a form's controls in Tab order — its Group `group`, or all
    *  of them (`this.group` / `this.controls`), those code made included. */
   controls(form: string, group?: string): string[];
@@ -561,6 +554,9 @@ interface TestControl {
  *  running (`attachTerminal`): what it waits for could only run after. */
 class WaitingForInputError extends Error {}
 
+/** A control in a list's row, as a test names it: `list[index].control`. */
+const ROW_CONTROL = /^(.+)\[(\d+)\]\.(.+)$/;
+
 /** Compile the project, boot every form, run the startup object (or the
  *  form `opts.startup` names). */
 export async function startProgramHost(
@@ -678,7 +674,7 @@ export async function startProgramHost(
   let startupTarget: ProgramFormTarget | null = null;
   const fidOf = new WeakMap<Window, string>();
   const dialogDrivers = new WeakMap<Window, () => void>();
-  const sandbox = runSandbox(fakes.files, (shown) => {
+  const sandboxRun = runSandbox(fakes.files, (shown) => {
     const fid = fidOf.get(shown.window);
     if (fid !== undefined) {
       formRenderers.set(fid, shown.renderer);
@@ -688,7 +684,17 @@ export async function startProgramHost(
       );
       queueMicrotask(() => dialogDrivers.get(shown.window)?.());
     } else windows.push(shown);
-  }).environment;
+  });
+  const sandbox = sandboxRun.environment;
+  /** The sandbox's own renderer, when a floating surface it opened (a
+   *  popover, an open drop-down's list) holds the widget: it is on screen
+   *  there, outside every window and form. */
+  const floatingWith = (widget: WidgetNode): RecordingRenderer["mounts"][number] | null => {
+    let top = widget;
+    while (top.parent) top = top.parent;
+    if (widget.lifecycle !== "mounted") return null;
+    return sandboxRun.renderer.mounts.find((tree) => tree.root.id === top.id) ?? null;
+  };
   /** Observe the controls where the real Form built them. Never reparent
    *  them into a stand-in: their Window, input routing and disposal are
    *  the same ones a shipped program uses. Only a design preview mounts a
@@ -753,7 +759,11 @@ export async function startProgramHost(
             else if (spec) {
               const kind = types.has(spec.type) ? types.type(spec.type) : null;
               const instance = (
-                kind?.observe ?? requireFixture(BOX_KIND.observe, "expected BOX_KIND.observe")
+                kind?.observe ??
+                requireFixture(
+                  CONTAINER_KIND.observe,
+                  "program-host.ts: expected CONTAINER_KIND.observe",
+                )
               )(node, spec.props);
               keep({ spec: { ...spec, id }, instance, formId, owner: ownerAt(formId, doc, local) });
               if (local.includes("@")) rowControls.add(id);
@@ -817,9 +827,9 @@ export async function startProgramHost(
       props: {},
     };
   }
-  /** A widget's children, a Repeater's every row (drawn now or not). */
-  const childrenOf = (node: WidgetNode): readonly WidgetNode[] =>
-    node instanceof Repeater ? node.getRows() : node.childNodes;
+  /** A widget's children: the mounted tree (a list's rows on request are
+   *  in it while they are built, inside the list's own boxes). */
+  const childrenOf = (node: WidgetNode): readonly WidgetNode[] => node.childNodes;
   /** Row controls (a Repeater row's) and a UserControl's own controls. */
   const rowControls = new Set<string>();
   const partControls = new Set<string>();
@@ -1445,6 +1455,75 @@ export async function startProgramHost(
   const BOUNDS = { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 };
   /** Send what the user would do into a control's widget; false when the
    *  event has no input (a Change the test raises directly). */
+  /** A value event's sample, as the widget would report it: each field the
+   *  test did not give (its generated sample's, from the control's event
+   *  descriptor) is the widget's own reading of it now (`get<Field>()` or
+   *  `is<Field>()`): a Select's or a list's Change carries the value picked. */
+  function fillSample(control: TestControl, event: string, sample: Record<string, unknown>): void {
+    const kind = builtinControlType(control.spec.type);
+    const arg = kind ? Object.values(eventOf(kind.desc, event)?.args ?? {})[0] : undefined;
+    const widget = control.instance.widget as unknown as Record<string, unknown>;
+    for (const field of Object.keys(arg?.fields ?? {})) {
+      if (field === "source" || field in sample) continue;
+      const stem =
+        requireFixture(field[0], "program-host.ts: expected field[0]").toUpperCase() +
+        field.slice(1);
+      const read = widget[`get${stem}`] ?? widget[`is${stem}`];
+      if (typeof read === "function") sample[field] = (read as () => unknown).call(widget);
+    }
+  }
+  /** The form control (not in a row, not inside a user control) with the
+   *  id or name `name` on run form `formId`. */
+  function namedControlId(name: string, formId: string): string | null {
+    const exact = all.get(name);
+    if (exact && !rowControls.has(exact.spec.id) && exact.formId === formId) return exact.spec.id;
+    for (const c of all.values())
+      if (
+        c.formId === formId &&
+        c.spec.name === name &&
+        !rowControls.has(c.spec.id) &&
+        !partControls.has(c.spec.id)
+      )
+        return c.spec.id;
+    return null;
+  }
+  /** The control named (or with the designer id) `name` in row `index`
+   *  (from 0) of the list control `list` repeats it in: `list[1].doneBox`.
+   *  The row is the list's own (its row widgets, from the first shown);
+   *  null when the list, the row or the control is not there. */
+  function rowControlId(list: string, index: number, name: string, formId: string): string | null {
+    const listId = namedControlId(list, formId);
+    const widget = listId === null ? null : all.get(listId)?.instance.widget;
+    if (!widget) return null;
+    const rows = widget as unknown as {
+      getRowWidgets?(): readonly WidgetNode[];
+      visibleRange?(): { readonly start: number; readonly end: number };
+    };
+    if (typeof rows.getRowWidgets !== "function") return null;
+    const start = rows.visibleRange?.().start ?? 0;
+    const row = rows.getRowWidgets()[index - start];
+    if (!row) return null;
+    for (const c of all.values()) {
+      if (c.formId !== formId || !rowControls.has(c.spec.id)) continue;
+      if (c.spec.name !== name && c.spec.id.replace(/@.*$/, "") !== name) continue;
+      if (contains(row, c.instance.widget.id)) return c.spec.id;
+    }
+    return null;
+  }
+  /** The widget a double-click lands on: the picked row inside the control
+   *  (the first selected widget within it, as a list marks its row), or the
+   *  control itself. */
+  function doubleClickTarget(w: Widget): Widget {
+    const walk = (node: WidgetNode): Widget | null => {
+      for (const child of node.childNodes) {
+        if (child instanceof Widget && child.isSelected()) return child;
+        const inner = walk(child);
+        if (inner) return inner;
+      }
+      return null;
+    };
+    return walk(w) ?? w;
+  }
   function synthesize(
     w: Widget,
     formId: string,
@@ -1466,7 +1545,7 @@ export async function startProgramHost(
         renderer.emit(
           {
             type: "press",
-            id: w.id,
+            id: event === "Click" ? w.id : doubleClickTarget(w).id,
             button: 0,
             clientX: Number(data.x ?? 0),
             clientY: Number(data.y ?? 0),
@@ -1622,42 +1701,56 @@ export async function startProgramHost(
       .errors()
       .map((e) => e.message)
       .join("; ");
-  /** The Canvas named (or with id) `nameOrId`, and its name. */
-  function canvasControl(nameOrId: string): [TestControl, string] {
+  /** A control's paint surface (`@wren-paint-surface`): what its class
+   *  declares, and its widget's access; null when it is none. */
+  const surfaceOf = (c: TestControl): PaintSurface | null =>
+    paintSurfaceOf(types.type(c.spec.type).design, c.instance.widget);
+  /** The controls a message names: those a program paints, and every one
+   *  that shows a picture, in Toolbox order. */
+  const surfaceNames = () => paintSurfaceNames(types.all().map((k) => k.design));
+  /** The control a program paints named (or with id) `nameOrId`, its name,
+   *  and its paint surface. */
+  function paintedControl(
+    nameOrId: string,
+  ): [TestControl, string, PaintSurface & { declared: { event: string; painter: string } }] {
     const c = all.get(idOf(nameOrId));
     const name = c?.spec.name ?? nameOrId;
-    if (!c || !(c.instance.widget instanceof Canvas)) throw new Error(`${name} is not a Canvas`);
+    const surface = c ? surfaceOf(c) : null;
+    const { event, painter } = surface?.declared ?? {};
+    if (!c || !surface || event === undefined || painter === undefined)
+      throw new Error(`${name} is not a ${surfaceNames().painted.join(" or a ")}`);
     if (c.formId === null) throw new Error(`${name} is on no form`);
-    return [c, name];
+    return [c, name, { ...surface, declared: { ...surface.declared, event, painter } }];
   }
   async function paintFrame(
     nameOrId: string,
     size: Partial<DrawingSurfaceSize> = {},
   ): Promise<PaintedFrame> {
-    const [c, name] = canvasControl(nameOrId);
+    const [c, name, surface] = paintedControl(nameOrId);
+    const { event, painter } = surface.declared;
     if (
       !hasWiring(
-        requireFixture(c.formId, "program-host.ts:1698: expected c.formId"),
+        requireFixture(c.formId, "program-host: a painted control's form"),
         c.spec.id,
-        "Paint",
+        event,
       )
     )
-      throw new Error(`${name} has no Paint handler`);
+      throw new Error(`${name} has no ${event} handler`);
     let rec = recorded.get(c.spec.id);
     if (!rec) recorded.set(c.spec.id, (rec = recorder()));
-    const canvas = c.instance.widget as Canvas;
-    const fixed = fixedBacking(canvas);
-    const width = size.width ?? fixed?.width ?? (canvas.getWidth() || c.spec.width || 0);
-    const height = size.height ?? fixed?.height ?? (canvas.getHeight() || c.spec.height || 0);
+    const widget = c.instance.widget;
+    const fixed = surface.access.backing();
+    const width = size.width ?? fixed?.width ?? (widget.getWidth() || c.spec.width || 0);
+    const height = size.height ?? fixed?.height ?? (widget.getHeight() || c.spec.height || 0);
     const density = size.density ?? 1;
     const frame = ++rec.frame;
-    deliverEvent(widgetOf(c.spec.id), "Paint", {
-      e: { painter: makePainter(rec.id, frame, width, height, density) },
+    deliverEvent(widgetOf(c.spec.id), event, {
+      e: { [painter]: makePainter(rec.id, frame, width, height, density) },
     });
     const rc = await settled();
     // Ended either way: a painter the handler kept draws no more.
     const commands = await rec.end(frame);
-    if (rc !== 0) throw new Error(`${name}'s Paint failed: ${errorText()}`);
+    if (rc !== 0) throw new Error(`${name}'s ${event} failed: ${errorText()}`);
     return { commands, width, height };
   }
   async function formSnapshot(formName: string): Promise<PaintedFrame> {
@@ -1699,22 +1792,33 @@ export async function startProgramHost(
       0,
       0,
     );
-    // Only Canvases and Shapes are drawn: a form with neither would be a
-    // plain rectangle that matches whatever its other controls show.
-    if (
-      !placed.some(
-        ({ c }) => c.instance.widget instanceof Canvas || c.instance.widget instanceof Drawn,
-      )
-    )
-      throw new Error(
-        `${formName} has nothing a snapshot can draw: only its Canvases and Shapes are drawn. Snapshot a Canvas instead: Snapshot.of(form.paint("canvas1")).`,
-      );
-    // Each Canvas's Paint first (each settles what it ran), then what the
-    // others show once that has settled.
-    const frames = new Map<Placed, PaintedFrame>();
+    // Only paint surfaces are drawn: a form with none would be a plain
+    // rectangle that matches whatever its other controls show.
+    const surfaces = new Map<Placed, PaintSurface>();
     for (const at of placed) {
-      const w = at.c.instance.widget;
-      if (w instanceof Canvas && hasWiring(formId, at.c.spec.id, "Paint"))
+      const surface = surfaceOf(at.c);
+      if (surface) surfaces.set(at, surface);
+    }
+    if (!surfaces.size) {
+      const { painted, drawn } = surfaceNames();
+      const example = painted[0] ? types.type(painted[0]) : null;
+      // Its first control's name, as the designer names a new one.
+      const first = example
+        ? `${requireFixture(example.namePrefix[0], "program-host.ts: expected example.namePrefix[0]").toLowerCase()}${example.namePrefix.slice(1)}1`
+        : "";
+      throw new Error(
+        `${formName} has nothing a snapshot can draw: only a ${drawn.join(" or a ")} is drawn.` +
+          (example
+            ? ` Snapshot a ${example.type} instead: Snapshot.of(form.paint("${first}")).`
+            : ""),
+      );
+    }
+    // Each painted surface's paint event first (each settles what it ran),
+    // then what the others show once that has settled.
+    const frames = new Map<Placed, PaintedFrame>();
+    for (const [at, surface] of surfaces) {
+      const event = surface.declared.event;
+      if (event !== undefined && hasWiring(formId, at.c.spec.id, event))
         frames.set(at, await paintFrame(at.c.spec.id));
     }
     const rc = await settled();
@@ -1727,23 +1831,17 @@ export async function startProgramHost(
     // a token, resolved when the frame is drawn).
     b.clear(doc.form.backColor ?? "window");
     for (const at of placed) {
+      const shown = surfaces.get(at);
+      if (!shown) continue;
       const frame = frames.get(at);
-      const w = at.c.instance.widget;
-      const picture =
-        frame === undefined
-          ? w instanceof Drawn
-            ? drawnPicture(w, at.width, at.height)
-            : w instanceof Canvas
-              ? canvasPainting(w).shownPicture()
-              : null
-          : null;
+      const picture = frame === undefined ? shown.access.picture(at.width, at.height) : null;
       if (frame === undefined && !picture?.length) continue;
       b.save();
       b.translate(at.x, at.y);
       b.clipRect(0, 0, at.width, at.height, false);
-      // A Canvas with a fixed backing is drawn at the backing's size and
+      // A surface with a fixed backing is drawn at the backing's size and
       // shown scaled to its box, as the desktop shows it.
-      const backing = w instanceof Canvas ? fixedBacking(w) : null;
+      const backing = shown.access.backing();
       if (backing && backing.width > 0 && backing.height > 0)
         b.scale(at.width / backing.width, at.height / backing.height);
       if (frame !== undefined) replayCommands(b, frame.commands);
@@ -2069,20 +2167,7 @@ export async function startProgramHost(
       return;
     }
     if (control) {
-      if (event === "Change" && control.spec.type === "Select")
-        sample.value = (control.instance.widget as Widget & { getValue(): string }).getValue();
-      if (event === "Change" && control.spec.type === "ListView")
-        sample.id = (
-          control.instance.widget as Widget & {
-            getValue(): string | number | null;
-          }
-        ).getValue();
-      if (event === "ItemDoubleClick" && control.spec.type === "ListView")
-        sample.id = (
-          control.instance.widget as Widget & {
-            getValue(): string | number | null;
-          }
-        ).getValue();
+      fillSample(control, event, sample);
       if (event === "VectorPointer") {
         sample.pointerId ??= 1;
         sample.pointerType ??= "mouse";
@@ -2118,17 +2203,15 @@ export async function startProgramHost(
       return startupTarget;
     },
     controlId(name, formId) {
-      const exact = all.get(name);
-      if (exact && !rowControls.has(exact.spec.id) && exact.formId === formId) return exact.spec.id;
-      for (const c of all.values())
-        if (
-          c.formId === formId &&
-          c.spec.name === name &&
-          !rowControls.has(c.spec.id) &&
-          !partControls.has(c.spec.id)
-        )
-          return c.spec.id;
-      return null;
+      const inRow = ROW_CONTROL.exec(name);
+      if (inRow)
+        return rowControlId(
+          requireFixture(inRow[1], "program-host.ts: expected inRow[1]"),
+          Number(inRow[2]),
+          requireFixture(inRow[3], "program-host.ts: expected inRow[3]"),
+          formId,
+        );
+      return namedControlId(name, formId);
     },
     parentOf(id) {
       const child = all.get(idOf(id));
@@ -2189,50 +2272,28 @@ export async function startProgramHost(
     tones: fakes.audio.played(),
     audio: fakes.audio,
     printedForms: () => formPrints.slice(),
-    async picture(name) {
-      const widget = requireFixture(
-        all.get(idOf(name)),
-        "program-host.ts:2213: expected all.get(idOf(name))",
-      ).instance.widget;
-      const find = (node: WidgetNode): readonly PictureCommand[] | null => {
-        if (node instanceof Canvas) {
-          const picture = canvasPainting(node).shownPicture();
-          if (picture) return picture;
-        }
-        for (const child of node.childNodes) {
-          const found = find(child);
-          if (found) return found;
-        }
-        return null;
-      };
-      // The box commits its drawing a moment after the last draw call (and
-      // within 100 ms of the first): wait until what it shows stops changing.
-      let last: readonly PictureCommand[] | null = null;
-      for (let waited = 0; waited < 3000; waited += 25) {
-        await new Promise((resolve) => setTimeout(resolve, 25));
-        const now = find(widget);
-        if (now !== null && now === last) return now;
-        last = now;
-      }
-      return last ?? [];
-    },
     paint: async (name, size) => (await paintFrame(name, size)).commands,
     paintSized: (name) => paintFrame(name),
     formSnapshot,
     async frame(nameOrId, elapsed, size) {
-      const [c, name] = canvasControl(nameOrId);
+      const [c, name, surface] = paintedControl(nameOrId);
+      // The event that starts each animated frame (`@wren-paint-surface
+      // update=…`).
+      const update = surface.declared.update;
+      if (update === undefined)
+        throw new Error(`${name} has no frame event: its class declares no update=`);
       clockMs += elapsed * 1000;
       if (
         !hasWiring(
-          requireFixture(c.formId, "program-host.ts:2242: expected c.formId"),
+          requireFixture(c.formId, "program-host: a painted control's form"),
           c.spec.id,
-          "Update",
+          update,
         )
       )
-        throw new Error(`${name} has no Update handler`);
-      deliverEvent(widgetOf(c.spec.id), "Update", { e: { elapsed, now: clockMs } });
+        throw new Error(`${name} has no ${update} handler`);
+      deliverEvent(widgetOf(c.spec.id), update, { e: { elapsed, now: clockMs } });
       const rc = await settled();
-      if (rc !== 0) throw new Error(`${name}'s Update failed: ${errorText()}`);
+      if (rc !== 0) throw new Error(`${name}'s ${update} failed: ${errorText()}`);
       return (await paintFrame(nameOrId, size)).commands;
     },
     windows,
@@ -2259,13 +2320,11 @@ export async function startProgramHost(
         );
       return settled();
     },
-    async click(target) {
+    async click(target, withPointer = false) {
       const widget =
         typeof target === "string"
-          ? requireFixture(
-              all.get(idOf(target)),
-              "program-host.ts:2263: expected all.get(idOf(target))",
-            ).instance.widget
+          ? requireFixture(all.get(idOf(target)), "program-host.ts: expected all.get(idOf(target))")
+              .instance.widget
           : target;
       touch(byWidget.get(widget as Widget));
       const shown = windows.find((w) => contains(w.window, widget.id));
@@ -2274,32 +2333,39 @@ export async function startProgramHost(
       const onForm = shown
         ? null
         : [...formHosts].find(([id, root]) => trees.has(id) && contains(root, widget.id));
-      if (!shown && !onForm)
+      // Or a floating surface the sandbox opened (an open drop-down's row).
+      const floating = shown || onForm ? null : floatingWith(widget);
+      if (!shown && !onForm && !floating)
         throw new Error(`no shown window or form holds widget ${String(widget.id)}`);
       const emit = (event: WidgetEvent) =>
         shown
           ? shown.renderer.emit(event)
-          : requireFixture(
-              formRenderers.get(requireFixture(onForm, "expected onForm")[0]),
-              "expected formRenderers.get(onForm![0])",
-            ).emit(
-              event,
-              requireFixture(
-                trees.get(requireFixture(onForm, "expected onForm")[0]),
-                "expected trees.get(onForm![0])",
-              ),
-            );
+          : floating
+            ? sandboxRun.renderer.emit(event, floating)
+            : requireFixture(
+                formRenderers.get(requireFixture(onForm, "expected onForm")[0]),
+                "expected formRenderers.get(onForm![0])",
+              ).emit(
+                event,
+                requireFixture(
+                  trees.get(requireFixture(onForm, "expected onForm")[0]),
+                  "expected trees.get(onForm![0])",
+                ),
+              );
       const bounds = { left: 0, top: 0, right: 8, bottom: 8, width: 8, height: 8 };
       const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
       if (widget.kind === "checkbox" || widget.kind === "radio") {
         const inputs = shown
           ? requireFixture(
               shown.renderer.mounts.at(-1),
-              "program-host.ts:2277: expected shown.renderer.mounts.at(-1)",
+              "program-host.ts: expected shown.renderer.mounts.at(-1)",
             ).inputs
-          : requireFixture(
-              trees.get(requireFixture(onForm, "program-host.ts:2277: expected onForm")[0]),
-              "program-host.ts:2277: expected trees.get(onForm![0])",
+          : (
+              floating ??
+              requireFixture(
+                trees.get(requireFixture(onForm, "program-host.ts: expected onForm")[0]),
+                "program-host.ts: expected trees.get(onForm![0])",
+              )
             ).inputs;
         const operation = inputs.beginCheckOperation(widget.id, "pointer");
         const sample = {
@@ -2330,7 +2396,25 @@ export async function startProgramHost(
             inside: true,
             sample: phase === "up" ? { ...sample, buttons: 0, pressure: 0 } : sample,
           });
-      } else
+      } else {
+        if (withPointer)
+          emit({
+            type: "pointer",
+            id: widget.id,
+            phase: "down",
+            pointerId: 1,
+            pointerType: "mouse",
+            primary: true,
+            button: 0,
+            buttons: 1,
+            clientX: 1,
+            clientY: 1,
+            movementX: 0,
+            movementY: 0,
+            pressure: 0.5,
+            bounds,
+            modifiers,
+          });
         emit({
           type: "press",
           id: widget.id,
@@ -2341,6 +2425,7 @@ export async function startProgramHost(
           bounds,
           modifiers,
         });
+      }
       return settled();
     },
     // Live views: enabled and ms follow the program's changes.
@@ -2378,18 +2463,49 @@ export async function startProgramHost(
     rows(repeater) {
       const widget = all.get(idOf(repeater))?.instance.widget;
       if (!widget) return [];
-      // Each row is one child of the Repeater (its each), its controls
-      // inside it.
-      return childrenOf(widget).map((row) => {
-        const out: Record<string, string> = {};
-        const walk = (node: WidgetNode) => {
-          const c = node instanceof Widget ? byWidget.get(node) : undefined;
-          if (c && c.spec.name) out[c.spec.name] = c.spec.id;
-          for (const child of childrenOf(node)) walk(child);
-        };
-        walk(row);
-        return out;
-      });
+      // A row's controls carry its build in their ids (`<id>@<row>`): the
+      // controls under the list are grouped by it, and the rows ordered by
+      // where they sit in the list (a row keeps its build as it moves).
+      const rows = new Map<string, { out: Record<string, string>; at: number[] }>();
+      const offset = (node: WidgetNode): number[] => {
+        let top = 0;
+        let left = 0;
+        for (let up = node.parent; up && up !== widget; up = up.parent)
+          if (up instanceof Widget) {
+            top += up.getTop();
+            left += up.getLeft();
+          }
+        return [top, left];
+      };
+      const walk = (node: WidgetNode) => {
+        const c = node instanceof Widget ? byWidget.get(node) : undefined;
+        const build = c?.spec.name ? /@(\d+)/.exec(c.spec.id)?.[1] : undefined;
+        if (c && build !== undefined) {
+          let row = rows.get(build);
+          if (!row) rows.set(build, (row = { out: {}, at: offset(node) }));
+          row.out[c.spec.name] = c.spec.id;
+          const at = offset(node);
+          if (
+            requireFixture(at[0], "program-host.ts: expected at[0]") <
+              requireFixture(row.at[0], "program-host.ts: expected row.at[0]") ||
+            (at[0] === row.at[0] &&
+              requireFixture(at[1], "program-host.ts: expected at[1]") <
+                requireFixture(row.at[1], "program-host.ts: expected row.at[1]"))
+          )
+            row.at = at;
+        }
+        for (const child of childrenOf(node)) walk(child);
+      };
+      walk(widget);
+      return [...rows.values()]
+        .sort(
+          (a, b) =>
+            requireFixture(a.at[0], "program-host.ts: expected a.at[0]") -
+              requireFixture(b.at[0], "program-host.ts: expected b.at[0]") ||
+            requireFixture(a.at[1], "program-host.ts: expected a.at[1]") -
+              requireFixture(b.at[1], "program-host.ts: expected b.at[1]"),
+        )
+        .map((r) => r.out);
     },
     get(name, key) {
       const c = requireFixture(

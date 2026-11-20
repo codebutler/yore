@@ -4,6 +4,7 @@
 import { classRef, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Command } from "../../gui/commands/Command.ts";
+import { TestDialog } from "./TestDialog.ts";
 import { TestFrame } from "./TestFrame.ts";
 import { Widget } from "../../gui/toolkit/Widget.ts";
 
@@ -37,7 +38,7 @@ export const TestForm = defineClass("TestForm", {
       t.handle(Widget),
       "Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.",
       {
-        docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  System.print(form["entry"].visible)\n}\n```',
+        docs: 'A control in a list\'s row template is named by the list and the row\n(from 0): `form["taskList[1].doneBox"]`. Every method that takes a\ncontrol\'s name (`click`, `type`, …) takes that name too.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  System.print(form["entry"].visible)\n  form.click("list[0].doneBox")\n}\n```',
       },
     ),
     command: method(
@@ -86,7 +87,7 @@ export const TestForm = defineClass("TestForm", {
     select: method(
       { name: t.string, value: t.string },
       t.void,
-      "Picks the item `value` in the named list or drop-down.",
+      "Picks the item `value` in the named list (pressing the row that shows that text, as its user would) or drop-down.",
       {
         docs: '```wren\nimport "system/testing" for TestRun\nif (false) TestRun.start().select("size", "Large")\n```',
       },
@@ -97,6 +98,14 @@ export const TestForm = defineClass("TestForm", {
       "Drags the control named `from` onto the control named `to`.",
       {
         docs: '```wren\nimport "system/testing" for TestRun\nif (false) TestRun.start().drag("card", "pile")\n```',
+      },
+    ),
+    nextDialog: method(
+      { form: t.string },
+      t.handle(TestDialog),
+      "What the user will do in the dialog form `form` the program shows next, while its `showDialog()` waits.",
+      {
+        docs: 'Give the steps (`type`, `click`, `press`), then do what opens the\ndialog: the steps run, in order, while the dialog waits, and the action\nthat opened it waits until it has closed and everything after it has\nrun. A dialog with no step left closes with no answer (null).\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  form.nextDialog("Rename").type("nameInput", "Milk").click("okButton")\n  form.click("renameButton")\n}\n```',
       },
     ),
     pointer: method(

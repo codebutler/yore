@@ -45,6 +45,7 @@ export const ToolPalette = defineClass("ToolPalette", {
     empty: prop(t.string, 'The note shown while it has no tools ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
+      reads: t.string,
     }),
     value: prop(t.optional(t.string), "Shows the palette's own tool `tool` pressed (null: none).", {
       wren: { get: "return this.getValue()", set: "this.value(value)" },
@@ -53,7 +54,7 @@ export const ToolPalette = defineClass("ToolPalette", {
     dragTools: prop(
       t.bool,
       "Lets the user drag a tool out of the palette onto a widget that allows drops (a designer's surface). The drag is the toolkit's own, so its outline follows the pointer, and it carries `{\"tool\": id}` as its data.",
-      { wren: { get: "return this.isDragTools()", set: "this.dragTools(value)" } },
+      { wren: { get: "return this.isDragTools()", set: "this.dragTools(value)" }, reads: t.bool },
     ),
     locked: prop(
       t.optional(t.string),
@@ -63,6 +64,7 @@ export const ToolPalette = defineClass("ToolPalette", {
     optionsVisible: prop(t.bool, "Shows or hides the options area, its rule included.", {
       wren: { get: "return this.isOptionsVisible()", set: "this.optionsVisible(value)" },
       bind: "bindOptionsVisible",
+      reads: t.bool,
     }),
   },
   methods: {

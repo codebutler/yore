@@ -31,7 +31,10 @@ export const UndoHistory = defineClass("UndoHistory", {
         "UndoHistoryTimeline",
       ),
       "Says what the history holds now: its steps and how many are applied.",
-      { wren: { get: "return this.getTimeline()", set: "this.timeline(value)" } },
+      {
+        wren: { get: "return this.getTimeline()", set: "this.timeline(value)" },
+        reads: t.value(UndoHistoryTimeline),
+      },
     ),
   },
   methods: {

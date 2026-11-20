@@ -59,16 +59,20 @@ export const Icon = defineClass("Icon", {
     name: prop(t.string, "Shows a small text-coloured icon by name.", {
       wren: { get: "return this.getName()", set: "this.name(value)" },
       bind: "bindName",
+      reads: t.string,
     }),
     iconName: prop(
       t.string,
       "The named icon in either look (setting it replaces a composite picture).",
-      { wren: { get: "return this.getIconName()", set: "this.iconName(value)" } },
+      { wren: { get: "return this.getIconName()", set: "this.iconName(value)" }, reads: t.string },
     ),
     look: prop(
       t.enum(["symbol", "picture"]),
       "Draws a text-coloured symbol or a composed file/app picture.",
-      { wren: { get: "return this.getLook()", set: "this.look(value)" } },
+      {
+        wren: { get: "return this.getLook()", set: "this.look(value)" },
+        reads: t.enum(["symbol", "picture"]),
+      },
     ),
   },
   methods: {

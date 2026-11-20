@@ -98,7 +98,7 @@ forms:
         searchTextInput(e as TextControlInputEvent(of Input)) { show_(Contacts.matching(searchText.value)) }
 
         show_(list) {
-          cards.options = list.map {|c| Contacts.card(c) }.toList
+          cards.items(list.map {|c| Contacts.card(c) }.toList)
           status.text = list.count == 1 ? "1 contact" : "%(list.count) contacts"
         }
       }

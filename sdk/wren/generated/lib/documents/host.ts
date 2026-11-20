@@ -10,6 +10,7 @@ import {
 import { compact, handleClass } from "../../../bindings/marshal.ts";
 import * as M from "../../../../lib/documents.ts";
 import * as D from "./index.ts";
+import type { DocumentOpen as U_DocumentOpen } from "../../../../lib/documents/internal/kind.ts";
 import { wrapDocument } from "../../gui/document/host.ts";
 
 export const membersDocumentKind = (o: M.DocumentKind): ClassImpl<typeof D.DocumentKind> => {
@@ -17,6 +18,16 @@ export const membersDocumentKind = (o: M.DocumentKind): ClassImpl<typeof D.Docum
     props: { type: { get: () => o.type }, label: { get: () => o.label } },
     methods: {
       open: async (a, _c) => await o.open(a.path),
+      create: async (a, _c) =>
+        await o.create(
+          ((f) =>
+            f == null
+              ? undefined
+              : (p0) => {
+                  f({ e: out_DocumentOpen(p0) as never });
+                  f.release();
+                })(a.opened),
+        ),
       join: async (a, _c) => await o.join(a.invite),
       start: async (a, _c) => {
         await o.start(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
@@ -30,6 +41,14 @@ export const membersDocumentKind = (o: M.DocumentKind): ClassImpl<typeof D.Docum
   };
 };
 export const wrapDocumentKind = handleClass(D.DocumentKind, M.DocumentKind, membersDocumentKind);
+function out_DocumentOpen(v: unknown): unknown {
+  const r = v as U_DocumentOpen & { source?: Parameters<typeof wrapDocumentKind.wrap>[0] | null };
+  return {
+    ...r,
+    document: wrapDocument.wrap(r.document),
+    source: r.source == null ? r.source : wrapDocumentKind.wrap(r.source),
+  };
+}
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [

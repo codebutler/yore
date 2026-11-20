@@ -11,11 +11,11 @@ const clock = () =>
 test("Clock's design picture gets literal, deterministic data from its UserControl", () => {
   const project = clock();
   const unit = project.userControls[0];
-  expect(controlPreview(unit, {})).toEqual({
+  expect(controlPreview(unit, {}, BUILTIN_CONTROLS)).toEqual({
     canvas: "face",
     data: { hour: 10, minute: 8, second: 30 },
   });
-  expect(controlPreview(unit, { hour: 4 })?.data.hour).toBe(4);
+  expect(controlPreview(unit, { hour: 4 }, BUILTIN_CONTROLS)?.data.hour).toBe(4);
 });
 
 test("Clock's live analog UserControl paints and owns its own timer", async () => {
@@ -37,7 +37,7 @@ import type { DrawingThread } from "../../platform/drawing/thread.ts";
 import { makePainter } from "../../gui/internal/painters.ts";
 import { themePalette } from "../../platform/theme-palette.ts";
 import { until, tick } from "../test-vm.ts";
-import { builtinControlType } from "./controls/registry.ts";
+import { BUILTIN_CONTROLS, ControlRegistry, builtinControlType } from "./controls/registry.ts";
 import { paintControlPreview } from "./control-preview.ts";
 
 class PreviewCanvas extends Canvas {
@@ -103,6 +103,7 @@ class ${original.doc.form.name} is UserControl {
     ]),
     image,
     (e) => errors.push(e),
+    BUILTIN_CONTROLS,
   );
   return {
     canvas,
@@ -258,13 +259,17 @@ test("a UserControl must opt in with both a Paint method and an existing Canvas"
         },
       },
       {},
+      BUILTIN_CONTROLS,
     ),
   ).toBeNull();
-  expect(controlPreview({ ...unit, doc: { ...unit.doc, controls: [] } }, {})).toBeNull();
+  expect(
+    controlPreview({ ...unit, doc: { ...unit.doc, controls: [] } }, {}, BUILTIN_CONTROLS),
+  ).toBeNull();
   expect(
     controlPreview(
       { ...unit, doc: { ...unit.doc, code: unit.doc.code.replace('#previewCanvas = "face"', "") } },
       {},
+      BUILTIN_CONTROLS,
     ),
   ).toBeNull();
 });
@@ -279,4 +284,87 @@ test("multiple failed posts report a message and line from the same failure", as
   } finally {
     p.stop();
   }
+});
+
+// The preview reads the paint surface its control's class declares
+// (`@wren-paint-surface`), never the name Canvas: a canvas under another name
+// that declares one is previewed the same; without the declaration it is not.
+import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
+import { widgetControlType } from "./controls/widget-control.ts";
+
+test("a control under another name that declares a paint surface is previewed like a Canvas", async () => {
+  class Sketch extends PreviewCanvas {}
+  const declared = {
+    ...strictFixture(
+      DESIGNER_CONTROLS.find((d) => d.widget === "Canvas"),
+      'control-preview.test.ts:297: expected DESIGNER_CONTROLS.find((d) => d.widget === "Canvas")',
+    ),
+    widget: "Sketch",
+  };
+  const desc = BUILTIN_CONTROLS.type("Canvas").desc;
+  const { paintSurface: _, ...plain } = declared;
+  const project = clock();
+  const original = project.userControls[0];
+  const unit = {
+    ...original,
+    doc: {
+      ...original.doc,
+      controls: original.doc.controls.map((c) =>
+        c.name === "face" ? { ...c, type: "Sketch" } : c,
+      ),
+      code: `import "gui/drawing" for Paint
+import "std/color" for Color
+#previewCanvas=face
+class ${original.doc.form.name} is UserControl {
+  static designPaint(p, data) {
+    p.drawRect(data["hour"], 0, p.width, p.height, Paint.new().color(Color.red))
+  }
+}
+`,
+    },
+  };
+  const id = strictFixture(
+    unit.doc.controls.find((c) => c.name === "face"),
+    'control-preview.test.ts:320: expected unit.doc.controls.find((c) => c.name === "face")',
+  ).id;
+  // Declared: found, subscribed and painted.
+  const types = new ControlRegistry([widgetControlType(declared, Sketch, desc)]);
+  expect(controlPreview(unit, {}, types)?.canvas).toBe("face");
+  const canvas = new Sketch();
+  const image = new Box().child(canvas);
+  const errors: string[] = [];
+  const handle = paintControlPreview(
+    project,
+    unit,
+    { hour: 10 },
+    new Map([[id, types.type("Sketch").adopt(canvas)]]),
+    image,
+    (e) => errors.push(e),
+    types,
+  );
+  try {
+    await until(() => canvas.pictures.length > 0 || errors.length > 0, "preview frame");
+    expect(errors).toEqual([]);
+  } finally {
+    handle.stop();
+    image.dispose();
+  }
+  // Not declared: no preview, nothing subscribed.
+  const without = new ControlRegistry([widgetControlType(plain, Sketch, desc)]);
+  expect(controlPreview(unit, {}, without)).toBeNull();
+  const other = new Sketch();
+  const otherImage = new Box().child(other);
+  const none = paintControlPreview(
+    project,
+    unit,
+    { hour: 10 },
+    new Map([[id, without.type("Sketch").adopt(other)]]),
+    otherImage,
+    () => {},
+    without,
+  );
+  await tick();
+  expect(other.handler).toBeUndefined();
+  none.stop();
+  otherImage.dispose();
 });

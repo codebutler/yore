@@ -96,7 +96,10 @@ export const VectorCanvas = defineClass("VectorCanvas", {
         "VectorCanvasState",
       ),
       "Shows a scene: its size, artwork, overlay, cursor and any open text field.",
-      { wren: { get: "return this.getScene()", set: "this.scene(value)" } },
+      {
+        wren: { get: "return this.getScene()", set: "this.scene(value)" },
+        reads: t.value(VectorCanvasState),
+      },
     ),
   },
   methods: {

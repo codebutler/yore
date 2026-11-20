@@ -405,7 +405,7 @@ export class CommandPalette extends Popover {
         return false;
     }
     const now = this.#chosen.get();
-    if (now !== null) this.#list.childNodes[now]?.scrollIntoView();
+    if (now !== null) this.#list.revealIndex(now);
     return true;
   }
 

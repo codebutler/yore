@@ -20,9 +20,18 @@ import {
   parseTrayItem,
   trayItemRecord,
   trayKindDefaults,
+  trayDropSource,
+  trayImports,
   trayMakerSource,
   type TrayItemSpec,
+  type TrayKindSpec,
 } from "./tray-model.ts";
+import { createFakes } from "./testing/fakes.ts";
+import { WREN_TRAY_KINDS } from "../generated/tray/index.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { wrenTrayDeclarations } from "../gen/tray-kinds.ts";
+import { createTestVM } from "../test-vm.ts";
 
 const count: TrayItemSpec = {
   id: "t_count",
@@ -92,24 +101,203 @@ describe("the file form", () => {
     ).toThrow(/named "count"/);
   });
 
-  test("what makes each item when the form loads", () => {
-    expect(trayMakerSource(count)).toBe("Signal.new(0)");
-    expect(trayMakerSource({ ...count, value: undefined })).toBe("Signal.new(null)");
-    expect(trayMakerSource(double)).toBe('Signal.computed(Fn.new { count.value * 2 }, "double")');
+  test("what makes each item when the form loads: its kind's maker, its rows as their roles say", () => {
+    expect(trayMakerSource(count)).toBe('Signal.tray_({"name": "count", "value": (0)})');
+    expect(trayMakerSource({ ...count, value: undefined })).toBe(
+      'Signal.tray_({"name": "count", "value": null})',
+    );
+    expect(trayMakerSource(double)).toBe(
+      'Computed.tray_({"name": "double", "formula": Fn.new { count.value * 2 }})',
+    );
     expect(trayMakerSource(tick)).toBe('Timer.new({"interval": 100, "enabled": false})');
+    const items: TrayItemSpec = {
+      id: "t_items",
+      kind: "Store",
+      name: "items",
+      of: "Todo",
+      props: { initial: '[{"text":"First","done":false}]', persist: " /Home/a.json ", share: "s" },
+    };
+    expect(trayMakerSource(items)).toBe(
+      'Store.tray_({"name": "items", "of": Todo, "persist": " /Home/a.json ", "share": s, "initial": "[{\\"text\\":\\"First\\",\\"done\\":false}]"})',
+    );
+    // A record row that is not a class name, and a component row that is not
+    // a name, never reach the source as code.
+    expect(trayMakerSource({ ...items, of: "Todo()" })).toContain('"of": null');
+    expect(trayMakerSource({ ...items, props: { share: "a.b" } })).toBe(
+      'Fiber.abort("items: the Share row names a component of the form (share), not an expression.")',
+    );
     expect(
       trayMakerSource({
-        id: "t_items",
-        kind: "Store",
-        name: "items",
-        of: "Todo",
-        props: { initial: '[{"text":"First","done":false}]' },
+        id: "t_s",
+        kind: "Share",
+        name: "s",
+        props: { invite: "", session: "%x" },
       }),
-    ).toContain('.seed([{"text":"First","done":false}])');
+    ).toBe(
+      'Share.tray_({"name": "s", "session": "\\%x", "invite": WrenchTray_.invite_(this, "")})',
+    );
+    expect(trayMakerSource({ id: "t_s", kind: "Share", name: "s", props: {} })).toBe(
+      'Share.tray_({"name": "s", "session": WrenchTray_.ownerName_(this), "invite": WrenchTray_.invite_(this, "")})',
+    );
   });
 });
 
+/** The intrinsic kinds as the hand-written catalog had them before they
+ *  became Wren declarations (Task 10): what the declarations must give. */
+const INTRINSIC_KINDS = [
+  {
+    kind: "Signal",
+    label: "Signal",
+    icon: "cellular-signal-3",
+    description:
+      "A cell: a value the form's code reads with .value and sets with .set(v), and that a property can follow (and, two ways, write back to).",
+    module: "std/signal",
+    className: "Signal",
+    rows: [
+      {
+        key: "type",
+        label: "Type",
+        kind: "text",
+        description:
+          "What it holds, in the type notation (Num, String, List(of Todo)); empty: anything.",
+      },
+      {
+        key: "value",
+        label: "Value",
+        kind: "text",
+        description: 'What it starts at when the form loads: a Wren expression (0, [], "Ada").',
+      },
+    ],
+    events: [],
+  },
+  {
+    kind: "Computed",
+    label: "Computed",
+    icon: "chart-line",
+    description:
+      "A formula: a value worked out from cells and other formulas, and again whenever they change. The form's code reads it with .value.",
+    module: "std/signal",
+    className: "Computed",
+    rows: [
+      {
+        key: "formula",
+        label: "Formula",
+        kind: "text",
+        description:
+          "A Wren expression in the form's scope (todos.value.count {|t| !t.done.value }); the form's controls, cells and formulas are in reach by name.",
+      },
+      {
+        key: "type",
+        label: "Type",
+        kind: "text",
+        description: "What the formula gives, in the type notation; empty: whatever it returns.",
+      },
+    ],
+    events: [],
+  },
+  {
+    kind: "Store",
+    label: "Store",
+    icon: "archive",
+    description:
+      "The form's records, kept live: a list of one of the project's Records that a Repeater's Items, a count label and a selection follow, saved to a file, with undo in the window's History.",
+    module: "lib/store",
+    className: "Store",
+    rows: [
+      {
+        key: "of",
+        label: "Of",
+        kind: "text",
+        description: "The Record it holds (Todo): one of the project's Records.",
+      },
+      {
+        key: "persist",
+        label: "Persist",
+        kind: "path",
+        description:
+          "The file it keeps its records in, as a JSON list (/Home/Documents/Todos.json); empty: kept in memory for the run only.",
+      },
+      {
+        key: "share",
+        label: "Share",
+        kind: "text",
+        description:
+          "A Share component of this form (its name) to mirror the records through, so everyone in its session holds them: the list is named after this Store. Empty: not shared.",
+      },
+    ],
+    events: [
+      {
+        name: "Ready",
+        params: ["e"],
+        description: "The Store has read its file (or has no file) and can be changed.",
+        sample: null,
+      },
+      {
+        name: "Failed",
+        params: ["e"],
+        description: "The Store could not read its file; e is why.",
+        sample: "String",
+      },
+    ],
+    dispose: "dispose",
+  },
+  {
+    kind: "Share",
+    label: "Share",
+    icon: "user-plus",
+    description:
+      "A YoreLink session the form hosts when it loads (or joins, with an invite in its Invite row): its state, members and whether it can edit as cells a formula follows; a Store shares its records through it. The running form's title palette has Share…, which shows the session's invite window.",
+    module: "lib/share",
+    className: "Share",
+    rows: [
+      {
+        key: "session",
+        label: "Session",
+        kind: "text",
+        description:
+          "The session's name, shown to the people who join (the form's name when empty).",
+      },
+      {
+        key: "invite",
+        label: "Invite",
+        kind: "text",
+        description:
+          "An invite (yorelink:join?…) to join instead of hosting; empty: host. A made app opened with an invite joins it here.",
+      },
+    ],
+    events: [],
+    dispose: "leave",
+  },
+];
+
+/** A declared kind as the old catalog spelt it: no declaration-only parts. */
+function asCatalogued(kind: TrayKindSpec): Record<string, unknown> {
+  const declarationOnly = new Set([
+    "make",
+    "editor",
+    "editorData",
+    "history",
+    "command",
+    "connect",
+    "items",
+  ]);
+  const out: Record<string, unknown> = Object.fromEntries(
+    Object.entries(kind).filter(([key]) => !declarationOnly.has(key)),
+  );
+  out.rows = kind.rows.map((row) => {
+    const plain: Record<string, unknown> = { ...row };
+    delete plain.role;
+    return plain;
+  });
+  return out;
+}
+
 describe("the catalog", () => {
+  test("the Wren declarations give the intrinsic kinds the catalog wrote by hand", () => {
+    expect(WREN_TRAY_KINDS.map(asCatalogued)).toEqual(INTRINSIC_KINDS);
+    expect(TRAY_KINDS_ALL.slice(0, 4).map(asCatalogued)).toEqual(INTRINSIC_KINDS);
+  });
+
   test("the intrinsic kinds, then every @wren-tray class with its rows and events", () => {
     expect(TRAY_KINDS_ALL.map((k) => k.kind)).toEqual([
       "Signal",
@@ -130,6 +318,56 @@ describe("the catalog", () => {
     expect(timer.events.map((e) => e.name)).toEqual(["Tick"]);
     expect(trayKindDefaults("Timer")).toEqual({ enabled: true, interval: 1000 });
     expect(trayKindDefaults("Signal")).toEqual({});
+  });
+});
+
+describe("unload and imports come from the kinds' declarations", () => {
+  /** A generated kind under another name, letting go with its own member. */
+  const ticker: TrayKindSpec = {
+    kind: "Ticker",
+    label: "Ticker",
+    icon: "clock",
+    description: "A fixture.",
+    module: "fixture/ticker",
+    className: "Ticker",
+    rows: [],
+    events: [],
+    dispose: "halt",
+  };
+  const quiet: TrayKindSpec = { ...ticker, kind: "Quiet", className: "Quiet", dispose: undefined };
+  const kinds = [...TRAY_KINDS_ALL, ticker, quiet];
+  const item = (id: string, kind: string): TrayItemSpec => ({ id, kind, name: id, props: {} });
+
+  test("trayDrop_ lets each item go by its kind's declared member, newest first", () => {
+    expect(
+      trayDropSource(
+        [item("a", "Ticker"), item("b", "Quiet"), item("c", "Signal"), item("d", "Ticker")],
+        kinds,
+      ),
+    ).toBe('[["d", Fn.new {|item| item.halt() }], ["a", Fn.new {|item| item.halt() }]]');
+    expect(trayDropSource([item("q", "Quiet")], kinds)).toBe("[]");
+    // The shipped kinds: Timer's from @wren-tray-dispose, Store's and
+    // Share's from their #trayDispose.
+    expect(TRAY_KINDS_ALL.map((k) => [k.kind, k.dispose ?? null])).toEqual([
+      ["Signal", null],
+      ["Computed", null],
+      ["Store", "dispose"],
+      ["Share", "leave"],
+      ["Timer", "cancel"],
+    ]);
+  });
+
+  test("a generated kind's import is its declared module and class, once", () => {
+    expect(
+      trayImports([item("a", "Ticker"), item("b", "Ticker"), item("c", "Quiet")], kinds),
+    ).toEqual(['import "fixture/ticker" for Ticker', 'import "fixture/ticker" for Quiet']);
+    expect(trayImports([item("t", "Timer")])).toEqual(['import "std/timers" for Timer']);
+    // Every kind's, the Wren-declared ones too, with its module's #items
+    // classes; less what the unit imports already.
+    expect(
+      trayImports([item("s", "Signal"), item("s2", "Store")], kinds, ["Signal", "Computed"]),
+    ).toEqual(['import "lib/store" for Store', 'import "lib/store" for Query']);
+    expect(trayImports([item("s", "Signal")])).toEqual(['import "std/signal" for Signal']);
   });
 });
 
@@ -196,6 +434,96 @@ class Form1 is Form {
       await run.vm.dispose();
     }
   });
+});
+
+describe("unloading lets the items go", () => {
+  /** A form with a Timer (Tick prints "tick") and a persisted Store holding
+   *  one unsaved record, in either tray order. */
+  async function notesRun(timerFirst: boolean) {
+    const store: TrayItemSpec = {
+      id: "t_notes",
+      kind: "Store",
+      name: "notes",
+      of: "Note",
+      props: { persist: "/Home/Documents/notes.json" },
+    };
+    const timer: TrayItemSpec = { ...tick, props: { interval: 50, enabled: true } };
+    const doc = {
+      ...setCode(
+        blankForm(),
+        'import "gui/form" for Form\nclass Form1 is Form {\n  ticked(e) { System.print("tick") }\n}\n',
+      ),
+      tray: timerFirst ? [timer, store] : [store, timer],
+    };
+    const p = {
+      ...replaceForm(blankProject(), "f_1", doc),
+      records: [
+        { id: "r_note", name: "Note", fields: [{ name: "text", type: "String" }], rules: [] },
+      ],
+    };
+    const fakes = createFakes();
+    const run = await startRun(p, { fakes });
+    await run.vm.interpret('Forms.Form1.notes.add(Note.new("milk"))', { library: true });
+    await run.settled();
+    expect(
+      run
+        .timers()
+        .map((t) => t.kind)
+        .sort(),
+    ).toEqual(["after", "timer"]);
+    return { run, fakes };
+  }
+
+  // Closing the form cancels the Timer (its @wren-tray-dispose) and the
+  // Store writes its pending save (its dispose), whichever was made first.
+  for (const timerFirst of [true, false])
+    test(`a Timer ${timerFirst ? "before" : "after"} a Store: cancelled, and the save written`, async () => {
+      const { run, fakes } = await notesRun(timerFirst);
+      try {
+        await run.close();
+        expect(run.vm.errors()).toEqual([]);
+        expect(run.timers()).toEqual([]);
+        expect(fakes.files.read("/Home/Documents/notes.json")).toContain("milk");
+        expect(run.vm.output()).toBe("");
+      } finally {
+        await run.vm.dispose();
+      }
+    });
+
+  // The Store's unload save is a file write the program waits on; a Tick
+  // that comes due meanwhile does not reach the unloading form, whichever
+  // item was made first (made first, the Timer is still armed then: its
+  // block runs, and raises nothing; made last, it is already cancelled).
+  for (const timerFirst of [true, false])
+    test(`a Tick due during the unload save (Timer ${timerFirst ? "before" : "after"} the Store) is not raised`, async () => {
+      const { run, fakes } = await notesRun(timerFirst);
+      const timer = requireFixture(
+        run.timers().find((t) => t.kind === "timer"),
+        'tray-model.test.ts:491: expected run.timers().find((t) => t.kind === "timer")',
+      );
+      // A holder, not a `let`: the write callback assigns it after the
+      // checker has narrowed a local to null.
+      const tick: { firing: Promise<string> | null } = { firing: null };
+      fakes.files.onNext("write", () => {
+        tick.firing = run.tick(timer.id).then(
+          (result) => `ticked:${String(result)}`,
+          (error: unknown) => `refused:${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
+      try {
+        await run.close();
+        expect(tick.firing).not.toBeNull();
+        expect(await requireFixture(tick.firing, "tray-model.test.ts:502: expected firing")).toBe(
+          timerFirst ? "ticked:0" : `refused:timer ${String(timer.id)} is not armed`,
+        );
+        expect(run.vm.errors()).toEqual([]);
+        expect(run.vm.output()).toBe("");
+        expect(run.timers()).toEqual([]);
+        expect(fakes.files.read("/Home/Documents/notes.json")).toContain("milk");
+      } finally {
+        await run.vm.dispose();
+      }
+    });
 });
 
 describe("editing the tray", () => {
@@ -274,5 +602,61 @@ describe("editing the tray", () => {
     doc = removeTrayItems(doc, [a.item.id, t.item.id]);
     expect(doc.tray).toBeUndefined();
     expect(removeTrayItems(doc, ["nope"])).toBe(doc);
+  });
+});
+
+describe("a kind is its class's declarations, under any name", () => {
+  // Signal's own #tray attributes, copied verbatim onto a fixture class in
+  // a module of its own: nothing in the runtime knows the name Cell.
+  const signal = readFileSync(join(import.meta.dir, "../../std/signal.wren"), "utf8");
+  const declared = signal.slice(signal.indexOf("#tray("), signal.indexOf("class Signal(of T) {"));
+  const CELL = `${declared}class Cell(of T) {
+  construct new(v) { _v = v }
+  static tray_(rows) { Cell.new(rows["value"]) }
+  value { _v }
+}
+`;
+  const decl = wrenTrayDeclarations([
+    { module: "fixture/cell", file: "fixture/cell.wren", source: CELL },
+  ]);
+  const cell = decl.kinds[0];
+  const kinds = [...TRAY_KINDS_ALL, cell];
+  const signalKind = requireFixture(
+    TRAY_KINDS_ALL.find((k) => k.kind === "Signal"),
+    'tray-model.test.ts:610: expected TRAY_KINDS_ALL.find((k) => k.kind === "Signal")',
+  );
+
+  test("it appears in the catalog as Signal does, with its own name and module", () => {
+    expect(decl.problems).toEqual([]);
+    expect(cell).toEqual({
+      ...signalKind,
+      kind: "Cell",
+      className: "Cell",
+      module: "fixture/cell",
+    });
+  });
+
+  test("its item is made, imported and let go exactly as a Signal's", async () => {
+    const as = (kind: string): TrayItemSpec => ({ ...count, kind });
+    expect(trayMakerSource(as("Cell"), kinds)).toBe(
+      trayMakerSource(as("Signal"), kinds).replace("Signal.", "Cell."),
+    );
+    expect(trayImports([as("Cell")], kinds)).toEqual(['import "fixture/cell" for Cell']);
+    expect(trayDropSource([as("Cell")], kinds)).toBe(trayDropSource([as("Signal")], kinds));
+    const vm = await createTestVM({ stdlib: true, modules: { "fixture/cell": CELL } });
+    try {
+      const made = (kind: string) =>
+        `System.print(${trayMakerSource({ ...as(kind), value: "20 + 1" }, kinds)}.value)`;
+      expect(
+        await vm.interpret(
+          [...trayImports([as("Cell"), as("Signal")], kinds), made("Cell"), made("Signal")].join(
+            "\n",
+          ),
+        ),
+      ).toBe(0);
+      expect(vm.output()).toBe("21\n21\n");
+    } finally {
+      await vm.dispose();
+    }
   });
 });

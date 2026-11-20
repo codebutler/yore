@@ -181,6 +181,7 @@ import {
 } from "./debug-lines.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
 import { withMobileOverrides, type FormDoc } from "./form-model.ts";
+import { trayKind, trayRowWith } from "./tray-model.ts";
 import { isMobile } from "../../system/environment.ts";
 import {
   STARTUP_MAIN,
@@ -559,8 +560,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** A form as this device runs it: a phone's own values applied. */
   const onThisDevice = <T extends { readonly doc: FormDoc }>(f: T): T =>
     isMobile() ? { ...f, doc: withMobileOverrides(f.doc) } : f;
-  function hasAnyTrayShare(): boolean {
-    return project.forms.some((f) => (f.doc.tray ?? []).some((t) => t.kind === "Share"));
+  /** A form's tray item that takes the program's launch invite (a kind
+   *  with an `invite` row: a Share) and that row's label, or null. */
+  function trayInviteTaker(): { readonly name: string; readonly row: string } | null {
+    for (const f of project.forms)
+      for (const t of f.doc.tray ?? []) {
+        const row = trayRowWith(trayKind(t.kind), "invite");
+        if (row) return { name: t.name, row: row.label };
+      }
+    return null;
   }
   // ── Documents (G7, R8): a document app's files are its document kind's
   // (lib/documents.ts, emitted by documentsSource): the kind opens each in a
@@ -1770,10 +1778,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // An invite that arrives once the form has loaded is reported: the
       // tray Share was made at its Load.
       if (intent.kind === "url" && intent.rest.startsWith("join?")) {
-        if (startedUp && hasAnyTrayShare() && !docSpec?.share)
+        const taker = startedUp && !docSpec?.share ? trayInviteTaker() : null;
+        if (taker)
           cb.output({
             kind: "error",
-            text: "An invite arrived after the form loaded: its Share hosts; put the invite in its Invite row and run again to join.",
+            text: `An invite arrived after the form loaded: ${taker.name} hosts; put the invite in its ${taker.row} row and run again to join.`,
           });
       }
       deliverIntent(program, intent);

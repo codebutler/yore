@@ -2126,7 +2126,7 @@ export class TextEditingSession {
       this.#completion = null;
       return;
     }
-    const inserted = option.apply ?? option.name;
+    const inserted = "apply" in option ? (option.apply ?? option.name) : option.name;
     const caret =
       completion.from +
       inserted.length +

@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
+import { readEmbeddedFont } from "../../fonts/embedded.ts";
 import { createStaticNativeSkia } from "../../skia/bindings.ts";
 import { nativeYogaEngine } from "../../yoga/engine.ts";
 import { CALC_FRAME_OPTIONS, mountCalc } from "../../../../../apps/calc/view.ts";
@@ -13,12 +14,9 @@ import { SkiaPainter } from "../../../../../sdk/platform/renderer/skia-painter.t
 import { SkiaText } from "../../../../../sdk/platform/renderer/skia-text.ts";
 import { themePalette } from "../../../../../sdk/platform/theme-palette.ts";
 
-const assets = process.argv[2];
-const output = process.argv[3];
-if (!assets || !output) throw new Error("Expected repository asset root and output PNG path");
-const fonts = await loadCoreFontAssets((path) =>
-  Promise.resolve(new Uint8Array(readFileSync(`${assets}/${path}`)).buffer),
-);
+const output = process.argv[2];
+if (!output) throw new Error("Expected an output PNG path");
+const fonts = await loadCoreFontAssets(readEmbeddedFont);
 const native = createStaticNativeSkia();
 const text = new SkiaText(native.kit, fonts);
 const painter = new SkiaPainter(native.kit, text, themePalette("light"));

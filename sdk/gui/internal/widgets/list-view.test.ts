@@ -124,7 +124,7 @@ test("a program fills its rows: a ListViewRow with slots and a rule", () => {
       row
         .leading(new Text("•").style("inline"))
         .rule()
-        .child(new Text(`${key}@${String(index)}`));
+        .child(new Text(`${String(key)}@${String(index)}`));
     })
     .rows([{ id: "ada", label: "Ada" }]);
   const row = list.childNodes[0];
@@ -196,7 +196,7 @@ test("keys publish a large on-request list and refresh visible content for uncha
   let asks = 0;
   const list = new ListView<string>().virtual({ estimateSize: 24 }).onRowNeeded(({ key, row }) => {
     asks++;
-    row.child(new Text(`${key}: ${label}`));
+    row.child(new Text(`${String(key)}: ${label}`));
   });
   const keys = Array.from({ length: 5000 }, (_, i) => `task-${String(i)}`);
   list.keys(keys, keys);

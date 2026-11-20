@@ -983,19 +983,9 @@ export class SkiaTree {
   readonly videoIds = new Set<WidgetId>();
   /** Progress owners, including determinate bars that may become indeterminate. */
   readonly progressIds = new Set<WidgetId>();
+  #paintRevision = 0;
   /** PDF pages: their rasters, text runs, highlights and selection. */
-  readonly pdfPages = new SkiaPdfPages({
-    changed: () => {
-      if (this.stopped) return;
-      this.syncImages();
-      this.invalidate();
-    },
-    highlight: (id, placement) => {
-      if (!this.stopped && this.scene.has(id))
-        this.events({ type: "pdf-page-highlight", id, placement });
-    },
-    selection: (id) => this.textSelection.rangeFor(id),
-  });
+  readonly pdfPages: SkiaPdfPages;
   /** The window's text selection: selectable text (`selectableText`) and PDF
    *  pages, one selection across them in document order. */
   readonly textSelection = new TextSelection({
@@ -1627,7 +1617,6 @@ export class SkiaTree {
   #pictureMisses = 0;
   #pictureStale = true;
   #bulkPictureHold: { since: number; frames: number; replies: number } | null = null;
-  #paintRevision = 0;
   #layoutRevision = 0;
   /** The layout revision a display list compares (`#presentationInputs`):
    *  the last layout that changed anything but a paint-only widget motion's
@@ -4264,6 +4253,18 @@ export class SkiaTree {
     readonly videos = new SkiaVideos(),
   ) {
     this.layout = new EngineSceneLayout(layoutProvider.engine);
+    this.pdfPages = new SkiaPdfPages({
+      changed: () => {
+        if (this.stopped) return;
+        this.syncImages();
+        this.invalidate();
+      },
+      highlight: (id, placement) => {
+        if (!this.stopped && this.scene.has(id))
+          this.events({ type: "pdf-page-highlight", id, placement });
+      },
+      selection: (id) => this.textSelection.rangeFor(id),
+    });
     this.target = target;
     const clipboard = target.editingHost;
     let pastedLink = false;

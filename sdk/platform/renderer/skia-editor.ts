@@ -263,17 +263,7 @@ export class SkiaEditorSurface {
   #reveal = true;
   #executionRevealRevision = 0;
   #dragging = false;
-  readonly #dragScroll = new EditorDragScroll(
-    () => this.box,
-    (point, dx, dy) => {
-      if (!this.#dragging) return false;
-      const left = this.#left,
-        top = this.#top;
-      this.scroll(dx, dy);
-      if (left === this.#left && top === this.#top) return false;
-      return this.pointer("move", point.x, point.y, false, false, false, true);
-    },
-  );
+  readonly #dragScroll: EditorDragScroll;
   /** A filled right-pointing triangle centred in a 16px gutter cell. */
   #drawPlay(canvas: SkiaCanvas, paint: SkiaPaint, left: number, top: number, height: number) {
     const middle = top + height / 2;
@@ -354,7 +344,19 @@ export class SkiaEditorSurface {
       session: EditingPresentation["session"],
       offset: number,
     ) => Promise<readonly EditingPointerRun[]>,
-  ) {}
+  ) {
+    this.#dragScroll = new EditorDragScroll(
+      () => this.box,
+      (point, dx, dy) => {
+        if (!this.#dragging) return false;
+        const left = this.#left,
+          top = this.#top;
+        this.scroll(dx, dy);
+        if (left === this.#left && top === this.#top) return false;
+        return this.pointer("move", point.x, point.y, false, false, false, true);
+      },
+    );
+  }
 
   /** Host side effects (including clipboard writes) share this input order. */
   dispatchInput(action: () => void): boolean {

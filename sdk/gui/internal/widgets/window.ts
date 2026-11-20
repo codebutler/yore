@@ -586,7 +586,10 @@ export class Window extends WindowBody {
         prepareSheet: () => w.prepareSheet(),
         opened: () => w.#opened,
         presented: () => w.#whenPresented(),
-        onFramePointerEvent: (...args) => w.onFramePointerEvent(...args),
+        onFramePointerEvent: (handler, phase) => {
+          widgetKernel(w.#frame).onPointerEvent(handler, phase);
+          return w;
+        },
         group: () => w.group(),
         isGroupLead: () => w.isGroupLead(),
         showsInTaskbar: () => w.showsInTaskbar(),
@@ -1029,12 +1032,6 @@ export class Window extends WindowBody {
    */
   private frameId(): WidgetId {
     return this.#frame.id;
-  }
-
-  /** Observe pointers anywhere on the window, titlebar and resize grip included. */
-  private onFramePointerEvent(...args: Parameters<WindowFrameNode["onPointerEvent"]>): this {
-    widgetKernel(this.#frame).onPointerEvent(...args);
-    return this;
   }
 
   /**

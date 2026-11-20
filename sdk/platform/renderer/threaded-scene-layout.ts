@@ -14,6 +14,7 @@
 //   when the shown layout is not current: today's cost, only then.
 //
 // Design: docs/superpowers/specs/2026-10-26-layout-off-main-thread-design.md
+import { themePalette } from "../theme-palette.ts";
 import type { LayoutYogaEngine } from "./yoga-engine.ts";
 import { plainEqual } from "./plain-equal.ts";
 import { scrollShift, shiftLaidOut, shiftRect } from "./layout-delta.ts";
@@ -37,6 +38,13 @@ import type { SkiaText } from "./skia-text.ts";
 import type { WidgetPaintContext } from "./widget-defaults.ts";
 import type { Rect, RenderSnapshot, WidgetId } from "./types.ts";
 import { storageHost } from "../storage-host.ts";
+
+const REDUCED_MOTION: LayoutRequestValues["motion"] = {
+  now: 0,
+  reduced: true,
+  palette: themePalette("light"),
+  mode: "light",
+};
 
 export type LayoutThreadMode = "auto" | "always" | "off";
 
@@ -464,12 +472,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
       interaction,
       scrollExtents,
       imageSizes,
-      motion: presentation ?? {
-        now: 0,
-        reduced: true,
-        palette: {} as LayoutRequestValues["motion"]["palette"],
-        mode: "light",
-      },
+      motion: presentation ?? REDUCED_MOTION,
     };
   }
 

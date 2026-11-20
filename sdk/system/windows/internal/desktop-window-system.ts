@@ -263,12 +263,12 @@ export class DesktopWindowSystem {
     try {
       if (parent) this.setOwner(win, parent);
       win.setGeometry({ zIndex: this.#nextZ(win) });
-      // A sheet shares its parent's activation (see #raiseWindow).
-      if (
-        parent &&
-        windowSystem(win).frameState().active !== windowSystem(parent).frameState().active
-      )
-        windowSystem(win).applyFrameState({ active: windowSystem(parent).frameState().active });
+      // A sheet shares its parent's activation; a screen modal is active
+      // while it is up, since it holds the keys (see #raiseWindow). The
+      // renderers draw no focus look in an inactive window.
+      const active = parent ? windowSystem(parent).frameState().active : true;
+      if (windowSystem(win).frameState().active !== active)
+        windowSystem(win).applyFrameState({ active, ...(active ? { attention: false } : {}) });
       this.#activationOperation++;
       this.#syncInputLead(win, record.current);
       this.#callbacks.windowsChanged();
@@ -402,12 +402,21 @@ export class DesktopWindowSystem {
     // the focus inside it shows (the renderers draw no focus look in an
     // inactive window) and it composites as an active window does.
     const sheets = new Set(this.#sheetsOf(ordered));
+    // A current screen modal stays active whatever is raised under it.
+    const modals = new Set(
+      this.#transients.filter((t) => t.parent === null && t.current()).map((t) => t.win),
+    );
     const raiseUnder = this.#ownerChain(win).filter((owner) => !orderedSet.has(owner));
     const raiseOver = this.#ownedDescendants(win).filter((owned) => !orderedSet.has(owned));
     const deactivated: Array<ReturnType<Window["applyFrameState"]>> = [];
     for (const item of this.windows()) {
       if (!ownsOperation()) return null;
-      if (!orderedSet.has(item) && !sheets.has(item) && windowSystem(item).frameState().active) {
+      if (
+        !orderedSet.has(item) &&
+        !sheets.has(item) &&
+        !modals.has(item) &&
+        windowSystem(item).frameState().active
+      ) {
         if (!ownsOperation()) return null;
         const transition = windowSystem(item).applyFrameState({ active: false });
         if (!transition.current() || !ownsOperation()) return null;

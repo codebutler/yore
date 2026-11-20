@@ -7821,7 +7821,7 @@ export class SkiaWidgetRenderer
     // uncovers it (damage over where it shows again) presents it.
     for (const tree of composed)
       if (tree.visible && !presented.has(tree) && !occluded.has(tree) && !tree.stopped)
-        for (const worker of [...tree.workerCanvases.values(), ...tree.drawingCanvases.values()])
+        for (const [, worker] of [...tree.workerCanvases, ...tree.drawingCanvases])
           if (worker.due) {
             tree.invalidate();
             break;
@@ -12885,8 +12885,10 @@ export class SkiaWidgetRenderer
     // Worker and stream canvases wait a microtask for another root that takes
     // them in this turn (one moved out of this root before it flushed the
     // move); the rest close then.
-    for (const id of new Set([...tree.workerCanvases.keys(), ...tree.drawingCanvases.keys()]))
-      this.#parkCanvas(id, tree.workerCanvases.get(id), tree.drawingCanvases.get(id));
+    for (const [id, worker] of tree.workerCanvases)
+      this.#parkCanvas(id, worker, tree.drawingCanvases.get(id));
+    for (const [id, drawing] of tree.drawingCanvases)
+      if (!tree.workerCanvases.has(id)) this.#parkCanvas(id, undefined, drawing);
     tree.drawingCanvases.clear();
     tree.workerCanvases.clear();
     for (const editor of tree.editors.values()) editor.dispose();

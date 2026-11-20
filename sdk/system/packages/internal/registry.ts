@@ -299,6 +299,22 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Hydro",
   },
+  // Historic overlay for the Atlas app: Atack's railroads, canals and
+  // steamboat rivers, Newberry's historic county lines, Interstates by year
+  // (PR-511 on NHPN v1995) and GNIS former places, as history.bin (built by
+  // scripts/atlas/build-history-disc.mjs). Orthogonal to the road editions and
+  // never routable. Channel package — bytes/sha256 zeroed until the first publish.
+  "atlas-history": {
+    pkgId: "atlas-history",
+    title: "Atlas History",
+    isoName: "atlas-history.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-history/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas History",
+  },
   // Optional companion to "omnia": the EB1911 plate scans (#291). Image-heavy,
   // so it's a separate disc the user opts into (the Omnia manifest lists it as
   // an optional component); the base reference disc stays lean without it.

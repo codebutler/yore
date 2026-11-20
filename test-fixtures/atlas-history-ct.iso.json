@@ -1,0 +1,414 @@
+{
+  "bytes": 589824,
+  "sha256": "7d66c91f2a7bd9c89fd572b4c3540f9711f067012088b31d7d6516833a5dac88",
+  "parts": {
+    "history.bin": 95068,
+    "places": 9033
+  },
+  "counts": {
+    "rail": 376,
+    "canal": 155,
+    "steamboat": 5,
+    "countyVersions": 21,
+    "countyNoJan1": 1,
+    "interstatePlaced": 179,
+    "interstateUnplaced": 20,
+    "places": 333,
+    "placesNoCoords": 863
+  },
+  "onDisc": {
+    "rail": 376,
+    "canal": 154,
+    "steamboat": 5,
+    "county": 35,
+    "interstate": 180
+  },
+  "unplaced": [
+    {
+      "state": 9,
+      "route": "91",
+      "start": 57.98,
+      "reason": "past end"
+    },
+    {
+      "state": 9,
+      "route": "291",
+      "start": 0,
+      "reason": "mileage"
+    },
+    {
+      "state": 9,
+      "route": "291",
+      "start": 0.86,
+      "reason": "mileage"
+    },
+    {
+      "state": 9,
+      "route": "291",
+      "start": 1.04,
+      "reason": "mileage"
+    },
+    {
+      "state": 9,
+      "route": "291",
+      "start": 1.37,
+      "reason": "mileage"
+    },
+    {
+      "state": 9,
+      "route": "291",
+      "start": 3.18,
+      "reason": "mileage"
+    },
+    {
+      "state": 9,
+      "route": "291",
+      "start": 5.29,
+      "reason": "mileage"
+    },
+    {
+      "state": 9,
+      "route": "684",
+      "start": 0,
+      "reason": "mileage"
+    },
+    {
+      "state": 9,
+      "route": "691",
+      "start": 0,
+      "reason": "mileage"
+    },
+    {
+      "state": 9,
+      "route": "691",
+      "start": 0.75,
+      "reason": "mileage"
+    },
+    {
+      "state": 9,
+      "route": "691",
+      "start": 1.6,
+      "reason": "mileage"
+    },
+    {
+      "state": 9,
+      "route": "691",
+      "start": 2.35,
+      "reason": "mileage"
+    },
+    {
+      "state": 9,
+      "route": "691",
+      "start": 3.56,
+      "reason": "mileage"
+    },
+    {
+      "state": 9,
+      "route": "691",
+      "start": 3.73,
+      "reason": "mileage"
+    },
+    {
+      "state": 9,
+      "route": "691",
+      "start": 6.16,
+      "reason": "mileage"
+    },
+    {
+      "state": 42,
+      "route": "76",
+      "start": 109.7,
+      "reason": "no geometry"
+    },
+    {
+      "state": 42,
+      "route": "76",
+      "start": 112.3,
+      "reason": "no geometry"
+    },
+    {
+      "state": 42,
+      "route": "76",
+      "start": 122.16,
+      "reason": "no geometry"
+    },
+    {
+      "state": 42,
+      "route": "76",
+      "start": 123.31,
+      "reason": "no geometry"
+    },
+    {
+      "state": 42,
+      "route": "76",
+      "start": 129.8,
+      "reason": "no geometry"
+    }
+  ],
+  "steamboatQuirks": [],
+  "degenerateParts": {
+    "rail": 4,
+    "canal": 0,
+    "steamboat": 0,
+    "county": 0
+  },
+  "refused": [
+    {
+      "layer": "canal",
+      "from": 1847,
+      "until": 1847,
+      "building": null,
+      "at": [
+        -85.161238,
+        39.902694
+      ],
+      "problem": "until 1847 is not after from 1847 (it never draws)"
+    }
+  ],
+  "gnis": {
+    "rows": 1196,
+    "noCoords": 863,
+    "described": 138
+  },
+  "interstates": {
+    "segments": 199,
+    "miles": 396.93,
+    "placedSegments": 179,
+    "placedMiles": 329.42,
+    "placedWithYearMiles": 329.42,
+    "sharePlacedWithYear": 0.8299,
+    "byReason": {
+      "mileage": {
+        "segments": 14,
+        "miles": 15.57
+      },
+      "ring": {
+        "segments": 0,
+        "miles": 0
+      },
+      "no geometry": {
+        "segments": 5,
+        "miles": 51.67
+      },
+      "past end": {
+        "segments": 1,
+        "miles": 0.27
+      },
+      "route code": {
+        "segments": 0,
+        "miles": 0
+      }
+    },
+    "routes": 9,
+    "routesPlaced": 5,
+    "repeated": 0,
+    "malformed": [],
+    "badDates": []
+  },
+  "sources": [
+    {
+      "id": "atack-rail",
+      "path": "test-fixtures/atlas-history/ct/rail.shp",
+      "url": "https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133/2024/09/RR1826-1911Modified103123.zip",
+      "bytes": 119368,
+      "sha256": "1235bb9367574fc43d37b38466b30a329eaa0e4a567f7e9d2f30ba6290709ecd",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "atack-rail",
+      "path": "test-fixtures/atlas-history/ct/rail.dbf",
+      "url": "https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133/2024/09/RR1826-1911Modified103123.zip",
+      "bytes": 58201,
+      "sha256": "c01ac3fa0e359de007690ee3dda1534d5edc46b9c154b8c6943726c92f973c94",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "atack-rail",
+      "path": "test-fixtures/atlas-history/ct/rail.prj",
+      "url": "https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133/2024/09/RR1826-1911Modified103123.zip",
+      "bytes": 467,
+      "sha256": "e19875d898e0fab22b6c75e633f86afc1f512b22914c97792e51ba40cab68b85",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "atack-rail",
+      "path": "test-fixtures/atlas-history/ct/rail.cpg",
+      "url": "https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133/2024/09/RR1826-1911Modified103123.zip",
+      "bytes": 5,
+      "sha256": "3ad3031f5503a4404af825262ee8232cc04d4ea6683d42c5dd0a2f2a27ac9824",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "atack-canals",
+      "path": "test-fixtures/atlas-history/ct/canals.shp",
+      "url": "https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133/2017/03/19thC_Canals_March2017.zip",
+      "bytes": 256188,
+      "sha256": "fb32d54d955a9466ee12b5e72271e5d49b477adce4af73cc3cd47f08cf6a2d7d",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "atack-canals",
+      "path": "test-fixtures/atlas-history/ct/canals.dbf",
+      "url": "https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133/2017/03/19thC_Canals_March2017.zip",
+      "bytes": 27351,
+      "sha256": "593ca8ec0a0e25aba9800e1c80ecb47b9455a7fd9cefa442e08ee85ccc372322",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "atack-canals",
+      "path": "test-fixtures/atlas-history/ct/canals.prj",
+      "url": "https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133/2017/03/19thC_Canals_March2017.zip",
+      "bytes": 467,
+      "sha256": "e19875d898e0fab22b6c75e633f86afc1f512b22914c97792e51ba40cab68b85",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "atack-canals",
+      "path": "test-fixtures/atlas-history/ct/canals.cpg",
+      "url": "https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133/2017/03/19thC_Canals_March2017.zip",
+      "bytes": 9,
+      "sha256": "9942747bdb5e6e2bd2cd515323b0d5a56451b317076eec5cfb4472c956209605",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "atack-steamboat",
+      "path": "test-fixtures/atlas-history/ct/steamboat.shp",
+      "url": "https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133/2016/02/SteamboatNavigatedRiverContigUSAprojection.zip",
+      "bytes": 24700,
+      "sha256": "190481cac8c2da35306394d48afd9c965ad7e8f907145595e222337d450d7ebe",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "atack-steamboat",
+      "path": "test-fixtures/atlas-history/ct/steamboat.dbf",
+      "url": "https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133/2016/02/SteamboatNavigatedRiverContigUSAprojection.zip",
+      "bytes": 1390,
+      "sha256": "2b8fba85647f1c46b5bc5d071adcc113259bc864aa4a2a9047ad89c30ced5d88",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "atack-steamboat",
+      "path": "test-fixtures/atlas-history/ct/steamboat.prj",
+      "url": "https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133/2016/02/SteamboatNavigatedRiverContigUSAprojection.zip",
+      "bytes": 467,
+      "sha256": "e19875d898e0fab22b6c75e633f86afc1f512b22914c97792e51ba40cab68b85",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "atack-steamboat",
+      "path": "test-fixtures/atlas-history/ct/steamboat.cpg",
+      "url": "https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133/2016/02/SteamboatNavigatedRiverContigUSAprojection.zip",
+      "bytes": 5,
+      "sha256": "3ad3031f5503a4404af825262ee8232cc04d4ea6683d42c5dd0a2f2a27ac9824",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "newberry-ct",
+      "path": "test-fixtures/atlas-history/ct/newberry.shp",
+      "url": "https://digital.newberry.org/ahcb/downloads/gis/CT_AtlasHCB.zip",
+      "bytes": 521436,
+      "sha256": "6627476b6f87ff7bd5001dbba591d2f3bf739f7a46ea061a738a2b1b9693201f",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "newberry-ct",
+      "path": "test-fixtures/atlas-history/ct/newberry.dbf",
+      "url": "https://digital.newberry.org/ahcb/downloads/gis/CT_AtlasHCB.zip",
+      "bytes": 16495,
+      "sha256": "0b6594ca2353ec69e6897d74fdae01f1004c88ef9d9a2b14946e41bd2ff23c2e",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "newberry-ct",
+      "path": "test-fixtures/atlas-history/ct/newberry.prj",
+      "url": "https://digital.newberry.org/ahcb/downloads/gis/CT_AtlasHCB.zip",
+      "bytes": 167,
+      "sha256": "84cf5b9a3c1a444f83ac30ff76f8c5035990223027ba69b2f4d628388adcbd65",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "nhpn-ds6",
+      "path": "test-fixtures/atlas-history/ct/nhpn.shp",
+      "url": "https://ntlrepository.blob.core.windows.net/lib/80000/80000/80085/NTAD_NHPN1.zip",
+      "bytes": 361220,
+      "sha256": "246d6addcf17dd2a82130115281896692730f6d6980c8968c4701388a7537c90",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "nhpn-ds6",
+      "path": "test-fixtures/atlas-history/ct/nhpn.dbf",
+      "url": "https://ntlrepository.blob.core.windows.net/lib/80000/80000/80085/NTAD_NHPN1.zip",
+      "bytes": 82242,
+      "sha256": "4d3426f0230ffb9baaa9cccc396591ae879988f3617fa41122db2798cf1d6c0a",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "nhpn-ds6",
+      "path": "test-fixtures/atlas-history/ct/nhpn.prj",
+      "url": "https://ntlrepository.blob.core.windows.net/lib/80000/80000/80085/NTAD_NHPN1.zip",
+      "bytes": 142,
+      "sha256": "ecaaa121ca8d2b60897a0d0697b88882dc0d9fe904fa8d03a2148f5fd30891ce",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "nhpn-ds6",
+      "path": "test-fixtures/atlas-history/ct/nhpn-t01.dbf",
+      "url": "https://ntlrepository.blob.core.windows.net/lib/80000/80000/80085/NTAD_NHPN1.zip",
+      "bytes": 78494,
+      "sha256": "975bb399196fcc1572ecda6beee521aace41455c2505436e6db4b403a8801929",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "nber-roads1",
+      "path": "test-fixtures/atlas-history/ct/pr511.csv",
+      "url": "https://web.archive.org/web/20250501154307id_/https://data.nber.org/transportation/HighwayData/data/roads1_final.csv",
+      "bytes": 11015,
+      "sha256": "112f787e4e473fddc843501759a7a0df293f73a085adace4c89e6306a3e9b091",
+      "fetched": "2026-11-20",
+      "capture": "20250501154307"
+    },
+    {
+      "id": "nber-roads2",
+      "path": "test-fixtures/atlas-history/ct/pr511.csv",
+      "url": "https://web.archive.org/web/20250501154307id_/https://data.nber.org/transportation/HighwayData/data/roads2_final.csv",
+      "bytes": 11015,
+      "sha256": "112f787e4e473fddc843501759a7a0df293f73a085adace4c89e6306a3e9b091",
+      "fetched": "2026-11-20",
+      "capture": "20250501154307"
+    },
+    {
+      "id": "nber-roads3",
+      "path": "test-fixtures/atlas-history/ct/pr511.csv",
+      "url": "https://web.archive.org/web/20250501154309id_/https://data.nber.org/transportation/HighwayData/data/roads3_final.csv",
+      "bytes": 11015,
+      "sha256": "112f787e4e473fddc843501759a7a0df293f73a085adace4c89e6306a3e9b091",
+      "fetched": "2026-11-20",
+      "capture": "20250501154309"
+    },
+    {
+      "id": "nber-routelog",
+      "path": "test-fixtures/atlas-history/ct/routelog.csv",
+      "url": "https://web.archive.org/web/20250501154310id_/https://data.nber.org/transportation/HighwayData/data/routelog.csv",
+      "bytes": 267,
+      "sha256": "6a37f88fc6d23465c58508ff8f92e4c2829ce6cbcbbfc1c1a59c8956dab6830f",
+      "fetched": "2026-11-20",
+      "capture": "20250501154310"
+    },
+    {
+      "id": "gnis-hist",
+      "path": "test-fixtures/atlas-history/ct/gnis-hist.txt.gz",
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/Archive/TopicalGazetteers/HIST_FEATURES.zip",
+      "bytes": 23335,
+      "sha256": "39ce4ab00d783d1795fa8475a97a95ed2cff70de2065945d16b0042fcc7ff1ff",
+      "fetched": "2026-11-20"
+    },
+    {
+      "id": "gnis-desc",
+      "path": "test-fixtures/atlas-history/ct/gnis-desc.txt.gz",
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/Topical/FeatureDescriptionHistory_National_Text.zip",
+      "bytes": 3042,
+      "sha256": "3691bce402d2b40666b9134d861b4c3d9b180b937e8b62304cec08575762b4a6",
+      "fetched": "2026-11-20"
+    }
+  ]
+}

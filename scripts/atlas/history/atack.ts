@@ -32,12 +32,23 @@ export function checkedYear(
   return v;
 }
 
+/** What a layer reader counts as it goes, for the build report. */
+export interface PartStats {
+  /** Parts with fewer than two distinct points after rounding to µdeg, skipped. */
+  degenerate: number;
+}
+
+/** Counters of the steamboat reader: its PartStats and the STEAMBOAT_QUIRKS rows it applied. */
+export interface SteamboatStats extends PartStats {
+  quirks: (keyof typeof STEAMBOAT_QUIRKS)[];
+}
+
 /**
  * Each part of each shape as one closed-or-open line of µdeg points, with
  * consecutive duplicates (made by rounding) removed. A part with fewer than
  * two distinct points draws nothing and is skipped.
  */
-export function partLines(s: Shapefile, i: number): [number, number][][] {
+export function partLines(s: Shapefile, i: number, stats?: PartStats): [number, number][][] {
   const to = toLonLat(s.crs);
   const out: [number, number][][] = [];
   for (const part of s.shapes[i]?.parts ?? []) {
@@ -49,37 +60,47 @@ export function partLines(s: Shapefile, i: number): [number, number][][] {
       if (!q || q[0] !== p[0] || q[1] !== p[1]) line.push(p);
     }
     if (line.length >= 2) out.push(line);
+    else if (stats) stats.degenerate++;
   }
   return out;
 }
 
-function layerFeatures(
+function* layerFeatures(
   s: Shapefile,
   layer: HistoryLayer,
   what: string,
   from: string,
   until: string | null,
-): HistoryFeature[] {
+  stats?: PartStats,
+): Generator<HistoryFeature> {
   assertFields(s.table, until ? [from, until] : [from], what);
-  const out: HistoryFeature[] = [];
   for (let i = 0; i < s.table.count; i++) {
     const row = s.table.row(i);
     const f = checkedYear(row[from], what, from, i);
     const u = until ? checkedYear(row[until], what, until, i) : OPEN_ENDED;
-    for (const line of partLines(s, i))
-      out.push({ layer, from: f, until: u === OPEN_ENDED ? null : u, building: null, line });
+    for (const line of partLines(s, i, stats))
+      yield { layer, from: f, until: u === OPEN_ENDED ? null : u, building: null, line };
   }
-  return out;
+}
+
+/** Atack's railroads, one row at a time (the build streams them into the encoder). */
+export function railroadFeatures(s: Shapefile, stats?: PartStats): Generator<HistoryFeature> {
+  return layerFeatures(s, "rail", "rail", "InOpBy", null, stats);
 }
 
 /** Atack's railroads: `InOpBy` is the year a line was in operation by; never closed. */
 export function railroads(s: Shapefile): HistoryFeature[] {
-  return layerFeatures(s, "rail", "rail", "InOpBy", null);
+  return [...railroadFeatures(s)];
+}
+
+/** Atack's canals, one row at a time. */
+export function canalFeatures(s: Shapefile, stats?: PartStats): Generator<HistoryFeature> {
+  return layerFeatures(s, "canal", "canal", "OPENED", "CLOSED", stats);
 }
 
 /** Atack's 19th-century canals: `OPENED` to `CLOSED` (2100 = still open). */
 export function canals(s: Shapefile): HistoryFeature[] {
-  return layerFeatures(s, "canal", "canal", "OPENED", "CLOSED");
+  return [...canalFeatures(s)];
 }
 
 /**
@@ -98,30 +119,41 @@ export const STEAMBOAT_QUIRKS = {
   youghiogheny: { name: "Youghiogheny Navigation", start: 1866, end: 1848 },
 } as const;
 
-/** Atack's steamboat-navigated rivers: `START` to `END` (2100 = still navigated). */
-export function steamboatRivers(s: Shapefile): HistoryFeature[] {
+/** Atack's steamboat rivers, one row at a time; `stats.quirks` names each quirk row applied. */
+export function* steamboatFeatures(
+  s: Shapefile,
+  stats?: SteamboatStats,
+): Generator<HistoryFeature> {
   assertFields(s.table, ["NAME", "START", "END"], "steamboat");
-  const out: HistoryFeature[] = [];
   const q = STEAMBOAT_QUIRKS;
   for (let i = 0; i < s.table.count; i++) {
     const row = s.table.row(i);
     const is = (x: { name: string; start: number; end: number }) =>
       row["NAME"] === x.name && row["START"] === x.start && row["END"] === x.end;
-    if (is(q.youghiogheny)) continue;
+    if (is(q.youghiogheny)) {
+      stats?.quirks.push("youghiogheny");
+      continue;
+    }
+    const missouri = is(q.missouriEnd);
+    if (missouri) stats?.quirks.push("missouriEnd");
     const f = checkedYear(row["START"], "steamboat", "START", i);
-    const raw = is(q.missouriEnd) ? OPEN_ENDED : checkedYear(row["END"], "steamboat", "END", i);
+    const raw = missouri ? OPEN_ENDED : checkedYear(row["END"], "steamboat", "END", i);
     if (raw < f)
       throw new Error(
         `steamboat: record ${String(i + 1)} ends (${String(raw)}) before it starts (${String(f)})`,
       );
-    for (const line of partLines(s, i))
-      out.push({
+    for (const line of partLines(s, i, stats))
+      yield {
         layer: "steamboat",
         from: f,
         until: raw === OPEN_ENDED ? null : raw,
         building: null,
         line,
-      });
+      };
   }
-  return out;
+}
+
+/** Atack's steamboat-navigated rivers: `START` to `END` (2100 = still navigated). */
+export function steamboatRivers(s: Shapefile): HistoryFeature[] {
+  return [...steamboatFeatures(s)];
 }

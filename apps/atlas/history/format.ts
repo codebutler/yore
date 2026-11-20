@@ -159,6 +159,39 @@ function layerIndex(layer: string, what: string): number {
   return i;
 }
 
+/**
+ * Why history.bin cannot hold `f`, or null when it can: the encoder's own
+ * per-feature checks (a known layer, years 1501..NEVER, at least two points
+ * on the µdeg grid inside ±180°, ±90°, `until` after `from`, `building`
+ * before `from`). The text follows "feature <n>" in the encoder's error, so a
+ * build can skip and list what the encoder would refuse.
+ */
+export function historyFeatureProblem(f: HistoryFeature): string | null {
+  if (!(HISTORY_LAYERS as readonly string[]).includes(f.layer))
+    return `: layer ${f.layer} is not one of ${HISTORY_LAYERS.join(", ")}`;
+  const pts = f.line;
+  if (pts.length < 2) return ` has ${String(pts.length)} points`;
+  for (const [x, y] of pts) {
+    if (!Number.isInteger(x) || !Number.isInteger(y)) return " has a point off the µdeg grid";
+    if (x < -180e6 || x > 180e6 || y < -90e6 || y > 90e6) return " has a point outside ±180°, ±90°";
+  }
+  for (const [field, y] of [
+    ["from", f.from],
+    ["until", f.until],
+    ["building", f.building],
+  ] as const)
+    if (y !== null && (!Number.isInteger(y) || y <= YEAR_BASE || y > NEVER))
+      return `: ${field} ${String(y)} is not a year ${String(YEAR_BASE + 1)}..${String(NEVER)}`;
+  if (f.from !== null) {
+    // NEVER is no year: a segment begun and given up has an until and no opening.
+    if (f.until !== null && f.from !== NEVER && f.until <= f.from)
+      return `: until ${String(f.until)} is not after from ${String(f.from)} (it never draws)`;
+    if (f.building !== null && f.building >= f.from)
+      return `: building ${String(f.building)} is not before from ${String(f.from)}`;
+  }
+  return null;
+}
+
 /** history.bin's bytes. The same features give the same bytes in any order. */
 export function encodeHistory(features: Iterable<HistoryFeature>, deflate: Deflate): Uint8Array {
   interface Cell {
@@ -174,17 +207,14 @@ export function encodeHistory(features: Iterable<HistoryFeature>, deflate: Defla
   for (const f of features) {
     const what = `${F}: feature ${String(count)}`;
     const li = layerIndex(f.layer, what);
+    const problem = historyFeatureProblem(f);
+    if (problem !== null) throw new Error(`${what}${problem}`);
     const pts = f.line;
-    if (pts.length < 2) throw new Error(`${what} has ${String(pts.length)} points`);
     let w = Infinity;
     let s = Infinity;
     let e = -Infinity;
     let n = -Infinity;
     for (const [x, y] of pts) {
-      if (!Number.isInteger(x) || !Number.isInteger(y))
-        throw new Error(`${what} has a point off the µdeg grid`);
-      if (x < -180e6 || x > 180e6 || y < -90e6 || y > 90e6)
-        throw new Error(`${what} has a point outside ±180°, ±90°`);
       w = Math.min(w, x);
       s = Math.min(s, y);
       e = Math.max(e, x);
@@ -195,17 +225,6 @@ export function encodeHistory(features: Iterable<HistoryFeature>, deflate: Defla
       .uvarint(yearCode(f.from, "from", what))
       .uvarint(yearCode(f.until, "until", what))
       .uvarint(yearCode(f.building, "building", what));
-    if (f.from !== null) {
-      // NEVER is no year: a segment begun and given up has an until and no opening.
-      if (f.until !== null && f.from !== NEVER && f.until <= f.from)
-        throw new Error(
-          `${what}: until ${String(f.until)} is not after from ${String(f.from)} (it never draws)`,
-        );
-      if (f.building !== null && f.building >= f.from)
-        throw new Error(
-          `${what}: building ${String(f.building)} is not before from ${String(f.from)}`,
-        );
-    }
     const cx = Math.floor((w + e) / 2 / CELL_MICRO);
     const cy = Math.floor((s + n) / 2 / CELL_MICRO);
     const key = `${String(cx)},${String(cy)}`;

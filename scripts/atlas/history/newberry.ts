@@ -9,7 +9,7 @@
 import { assertFields } from "../shp/dbf.ts";
 import type { Shapefile } from "../shp/shapefile.ts";
 import type { HistoryFeature } from "../../../apps/atlas/history/format.ts";
-import { OPEN_ENDED, MIN_YEAR, partLines } from "./atack.ts";
+import { OPEN_ENDED, MIN_YEAR, partLines, type PartStats } from "./atack.ts";
 
 /** The dataset's last day: an END_DATE at or past it means "still in force". */
 const DATASET_END = 20001231;
@@ -46,11 +46,19 @@ function lastJan1(end: number): number {
   return Math.floor(end / 10000);
 }
 
-export function countyVersions(s: Shapefile): CountyResult {
+/** Counters of the county reader, filled as it goes. */
+export interface CountyStats extends PartStats {
+  /** Versions that span no 1 January, so draw in no year. */
+  noJan1: number;
+  /** Versions read (rows). */
+  versions: number;
+}
+
+/** The county versions, one row at a time (the build streams them into the encoder). */
+export function* countyFeatures(s: Shapefile, stats?: CountyStats): Generator<HistoryFeature> {
   assertFields(s.table, ["START_DATE", "END_DATE"], "county");
-  const features: HistoryFeature[] = [];
-  let noJan1 = 0;
   for (let i = 0; i < s.table.count; i++) {
+    if (stats) stats.versions++;
     const row = s.table.row(i);
     const start = ymd(row["START_DATE"], "START_DATE", i);
     const end = ymd(row["END_DATE"], "END_DATE", i);
@@ -61,17 +69,22 @@ export function countyVersions(s: Shapefile): CountyResult {
     const from = firstJan1(start);
     const last = lastJan1(end);
     if (from > last) {
-      noJan1++;
+      if (stats) stats.noJan1++;
       continue;
     }
     const until = end >= DATASET_END ? null : last + 1;
-    for (const line of partLines(s, i)) {
+    for (const line of partLines(s, i, stats)) {
       // A polygon ring is closed already; close it if a source ring is not.
       const a = line[0] as [number, number];
       const b = line[line.length - 1] as [number, number];
       if (a[0] !== b[0] || a[1] !== b[1]) line.push([a[0], a[1]]);
-      features.push({ layer: "county", from, until, building: null, line });
+      yield { layer: "county", from, until, building: null, line };
     }
   }
-  return { features, noJan1, versions: s.table.count };
+}
+
+export function countyVersions(s: Shapefile): CountyResult {
+  const stats: CountyStats = { degenerate: 0, noJan1: 0, versions: 0 };
+  const features = [...countyFeatures(s, stats)];
+  return { features, noJan1: stats.noJan1, versions: stats.versions };
 }

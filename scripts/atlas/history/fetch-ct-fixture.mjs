@@ -34,7 +34,7 @@
 // The CSV clips are not gzipped: they are small, and kept with their CRLF
 // line ends.
 
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,12 +43,10 @@ import { albersForward, albersParams } from "../shp/albers.ts";
 import { encodingFromCpg, readDbf } from "../shp/dbf.ts";
 import { readShapefile } from "../shp/shapefile.ts";
 import { clipDbf, writeShp } from "../shp/testing.ts";
-import { sha256File } from "../tiger/archive.mjs";
 import { DEFAULT_ROOT } from "./fetch.mjs";
-import { HISTORY_SOURCES, mirrorPath } from "./sources.ts";
-import { listZip, readMember } from "./zip.mjs";
+import { listZip, readMember, shapefileMembers, verifiedSource } from "./zip.mjs";
 
-/** @import {HistoryManifest, HistorySourceId} from "./sources.ts" */
+/** @import {HistoryManifest} from "./sources.ts" */
 /** @import {Shapefile} from "../shp/shapefile.ts" */
 
 const OUT = join(
@@ -77,49 +75,6 @@ function parseArgs(argv) {
 }
 
 const latin1 = new TextDecoder("latin1");
-
-/**
- * A mirrored source's zip path, after its sha256 matches the manifest.
- * @param {string} root
- * @param {HistoryManifest} manifest
- * @param {HistorySourceId} id
- */
-function sourceZip(root, manifest, id) {
-  const spec = HISTORY_SOURCES.find((s) => s.id === id);
-  const entry = manifest.entries.find((e) => e.id === id);
-  if (!spec || !entry) throw new Error(`${id}: not in the mirror's manifest (run fetch.mjs)`);
-  const file = join(root, mirrorPath(spec));
-  if (!existsSync(file)) throw new Error(`${id}: ${file} missing`);
-  const sha = sha256File(file);
-  if (sha !== entry.sha256)
-    throw new Error(`${id}: ${file} sha256 ${sha} differs from the manifest's ${entry.sha256}`);
-  return file;
-}
-
-/**
- * One shapefile's raw member bytes out of a zip, found by its .shp's stem.
- * @param {string} zip
- * @param {(name: string) => boolean} pick  which .shp
- */
-async function shapefileMembers(zip, pick) {
-  const names = (await listZip(zip)).filter((n) => !n.startsWith("__MACOSX/"));
-  const shps = names.filter((n) => n.toLowerCase().endsWith(".shp") && pick(n));
-  if (shps.length !== 1)
-    throw new Error(`${zip}: expected one .shp, found ${JSON.stringify(shps)}`);
-  const stem = (shps[0] ?? "").slice(0, -4);
-  /** @param {string} ext */
-  const find = (ext) => names.find((n) => n.toLowerCase() === `${stem}.${ext}`.toLowerCase());
-  /** @param {string} ext @returns {Promise<Uint8Array | null>} */
-  const read = async (ext) => {
-    const n = find(ext);
-    return n ? await readMember(zip, n) : null;
-  };
-  const shp = await read("shp");
-  const dbf = await read("dbf");
-  const prj = await read("prj");
-  if (!shp || !dbf || !prj) throw new Error(`${zip}: ${stem} lacks its .shp, .dbf or .prj`);
-  return { stem, shp, dbf, prj, cpg: await read("cpg") };
-}
 
 /**
  * @param {{ shp: Uint8Array, dbf: Uint8Array, prj: Uint8Array, cpg: Uint8Array | null }} m
@@ -213,7 +168,7 @@ export async function writeCtFixture({ root, log = console.log }) {
 
   // Canals: the whole file, byte for byte.
   {
-    const m = await shapefileMembers(sourceZip(root, manifest, "atack-canals"), () => true);
+    const m = await shapefileMembers(verifiedSource(root, manifest, "atack-canals"), () => true);
     const sf = open(m, "canals");
     write("canals.shp", m.shp);
     write("canals.dbf", m.dbf);
@@ -224,7 +179,7 @@ export async function writeCtFixture({ root, log = console.log }) {
 
   // Railroads: STATENAM = Connecticut.
   {
-    const m = await shapefileMembers(sourceZip(root, manifest, "atack-rail"), () => true);
+    const m = await shapefileMembers(verifiedSource(root, manifest, "atack-rail"), () => true);
     const sf = open(m, "rail");
     const n = writeClip(
       "rail",
@@ -237,7 +192,7 @@ export async function writeCtFixture({ root, log = console.log }) {
 
   // Steamboat rivers: bbox meets CT's Albers bbox.
   {
-    const m = await shapefileMembers(sourceZip(root, manifest, "atack-steamboat"), () => true);
+    const m = await shapefileMembers(verifiedSource(root, manifest, "atack-steamboat"), () => true);
     const sf = open(m, "steamboat");
     if (sf.crs.kind !== "albers") throw new Error("steamboat: expected an Albers .prj");
     const box = albersBox(albersParams(sf.crs), CT_BOX);
@@ -253,7 +208,7 @@ export async function writeCtFixture({ root, log = console.log }) {
 
   // Newberry: the CT state file's versions that cover Middletown.
   {
-    const m = await shapefileMembers(sourceZip(root, manifest, "newberry-ct"), (n) =>
+    const m = await shapefileMembers(verifiedSource(root, manifest, "newberry-ct"), (n) =>
       n.endsWith("/CT_Historical_Counties.shp"),
     );
     const sf = open(m, "newberry");
@@ -271,7 +226,7 @@ export async function writeCtFixture({ root, log = console.log }) {
   /** @type {Set<string>} */
   const ctIds = new Set();
   {
-    const zip = sourceZip(root, manifest, "gnis-hist");
+    const zip = verifiedSource(root, manifest, "gnis-hist");
     const txt = (await listZip(zip)).filter((n) => n.toLowerCase().endsWith(".txt"));
     if (txt.length !== 1)
       throw new Error(`gnis-hist: expected one .txt, found ${JSON.stringify(txt)}`);
@@ -291,7 +246,7 @@ export async function writeCtFixture({ root, log = console.log }) {
 
   // GNIS feature descriptions: the rows for those ids.
   {
-    const zip = sourceZip(root, manifest, "gnis-desc");
+    const zip = verifiedSource(root, manifest, "gnis-desc");
     const txt = (await listZip(zip)).filter((n) => n.toLowerCase().endsWith(".txt"));
     if (txt.length !== 1)
       throw new Error(`gnis-desc: expected one .txt, found ${JSON.stringify(txt)}`);
@@ -309,7 +264,7 @@ export async function writeCtFixture({ root, log = console.log }) {
 
   // NHPN v1995: the links with STFIPS = 9 (in NHPN_T01), joined on ID = LINKID.
   {
-    const zip = sourceZip(root, manifest, "nhpn-ds6");
+    const zip = verifiedSource(root, manifest, "nhpn-ds6");
     const m = await shapefileMembers(zip, (n) => n.endsWith("/NHPN_1996.shp"));
     const sf = open(m, "nhpn");
     const t01Name = (await listZip(zip)).find((n) => n.toUpperCase().endsWith("/NHPN_T01.DBF"));
@@ -344,7 +299,7 @@ export async function writeCtFixture({ root, log = console.log }) {
     /** @type {string[]} */
     let pa = [];
     for (const id of /** @type {const} */ (["nber-roads1", "nber-roads2", "nber-roads3"])) {
-      const all = lines(readFileSync(sourceZip(root, manifest, id)));
+      const all = lines(readFileSync(verifiedSource(root, manifest, id)));
       for (const l of all) if (l.split(",")[4] === "9") ct.push(l);
       const at = all.findIndex((l) => l.startsWith(PA_I76));
       if (at >= 0) pa = all.slice(at, at + 5);
@@ -357,7 +312,7 @@ export async function writeCtFixture({ root, log = console.log }) {
 
   // Routelog: the header plus the CT rows.
   {
-    const all = lines(readFileSync(sourceZip(root, manifest, "nber-routelog")));
+    const all = lines(readFileSync(verifiedSource(root, manifest, "nber-routelog")));
     const header = all[0] ?? "";
     if (!header.startsWith("statenm,")) throw new Error("routelog: no statenm header");
     const kept = all.slice(1).filter((l) => l.startsWith("CT,"));

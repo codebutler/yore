@@ -4,10 +4,12 @@
 // build-tiger-edition.mjs fetches the counties, runs tippecanoe and packs
 // the ISO around them):
 //
-// 1. `addCounty` (per county, any order): assemble (unknown CFCCs collected,
-//    not thrown), then append the county pass (buckets.ts): drawing NDJSON
-//    to a file of its own, routable chains to the bucket files.
-//    `endCounties` fails the build with every unknown CFCC.
+// 1. `addCounty` (per county, any order): assemble RT records (unknown
+//    CFCCs collected, not thrown), then `addAssembled`: append the county
+//    pass (buckets.ts): drawing NDJSON to a file of its own, routable chains
+//    to the bucket files. A shapefile year assembles its counties itself
+//    and calls `addAssembled`. `endCounties` fails the build with every
+//    unknown code.
 // 2. `buildRouting`: each bucket merged, layered and cut into tiles
 //    (`runBuckets`); tile blocks spooled to disk, graph chains' lines too
 //    with only their topology in memory, the merged chains' address entries
@@ -73,7 +75,7 @@ import {
   type BucketSource,
   type BucketStats,
 } from "./buckets.ts";
-import { assembleCounty, type CountyStats } from "./county.ts";
+import { assembleCounty, type AssembledCounty, type CountyStats } from "./county.ts";
 import { memProbe, memWorst, memWorstReport } from "./mem-debug.ts";
 import { countyDisplayName, geomLines, highwayRows, placesFile } from "./find.ts";
 import {
@@ -82,7 +84,9 @@ import {
   type GraphBuildStats,
   type GraphSource,
 } from "./graph-build.ts";
+import { STREET_DP_METERS } from "./quantize.ts";
 import type { RecordType, Vintage } from "./reader.ts";
+import { isShpYear, type ShpYear } from "./shp-years.ts";
 import {
   deflateRaw9,
   runStreetBuckets,
@@ -90,6 +94,15 @@ import {
   type StreetPassStats,
 } from "./street-pass.ts";
 import { StreetsWriter } from "./streets-writer.ts";
+
+/** A disc's edition year: a fixed-width record release or a TIGER/Line shapefile year. */
+export type EditionYear = Vintage | ShpYear;
+
+/** A 650 MiB CD: no disc's ISO may be larger (the shapefile years' gate). */
+export const CD_BYTES = 681_574_400;
+
+/** A chain code is an MTFCC (S1400) when it matches this; else a CFCC (A41). */
+const MTFCC_CODE = /^S\d{4}$/;
 
 export const gzip = (b: Uint8Array): Uint8Array => gzipSync(b, { level: 9 });
 const utf8 = new TextEncoder();
@@ -499,7 +512,9 @@ export interface StreetResult {
 }
 
 export class TigerDiscBuild {
-  readonly #year: Vintage;
+  readonly #year: EditionYear;
+  readonly #codes: "cfcc" | "mtfcc";
+  readonly #dpMeters: number;
   readonly #work: string;
   readonly #keepStages: boolean;
   /** Per-stage times (`StageClock`); the caller adds its own stages to it. */
@@ -534,11 +549,26 @@ export class TigerDiscBuild {
    * run, the spools and address files once read, and each county's drawing
    * files once joined: a national build's stages would otherwise sit on
    * disk together (about 42 GB for 2006).
+   *
+   * `codes`: the code system every chain carries, CFCC (the record years,
+   * the default) or MTFCC (the shapefile years); `addAssembled` refuses a
+   * chain of the other. `dpMeters`: the street pass's Douglas–Peucker
+   * tolerance (default `STREET_DP_METERS`), the lever that keeps a large
+   * year on a CD.
    */
   constructor(
-    o: { year: Vintage; work: string; keepStages?: boolean; drawing?: boolean } & BucketOptions,
+    o: {
+      year: EditionYear;
+      work: string;
+      keepStages?: boolean;
+      drawing?: boolean;
+      codes?: "cfcc" | "mtfcc";
+      dpMeters?: number;
+    } & BucketOptions,
   ) {
     this.#year = o.year;
+    this.#codes = o.codes ?? "cfcc";
+    this.#dpMeters = o.dpMeters ?? STREET_DP_METERS;
     this.#work = o.work;
     this.#keepStages = o.keepStages ?? false;
     this.#drawing = o.drawing ?? true;
@@ -555,17 +585,51 @@ export class TigerDiscBuild {
     return this.#bbox;
   }
 
+  /** The code system the build's chains carry (meta's `tiger.codes` when "mtfcc"). */
+  get codes(): "cfcc" | "mtfcc" {
+    return this.#codes;
+  }
+
+  /** The street pass's Douglas–Peucker tolerance, meters. */
+  get dpMeters(): number {
+    return this.#dpMeters;
+  }
+
   /** Counties added, as 5-digit FIPS. */
   get counties(): string[] {
     return [...this.#countyFips].sort();
   }
 
+  /** A record-year county from its RT files: `assembleCounty`, then `addAssembled`. */
   addCounty(state: string, county: string, files: Partial<Record<RecordType, string>>): void {
+    const year = this.#year;
+    if (isShpYear(year))
+      throw new Error(
+        `addCounty reads record files; TIGER/Line ${String(year)} is a shapefile year (use addAssembled)`,
+      );
     const fips = state + county;
     if (this.#countyFips.includes(fips)) throw new Error(`county ${fips} added twice`);
     const a = this.clock.time("county assembly (parse + assemble + datum)", () =>
-      assembleCounty(files, this.#year, state, county, { unknownCfcc: this.#unknown }),
+      assembleCounty(files, year, state, county, { unknownCfcc: this.#unknown }),
     );
+    this.addAssembled(state, county, a);
+  }
+
+  /**
+   * One assembled county (any order): its county pass appended to the
+   * drawing and bucket files, and its places, counties, ZIPs, landmarks and
+   * stats collected. Throws on a county added twice or a chain whose code is
+   * not of the build's `codes`.
+   */
+  addAssembled(state: string, county: string, a: AssembledCounty): void {
+    const fips = state + county;
+    if (this.#countyFips.includes(fips)) throw new Error(`county ${fips} added twice`);
+    const mtfcc = this.#codes === "mtfcc";
+    for (const c of a.chains)
+      if (MTFCC_CODE.test(c.cfcc) !== mtfcc)
+        throw new Error(
+          `county ${fips}: TLID ${String(c.tlid)} has code ${c.cfcc}, not a${mtfcc ? "n MTFCC" : " CFCC"} (the build's codes)`,
+        );
     const p = this.clock.time("county pass (drawing + bucket filing)", () =>
       countyPass(a, state, county, this.#o),
     );
@@ -835,7 +899,7 @@ export class TigerDiscBuild {
     const pass = this.clock.time("street passes (merge + layer + home tiles)", () =>
       runStreetBuckets(
         fileBuckets(join(this.#work, "buckets")),
-        { ...this.#o, classes },
+        { ...this.#o, classes, dpMeters: this.#dpMeters },
         {
           tile: (index, tx, ty, block, chains, reachE, reachN) => {
             writer.tile(index, tx, ty, block, chains, reachE, reachN);
@@ -1031,12 +1095,20 @@ export class TigerDiscBuild {
 /** meta.json of a TIGER disc with routing data, in either format. */
 export function discMeta(
   o: {
-    year: Vintage;
+    year: EditionYear;
     volumeLabel: string;
     bbox: [number, number, number, number];
     builtFrom: string;
     states: string[];
-  } & ({ format: "pmtiles"; tileDeg: number } | { format: "street"; classes: StreetClass[] }),
+  } & (
+    | { format: "pmtiles"; tileDeg: number }
+    | {
+        format: "street";
+        classes: StreetClass[];
+        /** Written as `tiger.codes` only when given (an MTFCC disc); absent means CFCC. */
+        codes?: "mtfcc";
+      }
+  ),
 ): Record<string, unknown> {
   if (o.format === "pmtiles")
     return {
@@ -1081,6 +1153,7 @@ export function discMeta(
       address: DISC_PATHS.address,
       states: [...o.states].sort(),
       classes: o.classes,
+      ...(o.codes === undefined ? {} : { codes: o.codes }),
     },
   };
 }

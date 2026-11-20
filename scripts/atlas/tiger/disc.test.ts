@@ -1,6 +1,7 @@
 import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -27,6 +28,7 @@ import {
   collectGarbage,
   collectGarbageIfGrown,
   DISC_PATHS,
+  CD_BYTES,
   discMeta,
   forEachLine,
   gzip,
@@ -37,6 +39,7 @@ import { ctFiles } from "./fixture.ts";
 import { sortLandmarks } from "./find.ts";
 import { buildGraph } from "./graph-build.ts";
 import { memoryStreetDisc } from "./street-fixture.ts";
+import { STREET_DP_METERS } from "./quantize.ts";
 import { deflateRaw9 } from "./street-pass.ts";
 
 const OPTS = { bucketDeg: 0.1, tileDeg: 0.05 };
@@ -440,6 +443,16 @@ describe("discMeta → tigerMeta", () => {
     });
   });
 
+  test("tiger.codes is written only when given", () => {
+    const tigerOf = (m: Record<string, unknown>) => m.tiger as Record<string, unknown>;
+    const classes: StreetClass[] = [["S1400", "A4"]];
+    expect(tigerOf(discMeta({ ...base, format: "street", classes, codes: "mtfcc" })).codes).toBe(
+      "mtfcc",
+    );
+    expect("codes" in tigerOf(discMeta({ ...base, format: "street", classes }))).toBe(false);
+    expect(CD_BYTES).toBe(681_574_400);
+  });
+
   test("a pmtiles disc's meta reads back as a pmtiles TigerMeta", () => {
     expect(roundTrip(discMeta({ ...base, format: "pmtiles", tileDeg: TILE_DEG }))).toEqual({
       format: "pmtiles",
@@ -452,5 +465,27 @@ describe("discMeta → tigerMeta", () => {
       address: DISC_PATHS.address,
       states: ["09", "44"],
     });
+  });
+});
+
+describe("the DP lever", () => {
+  const points = (lines: Map<number, [number, number][]>): number => {
+    let n = 0;
+    for (const p of lines.values()) n += p.length;
+    return n;
+  };
+
+  test("the default DP keeps the street store's bytes; 8 m keeps fewer points", () => {
+    const def = memoryStreetDisc(2006);
+    // memoryStreetDisc(2006).streets before dpMeters existed (Task 4's base).
+    expect(createHash("sha256").update(def.streets).digest("hex")).toBe(
+      "19b9a386d6c7897220224c3913bbb89fe32f4bc709f748be59b42f426975b8f9",
+    );
+    expect(points(def.lines)).toBe(6512);
+    const same = memoryStreetDisc(2006, undefined, STREET_DP_METERS);
+    expect(Buffer.from(same.streets).equals(Buffer.from(def.streets))).toBe(true);
+    const coarse = memoryStreetDisc(2006, undefined, 8);
+    expect(points(coarse.lines)).toBeLessThan(points(def.lines));
+    expect(coarse.streets.length).toBeLessThan(def.streets.length);
   });
 });

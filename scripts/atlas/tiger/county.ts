@@ -35,6 +35,7 @@
 
 import { atIndex, must } from "../../../apps/atlas/must.ts";
 import {
+  codeClass,
   effectiveClass,
   UnknownCfccError,
   type TigerClass,
@@ -204,6 +205,9 @@ function required(
   }
   return text;
 }
+
+/** One county assembled: what `TigerDiscBuild.addAssembled` takes, from RT records or shapefiles. */
+export type AssembledCounty = ReturnType<typeof assembleCounty>;
 
 export interface AssembleOptions {
   /**
@@ -466,18 +470,40 @@ function isCode(code: string): boolean {
   return code !== "" && !/^0+$/.test(code);
 }
 
-function placeLocalities(
+/**
+ * A chain's per-side geography: the state, county, place and county
+ * subdivision codes on its left and right. RT years read it from RT1; a
+ * shapefile year from the faces on each side of an edge.
+ */
+export interface SideGeo {
+  stateL: string;
+  stateR: string;
+  countyL: string;
+  countyR: string;
+  placeL: string;
+  placeR: string;
+  cousubL: string;
+  cousubR: string;
+}
+
+/**
+ * The county's places and county subdivisions with their road chains, each
+ * at the point `localityPoint` picks. `geo` gives every chain's sides by
+ * TLID; a chain counts toward an entity only when both sides are in it, in
+ * this county.
+ */
+export function placeLocalities(
   chains: TigerChain[],
-  byTlid: Map<number, RT1>,
-  places: Map<string, string>,
-  cousubs: Map<string, string>,
+  geo: ReadonlyMap<number, SideGeo>,
+  places: ReadonlyMap<string, string>,
+  cousubs: ReadonlyMap<string, string>,
   state: string,
   county: string,
   stats: CountyStats,
 ): Locality[] {
   const inside = new Map<string, TigerChain[]>();
   for (const c of chains) {
-    const r = must(byTlid.get(c.tlid), "byTlid.get(c.tlid)");
+    const r = must(geo.get(c.tlid), "geo.get(c.tlid)");
     // A side outside this county (a boundary chain) carries its neighbour's
     // codes, which this county's name records need not hold.
     const ours = [
@@ -601,7 +627,8 @@ export function reversed(c: TigerChain): TigerChain {
  * Two copies' CFCCs name one class: equal, or one provisional (P) and one
  * confirmed (A) code with the same numeric part — the CFCC list classes a P
  * code "as if an 'A' were preceding it". (NY 2006 TLID 120785321, County
- * Line Rd, is P41 in Cattaraugus and A41 in Chautauqua.)
+ * Line Rd, is P41 in Cattaraugus and A41 in Chautauqua.) MTFCCs have no
+ * provisional form: two name one class only when equal.
  */
 export function sameClassCode(a: string, b: string): boolean {
   if (a === b) return true;
@@ -616,7 +643,8 @@ export function sameClassCode(a: string, b: string): boolean {
  * (A00, category unknown). Different letters (and P against A) and the same
  * class digit with different sub-codes (A40 vs A41) are not resolved.
  * (2002 DE/MD counties 10005/24019 file 19 chains A21 that the other files
- * A41; 2003 OH 39011/39149 file TLID 36425459 A41 and A00.)
+ * A41; 2003 OH 39011/39149 file TLID 36425459 A41 and A00.) Always null for
+ * MTFCCs (S1400): a disagreement between them is not resolved.
  */
 export function majorClassCode(a: string, b: string): string | null {
   const re = /^([A-Z])(\d)\d$/;
@@ -742,10 +770,7 @@ export function mergeDuplicate(a: TigerChain, bIn: TigerChain, ctx?: MergeContex
   return {
     tlid: a.tlid,
     cfcc,
-    cls: effectiveClass(
-      cfcc,
-      chainRoute(primary, alts, { sc: a.stateL === "45" && a.stateR === "45" }),
-    ),
+    cls: codeClass(cfcc, chainRoute(primary, alts, { sc: a.stateL === "45" && a.stateR === "45" })),
     primary,
     alts,
     pts: a.pts,

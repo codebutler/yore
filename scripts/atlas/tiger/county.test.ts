@@ -5,10 +5,13 @@ import {
   assembleCounty,
   mergeDuplicate,
   majorClassCode,
+  placeLocalities,
   RELEASE_RULES,
   rulesFor,
   sameClassCode,
   stripLsad,
+  type CountyStats,
+  type SideGeo,
   type TigerChain,
 } from "./county.ts";
 import { addressEntries, countyPass } from "./buckets.ts";
@@ -869,3 +872,81 @@ function onPolyline(pts: [number, number][], lon: number, lat: number): boolean 
 // real Connecticut routes. The unrouted rest carry no route name (1992's bare
 // "Route 80" is ruled kind-unknown).
 const A0X_ROUTED = 430;
+
+describe("shared seams for the shapefile years", () => {
+  const road = (tlid: number, cfcc: string, x: number): TigerChain => ({
+    tlid,
+    cfcc,
+    cls: "A4",
+    primary: null,
+    alts: [],
+    pts: [
+      [-72_500_000 + x, 41_450_000],
+      [-72_499_000 + x, 41_450_000],
+    ],
+    stateL: "09",
+    stateR: "09",
+    ranges: [],
+    skippedRanges: 0,
+  });
+  const stats = (): CountyStats => ({
+    chains: 0,
+    roads: 0,
+    routable: 0,
+    byCfcc: {},
+    a0xRouted: 0,
+    unparsedRouteLike: {},
+    skippedRanges: 0,
+    excludedSides: 0,
+    unnamedCodes: {},
+    nameConflicts: {},
+    undocumentedFlags: {},
+    quirks: {},
+  });
+  const side = (placeL: string, placeR: string): SideGeo => ({
+    stateL: "09",
+    stateR: "09",
+    countyL: "007",
+    countyR: "007",
+    placeL,
+    placeR,
+    cousubL: "",
+    cousubR: "",
+  });
+
+  test("placeLocalities takes its side geography as a value", () => {
+    const chains = [road(1, "S1400", 0), road(2, "S1400", 2_000), road(3, "S1400", 4_000)];
+    const geo = new Map<number, SideGeo>([
+      [1, side("47500", "47500")],
+      [2, side("47500", "47500")],
+      [3, side("47500", "")],
+    ]);
+    const out = placeLocalities(
+      chains,
+      geo,
+      new Map([["47500", "Middletown"]]),
+      new Map(),
+      "09",
+      "007",
+      stats(),
+    );
+    expect(out.length).toBe(1);
+    expect(requiredFixtureValue(out[0])).toMatchObject({
+      kind: "place",
+      code: "47500",
+      name: "Middletown",
+      roads: 2,
+    });
+  });
+
+  test("mergeDuplicate classes MTFCC copies with codeClass, and MTFCC disagreements throw", () => {
+    const a = road(7, "S1400", 0);
+    expect(mergeDuplicate(a, structuredClone(a)).cls).toBe("A4");
+    expect(() => mergeDuplicate(a, { ...structuredClone(a), cfcc: "S1200" })).toThrow(
+      /duplicate copies differ in cfcc/,
+    );
+    expect(sameClassCode("S1400", "S1400")).toBe(true);
+    expect(sameClassCode("S1400", "S1200")).toBe(false);
+    expect(majorClassCode("S1400", "S1200")).toBeNull();
+  });
+});

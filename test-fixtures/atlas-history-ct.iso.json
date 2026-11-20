@@ -1,8 +1,8 @@
 {
   "bytes": 589824,
-  "sha256": "7d66c91f2a7bd9c89fd572b4c3540f9711f067012088b31d7d6516833a5dac88",
+  "sha256": "0040e5511e3d341a203cbe35b26998a84660ec7b2258eaeebca546f2ea5dab32",
   "parts": {
-    "history.bin": 95068,
+    "history.bin": 91891,
     "places": 9033
   },
   "counts": {
@@ -17,8 +17,8 @@
     "placesNoCoords": 863
   },
   "onDisc": {
-    "rail": 376,
-    "canal": 154,
+    "rail": 231,
+    "canal": 139,
     "steamboat": 5,
     "county": 35,
     "interstate": 180

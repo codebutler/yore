@@ -89,7 +89,11 @@ describe("the CT history disc", () => {
         problem: "until 1847 is not after from 1847 (it never draws)",
       },
     ]);
-    expect(report.onDisc.canal).toBe(154);
+    // The other 154 canal pieces, and the 376 railroad pieces, are joined
+    // where two of them meet end to end with the same years (history/chain.ts).
+    expect(report.onDisc.canal).toBe(139);
+    expect(report.counts.rail).toBe(376);
+    expect(report.onDisc.rail).toBe(231);
   });
 
   test("I-291 and I-691 are listed unplaced, by the mileage check", () => {

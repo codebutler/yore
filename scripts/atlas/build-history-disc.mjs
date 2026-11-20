@@ -57,6 +57,7 @@ import { collectGarbage } from "./tiger/disc.ts";
 import { encodingFromCpg, readDbf } from "./shp/dbf.ts";
 import { readShapefile } from "./shp/shapefile.ts";
 import { canalFeatures, railroadFeatures, steamboatFeatures } from "./history/atack.ts";
+import { chainLines } from "./history/chain.ts";
 import { formerPlaces } from "./history/gnis.ts";
 import { matchInterstates } from "./history/interstates.ts";
 import { countyFeatures } from "./history/newberry.ts";
@@ -253,7 +254,7 @@ function assemble(raw, log) {
     const m = process.memoryUsage();
     log(`${what} (rss ${mb(m.rss)} MB, heap ${mb(m.heapUsed)} MB)`);
   };
-  /** Features each reader gave, and those of them encoded (the rest are in `refused`). */
+  /** Features each reader gave, and the lines encoded (refused ones left out, Atack's joined). */
   /** @type {Record<HistoryLayer, number>} */
   const read = { rail: 0, canal: 0, steamboat: 0, county: 0, interstate: 0 };
   /** @type {Record<HistoryLayer, number>} */
@@ -284,8 +285,14 @@ function assemble(raw, log) {
   /** @param {[number, number] | null} r @param {number} y @returns {[number, number]} */
   const widen = (r, y) => (r ? [Math.min(r[0], y), Math.max(r[1], y)] : [y, y]);
 
-  /** @param {Iterable<HistoryFeature>} src @returns {Generator<HistoryFeature>} */
-  function* checked(src) {
+  /**
+   * The features the encoder can hold, each source feature counted in
+   * `read` and each it would refuse listed in `refused` (before any joining,
+   * so both count the sources' own lines).
+   * @param {Iterable<HistoryFeature>} src
+   * @returns {Generator<HistoryFeature>}
+   */
+  function* valid(src) {
     for (const f of src) {
       read[f.layer]++;
       const problem = historyFeatureProblem(f);
@@ -301,6 +308,13 @@ function assemble(raw, log) {
         });
         continue;
       }
+      yield f;
+    }
+  }
+
+  /** `src` as encoded: counted in `features`, its years widening the meta's. @param {Iterable<HistoryFeature>} src */
+  function* encoded(src) {
+    for (const f of src) {
       features[f.layer]++;
       if (f.layer === "rail" && f.from !== null) years.rail = widen(years.rail, f.from);
       if (f.layer === "interstate" && f.from !== null && f.from !== NEVER)
@@ -323,26 +337,28 @@ function assemble(raw, log) {
   const pr = parsePr511(raw.pr511);
   const ix = matchInterstates(nhpnLinks(nhpn, t01), pr.segments, parseRouteLog(raw.routelog));
 
-  // Then one layer at a time: parse, stream, let go.
+  // Then one layer at a time: parse, stream, let go. Atack's pieces that
+  // meet end to end with the same years are joined (history/chain.ts): the
+  // national railroads are 84,609 pieces, and the map draws each one.
   function* all() {
     stage("rail");
     let s = open(raw.rail, 3, "rail");
     raw.rail = null;
-    yield* checked(railroadFeatures(s, railStats));
+    yield* encoded(chainLines([...valid(railroadFeatures(s, railStats))]));
     stage("canal");
     s = open(raw.canal, 3, "canal");
     raw.canal = null;
-    yield* checked(canalFeatures(s, canalStats));
+    yield* encoded(chainLines([...valid(canalFeatures(s, canalStats))]));
     stage("steamboat");
     s = open(raw.steamboat, 3, "steamboat");
     raw.steamboat = null;
-    yield* checked(steamboatFeatures(s, steamboatStats));
+    yield* encoded(chainLines([...valid(steamboatFeatures(s, steamboatStats))]));
     stage("county");
     s = open(raw.county, 5, "county");
     raw.county = null;
-    yield* checked(countyFeatures(s, countyStats));
+    yield* encoded(valid(countyFeatures(s, countyStats)));
     stage("interstate");
-    yield* checked(ix.features);
+    yield* encoded(valid(ix.features));
   }
 
   const bin = encodeHistory(all(), deflate);
@@ -414,7 +430,9 @@ function assemble(raw, log) {
     sha256: sha256(iso),
     parts: { [HISTORY_FILE]: bin.length, places: places.length },
     // rail, canal and steamboat count the lines their readers gave (one per
-    // part); `onDisc` counts those encoded, the rest being in `refused`.
+    // part); `onDisc` counts the lines encoded: the rest are in `refused`,
+    // and Atack's pieces that meet end to end with the same years are
+    // joined into one line (history/chain.ts).
     // interstatePlaced and interstateUnplaced count PR-511 segments.
     counts: {
       rail: read.rail,

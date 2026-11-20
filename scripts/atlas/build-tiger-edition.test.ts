@@ -164,3 +164,18 @@ test("a build whose boundary copies disagree fails in the routing stage with exi
     b.cleanup();
   }
 }, 60_000);
+
+test("a shapefile year builds the street format only", () => {
+  const r = Bun.spawnSync([
+    process.execPath,
+    join(import.meta.dir, "build-tiger-edition.mjs"),
+    "--year",
+    "2010",
+    "--states",
+    "09",
+    "--format",
+    "pmtiles",
+  ]);
+  expect(r.stderr.toString()).toContain("shapefile years build the street format only");
+  expect(r.exitCode).toBe(2);
+});

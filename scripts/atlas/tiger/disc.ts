@@ -101,6 +101,22 @@ export type EditionYear = Vintage | ShpYear;
 /** A 650 MiB CD: no disc's ISO may be larger (the shapefile years' gate). */
 export const CD_BYTES = 681_574_400;
 
+/**
+ * Whether an ISO of `bytes` may stand: at most CD_BYTES, or any size with
+ * `--allow-oversize` (measurement only; such a disc is never published).
+ * `line` is what to print after the ISO's name when it is over, else null.
+ */
+export function cdVerdict(
+  bytes: number,
+  allowOversize: boolean,
+): { ok: boolean; line: string | null } {
+  if (bytes <= CD_BYTES) return { ok: true, line: null };
+  return {
+    ok: allowOversize,
+    line: `is ${String(bytes)} bytes, over the 650 MiB CD (${CD_BYTES.toLocaleString("en-US")})`,
+  };
+}
+
 /** A chain code is an MTFCC (S1400) when it matches this; else a CFCC (A41). */
 const MTFCC_CODE = /^S\d{4}$/;
 

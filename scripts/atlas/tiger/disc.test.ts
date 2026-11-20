@@ -28,6 +28,7 @@ import {
   collectGarbageIfGrown,
   DISC_PATHS,
   CD_BYTES,
+  cdVerdict,
   discMeta,
   forEachLine,
   gzip,
@@ -450,6 +451,14 @@ describe("discMeta → tigerMeta", () => {
     );
     expect("codes" in tigerOf(discMeta({ ...base, format: "street", classes }))).toBe(false);
     expect(CD_BYTES).toBe(681_574_400);
+  });
+
+  test("a disc over the 650 MiB CD fails unless --allow-oversize measures it", () => {
+    expect(cdVerdict(681_574_400, false)).toEqual({ ok: true, line: null });
+    const over = cdVerdict(681_574_401, false);
+    expect(over.ok).toBe(false);
+    expect(over.line).toBe("is 681574401 bytes, over the 650 MiB CD (681,574,400)");
+    expect(cdVerdict(681_574_401, true).ok).toBe(true);
   });
 
   test("a pmtiles disc's meta reads back as a pmtiles TigerMeta", () => {

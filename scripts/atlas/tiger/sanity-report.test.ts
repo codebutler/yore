@@ -8,7 +8,24 @@ const rec = (year: number, a: number, graph: number, addr: Record<string, number
 });
 
 test("road chains are the A and P codes only", () => {
-  expect(roadChains({ A11: 3, A41: 4, P41: 2, B11: 100, F10: 7 })).toBe(9);
+  expect(roadChains({ A11: 3, A41: 4, P41: 2, B11: 100, F10: 7 }, "cfcc")).toBe(9);
+});
+
+test("on an MTFCC disc road chains are the S1 codes", () => {
+  expect(roadChains({ S1400: 3, S1100: 2, S2000: 9, R1011: 5 }, "mtfcc")).toBe(5);
+});
+
+test("a shapefile year reads byMtfcc and is compared with the record year before it", () => {
+  const rows = sanityRows([
+    { year: 2006, parts: { graph: 1000 }, counts: { byCfcc: { A41: 100 }, addressEntries: {} } },
+    {
+      year: 2010,
+      parts: { graph: 1000 },
+      counts: { byMtfcc: { S1400: 125, R1011: 5 }, addressEntries: {} },
+    },
+  ]);
+  expect(rows.map((r) => r.roadChains)).toEqual([100, 125]);
+  expect(rows[1]?.checks).toEqual(["road chains 100 → 125 (+25.0%)"]);
 });
 
 test("each row is compared with the year before it; past 20% is a CHECK", () => {

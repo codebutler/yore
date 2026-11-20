@@ -35,17 +35,17 @@
 | Id | URL | Bytes |
 |---|---|---|
 | `atack-rail` | `https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133/2024/09/RR1826-1911Modified103123.zip` | 16,333,253 |
-| `atack-canals` | `…/sites/133/2017/03/19thC_Canals_March2017.zip` | 955,228 |
-| `atack-steamboat` | `…/sites/133/2016/02/SteamboatNavigatedRiverContigUSAprojection.zip` | 4,801,640 |
+| `atack-canals` | `https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133/2017/03/19thC_Canals_March2017.zip` | 955,228 |
+| `atack-steamboat` | `https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133/2016/02/SteamboatNavigatedRiverContigUSAprojection.zip` | 4,801,640 |
 | `newberry-us` | `https://digital.newberry.org/ahcb/downloads/gis/US_AtlasHCB_Counties_Gen001.zip` | 53,391,588 |
 | `newberry-ct` (fixture only) | `https://digital.newberry.org/ahcb/downloads/gis/CT_AtlasHCB.zip` | 2,148,825 |
 | `gnis-hist` | `https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/Archive/TopicalGazetteers/HIST_FEATURES.zip` | 5,106,950 |
 | `gnis-desc` | `https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/Topical/FeatureDescriptionHistory_National_Text.zip` | 5,351,073 (current; changes, so the sha256 is recorded per fetch and never pinned) |
 | `nhpn-ds6` | `https://ntlrepository.blob.core.windows.net/lib/80000/80000/80085/NTAD_NHPN1.zip` (= ROSA P `dot_54952_DS6.zip`) | 436,825,971. Only the member `NTAD1996_SHP_Final_NHPN_1995.zip` is read: local header at offset 64,985,659, 30,661,363 bytes deflated, 30,916,351 bytes inflated. It is fetched with an HTTP range (206 checked). |
 | `nber-roads{1,2,3}` | `https://data.nber.org/transportation/HighwayData/data/roads{1,2,3}_final.csv` | 456,965 / 456,929 / 31,603 |
-| `nber-routelog` | `…/HighwayData/data/routelog.csv` | 13,233 |
+| `nber-routelog` | `https://data.nber.org/transportation/HighwayData/data/routelog.csv` | 13,233 |
 
-**NBER is bot-gated.** A User-Agent containing `compatible; generic-fetch` gets HTTP 403 "Prevent Bots" on either path. curl's default User-Agent gets 200 on the `/transportation/HighwayData/` path; the old `/data/transportation/` path 301s to it. Fetch the four CSVs once, sequentially, with curl's default User-Agent. Any HTML body fails the fetch.
+**NBER is bot-gated (marked for the owner).** Its page says bots are disallowed. A User-Agent containing `compatible; generic-fetch` gets HTTP 403 "Prevent Bots". curl's default User-Agent, and the mirror's existing `USER_AGENT` (`scripts/atlas/tiger/uchicago.ts`, which `curlTo` sends), both get 200 on the `/transportation/HighwayData/` path; the old `/data/transportation/` path 301s to it. Fetch the four CSVs once, sequentially, through `curlTo`. Any HTML body fails the fetch. If the owner rules NBER out, cut Tasks 5–6 and the Interstates layer; nothing else depends on them.
 
 ### Dropped or not used
 
@@ -69,8 +69,10 @@
    - The `.shp` table holds only `ID`. `SIGN1..3`, `STFIPS`, `MILES` and the rest are in `NHPN_T01.DBF`, joined on `ID = LINKID` (all 107,448 ids match).
    - The `.prj` is `GEOGCS["GCS_WGS_1984"…]`, accepted as NAD83 (spec Datum).
    - `ACONTROL` exists. The NHPN routing measurement belongs to phase 4, not here.
-8. **PR-511 follows `form500-cons.do` exactly.**
-   - **Years** are two digits: `year = 1900 + date mod 100`.
+8. **PR-511 follows `form500-cons.do` §§2–4 and its `d_open` block, and nothing else.** §5 (filling gaps) and the per-mile breakup are not done: a gap is simply not drawn.
+   - **Years** are two digits: `year = 1900 + date mod 100`, accepted for `36 ≤ yy ≤ 93`. The do-file's own range check stops at 92, but 1993 dates occur. Three date fields (yy 17, 17 and 27, in 3 rows) fall outside; each is treated as blank and listed in the report as `badDates`.
+   - **Milepost fixes (§3).** A 3-digit route is rebased so its first `mpost` is 0. The do-file's per-route table of `mpost` shifts is copied verbatim as `MPOST_FIXES` (29 `replace` lines, `statefips`/`intst`/condition/shift), with a comment citing `form500-cons.do` §3. This is the source's own cleaning, not ours, and no CT row is touched by it.
+   - **Repeated segments (§4).** These are dropped by the do-file's rule. Within a route, when a segment does not meet its successor within 1 mile (`check0`), and the successor starts before `mpost + length − 0.50 mi`, the following segment nearer to `mpost + length` wins and the others are flagged; up to five in a row. Dropped rows are counted as `repeated`.
    - **Opening year** is computed as follows:
      1. `open = min(3→1, 2→1, 3→2)`;
      2. else `max(4→3, 5→43, 5→41)`;
@@ -255,11 +257,11 @@
 - Produces:
   ```ts
   export type HistorySourceId = "atack-rail" | "atack-canals" | "atack-steamboat" | "newberry-us" | "newberry-ct" | "gnis-hist" | "gnis-desc" | "nhpn-ds6" | "nber-roads1" | "nber-roads2" | "nber-roads3" | "nber-routelog";
-  export interface HistorySource { id: HistorySourceId; url: string; bytes: number | null; member?: { name: string; offset: number; compressed: number; inflated: number }; userAgent: "curl-default" | "generic" }
-  export const HISTORY_SOURCES: readonly HistorySource[];
+  export interface HistorySourceSpec { id: HistorySourceId; url: string; bytes: number | null; member?: { name: string; offset: number; compressed: number; inflated: number } }
+  export const HISTORY_SOURCES: readonly HistorySourceSpec[];
   export interface HistoryManifestEntry { id: HistorySourceId; path: string; url: string; bytes: number; sha256: string; fetched: string }
   /** The inflated member bytes from a ranged read that starts at its local header. */
-  export function extractMember(ranged: Uint8Array, member: NonNullable<HistorySource["member"]>, what: string): Uint8Array;
+  export function extractMember(ranged: Uint8Array, member: NonNullable<HistorySourceSpec["member"]>, what: string): Uint8Array;
   /** Throws when a body that should be a ZIP or CSV is HTML. */
   export function refuseHtml(head: Uint8Array, what: string): void;
   ```
@@ -267,14 +269,15 @@
 
 - [ ] **Step 1: Write failing tests** (`sources.test.ts`).
   - `HISTORY_SOURCES` has the 12 ids, the URLs and the bytes of the Sources table above, with `gnis-desc` at `bytes: null`.
-  - Every `nber-*` row has `userAgent: "curl-default"`, and every URL is `https:`.
+  - Every URL is `https:`, and every `nber-*` URL starts `https://data.nber.org/transportation/HighwayData/`.
   - `extractMember` on a synthetic local header plus a deflated payload returns the payload. Wrong magic throws `/not a local file header/`, and a name mismatch throws `/expected NTAD1996_SHP_Final_NHPN_1995\.zip/`.
   - `refuseHtml` throws on `<H2> Prevent Bots`, on `<!DOCTYPE`, and on a body that starts with whitespace and then `<html`. It passes `PK\x03\x04` and `statenm,`.
 - [ ] **Step 2: Run** `bun test scripts/atlas/history/sources.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement `sources.ts`.**
 - [ ] **Step 4: Run** the test again. Expected: PASS.
 - [ ] **Step 5: Implement `fetch.mjs`.**
-  - It is sequential: one source at a time, through `curlTo` from `scripts/atlas/tiger/archive.mjs`. `nhpn-ds6` uses `curl -r <offset>-<offset+compressed+4096>`.
+  - It is sequential: one source at a time, through `curlTo` from `scripts/atlas/tiger/archive.mjs` (no curl retries of its own; on a non-200 or HTML body it stops with the source named, never retrying NBER). `nhpn-ds6` uses `run("download", "curl", ["-sSL", "-A", USER_AGENT, "-r", "<offset>-<offset+compressed+4096>", …])`.
+  - After fetching, it opens `newberry-us`'s `.shp`/`.dbf`/`.prj` with `readShapefile` (`accept: [5]`), asserts the fields `NAME`, `FIPS`, `START_DATE`, `END_DATE` and a geographic NAD83 CRS, and stops on any surprise. That way a mismatch fails here and not in Task 12.
   - It checks the bytes against the table where `bytes` is set, sniffs every body with `refuseHtml`, writes the sha256 into the manifest, and skips a file that is present and matches its manifest sha256.
   - It saves Newberry's `downloads/` page HTML as `newberry-us/download-page-<date>.html` for provenance.
   - Run it once: `bun scripts/atlas/history/fetch.mjs --mirror ~/Library/Caches/pc/tiger-sources`. Expected: 12 manifest entries.
@@ -361,7 +364,9 @@
 - Produces:
   ```ts
   export interface Pr511Segment { state: number; route: string; startHundredths: number; lengthHundredths: number; open: number | null; building: number | null; row: string }
-  export interface Pr511Result { segments: Pr511Segment[]; malformed: { file: string; line: number; fields: number }[]; unparsedRoute: Pr511Segment[] }
+  export interface Pr511Result { segments: Pr511Segment[]; malformed: { file: string; line: number; fields: number }[]; unparsedRoute: Pr511Segment[]; badDates: { row: string; field: number; value: string }[]; repeated: number }
+  export interface MpostFix { state: number; route: string; when: { above?: number; atLeast?: number; stgp?: string } | null; shift: number }
+  export const MPOST_FIXES: readonly MpostFix[];
   export function parsePr511(files: readonly { name: string; text: string }[]): Pr511Result;
   export function routeCode(rte: string): string | null; // "950"→"95", "035E"→"35E", "03SW"→null
   export const STGP_FIXES: Readonly<Record<string, string>>;
@@ -376,7 +381,7 @@
     - `malformed` lists 2 rows: one in roads2 with 1 field, one in roads3 with 14 fields;
     - 226 + 51 blank lines are skipped silently.
   - On the fixture:
-    - CT has 194 segments.
+    - CT has 194 segments, and `repeated` is 0 on the CT fixture (if it is not, the 194 in Task 6 becomes 194 − repeated).
     - The CT I-95 segment at `startHundredths: 0` has `open: 1958` (from `date2 = 1058`).
     - The CT I-95 segment at 78 has `open: 1958` (from `d_6 = 858`).
     - PA I-76 at 10970 has `open: 1940` (`d_6 = 1040`; "Pennsylvania Turnpike, Irwin–Carlisle, opened October 1, 1940" — Pennsylvania Turnpike Commission history).
@@ -385,6 +390,9 @@
   - `STGP_FIXES` equals the six-entry table in ruling 8.
   - `parseRouteLog`: CT I-95 has 111.57 miles, and CT has 8 routes.
   - Sum check: the CT I-95 segment lengths add up to 11,157 hundredths.
+  - On the full files: `badDates` has 3 entries, and `MPOST_FIXES` has 29 entries, the first `{ state: 27, route: "35E", when: null, shift: -8827 }`.
+  - **Rebase:** a synthetic 3-digit route whose segments start at 500 and 600 is rebased to 0 and 100. CT I-395's first segment stays at 0.
+  - **Repeated:** synthetic segments `[0, +1000]`, `[0, +1000]` (a later improvement) and `[1000, +500]` drop the second one, with `repeated` = 1.
 - [ ] **Step 2: Run** `bun test scripts/atlas/history/pr511.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** with a quote-aware CSV split. `open` and `building` follow ruling 8 literally.
 - [ ] **Step 4: Run** the tests. Expected: PASS.
@@ -424,7 +432,7 @@
     - placed routes include I-84, I-91, I-95 and I-395;
     - I-291 and I-691 are unplaced with `"mileage"`;
     - placed segments plus unplaced segments = 194 (every CT segment accounted for once);
-    - the I-95 feature for the segment at `startHundredths: 0` has `from: 1958`, and its first point is within 3 km of `(-73.660, 41.000)` (I-95 at the NY/CT line, Byram River);
+    - the I-95 feature for the segment at `startHundredths: 0` has `from: 1958` (the test cites the outside source: "Connecticut Turnpike, Greenwich–Killingly, opened 1958", Connecticut DOT history), and its first point is within 3 km of `(-73.660, 41.000)` (I-95 at the NY/CT line, Byram River);
     - a synthetic route with no NHPN links gives `"no geometry"`, and a segment past the path end gives `"past end"`.
 - [ ] **Step 2: Run** `bun test scripts/atlas/history/nhpn.test.ts scripts/atlas/history/interstates.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** both modules.
@@ -495,7 +503,7 @@
     | `from: NEVER, building: 1990` | 2025 | building |
     | undated | 1790 | open |
 
-  - `historyPlan`: `(5, all)` → level 0, layers `["interstate", "rail", "canal", "steamboat", "county"]`, no dots. `(9, all)` → level 1, `placeDots` true, `placeLabels` false. `(11, all)` → level 2 with labels.
+  - `historyPlan` returns its layers in `HISTORY_LAYERS` order, filtered by `on` and by `HISTORY_MINZOOM` (draw order is the frame's business, Task 9). `(5, all)` → level 0, layers `["rail", "canal", "steamboat", "county", "interstate"]`, no dots. `(3, all)` → `["interstate"]`. `(9, all)` → level 1, `placeDots` true, `placeLabels` false. `(11, all)` → level 2 with labels.
   - **Header guards:** a wrong magic throws `/history\.bin: not ATH1/`, and a q mismatch throws.
 - [ ] **Step 2: Run** `bun test apps/atlas/history/format.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** `format.ts`. It is headless, with no `node:` imports.
@@ -539,7 +547,7 @@
 ### Task 9: History worker, source and drawing
 
 **Files:**
-- Create: `apps/atlas/history-worker.ts`, `apps/atlas/history-source.ts`, `apps/atlas/history-source.test.ts`
+- Create: `apps/atlas/history-worker.ts`, `apps/atlas/history-source.ts`, `apps/atlas/history-source.test.ts`, `apps/atlas/history-frame.ts`, `apps/atlas/history-frame.test.ts`
 - Modify: `apps/atlas/data-source.ts`, `map-canvas.ts`, `map-frame.ts`, `map-inks.ts`, `layers.ts`, `context.ts`, `view.ts`, `panels/layers.ts`
 
 **Interfaces:**
@@ -561,6 +569,13 @@
     /** The frame filter: the lines of `v` drawn in `year`, by layer and state. Pure. */
     export function linesForYear(v: HistoryView, year: number): { layer: HistoryLayer; state: "open" | "building"; coords: Int32Array; starts: Uint32Array }[];
     ```
+  - **The frame half, pure** (`history-frame.ts`), which the engine calls; no logic of this lives in `map-canvas.ts`:
+    ```ts
+    export interface HistoryFrameInput { view: HistoryView | null; year: number | null; on: ReadonlySet<HistoryLayer | "places">; project: (lon: number, lat: number) => [number, number]; z: number }
+    export interface HistoryFrame { under: MapStep[]; over: MapStep[]; dots: MapStep[]; labels: { x: number; y: number; name: string }[]; hideBaseCounties: boolean }
+    export function historyFrame(i: HistoryFrameInput): HistoryFrame;
+    ```
+    `year === null` (not By year) or `view === null` gives an empty frame with `hideBaseCounties: false`. `under` holds rail, canal, steamboat and county steps, in that order; `over` holds the Interstate steps (open, then building).
   - **Overlay.** `OVERLAY_SOURCES` gains `{ id: "atlas-history", overlay: true, label: "History", sub: "Atack · Newberry · GNIS · PR-511", region: "United States", provides: ["history"] }`. `openOverlaySource` reads `meta.format`: `"history"` → `openHistorySource`. `OverlaySrc` gains `history?: HistoryView`.
   - **Inks** (`MapInk` + `INKS`):
 
@@ -574,8 +589,8 @@
     | `formerPlace` | `Color.foreground.withOpacity(0.6)` | dot radius 2.5 |
 
   - **Layers.** `LayerValues` gains `rail`, `canals`, `steamboats`, `historicCounties`, `formerPlaces` and `interstatesByYear`, all booleans defaulting to `true` and saved with the others.
-  - **Context.** `AtlasContext` gains `cursorYear: Signal<number>`, written by the Layers panel's `YearCursor` on `input`, `settle` and `reset`.
-  - **Engine.** `AtlasEngine` gains `setHistoryYear(year: number | null)`. `view.ts` drives it from `computed(() => mapChoice.map === "year" ? (play.year.get() ?? cursorYear.get()) : null)`.
+  - **Context.** `AtlasContext` gains `liveYear: Signal<number | null>`, a live override. The Layers panel's `YearCursor` sets it on `input` and clears it to `null` on `settle` and `reset`. The panel is built lazily and may be closed, so the settled `mapChoice.year` is always the fallback, and Undo, a peer or an opened trip are followed with no panel.
+  - **Engine.** `AtlasEngine` gains `setHistoryYear(year: number | null)`. `view.ts` drives it from `computed(() => mapChoice.get().map === "year" ? (play.year.get() ?? liveYear.get() ?? mapChoice.get().year) : null)`.
 - **Draw order:** the history lines draw after water and before roads, except `interstateHistory`, which draws after roads. While `historicCounties` draws, `d.counties` is skipped. Former place dots and labels follow the cities.
 
 - [ ] **Step 1: Write failing tests** (`history-source.test.ts`, with a fake worker as in `street-source.test.ts`).
@@ -583,15 +598,17 @@
   - `linesForYear` keeps a 1828–1848 canal in 1847 and drops it in 1848. It returns an Interstate `{ 1965, b 1961 }` as `building` in 1962.
   - **Respawn:** the worker throws three times in a row → `MAX_RESPAWNS` respawns, then the source stops, `view` is empty, and one warning is logged.
   - `setLayers` with every layer off posts a view with `layers: []` and gets no lines.
-  - Engine-level, `map-canvas` behind its test seam:
-    - `setHistoryYear(null)` draws no history step;
-    - `setHistoryYear(1850)` draws `rail` steps;
-    - with history on, the counties step is absent.
-- [ ] **Step 2: Run** `bun test apps/atlas/history-source.test.ts apps/atlas/layers.test.ts`. Expected: FAIL.
+  - `history-frame.test.ts`:
+    - `historyFrame({ year: null, … })` is empty with `hideBaseCounties: false` (Review Focus 3: a modern map draws no history);
+    - `year: 1850` with a rail line gives one `under` step in the `rail` ink;
+    - with `historicCounties` on and a county line present, `hideBaseCounties` is true; with it off, false;
+    - an Interstate building in 1962 gives an `over` step with `dash: [6, 4]`;
+    - `z: 8` gives no dots; `z: 9` gives dots and no labels; `z: 11` gives labels.
+- [ ] **Step 2: Run** `bun test apps/atlas/history-source.test.ts apps/atlas/history-frame.test.ts apps/atlas/layers.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** the worker (mirroring `street-worker.ts`'s structure: a cell LRU, simplified lines per (cell, zoom) LRU, supersede by `seq`), the source, the overlay branch, the inks, the switches and the engine wiring.
   - The Layers panel's six Show rows use the new inks as swatches.
   - Each row is dimmed with a reason. When the history overlay is off: `Turn on History in Overlays to see this.` When it is on and the map is not By year: `History layers show on a year's map.`
-- [ ] **Step 4: Run** `bun test apps/atlas/history-source.test.ts apps/atlas/layers.test.ts apps/atlas/map-frame.test.ts`. Expected: PASS.
+- [ ] **Step 4: Run** `bun test apps/atlas/history-source.test.ts apps/atlas/history-frame.test.ts apps/atlas/layers.test.ts apps/atlas/map-frame.test.ts`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(atlas): draw the history layers by the timeline's year`.
 
 ### Task 10: Former places in Find
@@ -655,6 +672,10 @@
 **Files:**
 - Modify: `apps/atlas/help.md` (the Interstate max year), and this plan's "Results" section (append)
 
+**Interfaces:**
+- Consumes: Task 3's `fetch.mjs` and mirror, Task 8's `build-history-disc.mjs` CLI and report fields, Task 9's `yore.atlas.historyDebug` lines, and `scripts/e2e/atlas-street-shot.ts` `installEdition`.
+- Produces: the national `$TMPDIR/atlas-history.iso` plus its report (not committed), and the Results numbers.
+
 - [ ] **Step 1: Build.** `bun scripts/atlas/history/fetch.mjs`, if Task 3's run is stale, then `bun scripts/atlas/build-history-disc.mjs --mirror ~/Library/Caches/pc/tiger-sources --out $TMPDIR/atlas-history.iso`. Expected: exit 0, with the report written.
 - [ ] **Step 2: Check the report.**
   - **Sizes:** the ISO is ≤ 600 MB (spec estimate 0.2–0.6 GB).
@@ -671,6 +692,10 @@
 ### Task 13: agent-browser verification on both renderers
 
 **Files:** none. Screenshots go to the scratchpad and are attached to the PR with `gh pr create --attach`.
+
+**Interfaces:**
+- Consumes: `test-fixtures/atlas-history-ct.iso` (Task 8); `installEdition`, `openAtlas`, `setView` and `scaleForZoom` from `scripts/e2e/atlas-street-shot.ts`; the Show rows, card line and Find group from Tasks 9–11.
+- Produces: DOM and Skia screenshots, plus the before/after pair against `main`.
 
 - [ ] **Step 1: Set up.** Start `bun run dev -- --port <free port>`. Open `http://localhost:<port>/?user=Eric&saver=0&welcome=0` in one agent-browser session. Through `eval`, use `scripts/e2e/atlas-street-shot.ts`:
   - `installEdition({ fixture: '/test-fixtures/atlas-history-ct.iso', edition: 'atlas-history' })`;

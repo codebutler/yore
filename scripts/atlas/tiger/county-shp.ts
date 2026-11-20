@@ -30,6 +30,19 @@
 // naming the county's file and the record (numbered from 1, as the readers
 // number them). An ADDR row on an edge that is not read as a road counts in
 // quirks["addr-off-road"] and is dropped with that edge.
+// - An unnamed S1400 road edge whose two distinct ends are each where one
+//   numbered route stops (one other edge of it at each end, in this county)
+//   takes that route's name as an alternate (`fillRouteGaps`), counted in
+//   quirks["unnamed-route-gap"]. Census left new edges unattributed in some
+//   years: CT 2010 has 39,000 unnamed S1400 road edges against 25,000 in
+//   2020. Of the 502 this names in CT 2010, 2020 files 427 as the same route
+//   (TLID 601764980 on US 1 in Greenwich), 7 as another route, and the rest
+//   as no route, not a road, or not at all. Left unnamed, each was an A4 gap
+//   in the long-distance graph: CT 2010's graph fell into 436 pieces, the
+//   largest 77% of its length, and legs over the byte budget detoured up to
+//   +149%. Named, it is 211 pieces, the largest 96%.
+//   A gap at a county line stays, as does a road Census filed as a non-road
+//   edge (P0001, ROADFLG N: US 44's TLID 610239954 in 2010).
 //
 // Memory: one county's files at a time; rows are reduced to compact per-TLID
 // lists as they are read, never kept as row objects.
@@ -40,7 +53,7 @@ import {
   UnknownMtfccError,
   type TigerClass,
 } from "../../../apps/atlas/tiger/classes.ts";
-import { chainRoute, parseRoute, type Feature } from "../../../apps/atlas/tiger/names.ts";
+import { chainRoute, parseRoute, routeKey, type Feature } from "../../../apps/atlas/tiger/names.ts";
 import {
   assertFields,
   encodingFromCpg,
@@ -499,6 +512,9 @@ export function assembleShpCounty(
       cousubR: right.cousub,
     });
   }
+  fillRouteGaps(chains, routeCtx, (n) => {
+    quirk("unnamed-route-gap", n);
+  });
   // What is left ranges edges not read as roads; they go with those edges.
   for (const list of addrs.values()) quirk("addr-off-road", list.length);
 
@@ -508,4 +524,68 @@ export function assembleShpCounty(
   const localities = placeLocalities(chains, geo, names.places, cousubs, state, county, stats);
   const landmarks: RT7[] = [];
   return { chains, landmarks, localities, counties: { [county]: countyName }, stats };
+}
+
+/**
+ * Names each unnamed S1400 road edge whose two distinct ends are each where
+ * one numbered route (a route identity, not a bare name) stops, on exactly one
+ * other road edge of `chains`, with that route: the feature the lowest-TLID such neighbour at
+ * its start carries, as an alternate, for each route both ends share, in that
+ * neighbour's order. Neighbours are read as filed, before any edge is named,
+ * so the result does not depend on edge order. The edge stays S1400 (A4);
+ * `inGraphChain` then keeps it in the graph as a numbered route's stretch.
+ */
+function fillRouteGaps(
+  chains: TigerChain[],
+  ctx: { sc: boolean },
+  count: (n: number) => void,
+): void {
+  const routes = (c: TigerChain): { key: string; feature: Feature }[] => {
+    const out: { key: string; feature: Feature }[] = [];
+    for (const f of c.primary ? [c.primary, ...c.alts] : c.alts) {
+      const r = parseRoute(f, ctx);
+      if (r && !out.some((x) => x.key === routeKey(r))) out.push({ key: routeKey(r), feature: f });
+    }
+    return out;
+  };
+  const end = (c: TigerChain, e: 0 | 1): string =>
+    must(e === 0 ? c.pts[0] : c.pts[c.pts.length - 1], "end").join(",");
+  const at = new Map<string, TigerChain[]>();
+  for (const c of chains) {
+    if (c.cls === null) continue;
+    for (const e of [0, 1] as const) {
+      const k = end(c, e);
+      const list = at.get(k);
+      if (list) list.push(c);
+      else at.set(k, [c]);
+    }
+  }
+  const named: [TigerChain, Feature[]][] = [];
+  for (const c of chains) {
+    if (c.cfcc !== "S1400" || c.primary !== null || c.alts.length > 0) continue;
+    const a = end(c, 0);
+    const b = end(c, 1);
+    if (a === b) continue;
+    const near = (k: string) =>
+      (at.get(k) ?? []).filter((x) => x !== c).sort((x, y) => x.tlid - y.tlid);
+    // A route's key → how many edges at the end carry it.
+    const tally = (k: string): Map<string, number> => {
+      const m = new Map<string, number>();
+      for (const x of near(k)) for (const r of routes(x)) m.set(r.key, (m.get(r.key) ?? 0) + 1);
+      return m;
+    };
+    const atA = tally(a);
+    const atB = tally(b);
+    const take: Feature[] = [];
+    const keys: string[] = [];
+    for (const x of near(a))
+      for (const r of routes(x))
+        if (atA.get(r.key) === 1 && atB.get(r.key) === 1 && !keys.includes(r.key)) {
+          keys.push(r.key);
+          take.push(r.feature);
+        }
+    if (take.length > 0) named.push([c, take]);
+  }
+  for (const [c, take] of named) c.alts = take;
+  if (named.length > 0) count(named.length);
 }

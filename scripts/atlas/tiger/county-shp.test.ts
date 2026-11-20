@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { must } from "../../../apps/atlas/must.ts";
 import { UnknownMtfccError } from "../../../apps/atlas/tiger/classes.ts";
 import type { DbfEncoding, DbfField, DbfValue } from "../shp/dbf.ts";
 import { writeDbf, writeShp } from "../shp/testing.ts";
@@ -9,6 +10,7 @@ import {
   type ShpCountyFiles,
   type ShpNames,
 } from "./county-shp.ts";
+import { mergeDuplicate } from "./county.ts";
 import { ctShpFiles, ctShpNames } from "./shp-fixture.ts";
 import { shpYear, TIGER_PRJ } from "./shp-years.ts";
 
@@ -366,6 +368,91 @@ describe("assembleShpCounty strict paths", () => {
       );
       expect(a.chains[0]?.primary?.name).toBe("Peñasco");
     }
+  });
+
+  // CT 2010's unattributed edges (TLID 601764980 on US 1 in Greenwich: S1400,
+  // a blank P row) cut numbered routes; 2020 files the same TLIDs as the route.
+  describe("an unnamed S1400 edge between two pieces of one numbered route", () => {
+    const at = (x0: number, x1: number) => [[-72.5 + x0 * 0.001, 41.4, -72.5 + x1 * 0.001, 41.4]];
+    const gap = (o: { mid?: Edge; feats?: DbfValue[][]; right?: string } = {}) =>
+      run(
+        build(
+          [
+            { tlid: 10, mtfcc: "S1200", parts: at(0, 1) },
+            o.mid ?? { tlid: 11, parts: at(1, 2) },
+            { tlid: 12, mtfcc: "S1200", parts: at(2, 3) },
+          ],
+          {
+            feats: [
+              featRow(10, "Putnam Ave", "P", "S1200"),
+              featRow(10, "US Hwy 1", "A", "S1200"),
+              featRow(11, ""),
+              featRow(12, "Putnam Ave", "P", "S1200"),
+              featRow(12, o.right ?? "US Hwy 1", "A", "S1200"),
+              ...(o.feats ?? []),
+            ],
+          },
+        ),
+      );
+    const mid = (a: ReturnType<typeof run>) => a.chains.find((c) => c.tlid === 11);
+
+    test("takes the route's name as an alternate, stays S1400, and is counted", () => {
+      const a = gap();
+      expect(mid(a)?.primary).toBeNull();
+      expect(mid(a)?.alts.map((f) => f.name)).toEqual(["US Hwy 1"]);
+      expect(mid(a)?.cfcc).toBe("S1400");
+      expect(mid(a)?.cls).toBe("A4");
+      expect(a.stats.quirks["unnamed-route-gap"]).toBe(1);
+    });
+
+    test("a stub meeting the route at one end only keeps no name", () => {
+      const a = gap({ mid: { tlid: 11, parts: at(1, 1.5) } });
+      expect(mid(a)?.alts).toEqual([]);
+      expect(a.stats.quirks["unnamed-route-gap"]).toBeUndefined();
+    });
+
+    test("an edge between two different routes keeps no name", () => {
+      const a = gap({ right: "State Hwy 9" });
+      expect(mid(a)?.alts).toEqual([]);
+    });
+
+    test("a named S1400 keeps its own name", () => {
+      const a = gap({ feats: [featRow(11, "Brookside", "A")] });
+      expect(mid(a)?.alts.map((f) => f.name)).toEqual(["Brookside"]);
+      expect(a.stats.quirks["unnamed-route-gap"]).toBeUndefined();
+    });
+
+    test("a county-line copy named in one county only merges to the named one", () => {
+      const named = must(mid(gap()), "the named copy");
+      const other = { ...named, alts: [] };
+      const merged = mergeDuplicate(other, named);
+      expect(merged.alts.map((f) => f.name)).toEqual(["US Hwy 1"]);
+      expect(merged.cls).toBe("A4");
+    });
+
+    test("a slip road beside a route that goes on at both its ends keeps no name", () => {
+      const a = run(
+        build(
+          [
+            { tlid: 10, mtfcc: "S1200", parts: at(0, 1) },
+            { tlid: 11, parts: [[-72.499, 41.4, -72.4985, 41.401, -72.498, 41.4]] },
+            { tlid: 12, mtfcc: "S1200", parts: at(1, 2) },
+            { tlid: 13, mtfcc: "S1200", parts: at(2, 3) },
+          ],
+          {
+            feats: [10, 12, 13].map((t) => featRow(t, "US Hwy 1", "P", "S1200")),
+          },
+        ),
+      );
+      expect(mid(a)?.alts).toEqual([]);
+    });
+
+    test("a loop touching the route at one point keeps no name", () => {
+      const a = gap({
+        mid: { tlid: 11, parts: [[-72.499, 41.4, -72.4985, 41.401, -72.499, 41.4]] },
+      });
+      expect(mid(a)?.alts).toEqual([]);
+    });
   });
 
   test("a blank-name P row is no primary; blank-name A rows are dropped", () => {

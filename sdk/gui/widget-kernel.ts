@@ -2984,6 +2984,12 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   #focusRequest: FocusRequest<RootKeyRoute> | null = null;
   #focusRelease: { token: number; id: WidgetId } | null = null;
   #focusReleaseToken = 0;
+  /** Set by Escape while a control that declares `tabKey: "input"` holds
+   *  focus: the next unmodified Tab traverses instead of reaching the
+   *  control. This is the keyboard escape route that keeps such a control
+   *  from trapping focus. Cleared by that Tab, by any other key, and by a
+   *  focus change. */
+  #tabEscapeArmed: WidgetId | null = null;
   /** Where the last primary press in this root landed, until focus next
    *  moves here: keyboard scrolling starts from it (#1505). */
   #pressAnchor: WidgetId | null = null;
@@ -3009,30 +3015,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   #windowState: MountedWindowStateController | null = null;
   /** The drag gesture, recognized here from the reported pointer stream so
    *  every renderer delivers the same `drag` events. */
-  readonly #drags = new DragGestures({
-    path: (id) =>
-      this.#captureRoute(id).path.map((node) => {
-        const interactions = widgetKernel(node).state.interactions;
-        return {
-          id: node.id,
-          drag: interactions.drag === true,
-          dragBlock: interactions.dragBlock === true,
-        };
-      }),
-    live: (id) => {
-      const node = this.#find(id);
-      return !this.#stopped && node !== null && node.lifecycle === "mounted";
-    },
-    bounds: (id) => {
-      const measured = this.command({ type: "measure", id });
-      return measured.type === "rect"
-        ? measured.rect
-        : { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
-    },
-    capture: (id, pointerId) => void this.command({ type: "capture-pointer", id, pointerId }),
-    release: (id, pointerId) => void this.command({ type: "release-pointer", id, pointerId }),
-    dispatch: (event) => this.#dispatch(event),
-  });
+  readonly #drags: DragGestures;
   #windowProjectionIssued = 0;
   #windowProjectionAccepted = 0;
 
@@ -3043,6 +3026,30 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     readonly environment?: UiEnvironment,
     readonly options: WidgetMountOptions = {},
   ) {
+    this.#drags = new DragGestures({
+      path: (id) =>
+        this.#captureRoute(id).path.map((node) => {
+          const interactions = widgetKernel(node).state.interactions;
+          return {
+            id: node.id,
+            drag: interactions.drag === true,
+            dragBlock: interactions.dragBlock === true,
+          };
+        }),
+      live: (id) => {
+        const node = this.#find(id);
+        return !this.#stopped && node !== null && node.lifecycle === "mounted";
+      },
+      bounds: (id) => {
+        const measured = this.command({ type: "measure", id });
+        return measured.type === "rect"
+          ? measured.rect
+          : { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+      },
+      capture: (id, pointerId) => void this.command({ type: "capture-pointer", id, pointerId }),
+      release: (id, pointerId) => void this.command({ type: "release-pointer", id, pointerId }),
+      dispatch: (event) => this.#dispatch(event),
+    });
     if (this.#indexDebug) console.info("[kernel-index] checking root", node.id);
     // The renderer may report events during its first mount, before setRoot
     // assigns ownership to the already-built widget tree.
@@ -5158,13 +5165,6 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       }) ?? { type: "ignored" }
     );
   };
-
-  /** Set by Escape while a control that declares `tabKey: "input"` holds
-   *  focus: the next unmodified Tab traverses instead of reaching the
-   *  control. This is the keyboard escape route that keeps such a control
-   *  from trapping focus. Cleared by that Tab, by any other key, and by a
-   *  focus change. */
-  #tabEscapeArmed: WidgetId | null = null;
 
   /** Whether the focused control declared that it executes an unmodified Tab
    *  itself. A chord always belongs to traversal. */

@@ -490,8 +490,8 @@ export function search(index: SearchIndex, query: string, limit = 50): SearchRes
  *  coordinates only (a highway or a former place is not somewhere to stop). */
 export function candidates(index: SearchIndex, query: string, limit = 8): Candidate[] {
   // Former places are not ranked at all: they are never offered, and with the
-  // national history disc (129,648 of them) ranking them cost 50–210 ms a
-  // keystroke and filled search()'s room before the pins.
+  // national history disc (129,648 of them) ranking them cost up to 860 ms a
+  // keystroke in Chrome ("lit") and filled search()'s room before the pins.
   const { groups } = search({ ...index, former: undefined }, query, 1000);
   const out: Candidate[] = [];
   for (const g of groups) {

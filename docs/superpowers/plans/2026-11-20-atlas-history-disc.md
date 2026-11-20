@@ -749,7 +749,7 @@ No workflow is added in this phase.
   - no geometry 146 (105 mi);
   - past end 142 (364 mi);
   - route code 5 (2 mi).
-- **Scrub:** agent-browser, DOM renderer, headless Chromium, dpr 1, 1440×900 viewport. Every layer was on, at 1850 By year. `liveYear` was stepped 1790→1980 once per animation frame over 10 s (189 year changes). No history-worker `view` message was posted during any scrub. The table gives page-side frame rebuild p95 (`[atlas-perf]` main) per year change, with the fused filter.
+- **Scrub:** agent-browser, DOM renderer, headless Chromium (WebGL: ANGLE Metal, Apple M1 Pro), dpr 1, 1440×900 viewport. Every layer was on, at By year. `liveYear` was stepped 1790→1980 once per animation frame over 10 s (189 year changes). No history-worker `view` message was posted during any scrub. The counter is checked positive: a zoom after each scrub counted 1. The table gives page-side frame rebuild p95 (`[atlas-perf]` main) per year change, with the fused filter, in the default window (map about 750 px wide).
 
   | View | Main p95 (before) | Worker paint p95 | Ask→painted p95 |
   |---|---|---|---|
@@ -758,9 +758,19 @@ No workflow is added in this phase.
   | Northeast, z7 | 6.4 ms (7.2) | 21 ms | 30 ms |
   | Northeast, z8 | 4.4 ms (5.2) | 16 ms | 23 ms |
 
-  - **The fused filter:** `history-frame.ts` now filters by year as it projects, with no copy. A Bun bench over the real worker drawer and frame builder gives national z4 22.1 → 16.9 ms with pre-sized arrays, but pre-sized arrays were reverted. In Chrome they are holey, and structured-clone posting got slower: `post` went from 0.9 to 2.2 ms, and main p95 rose to 29.9 ms. With `push` the bench gives 19.5 ms. The bench's z9 and z11 views (former places drawn) were 2.4 and 0.8 ms.
-  - **Paint at national zoom is not met.** The painter worker's paint is 47 ms p95, so the map trails the thumb by about 120 ms. The cause is 99,647 lines of about 2 points each (rail is 84,609 lines, 171k points). The lever is chaining the Atack segments at build time or a coarser level 0. Neither is done here, since both change the disc.
+  - **Larger window:** the Atlas window at 1400×840 (map 1107×757). The table compares every layer on against a control.
+
+    | View | Layers | Main p95 | Paint p95 | Ask→painted p95 |
+    |---|---|---|---|---|
+    | National, z4 | all on | 19.7 ms | 45.6 ms | 113 ms |
+    | National, z4 | all six history layers off (floor) | 2.2 ms | 8.1 ms | 11.5 ms |
+    | National, z4 | Railroads off only | 3.5 ms | 12.1 ms | 17.3 ms |
+    | Northeast, z6 | all on | 20.1 ms | 39.6 ms | 89 ms |
+    | Northeast, z6 | Railroads off only | 4.9 ms | 14.8 ms | 22.4 ms |
+
+  - **The fused filter:** `history-frame.ts` now filters by year as it projects, with no copy. A Bun bench over the real worker drawer and frame builder gives national z4 22.1 → 19.5 ms, and New York z9 and z11 (former places drawn) 2.4 and 0.8 ms. Pre-sized arrays (Bun: 16.9 ms) were reverted: Chrome makes them holey, `post` went from 0.9 to 2.2 ms, and main p95 rose to 29.9 ms.
+  - **Not met: railroads at national and regional zoom.** Paint at national z4 is 46 ms p95, and the map trails the thumb by about 115 ms. At NE z6 in the larger window the page-side rebuild is 20 ms p95, over 16 ms. Switching off Railroads alone brings both back near the floor, so the Atack railroad lines are the cost. They are 84,609 lines of about 2 points each at level 0, and 41,031 lines of about 2.2 points in the Northeast at level 1.
+    - The likely lever is chaining the Atack segments that share an end and both years into longer lines at build time. That changes the disc and was not done here.
 - **Former places sent to the page:** each Find `index` answer carries all 129,648 entries, 18.4 MB as JSON and 7.9 M characters of text. That is a ~100 ms main-thread task each time it lands, once per edition switch.
-  - Find's search runs on the page over those entries: "l" took 49 ms, "li" 152 ms, "lit" 213 ms, and "literary" 17 ms (Bun, median of 5).
-  - Directions stop suggestions ranked them too and then discarded them. With the disc installed, a short query filled `search()`'s room of 1,000 before the pins, so a matching pushpin was not offered. Fixed: `candidates` no longer ranks former places (test added).
-  - Moving Find's search (or its former-places half) into the route worker, which already holds the list, is left as a follow-up.
+  - Find's search runs on the page over those entries. Chrome, median of 5: "l" 66 ms, "li" 568 ms, "lit" 861 ms, "literary" 19 ms, "mill" 116 ms. The cost is `fuzzyMatch`'s per-label search on nearly every label for a short query. Moving Find's former-places search into the route worker, which already holds the list, is left as a follow-up.
+  - Directions stop suggestions ranked them too and then discarded them. With the disc installed, a short query filled `search()`'s room of 1,000 before the pins, so a matching pushpin was not offered. Fixed: `candidates` no longer ranks former places (test added). It now takes 0.4 ms in Chrome.

@@ -2,14 +2,15 @@
 // Builds a vintage "annual edition" Atlas Data disc (Atlas USA '92, '99,
 // '00, '02, '03, '05 and '06) from the U.S. Census Bureau's legacy
 // TIGER/Line record files, with routing data, and the TIGER/Line Shapefile
-// years that have a year row (2010 and 2020: scripts/atlas/tiger/shp-years.ts),
+// years 2007–2025 (one row each in scripts/atlas/tiger/shp-years.ts),
 // street format only. Each year is a disc package of its own (atlas-<year>).
 //
 // No GDAL: the record files are read by our own reader
 // (scripts/atlas/tiger/reader.ts) and assembled per county (county.ts; 1992
 // is shifted from NAD27 to NAD83, datum.ts). A shapefile year's EDGES,
 // FACES, FEATNAMES and ADDR layers are read per county by county-shp.ts
-// (names from the national COUNTY and per-state PLACE and COUSUB files)
+// (names from the national COUNTY file, or each state's where a year has
+// none, and the per-state PLACE and COUSUB files, or each county's COUSUB)
 // into the same assembled county; everything after that is shared. Tools on PATH: `curl`, `unzip`,
 // `xorriso` (the ISO) and, for `--format pmtiles` only, `tippecanoe` (the
 // drawing tiles).
@@ -50,7 +51,7 @@
 // (path, bytes, sha256, where it came from), for tiger/build-oracle.mjs.
 //
 //   bun scripts/atlas/build-tiger-edition.mjs \
-//     --year 1992|1999|2000|2002|2003|2005|2006|2010|2020 --states 09 \
+//     --year 1992|1999|2000|2002|2003|2005|2006|2007…2025 --states 09 \
 //     [--format street|pmtiles] [--out data/atlas/_dist/atlas-1992.iso] \
 //     [--max-zoom 14] [--dp-meters 4] [--allow-oversize] [--keep-work] \
 //     [--cache <dir>] [--work <dir>]
@@ -91,7 +92,9 @@
 // 1992, 2000 and 2006 build their county archive paths (sources.ts
 // `ARCHIVES`); 1999, 2002, 2003 and 2005 take them from the listing (or the
 // mirror's manifest). A shapefile year takes every path from its listing
-// (shp-paths.ts); `--source uchicago` reads UChicago alone for these years.
+// (shp-paths.ts); `--source uchicago` lists and fetches UChicago first, then
+// Census, then the Wayback Machine, as for the RT years (a year whose row
+// is read from Census alone, 2024 and 2025, refuses `--source uchicago`).
 //   --cache <dir>    keep downloaded zips at <dir>/<year>/<ss>/ and reuse them
 //   --keep-work      leave the intermediate files (NDJSON, buckets, spools)
 //   --any-tippecanoe pmtiles only: build with a tippecanoe other than the
@@ -130,6 +133,7 @@ import {
   sampleRss,
 } from "./tiger/disc.ts";
 import { assembleShpCounty, readShpNames } from "./tiger/county-shp.ts";
+import { shpStateCountyPath } from "./tiger/shp-paths.ts";
 import { STREET_DP_METERS } from "./tiger/quantize.ts";
 import { SHP_YEARS, isShpYear, shpYear } from "./tiger/shp-years.ts";
 import { memProbe } from "./tiger/mem-debug.ts";
@@ -155,6 +159,7 @@ import {
   memberBytes,
   openArchive,
   openShpArchive,
+  openShpUchicagoFirst,
   openUchicagoFirst,
   run,
   semaphore,
@@ -350,7 +355,7 @@ async function main() {
   const shp = isShpYear(year) && SHP_YEARS[year] !== undefined;
   if (!(isRtYear(year) || shp) || !statesArg || (format !== "street" && format !== "pmtiles")) {
     console.error(
-      "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|1999|2000|2002|2003|2005|2006|2010|2020 --states <fips,fips|all> [--format street|pmtiles] [--source census|uchicago|dir:<path> | --mirror <root>] [--out <path>] [--max-zoom 14 (pmtiles)] [--dp-meters N (street)] [--allow-oversize] [--keep-work] [--cache <dir>] [--work <dir>]",
+      "usage: bun scripts/atlas/build-tiger-edition.mjs --year 1992|1999|2000|2002|2003|2005|2006|2007…2025 --states <fips,fips|all> [--format street|pmtiles] [--source census|uchicago|dir:<path> | --mirror <root>] [--out <path>] [--max-zoom 14 (pmtiles)] [--dp-meters N (street)] [--allow-oversize] [--keep-work] [--cache <dir>] [--work <dir>]",
     );
     process.exit(2);
   }
@@ -404,12 +409,20 @@ async function main() {
     fileURLToPath(new URL(`../../data/atlas/_dist/atlas-${String(year)}.iso`, import.meta.url)),
   );
   // UChicago first: a file r2.dev cannot serve comes from Census, then the
-  // Wayback Machine, so one failure does not end a national build.
-  // A shapefile year reads UChicago alone (`--source uchicago`), with no
-  // Census or Wayback fallback yet.
+  // Wayback Machine, so one failure does not end a national build. The
+  // same for a shapefile year (its listings too).
+  if (shp && source.kind === "uchicago" && !shpYear(year).uchicago) {
+    console.error(
+      `${String(year)} is read from Census alone (shp-years.ts: its row has uchicago false); use --source census`,
+    );
+    process.exit(2);
+  }
   const ucFirst =
     !shp && source.kind === "uchicago" ? openUchicagoFirst({ year, net, log: logp }) : null;
-  const shpArchive = shp ? openShpArchive({ source, year, net, log: logp }) : null;
+  const shpUcFirst =
+    shp && source.kind === "uchicago" ? openShpUchicagoFirst({ year, net, log: logp }) : null;
+  const shpArchive = shp ? (shpUcFirst ?? openShpArchive({ source, year, net, log: logp })) : null;
+  const fetchedFrom = ucFirst ?? shpUcFirst;
   const archive = ucFirst ?? openArchive({ source, year, net, log: logp });
   // A mirror year whose Census oracle found a difference, or never checked
   // any of its UChicago files, is not built from (the oracle record mirror.mjs keeps).
@@ -589,14 +602,17 @@ async function main() {
       return t;
     };
 
-    /** @type {DbfInput | undefined} */
-    let countyTable;
+    /** Each state's COUNTY table: the national one, or (a year with none) the state's own.
+     * @type {Map<string, DbfInput>} */
+    const countyTables = new Map();
     await elapsed("listing", async () => {
-      countyTable = await table("us", await sa.countyFile());
-      const counties = countyTable;
+      const national = await sa.countyFile();
+      const nationalTable = national === null ? null : await table("us", national);
       await pool(states, POOL, async (st) => {
         const found = await sa.counties(st);
         const s = sa.state(st);
+        const counties = nationalTable ?? (await table(st, shpStateCountyPath(spec, st, null, s)));
+        countyTables.set(st, counties);
         const place = await table(st, s.place);
         // A state with no COUSUB file of its own (the nested years) reads
         // each county's, so its names are read per county below.
@@ -636,13 +652,10 @@ async function main() {
         let names = shpNames.get(st);
         if (names === undefined) {
           const place = shpPlaces.get(st);
-          if (place === undefined || l.cousub === null || countyTable === undefined)
+          const county = countyTables.get(st);
+          if (place === undefined || l.cousub === null || county === undefined)
             throw new Error(`${String(year)} ${c}: no COUSUB file for the state or the county`);
-          names = readShpNames(spec, st, {
-            place,
-            cousub: await table(st, l.cousub),
-            county: countyTable,
-          });
+          names = readShpNames(spec, st, { place, cousub: await table(st, l.cousub), county });
         }
         const a = build.clock.time("county assembly (shapefile read + assemble)", () =>
           assembleShpCounty(files, spec, st, c.slice(2), names, { unknownCfcc: unknownMtfcc }),
@@ -804,7 +817,7 @@ async function main() {
     year,
     source: source.kind,
     // Per file, where a UChicago-first build's archives really came from.
-    ...(ucFirst ? { sources: ucFirst.tally } : {}),
+    ...(fetchedFrom ? { sources: fetchedFrom.tally } : {}),
     // Written only on a shapefile disc (and `levers` on any street disc
     // whose tolerance was chosen), so a record year's record is unchanged.
     ...(shp ? { codes: "mtfcc" } : {}),
@@ -829,8 +842,8 @@ async function main() {
   // A UChicago-first build lists every archive it read, as a source
   // manifest, so tiger/build-oracle.mjs can check a sample against Census
   // before the disc is published.
-  if (ucFirst) {
-    const files = [...ucFirst.files].sort((a, b) => (a.path < b.path ? -1 : 1));
+  if (fetchedFrom) {
+    const files = [...fetchedFrom.files].sort((a, b) => (a.path < b.path ? -1 : 1));
     writeFileSync(`${out}.sources.json`, JSON.stringify({ year, files }, null, 2) + "\n");
   }
   logp(

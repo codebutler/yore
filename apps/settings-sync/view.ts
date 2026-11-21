@@ -227,6 +227,9 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
 }
 
 export function buildSyncView(window: Window, hooks: Hooks): SyncView {
-  const { refresh, dispose } = mountView(window, (cx) => syncView(cx, hooks));
+  const {
+    handle: { refresh },
+    dispose,
+  } = mountView(window, (cx) => syncView(cx, hooks));
   return { refresh, dispose };
 }

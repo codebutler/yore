@@ -22,7 +22,7 @@ import {
   Text,
   ListView,
 } from "../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { itemAt } from "../../sdk/std/array.ts";
@@ -78,7 +78,9 @@ interface ComponentRow extends ComponentSpec {
   locked: boolean;
 }
 
-export interface InstallerView {
+export type InstallerView = MountedView<InstallerViewControls>;
+
+interface InstallerViewControls {
   retitle(title: string): void;
   /** Banner page — used for both Welcome and Finish (role = the classic
    *  semantic page element external drivers target). */
@@ -101,10 +103,9 @@ export interface InstallerView {
   setFooter(cfg: FooterCfg): void;
   /** Resolve with the mapped key when one of the mapped buttons is clicked. */
   awaitClick(map: Partial<Record<"back" | "next" | "cancel", string>>): Promise<string>;
-  dispose(): void;
 }
 
-function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "dispose"> {
+function installerView(cx: ViewCx): { root: Window } & InstallerViewControls {
   const mobile = isMobile();
   const page = signal<Page>({ kind: "banner", role: "welcome", title: "Setup", text: "" });
   const footer = signal<FooterCfg>({});
@@ -402,6 +403,5 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
 }
 
 export function buildInstallerView(window: Window): InstallerView {
-  const { dispose, ...handle } = mountView(window, installerView);
-  return { ...handle, dispose };
+  return mountView(window, installerView);
 }

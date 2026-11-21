@@ -456,5 +456,5 @@ function activeIn(node: DockTree, panel: string): boolean {
 }
 
 export function buildViewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
-  return mountView(window, () => viewerView(window, h));
+  return mountView(window, () => viewerView(window, h)).handle;
 }

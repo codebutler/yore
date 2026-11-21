@@ -119,13 +119,13 @@ function fixture(
       const failure = options.mountFailure;
       if (failure)
         viewSpies.push(
-          spyOn(view, "mountEditor").mockImplementation(() => {
+          spyOn(view.handle, "mountEditor").mockImplementation(() => {
             throw failure;
           }),
         );
-      const destroy = view.destroyEditor.bind(view);
+      const destroy = view.handle.destroyEditor.bind(view);
       viewSpies.push(
-        spyOn(view, "destroyEditor").mockImplementation(() => {
+        spyOn(view.handle, "destroyEditor").mockImplementation(() => {
           events.push("destroyEditor");
           destroy();
         }),
@@ -146,7 +146,7 @@ function fixture(
       required(beforeClose, "Scribe close callback")(window);
     },
     edit(source: string) {
-      required(view, "Scribe view").editor.setValue(source);
+      required(view, "Scribe view").handle.editor.setValue(source);
       required(callbacks, "Scribe callbacks").onEditorChange(source);
     },
     async dispose() {
@@ -300,7 +300,7 @@ test("Scribe retires every cleanup step after an editor failure and preserves bo
     await f.app.show("/Home/Documents/example.wren");
     f.events.length = 0;
     f.callbacks().onRun();
-    read = spyOn(f.view(), "getEditorValue").mockImplementation(() => {
+    read = spyOn(f.view().handle, "getEditorValue").mockImplementation(() => {
       throw sync;
     });
     const quit = f.app.onQuit().catch((error: unknown) => error);

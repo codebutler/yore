@@ -33,7 +33,7 @@ function build(calls: string[]) {
 
 test("Calendar declares its commands, availability and shared-calendar title menu", () => {
   const view = build([]);
-  const win = view.root;
+  const win = view.handle.root;
   const spec: Array<[string, string, string | null, string]> = [
     ["calendar.today", "Jump to Today", "calendar-2", "t"],
     ["calendar.new-event", "New Event…", "plus", "mod+n"],
@@ -76,7 +76,7 @@ test("Calendar declares its commands, availability and shared-calendar title men
 test("the commands drive the app and the view toggles follow the active view", () => {
   const calls: string[] = [];
   const view = build(calls);
-  const win = view.root;
+  const win = view.handle.root;
   requiredFixtureValue(
     win.command("calendar.today"),
     'the commands drive the app and the view toggles follow the active view requires win.command("calendar.today")',
@@ -109,7 +109,7 @@ test("the commands drive the app and the view toggles follow the active view", (
         ).isChecked() === true,
     );
   expect(checked()).toEqual([false, true, false, false]);
-  view.setActiveView("agenda");
+  view.handle.setActiveView("agenda");
   expect(checked()).toEqual([false, false, false, true]);
   view.dispose();
 });
@@ -117,7 +117,7 @@ test("the commands drive the app and the view toggles follow the active view", (
 test("no two commands share a chord", () => {
   const view = build([]);
   const seen = new Map<string, string>();
-  for (const command of view.root.commands())
+  for (const command of view.handle.root.commands())
     for (const chord of command.getShortcuts()) {
       expect([chord, seen.get(chord)]).toEqual([chord, undefined]);
       seen.set(chord, command.id);

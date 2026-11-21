@@ -736,7 +736,7 @@ export function create() {
             "wrench:" + id,
             "wrench.layout." + id,
           ),
-        ),
+        ).handle,
     );
     winRef = win;
 
@@ -1757,7 +1757,7 @@ export function create() {
             // windows sharing a key would take each other's panes.
             "wrench-peer:" + descriptor.roomId,
           ),
-        ),
+        ).handle,
     );
     if (!view) return;
     winRef = win;

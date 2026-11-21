@@ -23,20 +23,20 @@ test("Buzz Console renders VMs and an inspector tree and submits Wren", async ()
   const renderer = new RecordingRenderer();
   const submitted: string[] = [];
   const view = buildConsoleView(recordingWindow(renderer), (line) => submitted.push(line));
-  view.setScripts(
+  view.handle.setScripts(
     [
       { name: "greet.wren", live: true, errors: 0 },
       { name: "dice.wren", live: true, errors: 0 },
     ],
     "greet.wren",
   );
-  view.append("[10:00:00] [greeter] hello", "stdout");
-  view.append("[10:00:01] [weather] ERROR: offline", "error");
-  view.setInspector([{ name: "counter", type: "Num", value: "41", children: 0 }]);
-  view.setStats("2 scripts loaded · 1 error");
+  view.handle.append("[10:00:00] [greeter] hello", "stdout");
+  view.handle.append("[10:00:01] [weather] ERROR: offline", "error");
+  view.handle.setInspector([{ name: "counter", type: "Num", value: "41", children: 0 }]);
+  view.handle.setStats("2 scripts loaded · 1 error");
   await new Promise((resolve) => setTimeout(resolve, 0));
 
-  const nodes = descendants(view.root);
+  const nodes = descendants(view.handle.root);
   const trees = nodes.filter((node): node is Tree => node instanceof Tree);
   const editor = nodes.find((node) => node.kind === "code-editor");
   expect(trees).toHaveLength(2);
@@ -57,19 +57,21 @@ test("Buzz Console renders VMs and an inspector tree and submits Wren", async ()
   });
   expect(submitted).toEqual(["2 + 2"]);
   expect(
-    descendants(view.root).some((node) => node.state.content.text === "2 scripts loaded · 1 error"),
+    descendants(view.handle.root).some(
+      (node) => node.state.content.text === "2 scripts loaded · 1 error",
+    ),
   ).toBe(true);
-  view.clear();
+  view.handle.clear();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(descendants(view.root).map((node) => node.state.content.text)).not.toContain(
+  expect(descendants(view.handle.root).map((node) => node.state.content.text)).not.toContain(
     "[10:00:00] [greeter] hello",
   );
   view.dispose();
   view.dispose();
   // A view is one content generation of its window: dispose empties the window
   // and leaves the frame mounted for the next generation (see mountView).
-  expect(view.root.lifecycle).toBe("mounted");
-  expect(view.root.childNodes).toHaveLength(0);
+  expect(view.handle.root.lifecycle).toBe("mounted");
+  expect(view.handle.root.childNodes).toHaveLength(0);
   expect(renderer.unmounts).toHaveLength(0);
 });
 
@@ -94,7 +96,7 @@ for (const route of ["submit", "select"] as const) {
       return pending.promise;
     }
     const view = buildConsoleView(window, callback, callback);
-    view.setScripts([{ name: "greet.wren", live: true, errors: 0 }], null);
+    view.handle.setScripts([{ name: "greet.wren", live: true, errors: 0 }], null);
     windowSystem(window).reveal(false);
     window.setVisibility(true).activate();
     window.flush();

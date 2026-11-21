@@ -103,7 +103,7 @@ import {
 } from "../../sdk/wren/language/problems-view.ts";
 import { createWrenchRefactor } from "./refactor.ts";
 import { liveMenu, openContextMenu, openMenu } from "../../sdk/gui/menu.ts";
-import { formatShortcut, mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { formatShortcut, mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
 import { standardChord } from "../../sdk/gui/shortcuts.ts";
 import { FORMAT_COMMANDS, FORMAT_GROUP_LABELS, type FormatGroup } from "./format.ts";
 import { snapStep, type WrenchSettings } from "./settings.ts";
@@ -480,7 +480,6 @@ export interface WrenchViewHandle {
   explorerMenuItems(id: string): Menu[];
   /** The stack frame Locals, the Immediate window and Watches look at. */
   selectedFrame(): number;
-  dispose(): void;
 }
 
 /** Toolbox left with the Outline under it; Project Explorer and Properties
@@ -6273,6 +6272,6 @@ export function buildWrenchView(
   window: Window,
   project: ProjectStore,
   opts: WrenchViewOpts,
-): WrenchViewHandle {
+): MountedView<WrenchViewHandle> {
   return mountView(window, (cx) => wrenchView(cx, project, opts));
 }

@@ -201,7 +201,7 @@ test("right-clicking a page selects its row but leaves the open page alone", asy
     // …and nothing opened it: no stat, so no editor tab and no save of the open page.
     expect(statted).not.toContain("/Home/Site/a.md");
   } finally {
-    await view.onQuit();
+    await view.handle.onQuit();
     view.dispose();
     host.environment.dispose();
     uninstall();

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
-import { buildPageView, type PageViewHandle, type PageViewOpts } from "./view.ts";
+import { buildPageView, type PageViewOpts } from "./view.ts";
 
 function recordingWindow(renderer: RecordingRenderer): Window {
   const root = new Window({ frame: { name: "page-commands", noTitlebar: true, noResize: true } });
@@ -37,7 +37,7 @@ function opts(calls: string[], over: Partial<PageViewOpts> = {}): PageViewOpts {
   };
 }
 
-function build(renderer: RecordingRenderer, o: PageViewOpts): PageViewHandle {
+function build(renderer: RecordingRenderer, o: PageViewOpts) {
   return buildPageView(recordingWindow(renderer), o);
 }
 
@@ -80,7 +80,7 @@ const IDS = [
 
 test("Page declares its commands, a title list and the default toolbar", () => {
   const view = build(new RecordingRenderer(), opts([]));
-  const win = view.root;
+  const win = view.handle.root;
   const ids = win.commands().map((c) => c.id);
   for (const id of IDS) expect(ids).toContain(id);
   expect(win.getTitleCommands()).toEqual(["page.print", "separator", "page.share"]);
@@ -125,13 +125,13 @@ test("the titlebar menu rows are gone from the document config", () => {
 test("a format command is checked from the caret's active states", () => {
   const calls: string[] = [];
   const view = build(new RecordingRenderer(), opts(calls));
-  const win = view.root;
+  const win = view.handle.root;
   const bold = requiredFixtureValue(
     win.command("page.bold"),
     'a format command is checked from the caret\'s active states requires win.command("page.bold")',
   );
   expect(bold.isChecked()).toBe(false);
-  view.setActiveCmds(new Set(["bold", "insertOrderedList"]));
+  view.handle.setActiveCmds(new Set(["bold", "insertOrderedList"]));
   expect(bold.isChecked()).toBe(true);
   expect(win.command("page.numbered-list")?.isChecked()).toBe(true);
   expect(win.command("page.italic")?.isChecked()).toBe(false);
@@ -150,7 +150,7 @@ test("each converted chord runs its command once, with the editor focused", () =
   const calls: string[] = [];
   const renderer = new RecordingRenderer();
   const view = build(renderer, opts(calls));
-  const id = view.editor.id;
+  const id = view.handle.editor.id;
   for (const [key, label] of [
     ["f", "find"],
     ["h", "replace"],
@@ -174,13 +174,13 @@ test("each converted chord runs its command once, with the editor focused", () =
 test("the YoreLink command follows whether the document is shared", () => {
   const view = build(new RecordingRenderer(), opts([]));
   const share = requiredFixtureValue(
-    view.root.command("page.share"),
+    view.handle.root.command("page.share"),
     'the YoreLink command follows whether the document is shared requires view.root.command("page.share")',
   );
   expect(share.getLabel()).toBe("YoreLink…");
-  view.setSharing(true);
+  view.handle.setSharing(true);
   expect(share.getLabel()).toBe("Stop YoreLink");
-  view.setSharing(false);
+  view.handle.setSharing(false);
   expect(share.getLabel()).toBe("YoreLink…");
   view.dispose();
 });
@@ -188,7 +188,7 @@ test("the YoreLink command follows whether the document is shared", () => {
 test("a joining peer's window has the same commands but no YoreLink one, and no doc.*", () => {
   const calls: string[] = [];
   const view = build(new RecordingRenderer(), opts(calls, { canShare: false }));
-  const win = view.root;
+  const win = view.handle.root;
   expect(win.command("page.share")).toBeNull();
   expect(win.commands().some((c) => c.id.startsWith("doc."))).toBe(false);
   expect(win.getTitleCommands()).toEqual(["page.print"]);

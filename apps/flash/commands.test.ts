@@ -47,18 +47,18 @@ function build() {
   windowSystem(root).reveal(false);
   const view = buildFlashView(root);
   const driver = createFlashDriver(
-    view.console,
+    view.handle.console,
     {
       setStatus: (text) => {
-        view.setStatus(text);
+        view.handle.setStatus(text);
       },
       backToCatalog: () => {
-        view.backToCatalog();
+        view.handle.backToCatalog();
       },
     },
     root,
-    view.commands,
-    view.recentsMenu,
+    view.handle.commands,
+    view.handle.recentsMenu,
   );
   return {
     win: root,

@@ -13,7 +13,7 @@ export function create(context: AppFactoryContext) {
     (window) => buildOmniaView(window),
     {
       onShow: (view) => {
-        view.onShown();
+        view.handle.onShown();
       },
       onQuit: (view) => {
         view.dispose();

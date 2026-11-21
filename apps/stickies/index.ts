@@ -347,7 +347,7 @@ export function create() {
       entry.saveTimer = null;
     }
     if (!isWritablePath(entry.path)) return;
-    const body = entry.body.getValue();
+    const body = entry.body.handle.getValue();
     if (body === entry.lastSavedBody) return;
     entry.lastSavedBody = body;
     retirement.own(
@@ -500,8 +500,8 @@ export function create() {
         const fresh = raw as { body?: string; color?: string; pinned?: boolean } | null;
         if (!fresh) return;
         const incoming = fresh.body || "";
-        if (incoming !== entry.body.getValue()) {
-          entry.body.setValue(incoming);
+        if (incoming !== entry.body.handle.getValue()) {
+          entry.body.handle.setValue(incoming);
           entry.lastSavedBody = incoming;
         }
         if ("color" in fresh) applyColor(entry.win, normalizeColor(fresh.color));
@@ -613,8 +613,8 @@ export function create() {
       };
       instances.set(mountedWin, entry);
       wireStickyWindow(entry);
-      body.setValue((rec && rec.body) || "");
-      entry.lastSavedBody = body.getValue();
+      body.handle.setValue((rec && rec.body) || "");
+      entry.lastSavedBody = body.handle.getValue();
     }
 
     if (mountedWin.isClosed() || mountedWin.isMinimized()) {
@@ -624,7 +624,7 @@ export function create() {
     }
     if (wantFocus) {
       setTimeout(() => {
-        if (!isQuitting()) entryOf(mountedWin)?.body.focusEnd();
+        if (!isQuitting()) entryOf(mountedWin)?.body.handle.focusEnd();
       }, 80);
     }
     ensureTrayIcon();
@@ -639,7 +639,7 @@ export function create() {
       return;
     }
     flushSave(entry);
-    const body = entry.body.getValue().trim();
+    const body = entry.body.handle.getValue().trim();
     const name = pathLabel(entry.path);
     if (isUnloved(name, body)) {
       try {

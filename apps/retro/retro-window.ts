@@ -123,7 +123,7 @@ export interface RetroDriver {
 }
 
 export function createRetroDriver(view: RetroView): RetroDriver {
-  const { stageHost: container, parentWindow, commands } = view;
+  const { stageHost: container, parentWindow, commands } = view.handle;
   // Bad-ROM / missing-file alerts are about what THIS window was asked to
   // open, so they open as sheets on it.
   const stage = new Box().relative().fill();
@@ -322,16 +322,16 @@ export function createRetroDriver(view: RetroView): RetroDriver {
   }
   function refreshStatus(): void {
     if (!game) {
-      view.setStatus("Choose a game");
+      view.handle.setStatus("Choose a game");
     } else if (!game.started) {
-      view.setStatus(`Loading ${displayRomName(game.name)}…`);
+      view.handle.setStatus(`Loading ${displayRomName(game.name)}…`);
     } else {
       const sys = systemDefinition(game.system);
       if (!sys) throw new Error("Retro running system is unavailable");
       const bits = [displayRomName(game.name), `${sys.label} (${sys.core})`];
       if (game.paused) bits.push("Paused");
       if (game.muted) bits.push("Muted");
-      view.setStatus(bits.join(" — "));
+      view.handle.setStatus(bits.join(" — "));
     }
   }
 
@@ -430,7 +430,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
         signal: controller.signal,
         onFailure: (message) => {
           if (!isCurrent() || game !== thisGame) return;
-          view.setStatus(`${displayRomName(thisGame.name)} — stopped: ${message}`);
+          view.handle.setStatus(`${displayRomName(thisGame.name)} — stopped: ${message}`);
         },
       });
       if (controller.signal.aborted || !isCurrent() || game !== thisGame) {
@@ -447,7 +447,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
       // retain the existing canceled-start policy rather than guess by message.
       if (controller.signal.aborted || !isCurrent() || game !== thisGame) return;
       starting = null;
-      view.setStatus(`${displayRomName(thisGame.name)} — couldn’t start`);
+      view.handle.setStatus(`${displayRomName(thisGame.name)} — couldn’t start`);
       await alertDialog(
         `Couldn’t start “${displayRomName(name)}”: ${error instanceof Error ? error.message : nativeRomString(error)}`,
         {

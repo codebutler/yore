@@ -513,6 +513,9 @@ function cardsView(cx: ViewCx): {
 }
 
 export function buildCardsView(window: Window): CardsView {
-  const { focusTitle, selectCard, dispose } = mountView(window, cardsView);
+  const {
+    handle: { focusTitle, selectCard },
+    dispose,
+  } = mountView(window, cardsView);
   return { focusTitle, selectCard, dispose };
 }

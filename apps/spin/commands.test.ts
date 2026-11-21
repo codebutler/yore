@@ -57,6 +57,6 @@ test("Spin declares its commands, an empty title list and the old toolbar as def
       'Spin declares its commands, an empty title list and the old toolbar as default requires win.command("spin.publish")',
     ).isEnabled(),
   ).toBe(true);
-  await view.onQuit();
+  await view.handle.onQuit();
   view.dispose();
 });

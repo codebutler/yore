@@ -56,6 +56,7 @@ import { buildButlerView } from "./view.ts";
 import { buildButlerSettingsView } from "./settings-view.ts";
 import { createButlerDriver, type ButlerDriver } from "./butler-window.ts";
 import { presentProactiveTip } from "./proactive-present.ts";
+import type { MountedView } from "../../sdk/gui/view.ts";
 import type { ButlerViewHandle } from "./view.ts";
 import type { ButlerSettingsHandle } from "./settings-view.ts";
 import type { ModelMessage, JSONValue } from "ai";
@@ -80,7 +81,7 @@ function proactiveDebug(...args: unknown[]): void {
 export function create(context: AppFactoryContext) {
   const store = createButlerStore();
   let driver: ButlerDriver | null = null;
-  let viewHandle: (ButlerViewHandle & { dispose?: () => void }) | null = null;
+  let viewHandle: MountedView<ButlerViewHandle> | null = null;
   let abort: AbortController | null = null;
   const currentChat = () => store.chat;
   let proactive: ProactiveHandle | null = null;
@@ -158,12 +159,12 @@ export function create(context: AppFactoryContext) {
     });
   }
 
-  function onQuitWindow(h: ButlerViewHandle & { dispose?: () => void }): void {
+  function onQuitWindow(h: MountedView<ButlerViewHandle>): void {
     stopSpeaking();
     proactive?.dispose();
     proactive = null;
     driver?.teardown();
-    h.dispose?.();
+    h.dispose();
     settingsHandle?.dispose();
     store.dispose();
     tray.remove(TRAY_ID);
@@ -419,7 +420,7 @@ export function create(context: AppFactoryContext) {
     const tools = store.toolsOn();
     store.newChat({ model, voice: voice ? undefined : false, tools });
     driver?.clearReply();
-    viewHandle?.clearInput();
+    viewHandle?.handle.clearInput();
     if (llm.isLoaded() && !store.generating.get()) {
       greet({ poked: false }).catch((e: unknown) =>
         console.error("[butler] reset greet failed", e),
@@ -501,7 +502,7 @@ export function create(context: AppFactoryContext) {
     if (!store.chat) return;
     await ensureSettings();
     const prefs = store.loadPrefs();
-    settingsHandle?.refresh({
+    settingsHandle?.handle.refresh({
       model: store.model(),
       tools: store.toolsOn(),
       engine: driver?.currentEngineId() ?? DEFAULT_VOICE,
@@ -661,7 +662,7 @@ export function create(context: AppFactoryContext) {
     store.loading.set(false);
     store.loadProgress.set(null);
     store.loaded.set(true);
-    viewHandle?.focusInput();
+    viewHandle?.handle.focusInput();
     await greet({ poked: false });
   }
 
@@ -690,7 +691,7 @@ export function create(context: AppFactoryContext) {
     try {
       await streamReply();
     } finally {
-      viewHandle?.clearInput();
+      viewHandle?.handle.clearInput();
     }
   }
 

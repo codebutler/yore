@@ -55,7 +55,7 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
   });
 
   expect(renderer.mounts).toHaveLength(1);
-  const nodes = descendants(view.root);
+  const nodes = descendants(view.handle.root);
   const editor = nodes.find((node) => node.kind === "code-editor");
   expect(nodes.some((node) => node.kind === "web-view")).toBe(false);
   expect(editor?.state.content.codeEditor).toEqual({
@@ -91,37 +91,38 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     placeholder: null,
     collaboration: null,
   });
-  view.setPreview({ kind: "html", html: "<p>hello</p>" });
-  view.setPreviewVisible(true);
-  view.setPreviewVisible(false);
-  view.setPreviewNotice("Markdown preview is off because this file is large.");
+  view.handle.setPreview({ kind: "html", html: "<p>hello</p>" });
+  view.handle.setPreviewVisible(true);
+  view.handle.setPreviewVisible(false);
+  view.handle.setPreviewNotice("Markdown preview is off because this file is large.");
   expect(
-    descendants(view.root).some((node) =>
+    descendants(view.handle.root).some((node) =>
       node.state.content.text?.includes("Markdown preview is off"),
     ),
   ).toBe(true);
-  view.setPreviewNotice(null);
-  view.setPreviewVisible(true);
-  const preview = descendants(view.root).find((node) => node.kind === "web-view");
+  view.handle.setPreviewNotice(null);
+  view.handle.setPreviewVisible(true);
+  const preview = descendants(view.handle.root).find((node) => node.kind === "web-view");
   expect(preview?.state.content.webSandbox).toEqual({});
-  view.setPreviewVisible(true);
-  view.setPreviewToggleVisible(true);
-  view.setStatus({ line: 2, col: 3, words: 1, chars: 5 });
-  view.setShareStatus({ state: "connected", memberCount: 2 });
+  view.handle.setPreviewVisible(true);
+  view.handle.setPreviewToggleVisible(true);
+  view.handle.setStatus({ line: 2, col: 3, words: 1, chars: 5 });
+  view.handle.setShareStatus({ state: "connected", memberCount: 2 });
   expect(preview?.state.content.webDocument).toBe("<p>hello</p>");
   expect(nodes.some((node) => node.state.content.text === "Line 2, Col 3")).toBe(true);
 
-  view.setPreview({
+  view.handle.setPreview({
     kind: "md",
     source: "# Markdown preview",
   });
-  expect(descendants(view.root).some((node) => node.kind === "web-view")).toBe(false);
+  expect(descendants(view.handle.root).some((node) => node.kind === "web-view")).toBe(false);
   expect(
-    descendants(view.root).some((node) => node.state.content.text === "Markdown preview"),
+    descendants(view.handle.root).some((node) => node.state.content.text === "Markdown preview"),
   ).toBe(true);
-  view.setPreview({ kind: "html", html: "<p>Back to HTML</p>" });
+  view.handle.setPreview({ kind: "html", html: "<p>Back to HTML</p>" });
   expect(
-    descendants(view.root).find((node) => node.kind === "web-view")?.state.content.webDocument,
+    descendants(view.handle.root).find((node) => node.kind === "web-view")?.state.content
+      .webDocument,
   ).toBe("<p>Back to HTML</p>");
 
   renderer.emit({
@@ -142,10 +143,10 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     selection: { line: 2, col: 4 },
   });
   // The statusbar's eye is the Preview command's button.
-  expect(descendants(view.root).some((node) => node.state.content.tooltip === "Hide preview")).toBe(
-    true,
-  );
-  expect(view.root.command("text.preview")?.run()).toBe(true);
+  expect(
+    descendants(view.handle.root).some((node) => node.state.content.tooltip === "Hide preview"),
+  ).toBe(true);
+  expect(view.handle.root.command("text.preview")?.run()).toBe(true);
   const share = nodes.find((node) =>
     node.childNodes.some((child) => child.state.content.icon === "handshake"),
   );
@@ -162,6 +163,6 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
   view.dispose();
   // A view is one content generation of its window: dispose empties the window
   // and leaves the frame mounted for the next generation (see mountView).
-  expect(view.root.lifecycle).toBe("mounted");
-  expect(view.root.childNodes).toHaveLength(0);
+  expect(view.handle.root.lifecycle).toBe("mounted");
+  expect(view.handle.root.childNodes).toHaveLength(0);
 });

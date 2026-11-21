@@ -91,8 +91,8 @@ const DOT_COLOR: Record<string, "green" | "yellow" | "gray"> = {
 };
 
 export function buildBuddyListView(window: Window, opts: BuddyListOpts): BuddyListHandle {
-  const h = mountView(window, (cx) => buddyListView(cx, window, opts));
-  return { root: h.root, dispose: h.dispose, showBanner: h.showBanner };
+  const { handle: h, dispose } = mountView(window, (cx) => buddyListView(cx, window, opts));
+  return { root: h.root, dispose, showBanner: h.showBanner };
 }
 
 interface Internal {

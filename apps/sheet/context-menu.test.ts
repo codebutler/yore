@@ -89,7 +89,7 @@ test("a structure row is worded for the selection and runs its command once", ()
 test("a read-only sheet greys the structure rows out because the commands are", () => {
   const { win, view, done } = setup();
   try {
-    view.setEditable(false);
+    view.handle.setEditable(false);
     const items = menu(win, { locked: true }).items();
     for (const index of [3, 4, 5, 6]) expect(items[index].isEnabled()).toBe(false);
     expect(items[8].isEnabled()).toBe(false);
@@ -110,9 +110,9 @@ test("a row follows its command's enabled state after the menu is built", () => 
   try {
     const items = menu(win).items();
     expect(items[3].isEnabled()).toBe(true);
-    view.setEditable(false);
+    view.handle.setEditable(false);
     expect(items[3].isEnabled()).toBe(false);
-    view.setEditable(true);
+    view.handle.setEditable(true);
     expect(items[3].isEnabled()).toBe(true);
   } finally {
     done();

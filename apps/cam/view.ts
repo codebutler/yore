@@ -173,5 +173,5 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
 }
 
 export function buildCamView(window: Window, opts: CamViewOpts): CamViewHandle {
-  return mountView(window, (cx) => camView(cx, opts));
+  return mountView(window, (cx) => camView(cx, opts)).handle;
 }

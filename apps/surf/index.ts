@@ -24,10 +24,10 @@ export function create(context: AppFactoryContext) {
   // the window that holds it and land it here, in one turn, so the layout
   // hands the live page across. Emptying the source closes it.
   function adoptTab(dest: SurfView, id: string): void {
-    if (dest.hasTab(id)) return;
-    const src = [...views.keys()].find((view) => view.hasTab(id));
-    const tab = src?.detachTab(id);
-    if (tab) dest.adoptTab(tab);
+    if (dest.handle.hasTab(id)) return;
+    const src = [...views.keys()].find((view) => view.handle.hasTab(id));
+    const tab = src?.handle.detachTab(id);
+    if (tab) dest.handle.adoptTab(tab);
   }
 
   // A tab torn off onto the desktop: a new Surf window at the drop point,
@@ -35,12 +35,12 @@ export function create(context: AppFactoryContext) {
   async function openTornOff(request: DocumentTearOffRequest): Promise<void> {
     // The window takes its frame before it shows, so it does not jump.
     const dest = await app.show((view) => {
-      view.place(request.rect);
+      view.handle.place(request.rect);
     });
     if (!dest) return;
     adoptTab(dest, request.tab);
     const win = views.get(dest);
-    if (win && !dest.tabCount()) void closeWindow(win); // the tab was gone already
+    if (win && !dest.handle.tabCount()) void closeWindow(win); // the tab was gone already
   }
   const windowHost = (request: DocumentTearOffRequest): void => void openTornOff(request);
 
@@ -77,15 +77,15 @@ export function create(context: AppFactoryContext) {
   /** A fresh window with one tab, optionally pointed at `url`. */
   async function openWindow(url?: string | null): Promise<void> {
     const view = await app.show();
-    await view?.openTab(url);
+    await view?.handle.openTab(url);
   }
 
   /** A new tab in the frontmost window (a new window when none). */
   async function openInFront(url: string): Promise<void> {
     const view = app.active();
     if (!view) return openWindow(url);
-    view.raise();
-    await view.openTab(url);
+    view.handle.raise();
+    await view.handle.openTab(url);
   }
 
   async function show(opts?: { url?: string }): Promise<void> {
@@ -120,24 +120,24 @@ export function create(context: AppFactoryContext) {
     ensureNetworkForBrowse();
     const inst = app.active();
     if (!inst) return openWindow(url);
-    inst.raise();
-    await inst.navigate(url);
+    inst.handle.raise();
+    await inst.handle.navigate(url);
   }
 
   function currentUrl(): string | null {
-    return front().currentUrl();
+    return front().handle.currentUrl();
   }
 
   async function back(): Promise<void> {
-    await front().goBack();
+    await front().handle.goBack();
   }
 
   async function forward(): Promise<void> {
-    await front().goForward();
+    await front().handle.goForward();
   }
 
   async function reload(): Promise<void> {
-    await front().reload();
+    await front().handle.reload();
   }
 
   return { ...app, show, openFile, openUrl, open, currentUrl, back, forward, reload };

@@ -34,7 +34,7 @@ import {
 import { Command } from "../../sdk/gui/commands.ts";
 import { signal, computed, effect, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import {
   SPLIT_KEY,
   SPLIT_MIN,
@@ -95,10 +95,9 @@ export interface TextViewHandle {
   setShareStatus(info: ShareStatusInfo): void;
   /** Hide the collab chip. */
   clearShareStatus(): void;
-  dispose(): void;
 }
 
-function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dispose"> {
+function textView(window: Window, opts: TextViewOpts): TextViewHandle {
   const bannerText = signal<string | null>(null);
   const previewNoticeText = signal<string | null>(null);
   const previewVisible = signal(false);
@@ -288,6 +287,6 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
   };
 }
 
-export function buildTextView(window: Window, opts: TextViewOpts): TextViewHandle {
+export function buildTextView(window: Window, opts: TextViewOpts): MountedView<TextViewHandle> {
   return mountView(window, (cx) => textView(cx.window, opts));
 }

@@ -60,7 +60,7 @@ test("B.U.T.L.E.R. Settings retains refreshed controls, callbacks, and disposal"
   });
 
   expect(renderer.mounts).toHaveLength(1);
-  const nodes = descendants(view.root);
+  const nodes = descendants(view.handle.root);
   const selects = nodes.filter((node) => node.state.paint.recipe === "select");
   const checks = nodes.filter((node) => node.kind === "checkbox");
   const reset = nodes.find(
@@ -72,7 +72,7 @@ test("B.U.T.L.E.R. Settings retains refreshed controls, callbacks, and disposal"
   expect(reset).toBeDefined();
   expect(done).toBeDefined();
 
-  view.refresh({
+  view.handle.refresh({
     model: "large",
     tools: true,
     engine: "piper",
@@ -120,7 +120,7 @@ test("B.U.T.L.E.R. Settings retains refreshed controls, callbacks, and disposal"
   view.dispose();
   // A view is one content generation of its window: dispose empties the window
   // and leaves the frame mounted for the next generation (see mountView).
-  expect(view.root.lifecycle).toBe("mounted");
-  expect(view.root.childNodes).toHaveLength(0);
+  expect(view.handle.root.lifecycle).toBe("mounted");
+  expect(view.handle.root.childNodes).toHaveLength(0);
   expect(renderer.unmounts).toHaveLength(0);
 });

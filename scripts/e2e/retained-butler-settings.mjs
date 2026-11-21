@@ -92,7 +92,7 @@ try {
         );
         const view = result.value;
         if (!view) throw new Error("Butler Settings view was not mounted");
-        view.refresh({
+        view.handle.refresh({
           model: "large",
           tools: true,
           engine: "piper",
@@ -209,7 +209,7 @@ try {
     assert.deepEqual(
       await page.evaluate(() => ({
         connected: window.__retainedButlerSettingsRoot?.isConnected,
-        lifecycle: window.__butlerSettingsProof?.views.at(0)?.root.lifecycle,
+        lifecycle: window.__butlerSettingsProof?.views.at(0)?.handle.root.lifecycle,
       })),
       { connected: false, lifecycle: "disposed" },
     );
@@ -231,7 +231,7 @@ try {
     await settings.locator(".yore-close").click();
     await settings.waitFor({ state: "detached", timeout: 5_000 });
     assert.equal(
-      await page.evaluate(() => window.__butlerSettingsProof?.views.at(1)?.root.lifecycle),
+      await page.evaluate(() => window.__butlerSettingsProof?.views.at(1)?.handle.root.lifecycle),
       "disposed",
     );
 

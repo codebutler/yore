@@ -215,6 +215,9 @@ function screensaverView(
 }
 
 export function buildScreensaverView(window: Window, hooks: Hooks): ScreensaverView {
-  const { refresh, dispose } = mountView(window, (cx) => screensaverView(cx, hooks));
+  const {
+    handle: { refresh },
+    dispose,
+  } = mountView(window, (cx) => screensaverView(cx, hooks));
   return { refresh, dispose };
 }

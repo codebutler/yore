@@ -389,9 +389,9 @@ export function create() {
 
   async function refreshCatalog(view: DemosViewHandle): Promise<void> {
     const rows = await scanRows();
-    view.setRows(rows);
+    view.handle.setRows(rows);
     const installed = rows.filter((r) => r.installed).length;
-    view.setStatus(
+    view.handle.setStatus(
       `${String(rows.length)} programs · ${String(installed)} installed — double-click to run, or Open…`,
     );
   }
@@ -405,11 +405,13 @@ export function create() {
     busy = true;
     try {
       if (!(await isInstalled(demo))) {
-        view.setStatus(`Downloading ${demo.label}…`);
-        view.setProgress(0);
+        view.handle.setStatus(`Downloading ${demo.label}…`);
+        view.handle.setProgress(0);
         await installDemo(demo, ({ done, total, label }) => {
-          view.setProgress(Math.round((done / total) * 100));
-          view.setStatus(`Downloading ${demo.label} — ${label} (${String(done)}/${String(total)})`);
+          view.handle.setProgress(Math.round((done / total) * 100));
+          view.handle.setStatus(
+            `Downloading ${demo.label} — ${label} (${String(done)}/${String(total)})`,
+          );
         });
         await refreshCatalog(view);
       } else {
@@ -421,7 +423,7 @@ export function create() {
         // Best-effort — a straggler must not block launching what IS installed.
         await installDemo(demo).catch(() => {});
       }
-      view.setStatus(`Launching ${demo.label}…`);
+      view.handle.setStatus(`Launching ${demo.label}…`);
       const entry = (await vfsStat(exePath(demo))) as WineEntry | null;
       if (!entry) throw new Error("installed file vanished");
       await openExeEntry(entry, {
@@ -429,13 +431,13 @@ export function create() {
         winver: demo.winver,
         dlls: demoDlls(demo),
       });
-      view.setStatus(`Launched ${demo.label}`);
+      view.handle.setStatus(`Launched ${demo.label}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      view.setStatus(`Failed: ${msg}`);
+      view.handle.setStatus(`Failed: ${msg}`);
       await alertDialog(`Couldn’t get “${demo.label}” — ${msg}`, { parent: from, title: "Wine" });
     } finally {
-      view.setProgress(null);
+      view.handle.setProgress(null);
       busy = false;
     }
   }

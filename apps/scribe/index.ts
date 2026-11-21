@@ -82,7 +82,7 @@ type ScribeWin = DocWin;
 
 interface ScribeEntry extends ScribeRuntimeState {
   win: ScribeWin;
-  view: ScribeView;
+  view: ScribeView["handle"];
   id: string;
   path: string;
   creator: string | null;
@@ -321,7 +321,7 @@ export function create() {
         title: () => created.path.slice(created.path.lastIndexOf("/") + 1).replace(/\.wren$/, ""),
         path: () => created.path.slice(0, created.path.lastIndexOf("/")),
       },
-      view,
+      view: view.handle,
       id,
       path: entryPath(entryStat),
       creator: entryStat.creator || null,
@@ -349,7 +349,7 @@ export function create() {
       diagnostics: createScribeDiagnostics({
         checker: createWrenChecker(loadStdlibSource),
         publish: (list) => {
-          view.setDiagnostics(list);
+          view.handle.setDiagnostics(list);
         },
         onFailure: (error) => {
           console.warn("[scribe] compile check unavailable:", error);

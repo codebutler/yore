@@ -420,5 +420,5 @@ function colorForGame(game: CatalogGame, games: readonly CatalogGame[]): string 
   return color;
 }
 export function buildWasm4View(window: Window): Wasm4View {
-  return mountView(window, wasm4View);
+  return mountView(window, wasm4View).handle;
 }

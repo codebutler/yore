@@ -52,7 +52,7 @@ export interface ViewHandle {
 }
 
 export function buildControlsView(window: Window, opts: ControlsOpts): ViewHandle {
-  return mountView(window, (cx) => controlsView(cx, opts));
+  return mountView(window, (cx) => controlsView(cx, opts)).handle;
 }
 
 function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
@@ -259,7 +259,7 @@ function hostWindow(window: Window, attach: (host: Box) => void): ViewHandle {
     root.flexCol().fill().background(bgWindow()).child(host);
     attach(host);
     return { root };
-  });
+  }).handle;
 }
 
 export function buildVizView(window: Window, driver: AmpDriver): ViewHandle {
@@ -279,5 +279,5 @@ export function buildSequencerView(window: Window, driver: AmpDriver): ViewHandl
     root.flexCol().fill().background(bgWindow()).child(host);
     driver.attachSequencer(host);
     return { root };
-  });
+  }).handle;
 }

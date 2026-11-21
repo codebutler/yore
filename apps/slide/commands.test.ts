@@ -84,7 +84,7 @@ function press(renderer: RecordingRenderer, id: number, key: string, shift = fal
 }
 
 test("Slide declares its commands, a title list and the default toolbar", () => {
-  const view = buildSlideView(recordingWindow(), opts());
+  const { handle: view } = buildSlideView(recordingWindow(), opts());
   const win = view.root;
   const ids = win.commands().map((c) => c.id);
   for (const id of IDS) expect(ids).toContain(id);
@@ -123,7 +123,7 @@ test("Slide declares its commands, a title list and the default toolbar", () => 
 });
 
 test("slide.card is a submenu of the Card commands", () => {
-  const view = buildSlideView(recordingWindow(), opts());
+  const { handle: view } = buildSlideView(recordingWindow(), opts());
   const card = requiredFixtureValue(
     view.root.command("slide.card"),
     'slide.card is a submenu of the Card commands requires view.root.command("slide.card")',
@@ -142,7 +142,7 @@ test("the titlebar menu rows are gone from the document config", () => {
 });
 
 test("play hides the slot and stop restores it", () => {
-  const view = buildSlideView(recordingWindow(), opts());
+  const { handle: view } = buildSlideView(recordingWindow(), opts());
   const win = view.root;
   expect(slotShown(win)).toBe(true);
   view.setPlayActive(true);
@@ -154,7 +154,7 @@ test("play hides the slot and stop restores it", () => {
 });
 
 test("the authoring gate disables the Card commands, not Play or Print", () => {
-  const view = buildSlideView(recordingWindow(), opts());
+  const { handle: view } = buildSlideView(recordingWindow(), opts());
   const win = view.root;
   view.setAuthoringEnabled(false);
   for (const id of [
@@ -171,7 +171,7 @@ test("the authoring gate disables the Card commands, not Play or Print", () => {
 });
 
 test("Delete Card is off on a one-card stack and on while the gate is closed", () => {
-  const view = buildSlideView(recordingWindow(), opts());
+  const { handle: view } = buildSlideView(recordingWindow(), opts());
   const command = requiredFixtureValue(
     view.root.command("slide.delete-card"),
     'Delete Card is off on a one-card stack and on while the gate is closed requires view.root.command("slide.delete-card")',
@@ -188,7 +188,7 @@ test("Delete Card is off on a one-card stack and on while the gate is closed", (
 });
 
 test("Edit Background is a toggle checked from the background view", () => {
-  const view = buildSlideView(recordingWindow(), opts());
+  const { handle: view } = buildSlideView(recordingWindow(), opts());
   const command = requiredFixtureValue(
     view.root.command("slide.edit-background"),
     'Edit Background is a toggle checked from the background view requires view.root.command("slide.edit-background")',
@@ -200,7 +200,7 @@ test("Edit Background is a toggle checked from the background view", () => {
 
 test("each command dispatches to the app", () => {
   const calls: string[] = [];
-  const view = buildSlideView(recordingWindow(), opts(calls));
+  const { handle: view } = buildSlideView(recordingWindow(), opts(calls));
   view.setCardCount(2);
   for (const id of IDS.filter((id) => id !== "slide.card")) view.root.command(id)?.run();
   expect(calls).toEqual([
@@ -219,7 +219,7 @@ test("each command dispatches to the app", () => {
 test("Ctrl/Cmd+D and Ctrl/Cmd+P each run their command once", () => {
   const renderer = new RecordingRenderer();
   const calls: string[] = [];
-  const view = buildSlideView(recordingWindow(renderer), opts(calls));
+  const { handle: view } = buildSlideView(recordingWindow(renderer), opts(calls));
   press(renderer, view.stageHost.id, "d");
   expect(calls).toEqual(["duplicate-card"]);
   calls.length = 0;
@@ -230,14 +230,14 @@ test("Ctrl/Cmd+D and Ctrl/Cmd+P each run their command once", () => {
 test("the chord does nothing while the authoring gate is closed", () => {
   const renderer = new RecordingRenderer();
   const calls: string[] = [];
-  const view = buildSlideView(recordingWindow(renderer), opts(calls));
+  const { handle: view } = buildSlideView(recordingWindow(renderer), opts(calls));
   view.setAuthoringEnabled(false);
   press(renderer, view.stageHost.id, "d");
   expect(calls).toEqual([]);
 });
 
 test("the YoreLink command follows whether the stack is shared", () => {
-  const view = buildSlideView(recordingWindow(), opts());
+  const { handle: view } = buildSlideView(recordingWindow(), opts());
   const share = requiredFixtureValue(
     view.root.command("slide.share"),
     'the YoreLink command follows whether the stack is shared requires view.root.command("slide.share")',
@@ -250,7 +250,7 @@ test("the YoreLink command follows whether the stack is shared", () => {
 });
 
 test("a joining peer's window has the same commands but no YoreLink one, and no doc.*", () => {
-  const view = buildSlideView(recordingWindow(), opts([], { canShare: false }));
+  const { handle: view } = buildSlideView(recordingWindow(), opts([], { canShare: false }));
   const win = view.root;
   expect(win.command("slide.share")).toBeNull();
   expect(win.commands().some((c) => c.id.startsWith("doc."))).toBe(false);
@@ -261,7 +261,7 @@ test("a joining peer's window has the same commands but no YoreLink one, and no 
 test("while a card's text is edited, Ctrl/Cmd+D stays with the text", () => {
   const renderer = new RecordingRenderer();
   const calls: string[] = [];
-  const view = buildSlideView(recordingWindow(renderer), opts(calls));
+  const { handle: view } = buildSlideView(recordingWindow(renderer), opts(calls));
   view.setEditingText(true);
   expect(view.root.command("slide.duplicate-card")?.isEnabled()).toBe(false);
   press(renderer, view.stageHost.id, "d");
@@ -280,7 +280,7 @@ test("Delete Card keeps its pending confirmation and failure owned by the comman
     reject = fail;
   });
   const calls: string[] = [];
-  const view = buildSlideView(
+  const { handle: view } = buildSlideView(
     window,
     opts([], {
       onDeleteCard: () => {
@@ -339,7 +339,7 @@ for (const mode of ["play", "present"] as const) {
     const host = recordingWindowEnvironment(800, 540);
     const window = new Window({ frame: { name: `slide-${mode}-retirement` } });
     host.environment.mount(window);
-    const view = buildSlideView(window, opts());
+    const { handle: view } = buildSlideView(window, opts());
     const entry: SlideEntry = {
       win: window,
       view,
@@ -411,7 +411,7 @@ test("script retirement publishes its receipt before reentrant view failure", as
   const host = recordingEnvironment();
   const window = new Window({ frame: { name: "slide-retirement-reentry" } });
   host.environment.mount(window);
-  const view = buildSlideView(window, opts());
+  const { handle: view } = buildSlideView(window, opts());
   const entry: SlideEntry = {
     win: window,
     view,

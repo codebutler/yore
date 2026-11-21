@@ -236,6 +236,9 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
 }
 
 export function buildSecurityView(window: Window): SecurityView {
-  const { refresh, dispose } = mountView(window, (cx) => securityView(cx));
+  const {
+    handle: { refresh },
+    dispose,
+  } = mountView(window, (cx) => securityView(cx));
   return { refresh, dispose };
 }

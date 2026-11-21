@@ -23,7 +23,7 @@ import {
   type Widget,
   Text,
 } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import { CATEGORIES } from "./categories.ts";
 import { VIEW_NAMES, VIEW_LABELS, type ViewName } from "./calendar-model.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
@@ -44,9 +44,10 @@ export interface CalendarViewOpts {
   onCalendarVisibility: (id: string, visible: boolean) => void;
 }
 
-export interface CalendarViewHandle {
+export type CalendarViewHandle = MountedView<CalendarViewControls>;
+
+interface CalendarViewControls {
   root: Window;
-  dispose(): void;
   /** Sync the toolbar period label (headerFor). */
   setTitle: (text: string) => void;
   /** Reflect the active view in the tab strip. */
@@ -64,7 +65,7 @@ export interface CalendarViewHandle {
   ) => void;
 }
 
-function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarViewHandle, "dispose"> {
+function calendarView(window: Window, opts: CalendarViewOpts): CalendarViewControls {
   const viewSig = signal<ViewName>("month");
   const calendarSig = signal<CalendarFolder[]>([]);
   const hiddenSig = signal<ReadonlySet<string>>(new Set());

@@ -1100,19 +1100,19 @@ export function buildAtlasView(window: Window, deps: AtlasViewDeps): AtlasViewHa
   const view = mountView(window, (cx) => atlasView(cx, deps));
   let quit = false;
   return {
-    root: view.root,
-    context: view.context,
+    root: view.handle.root,
+    context: view.handle.context,
     flush: () => {
-      view.flush();
+      view.handle.flush();
     },
-    seedRoute: (sources) => view.seedRoute(sources),
-    scriptTarget: view.scriptTarget,
-    shownRoute: view.shownRoute,
+    seedRoute: (sources) => view.handle.seedRoute(sources),
+    scriptTarget: view.handle.scriptTarget,
+    shownRoute: view.handle.shownRoute,
     // Once: the window's teardown and the app's quit may both ask.
     onQuit: () => {
       if (quit) return;
       quit = true;
-      view.onQuit();
+      view.handle.onQuit();
       view.dispose();
     },
   };

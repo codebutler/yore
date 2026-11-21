@@ -82,9 +82,9 @@ try {
     const render = (name) => {
       activeView = name;
       if (!view) return;
-      view.setActiveView(name);
-      view.setTitle(headerFor(name, focusDate));
-      view.setViewContent(
+      view.handle.setActiveView(name);
+      view.handle.setTitle(headerFor(name, focusDate));
+      view.handle.setViewContent(
         buildView(name, {
           focusDate,
           events,

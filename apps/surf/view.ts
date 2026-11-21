@@ -36,7 +36,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
@@ -113,7 +113,9 @@ export interface SurfViewOpts {
   onEmpty(): void;
 }
 
-export interface SurfView {
+export type SurfView = MountedView<SurfViewControls>;
+
+interface SurfViewControls {
   readonly root: Window;
   /** A new tab in this window: at the end, or right after `after` (in its
    *  group); in front unless `background`. */
@@ -135,10 +137,9 @@ export interface SurfView {
   /** Set the window's frame (a torn-off tab's new window, before it shows). */
   place(rect: { x: number; y: number; width: number; height: number }): void;
   raise(): void;
-  dispose(): void;
 }
 
-function surfView(cx: ViewCx, opts: SurfViewOpts): Omit<SurfView, "dispose"> & { root: Window } {
+function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Window } {
   const tabs = createSurfTabs<SurfTab>();
   const focused = computed(() => {
     const id = tabs.active.get();

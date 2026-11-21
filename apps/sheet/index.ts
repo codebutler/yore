@@ -278,7 +278,7 @@ export function create() {
         buildSheetView(
           window,
           sheetViewOpts(() => entryRef, { canShare: false }),
-        ),
+        ).handle,
     );
     const view = value as SheetViewHandle;
     const entry = newEntry(null, win, view);
@@ -416,7 +416,7 @@ export function create() {
         buildSheetView(
           window,
           sheetViewOpts(() => entryRef, { canShare: true }),
-        ),
+        ).handle,
     );
     const mountedWin = win;
     if (!getWindowInstance(mountedWin, sheetWindowInstanceKey)) {

@@ -207,6 +207,9 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
 }
 
 export function buildPackagesView(window: Window): PackagesView {
-  const { refresh, dispose } = mountView(window, packagesView);
+  const {
+    handle: { refresh },
+    dispose,
+  } = mountView(window, packagesView);
   return { refresh, dispose };
 }

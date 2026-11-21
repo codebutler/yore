@@ -310,7 +310,7 @@ export function create() {
         buildPageView(
           window,
           pageViewOpts(() => entryRef, { canShare: false }),
-        ),
+        ).handle,
     );
     const view = value;
     if (!view) throw new TypeError("Page peer view was not constructed");
@@ -460,7 +460,7 @@ export function create() {
         buildPageView(
           window,
           pageViewOpts(() => entryRef, { canShare: true }),
-        ),
+        ).handle,
     );
     const mountedWin = win;
     if (!getWindowInstance(mountedWin, pageWindowInstanceKey)) {

@@ -943,6 +943,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
 }
 
 export function buildNetworkView(window: Window, hooks: Hooks): NetworkView {
-  const { refresh, dispose } = mountView(window, (cx) => networkView(cx, hooks));
+  const {
+    handle: { refresh },
+    dispose,
+  } = mountView(window, (cx) => networkView(cx, hooks));
   return { refresh, dispose };
 }

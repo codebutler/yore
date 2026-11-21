@@ -40,7 +40,7 @@ function opts(calls: string[], over: Partial<TextViewOpts> = {}): TextViewOpts {
 
 test("Text declares its commands, a title list and an empty default toolbar", () => {
   const view = buildTextView(recordingWindow(new RecordingRenderer()), opts([]));
-  const win = view.root;
+  const win = view.handle.root;
   const ids = win.commands().map((c) => c.id);
   for (const id of ["text.preview", "text.word-wrap", "text.voice"]) expect(ids).toContain(id);
   // Text does not print today, so there is no print command.
@@ -72,7 +72,7 @@ test("the commands follow and drive the view's state", () => {
     recordingWindow(new RecordingRenderer()),
     opts(calls, { wordWrap, voiceMenu }),
   );
-  const win = view.root;
+  const win = view.handle.root;
 
   const wrap = requiredFixtureValue(
     win.command("text.word-wrap"),
@@ -94,10 +94,10 @@ test("the commands follow and drive the view's state", () => {
   expect(preview.isEnabled()).toBe(false);
   // Not previewable: greyed out, and not checked (no preview is on).
   expect(preview.isChecked()).toBe(false);
-  view.setPreviewToggleVisible(true);
+  view.handle.setPreviewToggleVisible(true);
   expect(preview.isEnabled()).toBe(true);
   expect(preview.isChecked()).toBe(true);
-  view.setPreviewToggleActive(false);
+  view.handle.setPreviewToggleActive(false);
   expect(preview.isChecked()).toBe(false);
   expect(preview.getTooltip()).toBe("Show preview");
   preview.run();
@@ -113,13 +113,13 @@ test("the statusbar's eye is the Preview command's button, shown for a previewab
     node,
     ...node.childNodes.flatMap((child) => all(child as Widget)),
   ];
-  const eye = all(view.root).find(
+  const eye = all(view.handle.root).find(
     (node) =>
       node instanceof Button && node.childNodes.some((child) => child.state.content.icon === "eye"),
   ) as Button;
   expect(eye).toBeDefined();
   expect(eye.isHidden()).toBe(true);
-  view.setPreviewToggleVisible(true);
+  view.handle.setPreviewToggleVisible(true);
   expect(eye.isHidden()).toBe(false);
   expect(eye.state.content.tooltip).toBe("Hide preview");
   renderer.emit({
@@ -139,15 +139,15 @@ test("the statusbar's eye is the Preview command's button, shown for a previewab
 test("the YoreLink row follows whether the document is shared", () => {
   const view = buildTextView(recordingWindow(new RecordingRenderer()), opts([]));
   const share = requiredFixtureValue(
-    view.root.command("text.share"),
+    view.handle.root.command("text.share"),
     'the YoreLink row follows whether the document is shared requires view.root.command("text.share")',
   );
   expect(share.getLabel()).toBe("YoreLink…");
   expect([share.getGroup(), share.getIcon()]).toEqual(["Share", "handshake"]);
   // Sharing has begun, before any status has arrived.
-  view.setSharing(true);
+  view.handle.setSharing(true);
   expect(share.getLabel()).toBe("Stop YoreLink");
-  view.setSharing(false);
+  view.handle.setSharing(false);
   expect(share.getLabel()).toBe("YoreLink…");
   view.dispose();
 });
@@ -157,8 +157,8 @@ test("a joining peer's window has no YoreLink command, nor a row for it", () => 
     recordingWindow(new RecordingRenderer()),
     opts([], { onShare: undefined }),
   );
-  expect(view.root.command("text.share")).toBeNull();
-  expect(view.root.getTitleCommands()).toEqual([
+  expect(view.handle.root.command("text.share")).toBeNull();
+  expect(view.handle.root.getTitleCommands()).toEqual([
     "text.word-wrap",
     "separator",
     "text.speak",
@@ -178,7 +178,7 @@ test("the Speak row follows speech started after the window mounted", () => {
     opts([], { speaking: () => isReadingAloud(speakingEntry, () => entry) }),
   );
   const speak = requiredFixtureValue(
-    view.root.command("text.speak"),
+    view.handle.root.command("text.speak"),
     'the Speak row follows speech started after the window mounted requires view.root.command("text.speak")',
   );
   expect(speak.getLabel()).toBe("Speak");

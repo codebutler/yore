@@ -35,7 +35,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { Command } from "../../sdk/gui/commands.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
-import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
 // execCommand commands: [format command, command id, label, glyph, chord].
@@ -154,10 +154,9 @@ export interface PageViewHandle {
   setBanner(text: string | null): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
-  dispose(): void;
 }
 
-function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose"> {
+function pageView(cx: ViewCx, opts: PageViewOpts): PageViewHandle {
   const activeCmds = signal<ReadonlySet<string>>(new Set());
   const bannerHidden = signal(true);
 
@@ -402,6 +401,6 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
   };
 }
 
-export function buildPageView(window: Window, opts: PageViewOpts): PageViewHandle {
+export function buildPageView(window: Window, opts: PageViewOpts): MountedView<PageViewHandle> {
   return mountView(window, (cx) => pageView(cx, opts));
 }

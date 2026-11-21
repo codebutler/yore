@@ -25,5 +25,5 @@ function scummvmView(cx: ViewCx): ScummvmView {
 }
 
 export function buildScummvmView(window: Window): ScummvmView {
-  return mountView(window, scummvmView);
+  return mountView(window, scummvmView).handle;
 }

@@ -66,7 +66,7 @@ function inertAncestor(node: WidgetNode | undefined): boolean {
 
 test("the read-only banner and authoring buttons follow the session gate", () => {
   const renderer = new RecordingRenderer();
-  const view = buildSlideView(recordingWindow(renderer), opts());
+  const { handle: view } = buildSlideView(recordingWindow(renderer), opts());
   view.setCardCount(2);
   let nodes = descendants(view.root);
   const banner = nodes.find((node) => node.state.content.text === "");

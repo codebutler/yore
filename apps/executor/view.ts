@@ -22,5 +22,5 @@ function executorView(cx: ViewCx): ExecutorView {
 }
 
 export function buildExecutorView(window: Window): ExecutorView {
-  return mountView(window, executorView);
+  return mountView(window, executorView).handle;
 }

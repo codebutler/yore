@@ -119,27 +119,27 @@ test("navigation commands call the tab's history and follow what it allows", () 
 
 test("Find opens the closed Find panel and leaves an open one open", () => {
   const { win, view } = build([]);
-  expect(view.findVisible.get()).toBe(false);
-  expect(view.dock.isPanelVisible("places")).toBe(true);
+  expect(view.handle.findVisible.get()).toBe(false);
+  expect(view.handle.dock.isPanelVisible("places")).toBe(true);
   const find = requiredFixtureValue(
     win.command("filer.find"),
     'Find opens the closed Find panel and leaves an open one open requires win.command("filer.find")',
   );
   find.run();
-  expect(view.findVisible.get()).toBe(true);
+  expect(view.handle.findVisible.get()).toBe(true);
   find.run();
-  expect(view.findVisible.get()).toBe(true);
+  expect(view.handle.findVisible.get()).toBe(true);
   // Find opens as a tab beside Places, on the left.
-  const root = view.dock.value().root;
+  const root = view.handle.dock.value().root;
   expect(root.kind === "split" && root.children[0]).toEqual({
     kind: "tabs",
     panels: ["places", "find"],
     active: "find",
   });
-  view.dock.close("find");
-  expect(view.findVisible.get()).toBe(false);
-  view.dock.toggle("find");
-  expect(view.findVisible.get()).toBe(true);
+  view.handle.dock.close("find");
+  expect(view.handle.findVisible.get()).toBe(false);
+  view.handle.dock.toggle("find");
+  expect(view.handle.findVisible.get()).toBe(true);
 });
 
 test("view commands are radios that follow and set the view mode", () => {
@@ -165,7 +165,7 @@ test("view commands are radios that follow and set the view mode", () => {
     win.command("filer.view-columns"),
     'view commands are radios that follow and set the view mode requires win.command("filer.view-columns")',
   ).run();
-  expect(view.viewMode.get()).toBe("columns");
+  expect(view.handle.viewMode.get()).toBe("columns");
   expect(
     ids.map((id) =>
       requiredFixtureValue(

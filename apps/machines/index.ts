@@ -127,7 +127,7 @@ function observeMachinesFailure(completion: Promise<unknown>, label: string): vo
 }
 
 export function createMachines(context: AppFactoryContext) {
-  let view: MachinesViewHandle | null = null;
+  let view: MachinesViewHandle["handle"] | null = null;
   let catalog: Map<string, Profile> | null = null; // `${backendId}:${profileId}` -> Profile
   const running = new Map<
     string,
@@ -495,7 +495,7 @@ export function createMachines(context: AppFactoryContext) {
       if (!entry) return;
       // The footer dropdown chooses the engine: a specific pick wins when the
       // OS supports it; Automatic (or an unsupported pick) uses the default.
-      const picked = galleryView?.engine.get() ?? "";
+      const picked = galleryView?.handle.engine.get() ?? "";
       const backendId = picked && entry.engines.includes(picked) ? picked : entry.engines[0];
       if (!backendId) {
         await alertDialog("No available emulator backend can run this machine profile.");
@@ -529,7 +529,7 @@ export function createMachines(context: AppFactoryContext) {
           engineOptions,
           onCancel: () => closeWindow(win),
           onConfirm: (entry) => confirm(entry),
-          onOk: () => confirm(galleryView?.selected.get()),
+          onOk: () => confirm(galleryView?.handle.selected.get()),
         }),
     );
     if (galleryView)
@@ -722,10 +722,10 @@ export function createMachines(context: AppFactoryContext) {
           done(false);
         });
         function start(): void {
-          dlView?.setPhase("downloading");
+          dlView?.handle.setPhase("downloading");
           downloadImage(asset, {
             signal: ctl.signal,
-            onProgress: (p) => dlView?.setProgress(p),
+            onProgress: (p) => dlView?.handle.setProgress(p),
           })
             .then(() => {
               done(true);
@@ -735,7 +735,7 @@ export function createMachines(context: AppFactoryContext) {
               if (ctl.signal.aborted) return; // the close handler resolved it
               console.error("[machines] image download failed", err);
               const msg = (err as { message?: string } | undefined)?.message ?? String(err);
-              dlView?.setError(
+              dlView?.handle.setError(
                 `Download failed: ${msg}. Everything fetched so far is kept — ` +
                   `Download resumes from there.`,
               );
@@ -771,7 +771,7 @@ export function createMachines(context: AppFactoryContext) {
           onRemove: (row) => remove(row),
         }),
     );
-    const reload = async () => imagesView?.rows.set(await listInstalledImages());
+    const reload = async () => imagesView?.handle.rows.set(await listInstalledImages());
     async function remove(row: InstalledImageRow): Promise<void> {
       // Screen modal — raised from inside the Disk Images sheet (see above).
       const ok = await confirmDialog(
@@ -846,7 +846,10 @@ export function createMachines(context: AppFactoryContext) {
     let handle: VmHandle | null = null;
     let paused = false;
 
-    const { win, value: vmView } = await mountToolkitInstanceWindow(
+    const {
+      win,
+      value: { handle: vmView },
+    } = await mountToolkitInstanceWindow(
       {
         app: "machines",
         instanceKey: vm.id,
@@ -1182,7 +1185,7 @@ export function createMachines(context: AppFactoryContext) {
       minHeight: 300,
     },
     (window) => {
-      view = buildMachinesView(window, {
+      const mounted = buildMachinesView(window, {
         onNew: () => openGallery(),
         onSettings: () => openSettings(),
         onStart: () => bootVm(view?.selectedId.get() ?? null),
@@ -1195,8 +1198,9 @@ export function createMachines(context: AppFactoryContext) {
         onReachToggle,
         onReachPorts,
       });
+      view = mounted.handle;
       observeMachinesFailure(refresh(), "[machines] refresh failed");
-      return view;
+      return mounted;
     },
     {
       onShow: () => refresh(),

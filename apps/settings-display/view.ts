@@ -683,6 +683,9 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
 }
 
 export function buildDisplayView(window: Window): DisplayView {
-  const { refresh, dispose } = mountView(window, (cx) => displayView(cx));
+  const {
+    handle: { refresh },
+    dispose,
+  } = mountView(window, (cx) => displayView(cx));
   return { refresh, dispose };
 }

@@ -45,28 +45,28 @@ test("Filer mounts one semantic window tree with replaceable content hosts", () 
   });
 
   expect(renderer.mounts).toHaveLength(1);
-  expect(view.root.lifecycle).toBe("mounted");
-  expect(view.pathFieldBox.parent).not.toBeNull();
-  expect(view.documents.parent).not.toBeNull();
+  expect(view.handle.root.lifecycle).toBe("mounted");
+  expect(view.handle.pathFieldBox.parent).not.toBeNull();
+  expect(view.handle.documents.parent).not.toBeNull();
 
-  const nodes = descendants(view.root);
+  const nodes = descendants(view.handle.root);
   // The path field host sits in the window's toolbar strip, outside the content tree.
-  expect(nodes).toContain(view.documents);
+  expect(nodes).toContain(view.handle.documents);
   expect(nodes.some((node) => node.state.semantics.role === "separator")).toBe(true);
-  expect(view.tree.parent?.state.layout.padding).toBeUndefined();
+  expect(view.handle.tree.parent?.state.layout.padding).toBeUndefined();
 
-  expect(view.findVisible.get()).toBe(false);
+  expect(view.handle.findVisible.get()).toBe(false);
   requiredFixtureValue(
-    view.root.command("filer.find"),
+    view.handle.root.command("filer.find"),
     'Filer mounts one semantic window tree with replaceable content hosts requires view.root.command("filer.find")',
   ).run();
-  expect(view.findVisible.get()).toBe(true);
+  expect(view.handle.findVisible.get()).toBe(true);
 
   view.dispose();
   // A view is one content generation of its window: dispose empties the window
   // and leaves the frame mounted for the next generation (see mountView).
-  expect(view.root.lifecycle).toBe("mounted");
-  expect(view.root.childNodes).toHaveLength(0);
+  expect(view.handle.root.lifecycle).toBe("mounted");
+  expect(view.handle.root.childNodes).toHaveLength(0);
 });
 
 test("Filer keeps composed folder glyphs in its tree", () => {
@@ -95,7 +95,7 @@ test("Filer keeps composed folder glyphs in its tree", () => {
     onFindOpen() {},
   });
 
-  const row = itemAt(view.tree.childNodes, 0);
+  const row = itemAt(view.handle.tree.childNodes, 0);
   const icon = row && itemAt(row.childNodes, 1);
   expect(icon?.state.content.glyph?.spec).toEqual({ base: "px-folder", inside: "px-home" });
   view.dispose();

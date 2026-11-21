@@ -20,7 +20,7 @@ import { Command } from "../../sdk/gui/commands.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import { liveMenu } from "../../sdk/gui/menu.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import type { WineDemo } from "./catalog.ts";
 
 export interface DemoRow {
@@ -36,14 +36,15 @@ export interface DemosViewOpts {
   onOpen: () => unknown;
 }
 
-export interface DemosViewHandle {
+export type DemosViewHandle = MountedView<DemosViewControls>;
+
+interface DemosViewControls {
   root: Window;
   setRows(rows: DemoRow[]): void;
   setStatus(msg: string): void;
   /** Download progress: 0..100, null hides the bar. */
   setProgress(pct: number | null): void;
   selectedDemo(): WineDemo | null;
-  dispose(): void;
 }
 
 function demoIcon(demo: WineDemo, size: number): Image {
@@ -56,7 +57,7 @@ function demoIcon(demo: WineDemo, size: number): Image {
     .h(size);
 }
 
-function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "dispose"> {
+function demosView(window: Window, opts: DemosViewOpts): DemosViewControls {
   const rows = signal<DemoRow[]>([]);
   function ownAction(start: () => unknown): void {
     const owner = mountedEnvironmentOf(window);

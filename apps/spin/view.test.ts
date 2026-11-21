@@ -68,7 +68,7 @@ async function fixture() {
     return command(tree, request);
   };
   const view = buildSpinView(root);
-  await view.onShown();
+  await view.handle.onShown();
   const editor = required(
     nodes(root).find((node): node is CodeEditor => node instanceof CodeEditor),
     "Active page editor",
@@ -92,8 +92,8 @@ test("Spin quit snapshots the pending edit and waits for its final native save",
   const f = await fixture();
   try {
     f.edit("Unsaved final body");
-    const completion = f.view.onQuit();
-    expect(f.view.onQuit()).toBe(completion);
+    const completion = f.view.handle.onQuit();
+    expect(f.view.handle.onQuit()).toBe(completion);
     f.view.dispose();
     let finished = false;
     const observed = completion.then(() => {
@@ -107,7 +107,7 @@ test("Spin quit snapshots the pending edit and waits for its final native save",
     expect(finished).toBe(true);
   } finally {
     saving.resolve(true);
-    await f.view.onQuit();
+    await f.view.handle.onQuit();
     f.view.dispose();
     f.root.dispose();
     f.host.environment.dispose();
@@ -138,7 +138,7 @@ test("Spin keeps preview request and overlay identity while rejecting late publi
     expect(request.overlay.seeded).toBe(true);
     expect(required(requests[1], "Debounced preview admitted").overlay).toBe(request.overlay);
     request.overlay.set("sandbox-key", "only this view");
-    const completion = f.view.onQuit();
+    const completion = f.view.handle.onQuit();
     f.view.dispose();
     let finished = false;
     const observed = completion.then(() => {
@@ -153,7 +153,7 @@ test("Spin keeps preview request and overlay identity while rejecting late publi
     expect(request.overlay.get("sandbox-key")).toBe("only this view");
   } finally {
     rendering.resolve({ html: "", entries: [] });
-    await f.view.onQuit();
+    await f.view.handle.onQuit();
     document.mockRestore();
     f.view.dispose();
     f.root.dispose();
@@ -176,7 +176,7 @@ test("Spin final quit save follows an already-admitted older save without serial
     await Bun.sleep(520);
     expect(writes).toEqual(["Older body"]);
     f.edit("Final body");
-    const completion = f.view.onQuit();
+    const completion = f.view.handle.onQuit();
     f.view.dispose();
     let finished = false;
     const observed = completion.then(() => {
@@ -195,7 +195,7 @@ test("Spin final quit save follows an already-admitted older save without serial
   } finally {
     older.resolve(true);
     latest.resolve(true);
-    await f.view.onQuit();
+    await f.view.handle.onQuit();
     f.view.dispose();
     f.root.dispose();
     f.host.environment.dispose();
@@ -210,7 +210,7 @@ test("Spin final save rejects with the exact native storage failure", async () =
   const f = await fixture();
   try {
     f.edit("Final body");
-    const completion = f.view.onQuit();
+    const completion = f.view.handle.onQuit();
     const observed = completion.then(
       () => undefined,
       (error: unknown) => error,
@@ -218,7 +218,7 @@ test("Spin final save rejects with the exact native storage failure", async () =
     await microtasks();
     saving.reject(marker);
     expect(await observed).toBe(marker);
-    expect(f.view.onQuit()).toBe(completion);
+    expect(f.view.handle.onQuit()).toBe(completion);
   } finally {
     f.view.dispose();
     f.root.dispose();

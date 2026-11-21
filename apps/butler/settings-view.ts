@@ -13,7 +13,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 
 export interface ButlerSettingsState {
   model: string;
@@ -38,16 +38,14 @@ export interface ButlerSettingsOpts {
   onClose: () => void;
 }
 
-export interface ButlerSettingsHandle {
+export type ButlerSettingsHandle = MountedView<ButlerSettingsViewControls>;
+
+interface ButlerSettingsViewControls {
   root: Window;
   refresh(state: ButlerSettingsState): void;
-  dispose(): void;
 }
 
-function settingsView(
-  window: Window,
-  opts: ButlerSettingsOpts,
-): Omit<ButlerSettingsHandle, "dispose"> {
+function settingsView(window: Window, opts: ButlerSettingsOpts): ButlerSettingsViewControls {
   const modelSel = new Select(opts.modelOptions).onChange((value) => {
     opts.onModel(value);
   });

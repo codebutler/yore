@@ -406,5 +406,5 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
 }
 
 export function buildExecutorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHandle {
-  return mountView(window, () => executorHubView(window, opts));
+  return mountView(window, () => executorHubView(window, opts)).handle;
 }

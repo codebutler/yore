@@ -386,7 +386,7 @@ test("Retro admits consumed catalog fields and retains supported rows beside mal
   const { view, driver } = build();
   try {
     await flushMicrotasks();
-    const stage = requiredFixtureValue(view.stageHost.childNodes[0], "Gallery stage exists");
+    const stage = requiredFixtureValue(view.handle.stageHost.childNodes[0], "Gallery stage exists");
     const gallery = requiredFixtureValue(stage.childNodes[0], "Gallery exists");
     const grid = gallery.childNodes.find((child) => child instanceof IconGrid);
     expect(

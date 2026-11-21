@@ -37,10 +37,10 @@ export interface SignonHandle {
 }
 
 export function buildSignonView(window: Window, opts: SignonOpts): SignonHandle {
-  const h = mountView(window, (cx) => signonView(cx, window, opts));
+  const { handle: h, dispose } = mountView(window, (cx) => signonView(cx, window, opts));
   return {
     root: h.root,
-    dispose: h.dispose,
+    dispose,
     setStatus: h.setStatus,
     setError: h.setError,
     setBusy: h.setBusy,

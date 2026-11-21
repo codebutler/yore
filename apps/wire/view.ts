@@ -66,8 +66,8 @@ export interface WireViewHandle {
 }
 
 export function buildWireView(window: Window, opts: WireViewOpts): WireViewHandle {
-  const h = mountView(window, (cx) => wireView(cx, opts));
-  return { root: h.root, dispose: h.dispose };
+  const { handle: h, dispose } = mountView(window, (cx) => wireView(cx, opts));
+  return { root: h.root, dispose };
 }
 
 function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {

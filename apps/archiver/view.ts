@@ -35,7 +35,7 @@ import { computed, effect, untrack } from "../../sdk/std/signal.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { saveMediaSource } from "../../sdk/system/media-save.ts";
 import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { PathField, type PathFieldFolders } from "../../sdk/system/files/path-field.ts";
 import {
@@ -54,9 +54,10 @@ declare const console: Omit<typeof globalThis.console, "error"> & {
   error(...args: unknown[]): unknown;
 };
 
-export interface ArchiverViewHandle {
+export type ArchiverViewHandle = MountedView<ArchiverViewControls>;
+
+interface ArchiverViewControls {
   root: Window;
-  dispose(): void;
 }
 
 // In-archive folders as the path field's slash paths ("/docs/img").

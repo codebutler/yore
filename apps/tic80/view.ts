@@ -27,5 +27,5 @@ function tic80View(cx: ViewCx): Tic80View {
 }
 
 export function buildTic80View(window: Window): Tic80View {
-  return mountView(window, tic80View);
+  return mountView(window, tic80View).handle;
 }

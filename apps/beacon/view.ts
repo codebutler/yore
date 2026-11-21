@@ -1249,9 +1249,10 @@ function beaconView(
 }
 
 export function buildBeaconView(window: Window, hooks: { requestShow(): unknown }): BeaconView {
-  const { openUrl, refreshTray, cleanup, dispose } = mountView(window, (cx) =>
-    beaconView(cx, hooks),
-  );
+  const {
+    handle: { openUrl, refreshTray, cleanup },
+    dispose,
+  } = mountView(window, (cx) => beaconView(cx, hooks));
   return {
     openUrl,
     refreshTray,

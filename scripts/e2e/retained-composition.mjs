@@ -284,7 +284,7 @@ try {
 
     await activateWindow("slide");
     await page.evaluate(() => {
-      const slide = window.__retainedComposition?.slide.value;
+      const slide = window.__retainedComposition?.slide.value?.handle;
       if (!slide) throw new Error("Slide fixture was not initialized");
       slide.setPaintActive(true);
     });

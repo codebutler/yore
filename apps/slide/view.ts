@@ -31,7 +31,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { Command } from "../../sdk/gui/commands.ts";
-import { mountView } from "../../sdk/gui/view.ts";
+import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import { buildSlideDesignView, type SlideDesignView } from "./slide-design-view.ts";
 import { Box } from "../../sdk/gui/toolkit.ts";
 import { TOOLS, PAINT_TOOLS } from "./slide-model.ts";
@@ -417,6 +417,6 @@ function slideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
   };
 }
 
-export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
+export function buildSlideView(window: Window, opts: SlideViewOpts): MountedView<SlideViewHandle> {
   return mountView(window, (cx) => slideView(cx.window, opts));
 }

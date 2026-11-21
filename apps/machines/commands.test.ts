@@ -98,8 +98,8 @@ test("the manager declares six commands, the Images title list and an icons-and-
   expect(win.toolbarEntries()).toEqual(spec.map(([id]) => id));
   expect(win.toolbarLabels()).toBe("icons-and-text");
   // Run each; Settings needs a powered-off selection first.
-  view.vms.set([ROW]);
-  view.selectedId.set(ROW.id);
+  view.handle.vms.set([ROW]);
+  view.handle.selectedId.set(ROW.id);
   for (const [id] of spec)
     requiredFixtureValue(
       win.command(id),
@@ -116,13 +116,13 @@ test("Settings is enabled only for a powered-off selection; the rest never follo
     'Settings is enabled only for a powered-off selection; the rest never follow selection requires win.command("machines.settings")',
   );
   expect(settings.isEnabled()).toBe(false);
-  view.vms.set([ROW]);
-  view.selectedId.set(ROW.id);
+  view.handle.vms.set([ROW]);
+  view.handle.selectedId.set(ROW.id);
   expect(settings.isEnabled()).toBe(true);
-  view.runningIds.set(new Set([ROW.id]));
+  view.handle.runningIds.set(new Set([ROW.id]));
   expect(settings.isEnabled()).toBe(false);
-  view.selectedId.set(null);
-  view.runningIds.set(new Set());
+  view.handle.selectedId.set(null);
+  view.handle.runningIds.set(new Set());
   expect(settings.isEnabled()).toBe(false);
   for (const id of ["machines.new", "machines.start", "machines.power-off", "machines.remove"])
     expect([
@@ -176,7 +176,7 @@ test("the Debug Console toggle is enabled from the monitor, not hidden, and chec
   );
   expect(debug.isEnabled()).toBe(false);
   expect(debug.isChecked()).toBe(false);
-  view.hasMonitor.set(true);
+  view.handle.hasMonitor.set(true);
   expect(debug.isEnabled()).toBe(true);
   debug.run();
   expect(debug.isChecked()).toBe(true);
@@ -217,7 +217,7 @@ test("a key the focused guest screen consumes reaches no window command", () => 
   // A guest display in the screen host that takes the keys the guest maps, as
   // a backend's surface does.
   const guest = new Box().onKeyStroke(() => ({ type: "consume" }));
-  view.screenHost.child(guest);
+  view.handle.screenHost.child(guest);
   // Chords that WOULD run if a consumed key reached the window's keymap.
   const commands = ["p", "Delete", "F5"].map((chord) =>
     new Command(`test.${chord}`, chord)

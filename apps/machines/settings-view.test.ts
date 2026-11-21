@@ -67,7 +67,7 @@ test("Machines Settings retains backend-defined controls and submits their real 
   });
 
   expect(renderer.mounts).toHaveLength(1);
-  const nodes = descendants(view.root);
+  const nodes = descendants(view.handle.root);
   const name = nodes.find((node) => node.kind === "text-field");
   const selects = nodes.filter((node) => node.state.paint.recipe === "select");
   const checkbox = nodes.find((node) => node.kind === "checkbox");
@@ -138,7 +138,7 @@ test("Machines Settings retains backend-defined controls and submits their real 
   view.dispose();
   // A view is one content generation of its window: dispose empties the window
   // and leaves the frame mounted for the next generation (see mountView).
-  expect(view.root.lifecycle).toBe("mounted");
-  expect(view.root.childNodes).toHaveLength(0);
+  expect(view.handle.root.lifecycle).toBe("mounted");
+  expect(view.handle.root.childNodes).toHaveLength(0);
   expect(renderer.unmounts).toHaveLength(0);
 });

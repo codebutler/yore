@@ -70,8 +70,8 @@ interface PendingMedia {
 }
 
 export function buildComposeView(window: Window, opts: ComposeViewOpts): ComposeViewHandle {
-  const h = mountView(window, (cx) => composeView(cx, opts));
-  return { dispose: h.dispose, focus: h.focus };
+  const { handle: h, dispose } = mountView(window, (cx) => composeView(cx, opts));
+  return { dispose, focus: h.focus };
 }
 
 function composeView(cx: ViewCx, opts: ComposeViewOpts) {

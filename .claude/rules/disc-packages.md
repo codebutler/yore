@@ -359,6 +359,14 @@ builds read the mirror:
   rebuilt Atlas disc changes every user's install, so it needs Eric's explicit
   go-ahead at the time. Build locally (`bun scripts/build-atlas-data-iso.mjs
   --source <dir> --out test-fixtures/atlas-data.iso`) to test it first.
+- **Atlas History** (`atlas-history`): a channel package published by
+  `atlas-history-disc.yml` (`workflow_dispatch` only; `publish=true`
+  uploads `<version>.iso` and flips `latest.json`). The job fetches its 12
+  sources fresh (`scripts/atlas/history/fetch.mjs`: NBER only through
+  Wayback `id_` captures, never data.nber.org) and builds deterministically
+  (`build-history-disc.mjs --mirror`, ~18 s, ~17.8 MB); the step summary
+  carries the size, sha256 and build report. A publish needs Eric's
+  go-ahead at the time, like the other Atlas discs.
 - **TIGER disc layouts** (`atlas-1992`/`2000`/`2006`, built by
   `scripts/atlas/build-tiger-edition.mjs --format street|pmtiles` — no GDAL;
   our own record reader in `scripts/atlas/tiger/`, then `xorriso`). The app

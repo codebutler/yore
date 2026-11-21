@@ -78,13 +78,15 @@ describe("expectedCounties", () => {
     expect(() => countyChanges(2004 as SourceYear)).toThrow(/2004 has no county table row/);
   });
 
-  // Each shapefile year's county count is its own listing's (the per-state
-  // EDGES listings at UChicago, 2025's at Census, 2026-11-20), and the
-  // listed set matched the expected set county for county.
+  // Each shapefile year's county count is its own listing's: the counties
+  // with an EDGES file in every state's UChicago listing (2025's at Census),
+  // read 2026-11-21, and the listed set matched the expected set county for
+  // county. (2007–2009 were first counted by directory, which holds Clifton
+  // Forge and the split Alaska areas with only their Census 2000 layers.)
   const LISTED: Record<number, number> = {
-    2007: 3142,
-    2008: 3144,
-    2009: 3147,
+    2007: 3141,
+    2008: 3142,
+    2009: 3143,
     2010: 3143,
     2011: 3143,
     2012: 3143,
@@ -118,14 +120,20 @@ describe("expectedCounties", () => {
       );
   });
 
-  test("2008 and 2009 file Alaska's new census areas beside the old; 2019 still has Valdez-Cordova", () => {
+  test("2008 and 2009 file Alaska's new census areas in place of the old; 2019 still has Valdez-Cordova", () => {
     const ak = (y: number) => expectedCounties(y as SourceYear, "02");
     expect(ak(2007)).not.toContain("02105");
-    for (const c of ["02105", "02230", "02232"]) expect(ak(2008)).toContain(c);
+    expect(ak(2007)).toContain("02232");
+    for (const c of ["02105", "02230"]) expect(ak(2008)).toContain(c);
+    expect(ak(2008)).not.toContain("02232");
     expect(ak(2008)).not.toContain("02195");
-    for (const c of ["02195", "02198", "02275", "02201", "02280"]) expect(ak(2009)).toContain(c);
+    for (const c of ["02201", "02280"]) expect(ak(2008)).toContain(c);
+    for (const c of ["02195", "02198", "02275", "02105", "02230"]) expect(ak(2009)).toContain(c);
+    for (const c of ["02201", "02232", "02280"]) expect(ak(2009)).not.toContain(c);
+    expect(ak(2009)).toEqual(ak(2010));
+    // Clifton Forge's 2007–2009 directory holds only Census 2000 layers.
     for (const y of [2007, 2008, 2009])
-      expect(expectedCounties(y as SourceYear, "51")).toContain("51560");
+      expect(expectedCounties(y as SourceYear, "51")).not.toContain("51560");
     expect(expectedCounties(2013, "51")).toContain("51515");
     expect(expectedCounties(2014, "51")).not.toContain("51515");
     expect(ak(2019)).toContain("02261");

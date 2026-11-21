@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CD_BYTES } from "./disc.ts";
-import { DP_LADDER, nextLadderStep } from "./dp-ladder.ts";
+import { DP_LADDER, ladderFrom, nextLadderStep } from "./dp-ladder.ts";
 
 describe("the DP ladder", () => {
   test("nothing built: build at 4 m", () => {
@@ -43,5 +43,24 @@ describe("the DP ladder", () => {
         { dpMeters: 8, isoBytes: 1 },
       ]),
     ).toThrow(/already fits/);
+  });
+});
+
+describe("the DP ladder from a row's tolerance", () => {
+  test("ladderFrom: every rung from the start; a start off the ladder throws", () => {
+    expect(ladderFrom(4)).toEqual([4, 8]);
+    expect(ladderFrom(8)).toEqual([8]);
+    expect(() => ladderFrom(6)).toThrow(/not on the ladder/);
+  });
+
+  test("a row at 8 m builds 8 m first, and is unshippable when that is over", () => {
+    expect(nextLadderStep([], CD_BYTES, 8)).toEqual({ kind: "build", dpMeters: 8 });
+    const over = { dpMeters: 8, isoBytes: CD_BYTES + 1 };
+    expect(nextLadderStep([over], CD_BYTES, 8)).toEqual({ kind: "unshippable", tried: [over] });
+    const fits = { dpMeters: 8, isoBytes: CD_BYTES };
+    expect(nextLadderStep([fits], CD_BYTES, 8)).toEqual({ kind: "ship", ...fits });
+    expect(() => nextLadderStep([{ dpMeters: 4, isoBytes: 1 }], CD_BYTES, 8)).toThrow(
+      /not the ladder's 8 m/,
+    );
   });
 });

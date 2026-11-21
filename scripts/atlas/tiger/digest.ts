@@ -17,6 +17,8 @@ export interface DiscRecord {
   parts: Record<string, number>;
   counts: Record<string, unknown>;
   peakRssMb: number;
+  /** A street disc's chosen size levers (every shapefile year's): its Douglas-Peucker tolerance. */
+  levers?: { dpMeters: number };
   stages: Record<string, { wallMs: number; cores?: number; childPeakRssMb?: number }>;
 }
 
@@ -45,6 +47,7 @@ export function digestLines(r: DiscRecord, wallSeconds?: number): string[] {
     `| sha256 | \`${r.sha256}\` |`,
     `| peak RSS (Bun) | ${thousands(r.peakRssMb)} MB |`,
   ];
+  if (r.levers) out.push(`| Douglas-Peucker | ${String(r.levers.dpMeters)} m |`);
   if (wallSeconds !== undefined) out.push(`| wall | ${thousands(wallSeconds)} s |`);
   out.push("", "| Part | Size |", "|---|---|");
   for (const [k, v] of Object.entries(r.parts)) out.push(`| ${k} | ${mb(v)} |`);

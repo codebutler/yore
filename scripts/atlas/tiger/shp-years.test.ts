@@ -90,10 +90,12 @@ describe("shp-years", () => {
       cousub: "COUSUB/",
       county: "COUNTY/",
     });
-    // Ruling 11's lever, as measured nationally: 2010 is over the CD at 4 m.
-    // The other years are unmeasured at 4 m until their national builds.
-    expect([shpYear(2010).dpMeters, shpYear(2020).dpMeters]).toEqual([8, 4]);
-    for (let y = 2007; y <= 2025; y++) if (y !== 2010) expect(shpYear(y).dpMeters).toBe(4);
+    // Ruling 11's lever, as measured nationally: 2010–2013 are over the CD
+    // at 4 m. The other years start at 4 m, and the workflow's ladder
+    // (vintage-ladder.ts) climbs to 8 m for one that is over.
+    const at8 = [2010, 2011, 2012, 2013];
+    for (const y of at8) expect(shpYear(y).dpMeters).toBe(8);
+    for (let y = 2007; y <= 2025; y++) if (!at8.includes(y)) expect(shpYear(y).dpMeters).toBe(4);
   });
 
   test("TIGER_PRJ is the measured NAD83 GEOGCS, byte for byte", () => {

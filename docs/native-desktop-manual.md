@@ -107,6 +107,12 @@ Choose another named profile without deleting existing data:
 bun run native:desktop --profile "$HOME/Library/Application Support/Yore Native Test/desktop-trial"
 ```
 
+To open an installed app at startup, pass its ID to the desktop launcher.
+For example, `bun run native:desktop --app glyphs` opens a TypeScript app and
+`bun run native:desktop --app calc` opens a bundled Wrench app. To open a Wrench
+app you installed yourself, pass the same `--profile` you used to install it.
+Without an explicit profile, `--app <id>` selects `<id>-profile`.
+
 `bun run native:brush` boots the same desktop and requests Brush using its
 separate `brush-profile`. Brush now mounts through the shared document-window
 transaction. Real Metal tests cover pointer drawing, save/quit and fresh-process

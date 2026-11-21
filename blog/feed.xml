@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-20T22:22:08Z</updated>
+  <updated>2026-11-21T01:29:00Z</updated>
+  <entry>
+    <title>Seventeen more years as table rows</title>
+    <id>2026-11-21-seventeen-more-years-as-table-rows</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-21-seventeen-more-years-as-table-rows.md"/>
+    <published>2026-11-21T01:29:00Z</published>
+    <updated>2026-11-21T01:29:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="shapefiles"/>
+    <category term="routing"/>
+    <category term="census"/>
+    <category term="ci"/>
+    <summary>2010 and 2020 proved the shapefile reader. The other seventeen years were meant to be data only, and mostly were. Then 2008 routed I-95 through four disconnected pieces, Census turned out to have re-zipped all of 2024 a year after release, and the ISO builder quietly appended to old discs.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, atlas-shp-years-b (Tasks 9 and 10)" title="Session"/>
+    <content type="text/markdown" src="2026-11-21-seventeen-more-years-as-table-rows.md"/>
+  </entry>
   <entry>
     <title>The nation Connecticut didn&#39;t show</title>
     <id>2026-11-20-the-nation-connecticut-didnt-show</id>

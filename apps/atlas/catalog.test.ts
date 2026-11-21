@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { getPackage, listPackages } from "../../sdk/system/packages/internal/registry.ts";
 import {
   BASE_MAPS,
+  CT_PLANNING_REGIONS,
   EDITIONS,
   editionById,
   MISSING_EDITIONS,
@@ -185,7 +186,7 @@ describe("the edition catalog", () => {
         addresses: true,
         detail: "streets",
         coverage: "Every county",
-        note: null,
+        note: year >= 2022 ? CT_PLANNING_REGIONS : null,
       });
       expect(getPackage(`atlas-${String(year)}`)).toEqual({
         pkgId: `atlas-${String(year)}`,

@@ -1,3 +1,4 @@
+/** @import { inventoryAssets } from "./assets.mjs" */
 /** @import { ScenarioStep } from "../glyphs/scenario.ts" */
 import { join } from "node:path";
 import { nativeState, snapshotDimensions } from "./native-state.mjs";
@@ -59,8 +60,8 @@ export function toolkitScenario(snapshot, out) {
   };
 }
 
-/** @param {unknown} snapshot @param {string} out @returns {{steps:ScenarioStep[]}} */
-export function glyphsFilterScenario(snapshot, out) {
+/** @param {unknown} snapshot @param {string} out @param {ReturnType<typeof inventoryAssets>} assets @returns {{steps:ScenarioStep[]}} */
+export function glyphsFilterScenario(snapshot, out, assets) {
   const state = nativeState(snapshot);
   const grid = state.grid;
   if (!grid) throw new Error("Missing Glyphs grid");
@@ -68,20 +69,22 @@ export function glyphsFilterScenario(snapshot, out) {
   const category = state.sidebar.find((row) => row.label === "Icons v2");
   /** @type {ScenarioStep[]} */
   const steps = [
-    ready("2490 icons"),
+    ready(`${String(assets.total)} icons`),
     checkpoint(out, "initial"),
     ...click(state.sidebar.find((row) => row.label === "Noun Project")?.rect),
-    ready("12 icons"),
+    ready(`${String(assets.pairs.filter((pair) => pair.setId === "noun-project").length)} icons`),
     ...click(state.tiles[0]?.rect),
     checkpoint(out, "attribution"),
     ...click(state.tiles[0]?.rect),
     checkpoint(out, "deselected"),
     ...click(state.sidebar.find((row) => row.label === "Dotto Emoji")?.rect),
-    ready("418 icons"),
+    ready(`${String(assets.pairs.filter((pair) => pair.setId === "dotto").length)} icons`),
     ...click(state.tiles[0]?.rect),
     checkpoint(out, "emoji"),
     ...click(state.sidebar.find((row) => row.label === "Cursors")?.rect),
-    ready("51 icons"),
+    ready(
+      `${String(assets.pairs.filter((pair) => pair.setId === "pixelarticons-cursors").length)} icons`,
+    ),
     checkpoint(out, "cursors"),
     ...click(category?.rect),
     ...click(state.field?.rect),

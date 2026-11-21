@@ -1,4 +1,18 @@
-# Single native toolkit application
+# Native Glyphs on Apple Silicon
+
+## Build the standalone executable
+
+Follow the [standalone Calc instructions](../calc/README.md) to prepare ScriptC, its Darwin runtime pack and the static Skia and Yoga profiles. From the Yore checkout, use the same shell and build directory.
+
+```sh
+bun scripts/native/scriptc/glyphs/build-standalone.ts "$work/skia/renderer.ffi.json" "$work/glyphs-app" "$work/yoga/ffi.json"
+cp "$work/glyphs-app/glyphs" ./glyphs
+./glyphs
+```
+
+The executable contains the Glyphs application, icon sets, attribution, fonts and the text editor’s worker. Its runtime libraries come with macOS. It stores widget preferences in `~/Library/Application Support/Yore/Glyphs/`. Choose **Icons v2**, enter `arrow` in the search field and select a tile to see its name in the status bar.
+
+## Native reference and compiler probes
 
 The shared host owns a real SDL/Metal Skia peer, `UiEnvironment`,
 `DesktopWindowSystem`, ordinary `toolkitApp` lifecycle, core font files,

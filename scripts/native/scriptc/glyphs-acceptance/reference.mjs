@@ -96,7 +96,9 @@ try {
     JSON.parse(readFileSync(join(out, "baseline.json"), "utf8"))
   );
   const scenario =
-    app === "toolkit" ? toolkitScenario(baseline, out) : glyphsFilterScenario(baseline, out);
+    app === "toolkit"
+      ? toolkitScenario(baseline, out)
+      : glyphsFilterScenario(baseline, out, assets);
   run("interaction", scenario);
   const snapshots = Object.fromEntries(
     scenario.steps

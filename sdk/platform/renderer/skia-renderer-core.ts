@@ -11201,8 +11201,15 @@ export class SkiaWidgetRenderer
       lifetime?.frameResize ||
       lifetime?.frameDrag ||
       presentationPath.some((candidate) => tree.scene.get(candidate).kind === "window-resize");
-    if (!frameGesture && (terminalHit !== undefined || tree.terminalDrag?.pointerId === id)) {
-      const terminalId = tree.terminalDrag?.id ?? requireSkiaState(terminalHit, "terminalHit");
+    // A gesture that began elsewhere keeps its move and release over a terminal.
+    // Unpressed motion still reaches the terminal for mouse-motion reporting.
+    const terminalId =
+      tree.terminalDrag?.pointerId === id
+        ? tree.terminalDrag.id
+        : firstDown || (sample.type === "move" && !lifetime && !sample.buttons)
+          ? terminalHit
+          : undefined;
+    if (!frameGesture && terminalId !== undefined) {
       if (this.#eligible(tree, terminalId)) {
         if (sample.type === "down") {
           this.#focus(tree, terminalId, false);

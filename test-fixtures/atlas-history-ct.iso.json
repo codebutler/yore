@@ -305,7 +305,7 @@
     {
       "id": "newberry-ct",
       "path": "test-fixtures/atlas-history/ct/newberry.shp",
-      "url": "https://digital.newberry.org/ahcb/downloads/gis/CT_AtlasHCB.zip",
+      "url": "https://publications.newberry.org/ahcb/downloads/gis/CT_AtlasHCB.zip",
       "bytes": 521436,
       "sha256": "6627476b6f87ff7bd5001dbba591d2f3bf739f7a46ea061a738a2b1b9693201f",
       "fetched": "2026-11-20"
@@ -313,7 +313,7 @@
     {
       "id": "newberry-ct",
       "path": "test-fixtures/atlas-history/ct/newberry.dbf",
-      "url": "https://digital.newberry.org/ahcb/downloads/gis/CT_AtlasHCB.zip",
+      "url": "https://publications.newberry.org/ahcb/downloads/gis/CT_AtlasHCB.zip",
       "bytes": 16495,
       "sha256": "0b6594ca2353ec69e6897d74fdae01f1004c88ef9d9a2b14946e41bd2ff23c2e",
       "fetched": "2026-11-20"
@@ -321,7 +321,7 @@
     {
       "id": "newberry-ct",
       "path": "test-fixtures/atlas-history/ct/newberry.prj",
-      "url": "https://digital.newberry.org/ahcb/downloads/gis/CT_AtlasHCB.zip",
+      "url": "https://publications.newberry.org/ahcb/downloads/gis/CT_AtlasHCB.zip",
       "bytes": 167,
       "sha256": "84cf5b9a3c1a444f83ac30ff76f8c5035990223027ba69b2f4d628388adcbd65",
       "fetched": "2026-11-20"

@@ -6,9 +6,9 @@
     "dpMeters": 4
   },
   "bytes": 4587520,
-  "sha256": "322243ee0300f18ea0c7de0f50a394fe4a635da3233f1504706d09b47e8831eb",
+  "sha256": "5816b8052bee9f9dd50fe8c2dd4a4779eb35fa3a85855326fd449a71b4031c05",
   "parts": {
-    "streets": 2144233,
+    "streets": 2144226,
     "streetsNames": 582432,
     "graph": 156427,
     "lines": 159767,
@@ -67,14 +67,19 @@
       "ranges": 139
     },
     "nameConflicts": {},
-    "nudges": 31,
+    "nudges": 27,
     "provisionalMerged": 0,
     "quirks": {
       "09110 unnamed-route-gap": 1,
+      "09120 boundary-stub-weld": 1,
+      "09130 boundary-stub-weld": 2,
+      "09160 boundary-stub-weld": 1,
       "09170 addr-off-road": 5,
+      "09170 boundary-stub-weld": 1,
       "09170 unnamed-route-gap": 6,
       "09180 unnamed-route-gap": 1,
-      "09190 addr-off-road": 5
+      "09190 addr-off-road": 5,
+      "09190 boundary-stub-weld": 1
     },
     "roads": 234601,
     "routable": 225061,
@@ -114,71 +119,71 @@
     },
     "visitors": 0
   },
-  "peakRssMb": 1141,
+  "peakRssMb": 1151,
   "tools": {
     "xorriso": "1.5.8.pl02"
   },
   "stages": {
     "mirror read (sha256 verify)": {
-      "wallMs": 106,
-      "cpuMs": 123,
+      "wallMs": 153,
+      "cpuMs": 139,
       "childCpuMs": 0,
       "calls": 39,
-      "cores": 1.16
+      "cores": 0.91
     },
     "unzip": {
-      "wallMs": 24984,
+      "wallMs": 28409,
       "cpuMs": 0,
-      "childCpuMs": 1885,
+      "childCpuMs": 1975,
       "calls": 135,
       "childPeakRssMb": 2,
-      "cores": 0.08
+      "cores": 0.07
     },
     "listing (elapsed)": {
-      "wallMs": 91,
-      "cpuMs": 90,
+      "wallMs": 109,
+      "cpuMs": 100,
       "childCpuMs": 0,
       "calls": 1,
-      "cores": 0.98
+      "cores": 0.91
     },
     "county assembly (shapefile read + assemble)": {
-      "wallMs": 7903,
-      "cpuMs": 8996,
+      "wallMs": 8494,
+      "cpuMs": 9621,
       "childCpuMs": 0,
       "calls": 9,
-      "cores": 1.14
-    },
-    "county pass (drawing + bucket filing)": {
-      "wallMs": 565,
-      "cpuMs": 705,
-      "childCpuMs": 0,
-      "calls": 9,
-      "cores": 1.25
-    },
-    "county pass (elapsed)": {
-      "wallMs": 9138,
-      "cpuMs": 10310,
-      "childCpuMs": 0,
-      "calls": 1,
       "cores": 1.13
     },
+    "county pass (drawing + bucket filing)": {
+      "wallMs": 621,
+      "cpuMs": 746,
+      "childCpuMs": 0,
+      "calls": 9,
+      "cores": 1.2
+    },
+    "county pass (elapsed)": {
+      "wallMs": 10078,
+      "cpuMs": 11028,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.09
+    },
     "street passes (merge + layer + home tiles)": {
-      "wallMs": 6471,
-      "cpuMs": 8551,
+      "wallMs": 6938,
+      "cpuMs": 9166,
       "childCpuMs": 0,
       "calls": 1,
       "cores": 1.32
     },
     "streets.bin encode": {
-      "wallMs": 6,
-      "cpuMs": 7,
+      "wallMs": 8,
+      "cpuMs": 8,
       "childCpuMs": 0,
       "calls": 1,
-      "cores": 1.21
+      "cores": 1.07
     },
     "graph build": {
-      "wallMs": 100,
-      "cpuMs": 150,
+      "wallMs": 115,
+      "cpuMs": 174,
       "childCpuMs": 0,
       "calls": 1,
       "cores": 1.51
@@ -188,38 +193,38 @@
       "cpuMs": 32,
       "childCpuMs": 0,
       "calls": 1,
-      "cores": 1.69
+      "cores": 1.67
     },
     "lines encode": {
-      "wallMs": 32,
-      "cpuMs": 51,
+      "wallMs": 33,
+      "cpuMs": 54,
       "childCpuMs": 0,
       "calls": 1,
-      "cores": 1.61
+      "cores": 1.62
     },
     "places + highways": {
-      "wallMs": 20,
+      "wallMs": 19,
       "cpuMs": 28,
       "childCpuMs": 0,
       "calls": 3,
-      "cores": 1.41
+      "cores": 1.44
     },
     "address shards": {
-      "wallMs": 551,
-      "cpuMs": 710,
+      "wallMs": 571,
+      "cpuMs": 748,
       "childCpuMs": 0,
       "calls": 1,
-      "cores": 1.29
+      "cores": 1.31
     },
     "street data (elapsed)": {
-      "wallMs": 7293,
-      "cpuMs": 9664,
+      "wallMs": 7802,
+      "cpuMs": 10347,
       "childCpuMs": 0,
       "calls": 1,
       "cores": 1.33
     },
     "xorriso (ISO)": {
-      "wallMs": 118,
+      "wallMs": 109,
       "cpuMs": 2,
       "childCpuMs": 0,
       "calls": 1,

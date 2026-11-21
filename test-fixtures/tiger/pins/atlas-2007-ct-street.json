@@ -6,9 +6,9 @@
     "dpMeters": 4
   },
   "bytes": 4063232,
-  "sha256": "1662a4e22ff251b3f89161d731e5965932d6c6b0ccf2494ee3254f4b5aa2d016",
+  "sha256": "29d2c61b1536897ed88a94edd756646c72c76f777969ced729f0d6f300b1d732",
   "parts": {
-    "streets": 1670612,
+    "streets": 1670605,
     "streetsNames": 523744,
     "graph": 126018,
     "lines": 129688,
@@ -62,11 +62,14 @@
       "ranges": 70
     },
     "nameConflicts": {},
-    "nudges": 67,
+    "nudges": 65,
     "provisionalMerged": 0,
     "quirks": {
       "09001 addr-off-road": 4,
+      "09001 boundary-stub-weld": 1,
       "09009 addr-off-road": 4,
+      "09011 boundary-stub-weld": 1,
+      "09015 boundary-stub-weld": 1,
       "09015 road-without-s-code": 5
     },
     "roads": 197558,
@@ -138,112 +141,112 @@
     },
     "visitors": 0
   },
-  "peakRssMb": 1080,
+  "peakRssMb": 974,
   "tools": {
     "xorriso": "1.5.8.pl02"
   },
   "stages": {
     "mirror read (sha256 verify)": {
-      "wallMs": 27,
-      "cpuMs": 32,
+      "wallMs": 46,
+      "cpuMs": 34,
       "childCpuMs": 0,
       "calls": 42,
-      "cores": 1.16
+      "cores": 0.75
     },
     "unzip": {
-      "wallMs": 20114,
+      "wallMs": 21799,
       "cpuMs": 0,
-      "childCpuMs": 1362,
+      "childCpuMs": 1370,
       "calls": 142,
       "childPeakRssMb": 2,
-      "cores": 0.07
+      "cores": 0.06
     },
     "listing (elapsed)": {
-      "wallMs": 20,
-      "cpuMs": 19,
+      "wallMs": 19,
+      "cpuMs": 17,
       "childCpuMs": 0,
       "calls": 1,
-      "cores": 0.94
+      "cores": 0.89
     },
     "county assembly (shapefile read + assemble)": {
-      "wallMs": 6001,
-      "cpuMs": 6762,
+      "wallMs": 6009,
+      "cpuMs": 6808,
       "childCpuMs": 0,
       "calls": 8,
       "cores": 1.13
     },
     "county pass (drawing + bucket filing)": {
-      "wallMs": 417,
-      "cpuMs": 480,
+      "wallMs": 416,
+      "cpuMs": 499,
       "childCpuMs": 0,
       "calls": 8,
-      "cores": 1.15
+      "cores": 1.2
     },
     "county pass (elapsed)": {
-      "wallMs": 6872,
-      "cpuMs": 7695,
+      "wallMs": 7031,
+      "cpuMs": 7772,
       "childCpuMs": 0,
       "calls": 1,
-      "cores": 1.12
+      "cores": 1.11
     },
     "street passes (merge + layer + home tiles)": {
-      "wallMs": 4440,
-      "cpuMs": 5863,
+      "wallMs": 4386,
+      "cpuMs": 5849,
       "childCpuMs": 0,
       "calls": 1,
-      "cores": 1.32
+      "cores": 1.33
     },
     "streets.bin encode": {
-      "wallMs": 6,
+      "wallMs": 7,
       "cpuMs": 7,
       "childCpuMs": 0,
       "calls": 1,
-      "cores": 1.22
+      "cores": 1.08
     },
     "graph build": {
-      "wallMs": 86,
-      "cpuMs": 147,
+      "wallMs": 87,
+      "cpuMs": 145,
       "childCpuMs": 0,
       "calls": 1,
-      "cores": 1.71
+      "cores": 1.66
     },
     "graph encode": {
-      "wallMs": 17,
-      "cpuMs": 31,
+      "wallMs": 16,
+      "cpuMs": 26,
       "childCpuMs": 0,
       "calls": 1,
-      "cores": 1.8
+      "cores": 1.65
     },
     "lines encode": {
-      "wallMs": 28,
-      "cpuMs": 48,
+      "wallMs": 26,
+      "cpuMs": 45,
       "childCpuMs": 0,
       "calls": 1,
       "cores": 1.73
     },
     "places + highways": {
-      "wallMs": 16,
+      "wallMs": 15,
       "cpuMs": 24,
       "childCpuMs": 0,
       "calls": 3,
-      "cores": 1.49
+      "cores": 1.57
     },
     "address shards": {
-      "wallMs": 536,
-      "cpuMs": 673,
+      "wallMs": 540,
+      "cpuMs": 688,
       "childCpuMs": 0,
       "calls": 1,
-      "cores": 1.26
+      "cores": 1.27
     },
     "street data (elapsed)": {
-      "wallMs": 5208,
-      "cpuMs": 6917,
+      "wallMs": 5176,
+      "cpuMs": 6959,
       "childCpuMs": 0,
       "calls": 1,
-      "cores": 1.33
+      "cores": 1.34
     },
     "xorriso (ISO)": {
-      "wallMs": 118,
+      "wallMs": 110,
       "cpuMs": 2,
       "childCpuMs": 0,
       "calls": 1,

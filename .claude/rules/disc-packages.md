@@ -209,17 +209,24 @@ builds read the mirror:
 - **Where:** `~/Library/Caches/pc/tiger-sources` for 1992, 2000 and 2006, and
   the NAS, `/Volumes/mediaz/Data/GIS/tiger-sources` (`NAS_MIRROR` in
   `scripts/atlas/tiger/sources.ts`), for 1999, 2002, 2003 and 2005 SE and
-  the shapefile years (2010 and 2020 so far: 12,675 files a year — per county
-  EDGES, FEATNAMES, ADDR and FACES, per state PLACE and COUSUB, the national
-  COUNTY; 2010 is 25.49 GB, EDGES 11.61 and FACES 11.53, FEATNAMES 1.29, ADDR
-  0.60, the state and national files 0.46; 2020 is 24.27 GB, EDGES 11.31,
-  FACES 10.74, FEATNAMES 1.15, ADDR 0.56, the rest 0.51; all from UChicago,
-  each year's 10 Census oracle samples matched). Under
+  the shapefile years 2007–2025 (per county EDGES, FEATNAMES, ADDR and
+  FACES, per state PLACE and COUSUB, and the national COUNTY file, or each
+  state's own where a year has none: 2007, which also files COUSUB per
+  county; every path from the listings, `shp-paths.ts`). Measured
+  nationally for 2010 and 2020, 12,675 files a year: 2010 is 25.49 GB, EDGES
+  11.61 and FACES 11.53, FEATNAMES 1.29, ADDR 0.60, the state and national
+  files 0.46; 2020 is 24.27 GB, EDGES 11.31, FACES 10.74, FEATNAMES 1.15,
+  ADDR 0.56, the rest 0.51; all from UChicago, each year's 10 Census oracle
+  samples matched. The other 17 years are mirrored for Connecticut only so
+  far (35–39 files a year); UChicago has no 2025, which comes from Census
+  one request at a time. Under
   either root: `<year>/<path as on the Census archive>`
   (`2006/tiger2006se/CT/TGR09007.ZIP`) plus `<year>/manifest.json` — every
   file's `path`, `bytes`, `sha256`, `source` (`uchicago`, `census` or
   `wayback`), `url`, Wayback `capture` timestamp, `fetched` date and, once
-  Census agreed, `censusChecked`; and the year's `oracle` record. Persistent
+  Census agreed, `censusChecked` (with `censusMatch: "members"` and Census's
+  zip `censusSha256` when it agreed by data members, below); and the
+  year's `oracle` record. Persistent
   (not `$TMPDIR`); writing there needs an unsandboxed shell. A root under
   `/Volumes/<v>/` is refused before anything is written when the volume is
   not mounted.
@@ -237,8 +244,23 @@ builds read the mirror:
   fetched (at most `ATLAS_NET` connections).
 - **The Census oracle:** after a run that fetched from UChicago (or with
   `--oracle`), a sample of the year's UChicago files (Middlesex CT first) is
-  fetched from Census one at a time and compared by sha256. A match sets
-  `censusChecked`; a difference is recorded in the manifest and prints STOP.
+  fetched from Census one at a time and compared by sha256 (a shapefile
+  year's first sample is the EDGES file of the county holding Haddam). A
+  match sets `censusChecked`; a difference is recorded in the manifest and
+  prints STOP. **Shapefile zips are compared by their data members** when
+  the whole zips differ: Census re-packaged every 2024 zip on 2025-06-27
+  (new metadata XML), so UChicago's September 2024 zips differ from
+  Census's while their `.dbf`, `.shp`, `.shx`, `.prj` and `.cpg` are
+  byte-identical. The oracle then hashes those members on both sides
+  (`uchicago.ts` `sameDataMembers`, `archive.mjs` `zipDataMembers`): the
+  same names with the same sha256 (and a `.dbf` among them) agree, recorded
+  as `censusMatch: "members"`; a member that differs or is on one side only
+  is a STOP. The mirror compares its own copy; `build-oracle.mjs` fetches
+  the UChicago copy again and requires the bytes the build listed. RT
+  years compare whole zips only. Measured on CT 2024: all 10 samples agree
+  by members, and builds from the UChicago mirror, the Census mirror and
+  `--source uchicago` are identical. The local mirror's own check of a
+  listed file (`checkAgainst`) stays whole-file.
   Exit codes: 0 ok; 1 a recorded mismatch (every run, until a human looks)
   or an unmounted root; 3 samples Census never served (unchecked, not
   different).
@@ -269,7 +291,15 @@ builds read the mirror:
   also writes `<iso>.sources.json` (every archive read, with its sha256);
   `tiger/build-oracle.mjs` runs the mirror's Census oracle over it, and the
   workflow runs that before any upload when `publish` is set (exit 1 on a
-  disagreement or when no sample was checked).
+  disagreement or when no sample was checked). A shapefile year reads its
+  listings and files the same way; a year whose row has `uchicago: false`
+  (2025) refuses `--source uchicago`.
+- **A build replaces its output.** xorriso appends a session to an ISO
+  already at its output path (the files read the same; the size and sha256
+  change), so `build-tiger-edition.mjs` writes `<out>.part` and renames it
+  (`scripts/atlas/tiger/iso-out.ts`), and clears a stale `<out>.json` and
+  `<out>.sources.json` once it starts writing. Before that, a stale output
+  path made matching pins look broken.
 - **Planned follow-up:** the same layout in a private R2 bucket (not bound to
   the preview Worker — `pc-packages` is served publicly) so CI builds read a
   checked mirror.
@@ -303,13 +333,21 @@ builds read the mirror:
   redeploy. The "Rebuild Omnia disc" workflow does this automatically (version
   auto-bumps from the live `latest.json`). Installed clients see "Update
   Available" on next `ensureDisc` once `latest.json` flips.
-- **Atlas discs** (`atlas-data`, `atlas-1992`/`2000`/`2006`): channel packages
+- **Atlas discs** (`atlas-data`, `atlas-1992` … `atlas-2025`): channel packages
   too, but their workflows (`atlas-data-disc.yml`, `atlas-vintage-disc.yml`) are
   `workflow_dispatch` only — no merge to `main` republishes them. The vintage
   workflow also needs `publish=true` to upload (default `false` builds and
-  reports sizes only); it has no GDAL (our own TIGER reader). Its `format`
+  reports sizes only); it has no GDAL (our own TIGER reader). Its `year`
+  input is any edition year (1992 … 2006, 2007 … 2025) or `all` (every
+  year, one at a time). The year's source and `ATLAS_POOL` come from
+  `scripts/atlas/tiger/vintage-params.ts`: 2025 reads Census whatever the
+  `source` input says, and shapefile years run at `ATLAS_POOL` 4 (below,
+  "TIGER build memory"). An oversize disc fails the build step and its
+  `<iso>.json` is still reported. Its `format`
   input is `street` (the default: no tippecanoe at all) or `pmtiles` (the
-  legacy layout); only a `pmtiles` run builds tippecanoe, from `felt/tippecanoe`
+  legacy layout, record years only: a shapefile year with `pmtiles` fails
+  its first step with `shapefile years build the street format only`);
+  only a `pmtiles` run builds tippecanoe, from `felt/tippecanoe`
   source since it is not packaged for the ARM64 noble lima runner — at the
   commit pinned in `scripts/atlas/tippecanoe.ref` (`<version> <commit>`, today
   2.79.0, the version Homebrew installs locally). With `--format pmtiles`,
@@ -351,7 +389,7 @@ builds read the mirror:
     0.05° tile), `/address/<ss>.bin` (v1 shards), `/places.json.gz` and
     `/find/highways.json.gz`. It needs the pinned tippecanoe.
 
-  - **Shapefile years (2010, 2020; `scripts/atlas/tiger/shp-years.ts`)** —
+  - **Shapefile years (2007–2025; `scripts/atlas/tiger/shp-years.ts`)** —
     the same `street` layout, built from TIGER/Line Shapefiles by
     `county-shp.ts`: per county EDGES (`.shp` + `.dbf`; a road is
     `ROADFLG = Y`), FEATNAMES, ADDR, and FACES's `.dbf` only (each side's
@@ -359,9 +397,21 @@ builds read the mirror:
     per-state PLACE and COUSUB files and the national COUNTY file.
     `meta.tiger.codes = "mtfcc"`, and `<iso>.json` counts `byMtfcc`. A year
     builds only with a `SHP_YEARS` row (tree, prefix, field names, TNID,
-    `dpMeters`). No landmarks (no layer the build reads has them) and no
-    ferries (L4165 is not a road). Measured nationally on 2026-11-20 (from
-    the NAS mirror, M1 Pro host):
+    `uchicago`, the fixture county `haddam`, `dpMeters`): 2007 FE is a
+    nested tree with the `fe_2007` prefix and no TNID; 2008 and 2009 are
+    nested; 2010 suffixes its geography fields; 2011–2025 are 2020's shape.
+    From 2022 Connecticut's county equivalents are its nine planning
+    regions (09110–09190), and the 2022–2025 catalog cards say so. Roads
+    class by the MTFCC table (`apps/atlas/tiger/classes.ts`): S1810 (Winter
+    Trail, documented from 2022) is drawn, not routed. No landmarks (no
+    layer the build reads has them) and no ferries (L4165 is not a road).
+    The reader welds road ends that a two-point boundary edge under 2 m is
+    the only link between (`weldBoundaryStubs`, counted as
+    `boundary-stub-weld`): 2008 files about 850 such splits in Connecticut,
+    and they cut I-95 into pieces. Every one of the 17 other years builds
+    for Connecticut with the oracle-iso check passing; their national builds
+    have not run. Measured nationally on 2026-11-20 (from the NAS mirror,
+    M1 Pro host):
 
     | Year | DP | ISO bytes | streets | names | address | graph + lines | Ships |
     |---|---|---|---|---|---|---|---|
@@ -380,11 +430,38 @@ builds read the mirror:
     the microdegree grid (`off-grid-edge`, rounded: 846 in 2010, 37 in 2020),
     blank TFIDL/TFIDR on road edges (`side-without-face`: 1,067 sides in
     2010, 372 in 2020) and a TLID filed twice (`duplicate-tlid`, both rows
-    left out: one in 2010). 2020 also has 9 S1810 edges (Alaska, not in the
-    documented 14), listed as unknown and left out. ADDR rows on edges that
+    left out: one in 2010). 2020 also has 9 S1810 edges (Alaska), left out
+    as unknown when it was measured; S1810 is now drawn, so a 2020 rebuild
+    draws them and its size above is no longer current (unmeasured; it had
+    1,179,648 bytes to spare). ADDR rows on edges that
     are not roads (`addr-off-road`) number 95,246 in 2010 and 59,681 in 2020.
     A county pass reads the mirror in about 56–67 minutes, the street data
     takes 22–30 more.
+
+    **The CD gate and the DP ladder.** Every street build exits 1 over
+    650 MiB (681,574,400 bytes, `CD_BYTES`), leaving its `<iso>.json` (the
+    measurement) and no ISO; `--allow-oversize` keeps it for measuring
+    only, never to publish. A shapefile year's one size lever is the
+    Douglas-Peucker tolerance (`dp-ladder.ts`): 4 m, then 8 m, then stop
+    and report the part sizes to the owner. The chosen rung is the row's
+    `dpMeters` (2010: 8 m) and goes in `<iso>.json` as `levers`.
+
+    **The national driver** is `bun scripts/atlas/tiger/shp-national.mjs
+    --out <dir> [--years all|2007,…] [--states all|09,…] [--mirror <root>]
+    [--steps mirror,survey,build] [--redo]`. Per year it mirrors (the row's
+    defaults; exit 1 or 3 stops the year), surveys, then builds
+    `atlas-<y>-dp4.iso` and, if that is over the CD, `atlas-<y>-dp8.iso`;
+    a year over at 8 m is reported unshippable. Outcomes are kept in
+    `<out>/shp-national.json` so a rerun skips what succeeded, logs go in
+    `<out>/logs/`, one year's failure never stops the next, and it prints
+    the `dpMeters` edit for any year that shipped at another rung than its
+    row's. **The survey** (`bun scripts/atlas/tiger/survey-shp.ts --year
+    <y> --mirror <root> --out <report.json> [--states …]`) reads every
+    county of a year from the mirror and counts each condition the strict
+    reader fails on or counts, then runs the real `assembleShpCounty`; exit
+    1 when any county throws, which would end a national build after an
+    hour. It needs a mirror, so it is the driver's local step; the
+    workflow builds without it.
 
   A disc without `meta.routing` draws only. The build runs in bounded memory
   (0.5° buckets on disk, `scripts/atlas/tiger/buckets.ts`/`disc.ts`/
@@ -439,7 +516,14 @@ builds read the mirror:
   was one byte smaller. Two host builds (4 m and 8 m) gave byte-identical
   `places`; `localityPoint` uses `Math.cos` and `Math.hypot`, which come from
   the platform's libm, so a Linux disc and a macOS disc can differ by that
-  digit.
+  digit. **On the workflow** shapefile years run at `ATLAS_POOL` 4
+  (`vintage-params.ts` `SHP_WORKFLOW_POOL`): four counties in flight leave
+  the largest county's read as it is with three others beside it instead
+  of five, against later years' larger counties and run-to-run variance.
+  Pool 4 is not measured; the county pass may take up to half as long
+  again (96 min at 6), well inside the job's 720 min. The heavy runner's
+  container now has 8 GB (per the controller, 2026-11-20); the figures
+  above are against the old 4,500 MiB cap.
 - **Static package** (`sample`, in-repo fixtures): bump `version` + `sha256` in
   `registry.js`, upload the new versioned object, ship the registry change.
 

@@ -79,7 +79,9 @@ goes on `[self-hosted, linux, ARM64, lima, heavy]`**: today the disc
 workflows (`omnia-disc`, `atlas-*-disc`, `gecko-disc`,
 `machines-tools-discs`, `mirror-winxp-disc`) and `busybox-rebuild`. Each
 runner container keeps `RUNNER_MEMORY=4500m`, so three at once fit in the
-VM. The scheduler's source of record is that file in the VM (a copy sits
+VM. (The heavy runner's container has 8 GB since 2026-11-20, as stated
+when the Atlas shapefile workflow was written; check
+`/etc/gha-runners/env` in the VM for the current value.) The scheduler's source of record is that file in the VM (a copy sits
 at `/opt/gha-runners/build/gha-scheduler.py`); it is not in this repo.
 
 **Correction (measured 2026-09-24, #1098):** `ci.yml`'s check job now runs
@@ -170,28 +172,46 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   carries any size (same R2 S3 keys as preview-base-sync). The Node pin remains for
   the `node -e` step.
   Manual only (`workflow_dispatch`): a merge to `main` never republishes it.
-  Input `year` is one of 1992, 1999, 2000, 2002, 2003, 2005, 2006 or `all`
-  (all seven, one at a time: `max-parallel: 1`). Input `source` (default
+  Input `year` is one of the record years 1992, 1999, 2000, 2002, 2003,
+  2005, 2006, the shapefile years 2007–2025, or `all` (all 26, one at a time:
+  `max-parallel: 1`). Runs on `[self-hosted, linux, ARM64, lima, heavy]`.
+  The first step, before checkout, fails a shapefile year with `format:
+  pmtiles` (`shapefile years build the street format only`). A step after
+  `bun install` runs `scripts/atlas/tiger/vintage-params.ts` (tested), which
+  writes the year's effective source and `ATLAS_POOL` to `$GITHUB_OUTPUT`:
+  2025, which UChicago lacks, reads Census whatever `source` says, and
+  shapefile years run at `ATLAS_POOL` 4 (record years keep the build's 6).
+  The build step and the oracle step read those outputs, so year logic
+  stays out of the YAML. Input `source` (default
   `uchicago`, or `census`) is passed to the build as `--source`: the UChicago
   R2 copy of the Census archive is read first; a state listing or file it
   fails after its retries comes from Census (a file then from the Wayback
   Machine), and after 3 such failures in a row the rest of the run reads
   Census (`<iso>.json`'s `sources` counts each file). 1999–2005 memory
-  in the 4,500 MiB container is unmeasured.
+  in the 4,500 MiB container is unmeasured, and so is every shapefile year
+  but 2010 (3,942 MiB `anon` at pool 6); the heavy runner now has 8 GB.
+  The digest step also runs after a failed build that left its
+  `<iso>.json`, so a disc over the CD (the build removes the ISO and exits
+  1) is reported with its sizes.
   Inputs `states` (default `all`) and `publish` (default `false`): without
   `publish`, the channel-version, rclone-install, oracle and R2-upload steps
   are skipped and the run only builds and prints the disc's sizes. With
-  `publish` and `source: uchicago`, a step before any upload runs
+  `publish` and the resolved source `uchicago`, a step before any upload runs
   `tiger/build-oracle.mjs` over the build's `<iso>.sources.json`: a sample of
   its UChicago archives (Middlesex CT first, the rest spread across states)
-  is compared with Census by sha256, and a disagreement or no sample checked
-  fails the job. `inputs.*` reach `run:` lines only through `env:`. No GDAL.
+  is compared with Census by sha256 (a shapefile zip whose whole sha256
+  differs, by its data members: Census re-packaged 2024's zips), and a
+  disagreement or no sample checked fails the job. `inputs.*` and
+  `matrix.year` reach `run:` lines only through `env:`. No GDAL.
   Input `format` (default `street`, or `pmtiles`) is passed to the build as
   `--format` through `env:`: `street` is the compact layout with no tippecanoe
   (streets.bin, graph.bin v3, lines.bin, v3 address; CT 1992 is 3.9 MB vs
   21.8 MB as pmtiles, aimed at a 650 MiB CD per year); `pmtiles` is the legacy
-  layout installed discs still read, and only then is tippecanoe built from
-  source at the `scripts/atlas/tippecanoe.ref` pin.
+  layout installed discs still read (record years only), and only then is
+  tippecanoe built from source at the `scripts/atlas/tippecanoe.ref` pin.
+  A shapefile year's survey (`survey-shp.ts`) and DP ladder run in the
+  local driver (`shp-national.mjs`), which reads a source mirror; this job
+  has none and builds at the row's `dpMeters`.
 
 No pin needed (no ambient-node step):
 - `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test;

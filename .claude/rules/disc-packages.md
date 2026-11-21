@@ -297,7 +297,7 @@ builds read the mirror:
 - **A build replaces its output.** xorriso appends a session to an ISO
   already at its output path (the files read the same; the size and sha256
   change), so `build-tiger-edition.mjs` writes `<out>.part` and renames it
-  (`scripts/atlas/tiger/iso-out.ts`), and clears a stale `<out>.json` and
+  (`scripts/atlas/tiger/iso-out.mjs`), and clears a stale `<out>.json` and
   `<out>.sources.json` once it starts writing. Before that, a stale output
   path made matching pins look broken.
 - **Planned follow-up:** the same layout in a private R2 bucket (not bound to

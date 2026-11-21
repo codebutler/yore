@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildIsoFromDir } from "../../lib/iso-builder.ts";
-import { writeIsoReplacing } from "./iso-out.ts";
+import { writeIsoReplacing } from "./iso-out.mjs";
 
 let root = "";
 afterEach(() => {

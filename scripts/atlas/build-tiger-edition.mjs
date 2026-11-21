@@ -136,7 +136,7 @@ import { shpStateCountyPath } from "./tiger/shp-paths.ts";
 import { STREET_DP_METERS } from "./tiger/quantize.ts";
 import { SHP_YEARS, isShpYear, shpYear } from "./tiger/shp-years.ts";
 import { memProbe } from "./tiger/mem-debug.ts";
-import { writeIsoReplacing } from "./tiger/iso-out.ts";
+import { writeIsoReplacing } from "./tiger/iso-out.mjs";
 import { RELEASE_TYPES } from "./tiger/layouts.ts";
 import { recordFileName } from "./tiger/reader.ts";
 import { ALL_STATES, stateName } from "./tiger/states.ts";
@@ -794,7 +794,7 @@ async function main() {
   memProbe("before ISO");
   // xorriso runs synchronously: its CPU is not this process's, so only wall
   // time. The ISO replaces any at `out` (xorriso would append a session to
-  // it: iso-out.ts).
+  // it: iso-out.mjs).
   clock.time("xorriso (ISO)", () => {
     writeIsoReplacing({ volumeLabel, dir: disc, out });
   });

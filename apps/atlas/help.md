@@ -138,7 +138,7 @@ the Census feature class of each street:
 interstate or US route, A3 for a state route and A4 otherwise. Trails,
 walkways, gated barriers and railroads are never routed.
 
-On the **2010 and 2020 editions** (TIGER/Line Shapefiles) they come from
+On the **2007 to 2025 editions** (TIGER/Line Shapefiles) they come from
 each street's MTFCC, the class code the shapefiles use:
 
 | MTFCC | Speed (est.) |
@@ -412,7 +412,8 @@ Beyond the built-in map you can install edition discs from the card in
 
 - **Detailed** (Natural Earth): every US state and territory, far more
   lakes, finer road shapes and many more towns.
-- **1992, 1999, 2000, 2002, 2003, 2005, 2006, 2010 and 2020 Editions**
+- **1992, 1999, 2000, 2002, 2003, 2005 and 2006 Editions, and every year
+  from 2007 to 2025**
   (TIGER/Line): a throwback to the annual road-atlas CD-ROMs, built from
   that year's US Census road data. The 2005 and 2006 Editions are the
   Census Bureau's Second Editions of those years. From 2007 the Census Bureau published TIGER/Line as shapefiles; these editions class roads by MTFCC and carry no ferry routes.

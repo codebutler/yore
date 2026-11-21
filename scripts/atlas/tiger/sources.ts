@@ -21,7 +21,7 @@
 
 import { parseCounties } from "./retry.ts";
 import { shpFileOf } from "./shp-paths.ts";
-import { isShpYear, shpYear, type ShpYear } from "./shp-years.ts";
+import { isShpYear, SHP_YEARS, shpYear, type ShpYear } from "./shp-years.ts";
 import { ALL_STATES, stateAbbr } from "./states.ts";
 
 /** The fixed-width (Record Type) releases: one archive per county. */
@@ -33,8 +33,8 @@ export type ConstructedYear = 1992 | 2000 | 2006;
 
 /**
  * Each release's directory on the Census archive (and the UChicago mirror),
- * relative to `CENSUS_TIGER`. Only the years with a row are source years: a
- * shapefile year gains one with its `SHP_YEARS` row (the same root).
+ * relative to `CENSUS_TIGER`. Only the years with a row are source years:
+ * each shapefile year has its `SHP_YEARS` row's root.
  */
 export const RELEASE_ROOT: Partial<Record<SourceYear, string>> = {
   1992: "TIGER1992/",
@@ -44,8 +44,8 @@ export const RELEASE_ROOT: Partial<Record<SourceYear, string>> = {
   2003: "TIGER2003/",
   2005: "tiger2005se/",
   2006: "tiger2006se/",
-  2010: "TIGER2010/",
-  2020: "TIGER2020/",
+  // Every shapefile year's root is its row's.
+  ...Object.fromEntries(Object.values(SHP_YEARS).map((y) => [y.year, y.root])),
 };
 
 /** A release's root (`RELEASE_ROOT`); throws for a year with no row. */

@@ -108,9 +108,10 @@ export interface ShpNames {
   counties: Record<string, string>;
 }
 
-const EDGES_FIELDS = ["TLID", "TFIDL", "TFIDR", "MTFCC", "ROADFLG"] as const;
-const TNID_FIELDS = ["TNIDF", "TNIDT"] as const;
-const FEATNAMES_FIELDS = [
+/** The fields county-shp.ts reads from each layer (a year missing one cannot be a year row). */
+export const EDGES_FIELDS = ["TLID", "TFIDL", "TFIDR", "MTFCC", "ROADFLG"] as const;
+export const TNID_FIELDS = ["TNIDF", "TNIDT"] as const;
+export const FEATNAMES_FIELDS = [
   "TLID",
   "NAME",
   "PREDIRABRV",
@@ -122,7 +123,7 @@ const FEATNAMES_FIELDS = [
   "MTFCC",
   "PAFLAG",
 ] as const;
-const ADDR_FIELDS = ["TLID", "FROMHN", "TOHN", "SIDE", "ZIP", "FROMTYP", "TOTYP"] as const;
+export const ADDR_FIELDS = ["TLID", "FROMHN", "TOHN", "SIDE", "ZIP", "FROMTYP", "TOTYP"] as const;
 
 const DIGITS = /^\d+$/;
 const ROUTE_WORD = /\b(?:Hwy|Highway|Rte|Route)\b/i;

@@ -47,7 +47,12 @@ export interface ShpYearSpec {
   prefix: string;
   /** Flat trees: where the per-state PLACE, COUSUB and COUNTY layers sit. */
   stateDirs?: { place: string; cousub: string; county: string };
-  /** Whether the UChicago mirror has this year (it has no 2025). */
+  /**
+   * Whether the year is read from the UChicago mirror first (Census then
+   * samples it). False where UChicago has no copy (2025) or has another
+   * package than Census's (2024): such a year comes from Census alone,
+   * one request at a time.
+   */
   uchicago: boolean;
   /** Whether EDGES carries TNIDF/TNIDT. */
   tnid: boolean;
@@ -59,7 +64,77 @@ export interface ShpYearSpec {
   released: string | null;
 }
 
+/** The geography field names of the years that do not suffix them (all but 2010). */
+const PLAIN_FIELDS: ShpFields = {
+  faces: {
+    tfid: "TFID",
+    state: "STATEFP",
+    county: "COUNTYFP",
+    place: "PLACEFP",
+    cousub: "COUSUBFP",
+  },
+  place: { state: "STATEFP", code: "PLACEFP", name: "NAME" },
+  cousub: { state: "STATEFP", county: "COUNTYFP", code: "COUSUBFP", name: "NAME" },
+  county: { state: "STATEFP", county: "COUNTYFP", name: "NAME" },
+};
+
+/** The flat years' state-file directories (all but 2010's, which sit one level down). */
+const FLAT_DIRS = { place: "PLACE/", cousub: "COUSUB/", county: "COUNTY/" };
+
+/** A flat year (2011–2025) whose files and fields are 2020's shape; only the values differ. */
+function flat(year: ShpYear, haddam: string, uchicago = true): ShpYearSpec {
+  return {
+    year,
+    root: `TIGER${String(year)}/`,
+    tree: "flat",
+    prefix: `tl_${String(year)}`,
+    stateDirs: FLAT_DIRS,
+    uchicago,
+    tnid: true,
+    fields: PLAIN_FIELDS,
+    haddam,
+    dpMeters: 4,
+    released: null,
+  };
+}
+
 export const SHP_YEARS: Partial<Record<ShpYear, ShpYearSpec>> = {
+  2007: {
+    year: 2007,
+    root: "TIGER2007FE/",
+    tree: "nested",
+    prefix: "fe_2007",
+    uchicago: true,
+    tnid: false,
+    fields: PLAIN_FIELDS,
+    haddam: "09007",
+    dpMeters: 4,
+    released: null,
+  },
+  2008: {
+    year: 2008,
+    root: "TIGER2008/",
+    tree: "nested",
+    prefix: "tl_2008",
+    uchicago: true,
+    tnid: true,
+    fields: PLAIN_FIELDS,
+    haddam: "09007",
+    dpMeters: 4,
+    released: null,
+  },
+  2009: {
+    year: 2009,
+    root: "TIGER2009/",
+    tree: "nested",
+    prefix: "tl_2009",
+    uchicago: true,
+    tnid: true,
+    fields: PLAIN_FIELDS,
+    haddam: "09007",
+    dpMeters: 4,
+    released: null,
+  },
   2010: {
     year: 2010,
     root: "TIGER2010/",
@@ -86,6 +161,15 @@ export const SHP_YEARS: Partial<Record<ShpYear, ShpYearSpec>> = {
     dpMeters: 8,
     released: null,
   },
+  2011: flat(2011, "09007"),
+  2012: flat(2012, "09007"),
+  2013: flat(2013, "09007"),
+  2014: flat(2014, "09007"),
+  2015: flat(2015, "09007"),
+  2016: flat(2016, "09007"),
+  2017: flat(2017, "09007"),
+  2018: flat(2018, "09007"),
+  2019: flat(2019, "09007"),
   2020: {
     year: 2020,
     root: "TIGER2020/",
@@ -110,6 +194,18 @@ export const SHP_YEARS: Partial<Record<ShpYear, ShpYearSpec>> = {
     dpMeters: 4,
     released: null,
   },
+  2021: flat(2021, "09007"),
+  // From 2022 Connecticut's county equivalents are its planning regions;
+  // Haddam lies in Lower Connecticut River Valley (09130).
+  2022: flat(2022, "09130"),
+  2023: flat(2023, "09130"),
+  // Census re-packaged every 2024 zip on June 27, 2025 (new metadata XML;
+  // the .dbf, .shp, .shx, .prj and .cpg members are byte-identical), so
+  // UChicago's September 2024 copy fails the Census oracle on every
+  // sample: 2024 comes from Census, the package of record.
+  2024: flat(2024, "09130", false),
+  // The UChicago mirror has no 2025: it comes from Census, sequentially.
+  2025: flat(2025, "09130", false),
 };
 
 export function isShpYear(y: number): y is ShpYear {

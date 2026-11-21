@@ -11,7 +11,7 @@ import {
   type ShpNames,
 } from "./county-shp.ts";
 import { mergeDuplicate } from "./county.ts";
-import { ctShpFiles, ctShpNames } from "./shp-fixture.ts";
+import { ctShpFiles, ctShpNames, type ShpFixtureYear } from "./shp-fixture.ts";
 import { shpYear, TIGER_PRJ } from "./shp-years.ts";
 
 const BY_CFCC = {
@@ -19,10 +19,10 @@ const BY_CFCC = {
   2020: { S1100: 47, S1200: 131, S1400: 858, S1500: 23, S1630: 19, S1740: 26, S1750: 5 },
 } as const;
 
-function haddam(year: 2010 | 2020) {
+function haddam(year: ShpFixtureYear) {
   const spec = shpYear(year);
   const names = readShpNames(spec, "09", ctShpNames(year));
-  return assembleShpCounty(ctShpFiles(year), spec, "09", "007", names);
+  return assembleShpCounty(ctShpFiles(year), spec, "09", spec.haddam.slice(2), names);
 }
 
 describe("assembleShpCounty on the Haddam clip", () => {
@@ -94,6 +94,83 @@ describe("assembleShpCounty on the Haddam clip", () => {
       const l = a.localities.find((x) => x.kind === "cousub" && x.code === "35230");
       expect(l?.name).toBe("Haddam");
     }
+  });
+});
+
+describe("assembleShpCounty on the 2007, 2009 and 2025 Haddam clips", () => {
+  const ROADS = {
+    2007: { roads: 744, routable: 719, S1100: 43, S1200: 93, S1400: 565, S1630: 18, S1740: 25 },
+    2009: { roads: 1172, routable: 1106, S1100: 48, S1200: 130, S1400: 906, S1630: 22, S1740: 31 },
+    2025: { roads: 1092, routable: 1050, S1100: 46, S1200: 131, S1400: 855, S1630: 18, S1740: 15 },
+  } as const;
+  for (const year of [2007, 2009, 2025] as const) {
+    test(`${String(year)} road counts and classes`, () => {
+      const a = haddam(year);
+      const { roads, routable, ...codes } = ROADS[year];
+      expect([a.stats.roads, a.stats.routable]).toEqual([roads, routable]);
+      for (const [code, n] of Object.entries(codes))
+        expect([code, a.stats.byCfcc[code]]).toEqual([code, n]);
+      expect(a.stats.quirks).toEqual({});
+      expect(a.localities.find((l) => l.kind === "cousub" && l.code === "35230")?.name).toBe(
+        "Haddam",
+      );
+    });
+  }
+
+  test("2007 has no TNIDs, and its county is read from the state's own COUNTY file", () => {
+    expect(shpYear(2007).tnid).toBe(false);
+    expect(haddam(2007).counties).toEqual({ "007": "Middlesex" });
+  });
+
+  test("2025's county is the planning region holding Haddam", () => {
+    expect(haddam(2025).counties).toEqual({ "130": "Lower Connecticut River Valley" });
+  });
+
+  test("TLID 113902940, West Shore Drive, in 2007, 2009 and 2025", () => {
+    const shore = { dirp: "W", name: "Shore", type: "Dr", dirs: "" };
+    const ranges = (year: ShpFixtureYear) => {
+      const c = haddam(year).chains.find((x) => x.tlid === 113902940);
+      expect(c?.primary).toEqual(shore);
+      expect([c?.cfcc, c?.cls, c?.stateL, c?.stateR, c?.skippedRanges]).toEqual([
+        "S1400",
+        "A4",
+        "09",
+        "09",
+        0,
+      ]);
+      return {
+        n: c?.pts.length,
+        first: c?.pts[0],
+        ranges: c?.ranges.map((r) => [r.side, r.from, r.to, r.imputed, r.zip]),
+      };
+    };
+    // 2007 draws it with 4 points, a little off the later line.
+    expect(ranges(2007)).toEqual({
+      n: 4,
+      first: [-72572427, 41421449],
+      ranges: [
+        ["L", 40, 2, true, "06441"],
+        ["R", 39, 37, false, "06441"],
+        ["R", 33, 1, false, "06441"],
+      ],
+    });
+    expect(ranges(2009)).toEqual({
+      n: 9,
+      first: [-72572542, 41421500],
+      ranges: [
+        ["L", 40, 2, true, "06441"],
+        ["R", 39, 37, false, "06441"],
+        ["R", 33, 1, false, "06441"],
+      ],
+    });
+    expect(ranges(2025)).toEqual({
+      n: 9,
+      first: [-72572542, 41421500],
+      ranges: [
+        ["L", 31, 1, false, "06441"],
+        ["R", 28, 2, false, "06441"],
+      ],
+    });
   });
 });
 

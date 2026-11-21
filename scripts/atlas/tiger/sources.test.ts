@@ -40,6 +40,7 @@ import {
   listUchicagoFirst,
   uchicagoFirstFetcher,
   type ManifestFile,
+  type SourceYear,
 } from "./sources.ts";
 
 /** The message a promise is rejected with (fails if it resolves). */
@@ -215,13 +216,15 @@ describe("listed years (UChicago-first)", () => {
     expect(LISTED_YEARS).toEqual([1999, 2002, 2003, 2005]);
     expect([1992, 1999, 2000, 2002, 2003, 2005, 2006].every(isSourceYear)).toBe(true);
     expect(isSourceYear(2004)).toBe(false);
-    // Shapefile years are source years once they have a row; RT years are the rest.
-    expect([2010, 2020].every(isSourceYear)).toBe(true);
-    expect(isSourceYear(2011)).toBe(false);
-    expect([2010, 2020].some(isRtYear)).toBe(false);
+    // Every shapefile year (each has a row) is a source year; RT years are the rest.
+    const shp = Array.from({ length: 19 }, (_, i) => 2007 + i);
+    expect(shp.every(isSourceYear)).toBe(true);
+    expect(isSourceYear(2026)).toBe(false);
+    expect(shp.some(isRtYear)).toBe(false);
     expect([1992, 1999, 2006].every(isRtYear)).toBe(true);
-    for (const y of [2010, 2020] as const) expect(releaseRoot(y)).toBe(shpYear(y).root);
-    expect(() => releaseRoot(2011)).toThrow(/2011 has no release root/);
+    for (const y of shp) expect(releaseRoot(y as SourceYear)).toBe(shpYear(y).root);
+    expect(releaseRoot(2007)).toBe("TIGER2007FE/");
+    expect(() => releaseRoot(2004 as SourceYear)).toThrow(/2004 has no release root/);
     expect([1992, 2000, 2006].every(isConstructedYear)).toBe(true);
     expect(LISTED_YEARS.some(isConstructedYear)).toBe(false);
   });

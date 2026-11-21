@@ -5,7 +5,7 @@
     "url": "https://www2.census.gov/geo/pdfs/maps-data/data/tiger/tgrshp2022/TGRSHP2022_TechDoc.pdf",
     "sha256": "a998003012cf94f152a8e41e9f2968066f48e377bd9b8264fcbb367c27c45043"
   },
-  "note": "The first shapefile year whose documentation lists S1810 (Winter Trail): 15 S1 codes where 2007-2021 list 14 (2007 and 2014-2017 in each EDGES file's metadata, the other years in their technical documentation). The 2023, 2024 and 2025 documentation lists the same 15 codes (sameCodesIn). S1810 is not in the class table (apps/atlas/tiger/classes.ts MTFCC_ROADS): a build leaves its edges out and lists them once at the end.",
+  "note": "The first shapefile year whose documentation lists S1810 (Winter Trail): 15 S1 codes where 2007-2021 list 14 (2007 and 2014-2017 in each EDGES file's metadata, the other years in their technical documentation). The 2023, 2024 and 2025 documentation lists the same 15 codes (sameCodesIn). S1810 is in the class table (apps/atlas/tiger/classes.ts MTFCC_ROADS) as drawn, not routed: a winter trail is no road for driving directions.",
   "sameCodesIn": [
     {
       "year": 2023,

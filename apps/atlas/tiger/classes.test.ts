@@ -185,7 +185,7 @@ describe("mtfccClass", () => {
     expect(mtfccClass("S1640", null)).toBe("A6");
   });
 
-  test("the nine drawn codes do not route", () => {
+  test("the ten drawn codes do not route", () => {
     const drawn = Object.entries(MTFCC_ROADS).filter(([, v]) => v === "drawn");
     expect(drawn.map(([k]) => k)).toEqual([
       "S1500",
@@ -195,6 +195,7 @@ describe("mtfccClass", () => {
       "S1740",
       "S1750",
       "S1780",
+      "S1810",
       "S1820",
       "S1830",
     ]);
@@ -202,13 +203,13 @@ describe("mtfccClass", () => {
   });
 
   test("an unknown code throws, naming it", () => {
-    for (const bad of ["S1810", "S2000", "s1400", "S140", "S14000", ""]) {
+    for (const bad of ["S1999", "S2000", "s1400", "S140", "S14000", ""]) {
       expect(() => mtfccClass(bad, null)).toThrow(UnknownMtfccError);
     }
     try {
-      mtfccClass("S1810", null);
+      mtfccClass("S1999", null);
     } catch (e) {
-      expect((e as UnknownMtfccError).mtfcc).toBe("S1810");
+      expect((e as UnknownMtfccError).mtfcc).toBe("S1999");
     }
   });
 
@@ -217,11 +218,12 @@ describe("mtfccClass", () => {
     expect(codeClass("S1400", null)).toBe("A4");
     expect(codeClass("S1740", null)).toBeNull();
     expect(codeClass("H11", null)).toBeNull();
-    expect(() => codeClass("S1810", null)).toThrow(UnknownMtfccError);
+    expect(codeClass("S1810", null)).toBeNull();
+    expect(() => codeClass("S1999", null)).toThrow(UnknownMtfccError);
     expect(() => codeClass("A99", null)).toThrow(UnknownCfccError);
   });
 
-  test("MTFCC_ROADS is the documented 14 codes of both editions", () => {
+  test("MTFCC_ROADS is the documented 14 codes of 2010 and 2020, and 2022's S1810", () => {
     const dir = join(import.meta.dir, "../../../scripts/atlas/tiger/dictionaries");
     const codes = (y: number): string[] =>
       (
@@ -230,8 +232,10 @@ describe("mtfccClass", () => {
         }
       ).roads.map((r) => r.code);
     const want = Object.keys(MTFCC_ROADS).sort();
-    expect(want).toHaveLength(14);
-    expect(codes(2010).sort()).toEqual(want);
-    expect(codes(2020).sort()).toEqual(want);
+    expect(want).toHaveLength(15);
+    expect(codes(2022).sort()).toEqual(want);
+    const fourteen = want.filter((c) => c !== "S1810");
+    expect(codes(2010).sort()).toEqual(fourteen);
+    expect(codes(2020).sort()).toEqual(fourteen);
   });
 });

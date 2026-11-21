@@ -144,10 +144,15 @@ export class UnknownMtfccError extends Error {
 }
 
 /**
- * The 14 road MAF/TIGER Feature Class Codes of the 2010 and 2020 shapefile
- * documentation (Appendix E, "S1" Road/Path Features), as routed or drawn only.
- * S1750 is "Internal Census Bureau use"; S1740 (private service roads) is drawn
- * but not routed (ruling 3 of the shapefile-years plan).
+ * The road MAF/TIGER Feature Class Codes of the shapefile documentation
+ * (Appendix E, "S1" Road/Path Features), as routed or drawn only: the 14 every
+ * year from 2007 to 2021 documents, and S1810 (Winter Trail), which the 2022
+ * to 2025 documentation adds. S1750 is "Internal Census Bureau use"; S1740
+ * (private service roads) is drawn but not routed (ruling 3 of the
+ * shapefile-years plan). S1810 is drawn, not routed: a trail used in winter
+ * (a snowmobile or ice road) is no road for driving directions. The table is
+ * one for every year, so 2020's few S1810 edges (Alaska, filed before the
+ * code was documented) are drawn too.
  */
 export const MTFCC_ROADS: Readonly<Record<string, "routed" | "drawn">> = {
   S1100: "routed",
@@ -162,6 +167,7 @@ export const MTFCC_ROADS: Readonly<Record<string, "routed" | "drawn">> = {
   S1740: "drawn",
   S1750: "drawn",
   S1780: "drawn",
+  S1810: "drawn",
   S1820: "drawn",
   S1830: "drawn",
 };

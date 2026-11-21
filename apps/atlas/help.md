@@ -149,9 +149,9 @@ each street's MTFCC, the class code the shapefiles use:
 | S1630 ramp | 30 mph |
 | S1640 service drive | 15 mph |
 
-Walkways, stairways, alleys, private and parking-lot roads, trails and the
-Census Bureau's internal roads (S1500, S1710–S1750, S1780, S1820, S1830)
-are drawn but never routed. These editions have no ferry crossings.
+Walkways, stairways, alleys, private and parking-lot roads, trails, winter
+trails and the Census Bureau's internal roads (S1500, S1710–S1750, S1780,
+S1810, S1820, S1830) are drawn but never routed. These editions have no ferry crossings.
 
 A ferry crossing is a step of its own ("Take the Glastonbury-Rocky Hill
 Ferry toward Marlborough"). **Avoid ferries** skips the crossings the Census

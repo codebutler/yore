@@ -437,14 +437,24 @@ describe("assembleShpCounty strict paths", () => {
     );
   });
 
-  test("an S1810 road edge", () => {
-    const files = build([{ tlid: 10 }, { tlid: 11, mtfcc: "S1810" }]);
+  test("an undocumented S1 road edge", () => {
+    const files = build([{ tlid: 10 }, { tlid: 11, mtfcc: "S1999" }]);
     expect(() => run(files)).toThrow(UnknownMtfccError);
-    expect(() => run(files)).toThrow(/tl_2010_09007_edges\.dbf: record 2 .*unknown MTFCC "S1810"/);
+    expect(() => run(files)).toThrow(/tl_2010_09007_edges\.dbf: record 2 .*unknown MTFCC "S1999"/);
     const unknown: Record<string, number> = {};
     const a = run(files, unknown);
-    expect(unknown).toEqual({ S1810: 1 });
+    expect(unknown).toEqual({ S1999: 1 });
     expect(a.chains.map((c) => c.tlid)).toEqual([10]);
+  });
+
+  test("an S1810 (Winter Trail) road edge is drawn, not routed", () => {
+    const unknown: Record<string, number> = {};
+    const a = run(build([{ tlid: 10 }, { tlid: 11, mtfcc: "S1810" }]), unknown);
+    expect(unknown).toEqual({});
+    expect(a.chains.map((c) => [c.tlid, c.cfcc])).toEqual([
+      [10, "S1400"],
+      [11, "S1810"],
+    ]);
   });
 
   test("a malformed S code is an unknown MTFCC", () => {

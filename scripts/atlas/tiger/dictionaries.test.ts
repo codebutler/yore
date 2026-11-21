@@ -174,9 +174,10 @@ describe("TIGER/Line dictionaries", () => {
 describe("MTFCC dictionaries (shapefile editions)", () => {
   // 2010 and 2020 hold the 14 S1 codes every year from 2007 to 2021
   // documents; 2022 is the first year with a 15th, S1810 (Winter Trail),
-  // which 2023–2025 keep. The class table (MTFCC_ROADS) has the 14 only.
+  // which 2023–2025 keep. The class table (MTFCC_ROADS) has all 15: S1810
+  // drawn, not routed.
   const codes: Record<number, number> = { 2010: 14, 2020: 14, 2022: 15 };
-  test("S1810 is the one code 2022 adds, and the class table lacks it", () => {
+  test("S1810 is the one code 2022 adds, and the class table draws it", () => {
     const read = (y: number) =>
       (
         JSON.parse(
@@ -185,8 +186,8 @@ describe("MTFCC dictionaries (shapefile editions)", () => {
       ).roads.map((r) => r.code);
     expect(read(2022).filter((c) => !read(2020).includes(c))).toEqual(["S1810"]);
     expect(read(2020).filter((c) => !read(2022).includes(c))).toEqual([]);
-    expect(Object.hasOwn(MTFCC_ROADS, "S1810")).toBe(false);
-    for (const c of read(2020)) expect(Object.hasOwn(MTFCC_ROADS, c)).toBe(true);
+    expect(MTFCC_ROADS.S1810).toBe("drawn");
+    for (const c of read(2022)) expect(Object.hasOwn(MTFCC_ROADS, c)).toBe(true);
   });
   for (const [y, n] of Object.entries(codes).map(([k, v]) => [Number(k), v] as const)) {
     test(`${String(y)} MTFCC dictionary is complete`, () => {

@@ -56,7 +56,7 @@ import {
 import { listZip, readMember } from "./zip.mjs";
 
 export const DEFAULT_ROOT = join(homedir(), "Library", "Caches", "pc", "tiger-sources");
-const NEWBERRY_PAGE = "https://digital.newberry.org/ahcb/downloads/";
+const NEWBERRY_PAGE = "https://publications.newberry.org/ahcb/downloads/";
 /** The pause before each archive.org request after the first. */
 const ARCHIVE_PAUSE_MS = 5000;
 

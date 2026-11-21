@@ -42,7 +42,7 @@ export interface HistorySourceSpec {
 export const HISTORY_USER_AGENT = "YoreAtlasBuilder/1.0 (historic map data)";
 
 const VU = "https://cdn.vanderbilt.edu/t2-my/my-prd/wp-content/uploads/sites/133";
-const NEWBERRY = "https://digital.newberry.org/ahcb/downloads/gis";
+const NEWBERRY = "https://publications.newberry.org/ahcb/downloads/gis";
 const GNIS = "https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames";
 const NBER = "https://data.nber.org/transportation/HighwayData/data";
 

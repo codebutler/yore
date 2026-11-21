@@ -26,10 +26,13 @@ describe("HISTORY_SOURCES", () => {
         4_801_640,
       ],
       "newberry-us": [
-        "https://digital.newberry.org/ahcb/downloads/gis/US_AtlasHCB_Counties_Gen001.zip",
+        "https://publications.newberry.org/ahcb/downloads/gis/US_AtlasHCB_Counties_Gen001.zip",
         53_391_588,
       ],
-      "newberry-ct": ["https://digital.newberry.org/ahcb/downloads/gis/CT_AtlasHCB.zip", 2_148_825],
+      "newberry-ct": [
+        "https://publications.newberry.org/ahcb/downloads/gis/CT_AtlasHCB.zip",
+        2_148_825,
+      ],
       "gnis-hist": [
         "https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/Archive/TopicalGazetteers/HIST_FEATURES.zip",
         5_106_950,

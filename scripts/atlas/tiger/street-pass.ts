@@ -56,7 +56,7 @@ import {
 } from "./buckets.ts";
 import type { MergeResolution } from "./county.ts";
 import { memProbe, memWorst, memWorstReport } from "./mem-debug.ts";
-import { finalPoints, planNudges, type NodeEnd } from "./quantize.ts";
+import { finalPoints, planNudges, STREET_DP_METERS, type NodeEnd } from "./quantize.ts";
 
 /** Deflate-raw at level 9: the street build's blocks. */
 export const deflateRaw9: Deflate = (b) => new Uint8Array(deflateRawSync(b, { level: 9 }));
@@ -111,6 +111,8 @@ export interface StreetPassOptions extends BucketOptions {
   keepTlids?: boolean;
   /** Defaults to `deflateRaw9`. */
   deflate?: Deflate;
+  /** Douglas–Peucker tolerance for every chain's points; defaults to `STREET_DP_METERS`. */
+  dpMeters?: number;
 }
 
 /** A class table key: "cfcc|cls", cls "" for a drawn-only chain. */
@@ -255,6 +257,8 @@ export function runStreetBuckets(
 ): StreetPassStats {
   const tilesPerBucket = checkStreetSizes(o);
   const deflate = o.deflate ?? deflateRaw9;
+  // One tolerance for both passes: pass 1's home tiles must be pass 2's.
+  const dpMeters = o.dpMeters ?? STREET_DP_METERS;
   const procKey = (tx: number, ty: number): string =>
     tileKey(Math.floor(tx / tilesPerBucket), Math.floor(ty / tilesPerBucket));
   const fileBucket = (tx: number, ty: number): [number, number] => [
@@ -315,11 +319,11 @@ export function runStreetBuckets(
     };
     routable.forEach((r, i) => {
       const c = atIndex(layered, i);
-      note(finalPoints(c.pts, c.ends, moves));
+      note(finalPoints(c.pts, c.ends, moves, dpMeters));
       classKeys.add(streetClassKey(r.chain.cfcc, r.chain.cls));
     });
     for (const r of drawn) {
-      note(finalPoints(r.chain.pts, null, moves));
+      note(finalPoints(r.chain.pts, null, moves, dpMeters));
       classKeys.add(streetClassKey(r.chain.cfcc, null));
     }
   }
@@ -424,7 +428,7 @@ export function runStreetBuckets(
     }
     const byTile = new Map<number, Home[]>();
     const add = (record: BucketRecord, topo: TopoChain | null): void => {
-      const pts = finalPoints(record.chain.pts, topo ? topo.ends : null, moves);
+      const pts = finalPoints(record.chain.pts, topo ? topo.ends : null, moves, dpMeters);
       const box = tileBox(pts, o.tileDeg);
       if (procKey(box[0], box[1]) !== k) return;
       const index = tileIndex.get(tileKey(box[0], box[1]));

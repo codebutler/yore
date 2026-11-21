@@ -147,11 +147,13 @@ const endPoint = (pts: [number, number][], e: 0 | 1): [number, number] =>
  * streets.bin bytes, the graph (`streetCm` lengths, members by chain id),
  * the graph chains' final lines by chain id, the graph build's edge lines
  * (`geom`), the postings by state, the
- * class table and the pass's stats (`tlidOfChain` kept).
+ * class table and the pass's stats (`tlidOfChain` kept). `dpMeters` is the
+ * street pass's DP tolerance (default `STREET_DP_METERS`).
  */
 export function memoryStreetDisc(
   v: Vintage,
   o: BucketOptions = { bucketDeg: BUCKET_DEG, tileDeg: TILE_DEG },
+  dpMeters?: number,
 ): {
   streets: Uint8Array;
   graph: TigerGraph;
@@ -181,7 +183,7 @@ export function memoryStreetDisc(
   const visitors = new Map<number, number[]>();
   const stats = runStreetBuckets(
     src,
-    { ...o, classes, keepTlids: true },
+    { ...o, classes, keepTlids: true, dpMeters },
     {
       tile: (index, tx, ty, block, chains, reachE, reachN) =>
         tiles.push({ index, tx, ty, block, chains, reachE, reachN }),

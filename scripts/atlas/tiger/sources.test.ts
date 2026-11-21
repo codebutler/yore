@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { shpYear } from "./shp-years.ts";
 import { ALL_STATES, stateAbbr, stateFips } from "./states.ts";
 import { parseListing } from "./uchicago.ts";
 import {
@@ -11,6 +12,8 @@ import {
   countyOf,
   isConstructedYear,
   isSourceYear,
+  isRtYear,
+  releaseRoot,
   fetchUchicagoFirst,
   manifestCountyPaths,
   oracleRefusal,
@@ -212,6 +215,13 @@ describe("listed years (UChicago-first)", () => {
     expect(LISTED_YEARS).toEqual([1999, 2002, 2003, 2005]);
     expect([1992, 1999, 2000, 2002, 2003, 2005, 2006].every(isSourceYear)).toBe(true);
     expect(isSourceYear(2004)).toBe(false);
+    // Shapefile years are source years once they have a row; RT years are the rest.
+    expect([2010, 2020].every(isSourceYear)).toBe(true);
+    expect(isSourceYear(2011)).toBe(false);
+    expect([2010, 2020].some(isRtYear)).toBe(false);
+    expect([1992, 1999, 2006].every(isRtYear)).toBe(true);
+    for (const y of [2010, 2020] as const) expect(releaseRoot(y)).toBe(shpYear(y).root);
+    expect(() => releaseRoot(2011)).toThrow(/2011 has no release root/);
     expect([1992, 2000, 2006].every(isConstructedYear)).toBe(true);
     expect(LISTED_YEARS.some(isConstructedYear)).toBe(false);
   });
@@ -259,6 +269,19 @@ describe("listed years (UChicago-first)", () => {
     expect(oracleSample(paths)).toEqual(s); // deterministic
     expect(oracleSample(paths.slice(0, 3))).toHaveLength(3);
     expect(oracleSample([])).toEqual([]);
+
+    // A shapefile year: the Haddam county's EDGES file first, not its other layers.
+    const shp = ["EDGES", "FEATNAMES", "ADDR"]
+      .flatMap((l) =>
+        ["09001", "09003", "09007", "09009"].map(
+          (c) => `TIGER2010/${l}/tl_2010_${c}_${l.toLowerCase()}.zip`,
+        ),
+      )
+      .concat(["TIGER2010/PLACE/2010/tl_2010_09_place10.zip"]);
+    const s2010 = oracleSample(shp, 10, 2010);
+    expect(s2010[0]).toBe("TIGER2010/EDGES/tl_2010_09007_edges.zip");
+    expect(s2010).toHaveLength(10);
+    expect(oracleSample(shp, 10)[0]).not.toBe("TIGER2010/EDGES/tl_2010_09007_edges.zip");
 
     expect(volumeOf(NAS_MIRROR)).toBe("mediaz");
     expect(volumeOf("/Volumes/mediaz")).toBe("mediaz");

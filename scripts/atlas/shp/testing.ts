@@ -148,3 +148,50 @@ export function clipDbf(bytes: Uint8Array, rows: readonly number[]): Uint8Array 
   out[out.length - 1] = 0x1a;
   return out;
 }
+
+/**
+ * A PolyLine/Polygon .shp holding only the given records (0-based, in the order
+ * given), renumbered from 1, with the header's bbox recomputed from the kept
+ * records and each record's content bytes copied unchanged (so its own bbox
+ * and doubles are exact). The fixture clipper uses it.
+ */
+export function clipShp(bytes: Uint8Array, rows: readonly number[]): Uint8Array {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const end = dv.getInt32(24, false) * 2;
+  const spans: [number, number][] = [];
+  for (let at = 100; at < end; ) {
+    const length = dv.getInt32(at + 4, false) * 2;
+    spans.push([at + 8, length]);
+    at += 8 + length;
+  }
+  let total = 100;
+  for (const r of rows) {
+    const span = spans[r];
+    if (span === undefined) throw new Error(`clipShp: row ${String(r)} of ${String(spans.length)}`);
+    total += 8 + span[1];
+  }
+  const out = new Uint8Array(total);
+  out.set(bytes.subarray(0, 100));
+  const ov = new DataView(out.buffer);
+  ov.setInt32(24, total / 2, false);
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  let at = 100;
+  rows.forEach((r, i) => {
+    const [start, length] = spans[r] as [number, number];
+    ov.setInt32(at, i + 1, false);
+    ov.setInt32(at + 4, length / 2, false);
+    out.set(bytes.subarray(start, start + length), at + 8);
+    // A non-null record carries its own bbox at content offset 4.
+    if (dv.getInt32(start, true) !== 0) {
+      x0 = Math.min(x0, dv.getFloat64(start + 4, true));
+      y0 = Math.min(y0, dv.getFloat64(start + 12, true));
+      x1 = Math.max(x1, dv.getFloat64(start + 20, true));
+      y1 = Math.max(y1, dv.getFloat64(start + 28, true));
+    }
+    at += 8 + length;
+  });
+  (Number.isFinite(x0) ? [x0, y0, x1, y1] : [0, 0, 0, 0]).forEach((v, k) => {
+    ov.setFloat64(36 + k * 8, v, true);
+  });
+  return out;
+}

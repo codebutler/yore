@@ -112,8 +112,36 @@ const CLIFTON_FORGE: CountyChange = {
   why: "Clifton Forge city, VA, became a town in Alleghany County in July 2001",
 };
 
-/** Each release's departures from the baseline (none for 2002–2006). */
-export const COUNTY_CHANGES: Record<SourceYear, readonly CountyChange[]> = {
+/** Alaska's census areas as of the 2010 releases: three split in 2007 and 2008. */
+const ALASKA_2010: CountyChange[] = [
+  {
+    county: "02201",
+    change: "remove",
+    why: "Prince of Wales-Outer Ketchikan Census Area, AK, was split in 2008 into Prince of Wales-Hyder and Ketchikan Gateway",
+  },
+  {
+    county: "02232",
+    change: "remove",
+    why: "Skagway-Hoonah-Angoon Census Area, AK, was split in 2007 into Skagway Municipality and Hoonah-Angoon",
+  },
+  {
+    county: "02280",
+    change: "remove",
+    why: "Wrangell-Petersburg Census Area, AK, was split in 2008 into Wrangell City and Borough and Petersburg Census Area",
+  },
+  { county: "02105", change: "add", why: "Hoonah-Angoon Census Area, AK, was created in 2007" },
+  { county: "02230", change: "add", why: "Skagway Municipality, AK, was created in 2007" },
+  { county: "02195", change: "add", why: "Petersburg Census Area, AK, was created in 2008" },
+  {
+    county: "02198",
+    change: "add",
+    why: "Prince of Wales-Hyder Census Area, AK, was created in 2008",
+  },
+  { county: "02275", change: "add", why: "Wrangell City and Borough, AK, was created in 2008" },
+];
+
+/** Each release's departures from the baseline (none for 2002–2006). Only the years with a row have counties. */
+export const COUNTY_CHANGES: Partial<Record<SourceYear, readonly CountyChange[]>> = {
   1992: [
     DENALI,
     ...SKAGWAY_YAKUTAT,
@@ -142,7 +170,42 @@ export const COUNTY_CHANGES: Record<SourceYear, readonly CountyChange[]> = {
   2003: [],
   2005: [],
   2006: [],
+  2010: ALASKA_2010,
+  2020: [
+    ...ALASKA_2010,
+    {
+      county: "51515",
+      change: "remove",
+      why: "Bedford city, VA, became a town in Bedford County in July 2013",
+    },
+    {
+      county: "46113",
+      change: "remove",
+      why: "Shannon County, SD, was renamed Oglala Lakota County (46102) in 2015",
+    },
+    { county: "46102", change: "add", why: "Oglala Lakota County, SD, took this code in 2015" },
+    {
+      county: "02270",
+      change: "remove",
+      why: "Wade Hampton Census Area, AK, was renamed Kusilvak Census Area (02158) in 2015",
+    },
+    { county: "02158", change: "add", why: "Kusilvak Census Area, AK, took this code in 2015" },
+    {
+      county: "02261",
+      change: "remove",
+      why: "Valdez-Cordova Census Area, AK, was split in 2019 into Chugach and Copper River",
+    },
+    { county: "02063", change: "add", why: "Chugach Census Area, AK, was created in 2019" },
+    { county: "02066", change: "add", why: "Copper River Census Area, AK, was created in 2019" },
+  ],
 };
+
+/** A release's county changes (`COUNTY_CHANGES`); throws for a year with no row. */
+export function countyChanges(year: SourceYear): readonly CountyChange[] {
+  const c = COUNTY_CHANGES[year];
+  if (c === undefined) throw new Error(`TIGER ${String(year)} has no county table row`);
+  return c;
+}
 
 /** Counties a release had that no surviving copy of it holds, so its disc ships without them. */
 export interface ArchiveGap {
@@ -176,7 +239,7 @@ export function expectedCounties(year: SourceYear, st: string): string[] {
   const base = BASELINE[st];
   if (base === undefined) throw new Error(`no expected counties for state ${st}`);
   const set = new Set(base.split(" ").map((c) => st + c));
-  for (const ch of COUNTY_CHANGES[year]) {
+  for (const ch of countyChanges(year)) {
     if (!ch.county.startsWith(st)) continue;
     if (ch.change === "add") set.add(ch.county);
     else set.delete(ch.county);

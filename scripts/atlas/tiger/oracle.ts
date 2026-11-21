@@ -83,6 +83,10 @@ export interface Tally {
   radii: Map<number, number>;
   /** Stops whose window reached its largest radius without reaching the graph. */
   unreached: number;
+  /** Those stops' TLIDs (chain ids on a street disc), in the order met. */
+  unreachedStops: number[];
+  /** Each pair neither objective routes: "pair N (near|far, TLIDs a→b)". */
+  unroutable: string[];
   /** Compressed local.bin bytes each stop's window read. */
   windowBytes: number[];
 }
@@ -266,6 +270,8 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
     overEllipse: { quickest: [], shortest: [] },
     radii: new Map(),
     unreached: 0,
+    unreachedStops: [],
+    unroutable: [],
     windowBytes: [],
   };
   const windows = new Map<number, StopWindow>();
@@ -275,7 +281,10 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
     w = await stopWindow(fx.graph, atIndex(mids, i)[0], atIndex(mids, i)[1], fx.load, fx.deg);
     windows.set(i, w);
     t.radii.set(w.radius, (t.radii.get(w.radius) ?? 0) + 1);
-    if (!w.snap || !reachesGraph(fx.graph, w.makeLocal(), w.snap)) t.unreached++;
+    if (!w.snap || !reachesGraph(fx.graph, w.makeLocal(), w.snap)) {
+      t.unreached++;
+      t.unreachedStops.push(atIndex(stops, i).tlid);
+    }
     let bytes = 0;
     for (const [x, y] of windowTiles(atIndex(tiles, i)[0], atIndex(tiles, i)[1], w.radius))
       bytes += fx.blockBytes.get(tileKey(x, y)) ?? 0;
@@ -370,6 +379,9 @@ export async function runOracle(fx: RoutingFixture, opts: OracleOptions): Promis
       } else if (!routable) {
         if (near) t.nearUnroutable++;
         else t.farUnroutable++;
+        t.unroutable.push(
+          `pair ${String(id)} (${near ? "near" : "far"}, TLIDs ${String(atIndex(stops, i).tlid)}→${String(atIndex(stops, j).tlid)})`,
+        );
       } else t.mixed.push(`pair ${String(id)}: routes on one objective only`);
     }
   }
@@ -388,7 +400,7 @@ function fixtureByteBudget(fx: RoutingFixture, limit = ROUTE_BYTE_BUDGET): Route
 
 const pct = (x: number): string => `${(100 * x).toFixed(4)}%`;
 
-/** One summary line, then each tie, approximate leg and miss verbatim. */
+/** One summary line, then each tie, approximate leg, miss, unroutable pair and unreached stop verbatim. */
 export function reportLines(
   label: string,
   t: Tally,
@@ -411,5 +423,7 @@ export function reportLines(
   for (const l of t.approximate.shortest) out.push(`  approximate ${l}`);
   for (const l of t.noRouteBudget) out.push(`  no route within budget ${l}`);
   for (const l of t.misses) out.push(`  miss ${l}`);
+  for (const l of t.unroutable) out.push(`  unroutable ${l}`);
+  for (const tlid of t.unreachedStops) out.push(`  unreached stop TLID ${String(tlid)}`);
   return out;
 }

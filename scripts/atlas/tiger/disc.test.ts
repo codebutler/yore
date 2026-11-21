@@ -27,6 +27,8 @@ import {
   collectGarbage,
   collectGarbageIfGrown,
   DISC_PATHS,
+  CD_BYTES,
+  cdVerdict,
   discMeta,
   forEachLine,
   gzip,
@@ -37,6 +39,7 @@ import { ctFiles } from "./fixture.ts";
 import { sortLandmarks } from "./find.ts";
 import { buildGraph } from "./graph-build.ts";
 import { memoryStreetDisc } from "./street-fixture.ts";
+import { STREET_DP_METERS } from "./quantize.ts";
 import { deflateRaw9 } from "./street-pass.ts";
 
 const OPTS = { bucketDeg: 0.1, tileDeg: 0.05 };
@@ -440,6 +443,24 @@ describe("discMeta → tigerMeta", () => {
     });
   });
 
+  test("tiger.codes is written only when given", () => {
+    const tigerOf = (m: Record<string, unknown>) => m.tiger as Record<string, unknown>;
+    const classes: StreetClass[] = [["S1400", "A4"]];
+    expect(tigerOf(discMeta({ ...base, format: "street", classes, codes: "mtfcc" })).codes).toBe(
+      "mtfcc",
+    );
+    expect("codes" in tigerOf(discMeta({ ...base, format: "street", classes }))).toBe(false);
+    expect(CD_BYTES).toBe(681_574_400);
+  });
+
+  test("a disc over the 650 MiB CD fails unless --allow-oversize measures it", () => {
+    expect(cdVerdict(681_574_400, false)).toEqual({ ok: true, line: null });
+    const over = cdVerdict(681_574_401, false);
+    expect(over.ok).toBe(false);
+    expect(over.line).toBe("is 681574401 bytes, over the 650 MiB CD (681,574,400)");
+    expect(cdVerdict(681_574_401, true).ok).toBe(true);
+  });
+
   test("a pmtiles disc's meta reads back as a pmtiles TigerMeta", () => {
     expect(roundTrip(discMeta({ ...base, format: "pmtiles", tileDeg: TILE_DEG }))).toEqual({
       format: "pmtiles",
@@ -452,5 +473,26 @@ describe("discMeta → tigerMeta", () => {
       address: DISC_PATHS.address,
       states: ["09", "44"],
     });
+  });
+});
+
+describe("the DP lever", () => {
+  const points = (lines: Map<number, [number, number][]>): number => {
+    let n = 0;
+    for (const p of lines.values()) n += p.length;
+    return n;
+  };
+
+  test("the default DP keeps the street store's bytes; 8 m keeps fewer points", () => {
+    const def = memoryStreetDisc(2006);
+    // The graph lines' points before dpMeters existed (Task 4's base): no
+    // compression in the count, so it holds on every platform. The CT pins
+    // carry "same bytes as before" for whole discs.
+    expect(points(def.lines)).toBe(6512);
+    const same = memoryStreetDisc(2006, undefined, STREET_DP_METERS);
+    expect(Buffer.from(same.streets).equals(Buffer.from(def.streets))).toBe(true);
+    const coarse = memoryStreetDisc(2006, undefined, 8);
+    expect(points(coarse.lines)).toBeLessThan(points(def.lines));
+    expect(coarse.streets.length).toBeLessThan(def.streets.length);
   });
 });

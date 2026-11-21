@@ -1,0 +1,237 @@
+{
+  "year": 2020,
+  "source": "dir",
+  "codes": "mtfcc",
+  "levers": {
+    "dpMeters": 4
+  },
+  "bytes": 4653056,
+  "sha256": "dd17fd8219a04ec253f6ef52cfd38c9e51b7e52c591ea97c7acab0ede1ba7f5e",
+  "parts": {
+    "streets": 2196398,
+    "streetsNames": 587550,
+    "graph": 157034,
+    "lines": 159890,
+    "address": 1634774,
+    "places": 12963,
+    "highways": 11655
+  },
+  "counts": {
+    "a0xRouted": 0,
+    "addressDropped": {},
+    "addressEntries": {
+      "09": 316694
+    },
+    "byMtfcc": {
+      "H1100": 4534,
+      "H3010": 22262,
+      "H3013": 5,
+      "H3020": 3250,
+      "K2459": 50,
+      "L4010": 86,
+      "L4020": 781,
+      "L4110": 40,
+      "L4121": 2,
+      "L4130": 55,
+      "L4140": 1079,
+      "L4150": 474,
+      "P0001": 26970,
+      "P0002": 8475,
+      "P0003": 2,
+      "P0004": 190,
+      "R1011": 2980,
+      "S1100": 6610,
+      "S1200": 27523,
+      "S1400": 192598,
+      "S1500": 3257,
+      "S1630": 4257,
+      "S1640": 145,
+      "S1710": 299,
+      "S1730": 15,
+      "S1740": 7422,
+      "S1750": 1119,
+      "S1780": 378,
+      "S1820": 76,
+      "S1830": 1
+    },
+    "chains": 314935,
+    "counties": 8,
+    "drawnOnlyChains": 12567,
+    "duplicatesMerged": 93,
+    "excludedSides": 0,
+    "graphEdges": 9273,
+    "graphNodes": 6697,
+    "highways": 363,
+    "interiorNodePoints": 0,
+    "mergeResolved": {
+      "ranges": 59
+    },
+    "nameConflicts": {},
+    "nudges": 32,
+    "provisionalMerged": 0,
+    "quirks": {
+      "09001 addr-off-road": 5,
+      "09003 unnamed-route-gap": 1,
+      "09009 addr-off-road": 5,
+      "09009 unnamed-route-gap": 6,
+      "09015 unnamed-route-gap": 1
+    },
+    "roads": 243700,
+    "routable": 231133,
+    "routableChains": 231040,
+    "skippedRanges": 1476,
+    "streetTiles": 619,
+    "undocumentedFlags": {},
+    "unknownCfcc": {},
+    "unnamedCodes": {},
+    "unparsedRouteLike": {
+      "Co Rte 2": 1,
+      "E Old Rte 6": 6,
+      "Old Route 7 Plz": 1,
+      "Old Rte 12": 4,
+      "Old Rte 2": 14,
+      "Old Rte 32": 8,
+      "Old Rte 44": 3,
+      "Old Rte 6a": 1,
+      "Old Rte 7": 3,
+      "Old Rte 72": 1,
+      "Old Rte 87": 4,
+      "Old Rte 89": 5,
+      "Old Rte 9": 1,
+      "Old State Hwy 25": 1,
+      "Old State Hwy 37": 1,
+      "Old State Hwy 39": 2,
+      "Old State Hwy 79": 5,
+      "Old US Hwy 44": 3,
+      "Old US Hwy 6": 4,
+      "Rte 145": 1,
+      "Rte 171": 2,
+      "Rte 193": 2,
+      "Rte 198": 1,
+      "Rte 39 N": 1,
+      "State Hwy 14 A": 84,
+      "W Old Rte 6": 2
+    },
+    "visitors": 0
+  },
+  "peakRssMb": 1249,
+  "tools": {
+    "xorriso": "1.5.8.pl02"
+  },
+  "stages": {
+    "mirror read (sha256 verify)": {
+      "wallMs": 143,
+      "cpuMs": 161,
+      "childCpuMs": 0,
+      "calls": 35,
+      "cores": 1.13
+    },
+    "unzip": {
+      "wallMs": 31139,
+      "cpuMs": 0,
+      "childCpuMs": 1980,
+      "calls": 121,
+      "childPeakRssMb": 2,
+      "cores": 0.06
+    },
+    "listing (elapsed)": {
+      "wallMs": 100,
+      "cpuMs": 95,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 0.94
+    },
+    "county assembly (shapefile read + assemble)": {
+      "wallMs": 9069,
+      "cpuMs": 9833,
+      "childCpuMs": 0,
+      "calls": 8,
+      "cores": 1.08
+    },
+    "county pass (drawing + bucket filing)": {
+      "wallMs": 650,
+      "cpuMs": 762,
+      "childCpuMs": 0,
+      "calls": 8,
+      "cores": 1.17
+    },
+    "county pass (elapsed)": {
+      "wallMs": 10437,
+      "cpuMs": 11281,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.08
+    },
+    "street passes (merge + layer + home tiles)": {
+      "wallMs": 7211,
+      "cpuMs": 8903,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.23
+    },
+    "streets.bin encode": {
+      "wallMs": 7,
+      "cpuMs": 8,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.17
+    },
+    "graph build": {
+      "wallMs": 101,
+      "cpuMs": 155,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.54
+    },
+    "graph encode": {
+      "wallMs": 19,
+      "cpuMs": 32,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.69
+    },
+    "lines encode": {
+      "wallMs": 32,
+      "cpuMs": 50,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.55
+    },
+    "places + highways": {
+      "wallMs": 20,
+      "cpuMs": 28,
+      "childCpuMs": 0,
+      "calls": 3,
+      "cores": 1.43
+    },
+    "address shards": {
+      "wallMs": 564,
+      "cpuMs": 725,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.29
+    },
+    "street data (elapsed)": {
+      "wallMs": 8047,
+      "cpuMs": 10039,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.25
+    },
+    "xorriso (ISO)": {
+      "wallMs": 1125,
+      "cpuMs": 2,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 0
+    },
+    "sha256": {
+      "wallMs": 5,
+      "cpuMs": 5,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1
+    }
+  },
+  "pool": 6
+}

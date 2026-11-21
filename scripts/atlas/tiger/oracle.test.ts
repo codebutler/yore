@@ -154,6 +154,21 @@ describe("the oracle's summary", () => {
   }, 120_000);
 });
 
+// The CT 2010 investigation needed the stops behind "unroutable" and
+// "unreached", which the report only counted.
+test("the report names each unroutable pair and unreached stop", async () => {
+  const t = await runOracle(await routingFixture(1992), { pairs: 4, approximateIsMiss: false });
+  expect(t.unreachedStops.length).toBe(t.unreached);
+  expect(t.unroutable.length).toBe(t.nearUnroutable + t.farUnroutable);
+  const lines = reportLines("Middlesex", {
+    ...t,
+    unroutable: ["pair 7 (far, TLIDs 1→2)"],
+    unreachedStops: [42],
+  });
+  expect(lines).toContain("  unroutable pair 7 (far, TLIDs 1→2)");
+  expect(lines).toContain("  unreached stop TLID 42");
+}, 120_000);
+
 test("oracle-iso's command line", () => {
   expect(parseOracleArgs(["x.iso"])).toEqual({ iso: "x.iso", pairs: 150, farMeters: 30_000 });
   expect(parseOracleArgs(["--pairs", "40", "x.iso", "--far", "20000"])).toEqual({

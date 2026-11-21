@@ -83,6 +83,24 @@ const tigerRt = (
     note,
   });
 
+/** A TIGER/Line Shapefiles edition (2007 on): NAD83, roads classed by MTFCC. */
+export const tigerShp = (year: number, released: string | null, note: string | null): EditionSpec =>
+  Object.freeze({
+    id: `atlas-${String(year)}`,
+    year,
+    label: `${String(year)} Edition`,
+    kind: "tiger-shp",
+    source: `TIGER/Line Shapefiles ${String(year)}`,
+    publisher: "Census",
+    released,
+    datum: "NAD83",
+    routable: true,
+    addresses: true,
+    detail: "streets",
+    coverage: "Every county",
+    note,
+  });
+
 /** Every edition, ascending by year. */
 export const EDITIONS: readonly EditionSpec[] = Object.freeze([
   tigerRt(1992, "TIGER/Line 1992", "NAD27", "Hawaii is drawn as filed and may sit a little off."),
@@ -102,6 +120,8 @@ export const EDITIONS: readonly EditionSpec[] = Object.freeze([
   tigerRt(2003, "TIGER/Line 2003", "NAD83", null, "Issued March 2004"),
   tigerRt(2005, "TIGER/Line 2005 Second Edition", "NAD83", null, "Issued May 2006"),
   tigerRt(2006, "TIGER/Line 2006 Second Edition", "NAD83", null),
+  tigerShp(2010, null, null),
+  tigerShp(2020, null, null),
 ]);
 
 /** The years Atlas does not have, ascending; Help carries each reason verbatim. */

@@ -20,15 +20,23 @@
 // sha256 against it; a missing or different file fails the build.
 
 import { parseCounties } from "./retry.ts";
+import { shpFileOf } from "./shp-paths.ts";
+import { isShpYear, shpYear, type ShpYear } from "./shp-years.ts";
 import { ALL_STATES, stateAbbr } from "./states.ts";
 
-/** Every TIGER release a mirror holds. */
-export type SourceYear = 1992 | 1999 | 2000 | 2002 | 2003 | 2005 | 2006;
+/** The fixed-width (Record Type) releases: one archive per county. */
+export type RtYear = 1992 | 1999 | 2000 | 2002 | 2003 | 2005 | 2006;
+/** Every TIGER release a mirror may hold: the RT releases and the shapefile years (shp-years.ts). */
+export type SourceYear = RtYear | ShpYear;
 /** The years whose archive paths are constructed (`ARCHIVES`), which the disc build reads. */
 export type ConstructedYear = 1992 | 2000 | 2006;
 
-/** Each release's directory on the Census archive (and the UChicago mirror), relative to `CENSUS_TIGER`. */
-export const RELEASE_ROOT: Record<SourceYear, string> = {
+/**
+ * Each release's directory on the Census archive (and the UChicago mirror),
+ * relative to `CENSUS_TIGER`. Only the years with a row are source years: a
+ * shapefile year gains one with its `SHP_YEARS` row (the same root).
+ */
+export const RELEASE_ROOT: Partial<Record<SourceYear, string>> = {
   1992: "TIGER1992/",
   1999: "TIGER1999/",
   2000: "tiger2k/",
@@ -36,7 +44,16 @@ export const RELEASE_ROOT: Record<SourceYear, string> = {
   2003: "TIGER2003/",
   2005: "tiger2005se/",
   2006: "tiger2006se/",
+  2010: "TIGER2010/",
+  2020: "TIGER2020/",
 };
+
+/** A release's root (`RELEASE_ROOT`); throws for a year with no row. */
+export function releaseRoot(year: SourceYear): string {
+  const r = RELEASE_ROOT[year];
+  if (r === undefined) throw new Error(`TIGER ${String(year)} has no release root`);
+  return r;
+}
 
 /** The years whose paths come only from listings (plan ruling 11). */
 export const LISTED_YEARS: readonly SourceYear[] = [1999, 2002, 2003, 2005];
@@ -80,6 +97,11 @@ export function isSourceYear(y: number): y is SourceYear {
   return Object.hasOwn(RELEASE_ROOT, String(y));
 }
 
+/** Whether a source year is a fixed-width (RT) release, read by the RT readers. */
+export function isRtYear(y: number): y is RtYear {
+  return isSourceYear(y) && !isShpYear(y);
+}
+
 /** Whether a year's paths are constructed (and the disc build reads it). */
 export function isConstructedYear(y: number): y is ConstructedYear {
   return y === 1992 || y === 2000 || y === 2006;
@@ -91,7 +113,7 @@ export function isConstructedYear(y: number): y is ConstructedYear {
  * "CT/" (1999) is `stateFips("CT")`; anything else (territories, `metadata/`,
  * files) is ignored. Throws when a state has no directory.
  */
-export function stateDirs(names: readonly string[], year: SourceYear): Map<string, string> {
+export function stateDirs(names: readonly string[], year: RtYear): Map<string, string> {
   const byAbbr = new Map(ALL_STATES.map((st) => [stateAbbr(st), st]));
   const out = new Map<string, string>();
   for (const name of names) {
@@ -102,7 +124,7 @@ export function stateDirs(names: readonly string[], year: SourceYear): Map<strin
   }
   for (const st of ALL_STATES)
     if (!out.has(st))
-      throw new Error(`${RELEASE_ROOT[year]}: no directory for ${st} in the listing`);
+      throw new Error(`${releaseRoot(year)}: no directory for ${st} in the listing`);
   return out;
 }
 
@@ -112,14 +134,22 @@ export function countyOf(name: string): string | null {
 }
 
 /**
- * The paths the Census oracle checks: sorted, the 09007 file (Middlesex CT,
- * the fixtures' county) first when present, then the rest evenly spaced by
- * index. At most `n`.
+ * The paths the Census oracle checks: sorted, the fixtures' county's file
+ * first when present, then the rest evenly spaced by index. At most `n`. For
+ * an RT year that is 09007's archive (Middlesex CT); for a shapefile year
+ * (`year`) it is the EDGES file of the county holding Haddam (its row's
+ * `haddam`: 09007 before 2022, 09130 from then).
  */
-export function oracleSample(paths: readonly string[], n = 10): string[] {
+export function oracleSample(paths: readonly string[], n = 10, year?: SourceYear): string[] {
   const sorted = [...paths].sort();
   const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
-  const first = sorted.find((p) => countyOf(base(p)) === "09007");
+  const spec = year !== undefined && isShpYear(year) ? shpYear(year) : null;
+  const first = spec
+    ? sorted.find((p) => {
+        const f = shpFileOf(spec, base(p));
+        return f?.layer === "edges" && f.county === spec.haddam;
+      })
+    : sorted.find((p) => countyOf(base(p)) === "09007");
   const rest = sorted.filter((p) => p !== first);
   const out = first === undefined ? [] : [first];
   const want = Math.min(n, sorted.length) - out.length;

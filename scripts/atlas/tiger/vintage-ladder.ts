@@ -22,7 +22,9 @@
 // directory's filesystem has `CACHE_MIN_FREE_BYTES` free: a national
 // shapefile year is about 25 GB of zips, which the build otherwise deletes
 // as it reads them. Without room the next rung downloads them again. The
-// cache is deleted when the ladder ends.
+// cache is deleted when the ladder ends. The workflow does not pass it: a
+// container's free space is its VM's, not the host disk behind it, and the
+// cache would be held through every year's first rung.
 //
 // --report appends one Markdown line per rung (its tolerance and size) and
 // the outcome, for the step summary; `dp=<N>` goes to $GITHUB_OUTPUT when it

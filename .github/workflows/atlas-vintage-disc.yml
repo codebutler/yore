@@ -40,9 +40,10 @@
 # `dpMeters` (2010–2013 at 8 m, the rest at 4 m), and a disc the CD gate
 # refuses is built again at the next rung (8 m); a disc still over fails the
 # step (scripts/atlas/tiger/vintage-ladder.ts). The step summary lists every
-# rung with its size, and the digest the disc's tolerance. The downloaded
-# zips are kept for the next rung only when the runner has room for them
-# (~25 GB); otherwise the next rung downloads them again. The survey that
+# rung with its size, and the digest the disc's tolerance. A second rung
+# downloads the year again (about 80 min more, inside the job's limit): the
+# build's --cache would hold ~25 GB of zips through every first rung, on a
+# VM whose host disk the container cannot see. The survey that
 # reads every county of a year from a source mirror before its first
 # national build (survey-shp.ts) stays the local driver's: this job has no
 # mirror.
@@ -220,8 +221,7 @@ jobs:
           echo "publishing atlas-${YEAR} v$VERSION"
 
       # A record year builds once; a shapefile year climbs the DP ladder from
-      # its row's tolerance (vintage-ladder.ts), keeping the zips between
-      # rungs in $RUNNER_TEMP when there is room. Its rungs go to
+      # its row's tolerance (vintage-ladder.ts). Its rungs go to
       # $RUNNER_TEMP/ladder.md for the summary, the shipped tolerance to
       # steps.build.outputs.dp.
       - name: Build edition disc (states=all is heavy — ~3,200 counties)
@@ -237,15 +237,9 @@ jobs:
           start=$(date +%s)
           status=0
           bun scripts/atlas/tiger/vintage-ladder.ts --year "$YEAR" --states "$STATES" --source "$SOURCE" --format "$FORMAT" \
-            --report "$RUNNER_TEMP/ladder.md" --cache "$RUNNER_TEMP/tiger-cache" || status=$?
+            --report "$RUNNER_TEMP/ladder.md" || status=$?
           echo "$(( $(date +%s) - start ))" > "$RUNNER_TEMP/build-seconds"
           exit "$status"
-
-      # The ladder removes its zip cache itself; this covers a cancelled or
-      # killed build.
-      - name: Remove the zip cache
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/tiger-cache"
 
       # The whole <iso>.json is ~1 MB nationally (per-key tallies); the summary
       # gets its key fields (scripts/atlas/tiger/digest.ts), the log the same.
@@ -263,14 +257,16 @@ jobs:
           DP: ${{ steps.build.outputs.dp }}
         run: |
           record="data/atlas/_dist/atlas-${YEAR}.iso.json"
-          if [ ! -f "$record" ]; then
-            echo "no disc record ($OUTCOME)"
-            exit 0
-          fi
           echo "### Atlas USA ${YEAR} disc (${OUTCOME}; states ${STATES}, source ${SOURCE}, format ${FORMAT}, publish=${PUBLISH})" >> "$GITHUB_STEP_SUMMARY"
+          # Every rung tried, before the record: a refused 4 m rung's size
+          # stays in the summary even when the 8 m build failed outright.
           if [ -s "$RUNNER_TEMP/ladder.md" ]; then
             { echo "Douglas-Peucker ladder${DP:+ (ships at ${DP} m)}:"; cat "$RUNNER_TEMP/ladder.md"; echo; } \
               | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ ! -f "$record" ]; then
+            echo "no disc record ($OUTCOME)" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
           bun scripts/atlas/tiger/digest.ts "$record" "$(cat "$RUNNER_TEMP/build-seconds")" \
             | tee -a "$GITHUB_STEP_SUMMARY"

@@ -132,3 +132,69 @@ export function drawClass(c: TigerClass | null, _cfcc: string): "P" | "S" | "A" 
       return "O";
   }
 }
+
+/** An S1… MTFCC that no shapefile edition documents, or a code that is not an S1xyz road code. */
+export class UnknownMtfccError extends Error {
+  readonly mtfcc: string;
+  constructor(mtfcc: string) {
+    super(`unknown MTFCC ${JSON.stringify(mtfcc)}`);
+    this.name = "UnknownMtfccError";
+    this.mtfcc = mtfcc;
+  }
+}
+
+/**
+ * The 14 road MAF/TIGER Feature Class Codes of the 2010 and 2020 shapefile
+ * documentation (Appendix E, "S1" Road/Path Features), as routed or drawn only.
+ * S1750 is "Internal Census Bureau use"; S1740 (private service roads) is drawn
+ * but not routed (ruling 3 of the shapefile-years plan).
+ */
+export const MTFCC_ROADS: Readonly<Record<string, "routed" | "drawn">> = {
+  S1100: "routed",
+  S1200: "routed",
+  S1400: "routed",
+  S1630: "routed",
+  S1640: "routed",
+  S1500: "drawn",
+  S1710: "drawn",
+  S1720: "drawn",
+  S1730: "drawn",
+  S1740: "drawn",
+  S1750: "drawn",
+  S1780: "drawn",
+  S1820: "drawn",
+  S1830: "drawn",
+};
+
+/**
+ * The class an MTFCC road routes as, or null when it is drawn only. S1200 is
+ * A2 on an Interstate or US route and A3 otherwise. Throws `UnknownMtfccError`
+ * on a code that is not `^S1\d{3}$` and on an S1 code outside the table.
+ */
+export function mtfccClass(mtfcc: string, route: Route | null): TigerClass | null {
+  if (!/^S1\d{3}$/.test(mtfcc) || !Object.hasOwn(MTFCC_ROADS, mtfcc)) {
+    throw new UnknownMtfccError(mtfcc);
+  }
+  switch (mtfcc) {
+    case "S1100":
+      return "A1";
+    case "S1200":
+      return route?.kind === "I" || route?.kind === "US" ? "A2" : "A3";
+    case "S1400":
+      return "A4";
+    case "S1630":
+      return "ramp";
+    case "S1640":
+      return "A6";
+    default:
+      return null;
+  }
+}
+
+/**
+ * The class of a chain's code, whichever system the disc uses: `^S\d{4}$` is an
+ * MTFCC, anything else a CFCC. A disc never mixes the two.
+ */
+export function codeClass(code: string, route: Route | null): TigerClass | null {
+  return /^S\d{4}$/.test(code) ? mtfccClass(code, route) : effectiveClass(code, route);
+}

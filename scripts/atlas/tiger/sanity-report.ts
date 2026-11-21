@@ -1,7 +1,7 @@
 // scripts/atlas/tiger/sanity-report.ts
 // A year-over-year sanity table for built TIGER discs: one row per edition
 // from its `<iso>.json` (scripts/atlas/build-tiger-edition.mjs) — road
-// chains (every A and P CFCC), the long-distance graph's bytes and the
+// chains (every A and P CFCC, or every S1 MTFCC on a shapefile year's disc), the long-distance graph's bytes and the
 // address entries per state — with `CHECK` beside any value more than 20%
 // away from the previous year's. A CHECK is a question for a human, not a
 // failure: each one is read and explained before an edition joins the
@@ -14,11 +14,15 @@ import { readFileSync } from "node:fs";
 /** How far a value may move from the previous year's before it is a CHECK. */
 export const CHECK_RATIO = 0.2;
 
-/** The fields of a disc record the report reads. */
+/** The fields of a disc record the report reads: a record year's counts carry `byCfcc`, a shapefile year's `byMtfcc`. */
 export interface DiscRecord {
   year: number;
   parts: { graph: number };
-  counts: { byCfcc: Record<string, number>; addressEntries: Record<string, number> };
+  counts: {
+    byCfcc?: Record<string, number>;
+    byMtfcc?: Record<string, number>;
+    addressEntries: Record<string, number>;
+  };
 }
 
 export interface SanityRow {
@@ -30,12 +34,22 @@ export interface SanityRow {
   checks: string[];
 }
 
-/** Road chains: every chain whose CFCC is a road (A) or provisional road (P). */
-export function roadChains(byCfcc: Record<string, number>): number {
+/**
+ * Road chains: every chain whose CFCC is a road (A) or provisional road (P),
+ * or, on an MTFCC disc, whose MTFCC is a road (S1…).
+ */
+export function roadChains(byCode: Record<string, number>, codes: "cfcc" | "mtfcc"): number {
+  const road = codes === "mtfcc" ? /^S1/ : /^[AP]/;
   let n = 0;
-  for (const [code, count] of Object.entries(byCfcc))
-    if (code.startsWith("A") || code.startsWith("P")) n += count;
+  for (const [code, count] of Object.entries(byCode)) if (road.test(code)) n += count;
   return n;
+}
+
+/** A record's code counts and their system; a record with neither is malformed. */
+function codeCounts(r: DiscRecord): [Record<string, number>, "cfcc" | "mtfcc"] {
+  if (r.counts.byMtfcc) return [r.counts.byMtfcc, "mtfcc"];
+  if (r.counts.byCfcc) return [r.counts.byCfcc, "cfcc"];
+  throw new Error(`the ${String(r.year)} record has neither counts.byCfcc nor counts.byMtfcc`);
 }
 
 const change = (prev: number, next: number): number =>
@@ -51,7 +65,7 @@ export function sanityRows(records: readonly DiscRecord[]): SanityRow[] {
   for (const r of sorted) {
     const row: SanityRow = {
       year: r.year,
-      roadChains: roadChains(r.counts.byCfcc),
+      roadChains: roadChains(...codeCounts(r)),
       graphBytes: r.parts.graph,
       addressEntries: { ...r.counts.addressEntries },
       checks: [],

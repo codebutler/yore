@@ -1,4 +1,4 @@
-// quantize.ts — the street build's geometry stage: Douglas–Peucker at 4 m,
+// quantize.ts — the street build's geometry stage: Douglas–Peucker (4 m by default),
 // q = 20 µdeg cell-centre quantization, and the nudges that keep two distinct
 // graph nodes from sharing a cell. Every output (store, graph, lines,
 // address) is cut from the points `finalPoints` returns, so graph nodes and
@@ -216,20 +216,23 @@ export function planNudges(ends: NodeEnd[]): {
 }
 
 /**
- * A chain's final points: DP 4 m, quantize, apply the nudges to its two ends
+ * A chain's final points: Douglas–Peucker at `dpMeters` (default
+ * `STREET_DP_METERS`, 4 m), quantize, apply the nudges to its two ends
  * (`ends` null: a drawn-only chain, nothing nudged), return cell centres.
  * Ends are never dropped; interior points that repeat their neighbour (or the
- * end) are.
+ * end) are. The nudges (`planNudges`) are planned on the exact ends, which
+ * DP keeps, so they do not depend on `dpMeters`.
  */
 export function finalPoints(
   pts: [number, number][],
   ends: [0 | 1, 0 | 1] | null,
   moves: Map<string, [number, number]>,
+  dpMeters: number = STREET_DP_METERS,
 ): [number, number][] {
   const first = pts[0];
   const last = pts[pts.length - 1];
   if (first === undefined || last === undefined) throw new RangeError("finalPoints: empty chain");
-  const dp = douglasPeucker(pts, STREET_DP_METERS);
+  const dp = douglasPeucker(pts, dpMeters);
   const cells = dp.map((p): [number, number] => [quantCell(p[0]), quantCell(p[1])]);
   const lastIdx = cells.length - 1;
   if (ends) {

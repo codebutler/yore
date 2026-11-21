@@ -21,7 +21,14 @@
 // sha256 no longer matches fails the run: the mirror is never silently
 // rewritten.
 //
-//   bun scripts/atlas/tiger/mirror.mjs --year 1992|1999|2000|2002|2003|2005|2006 \
+// Shapefile years (2010, 2020: every year with a SHP_YEARS row) mirror the
+// same way, with the same layout and manifest keys: per county its EDGES,
+// FEATNAMES, ADDR and FACES archives (whole: the build reads only FACES's
+// .dbf, but the manifest's sha256 is of the zip), per state its PLACE and COUSUB archives, and the national COUNTY
+// archive, every path from the listings (shp-paths.ts). A shapefile archive
+// present but unlisted is listed once `unzip -l` shows its .dbf.
+//
+//   bun scripts/atlas/tiger/mirror.mjs --year 1992|1999|2000|2002|2003|2005|2006|2010|2020 \
 //     [--states all|09,44] [--from uchicago|census] [--oracle] \
 //     [--mirror|--root <dir>] [--seed <build --cache dir>]
 //
@@ -74,14 +81,18 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   POLITE,
+  listsMember,
   member,
   openArchive,
+  openShpArchive,
   run,
   runCensusOracle,
   semaphore,
   sha256File,
 } from "./archive.mjs";
 import { recordFileName } from "./reader.ts";
+import { shpDbfMember } from "./shp-paths.ts";
+import { isShpYear } from "./shp-years.ts";
 import {
   NAS_MIRROR,
   censusUrl,
@@ -124,7 +135,7 @@ async function main() {
   const from = arg("--from", "uchicago");
   if (!isSourceYear(year) || (from !== "uchicago" && from !== "census")) {
     console.error(
-      "usage: bun scripts/atlas/tiger/mirror.mjs --year 1992|1999|2000|2002|2003|2005|2006 [--states all|<fips,…>] [--from uchicago|census] [--oracle] [--mirror|--root <dir>] [--seed <cache dir>]",
+      "usage: bun scripts/atlas/tiger/mirror.mjs --year 1992|1999|2000|2002|2003|2005|2006|2010|2020 [--states all|<fips,…>] [--from uchicago|census] [--oracle] [--mirror|--root <dir>] [--seed <cache dir>]",
     );
     process.exit(2);
   }
@@ -152,6 +163,7 @@ async function main() {
   const census = openArchive({ source: { kind: "census" }, year, net, log });
   const uchicago = openArchive({ source: { kind: "uchicago" }, year, net, log });
   const lister = from === "uchicago" ? uchicago : census;
+  const shp = isShpYear(year);
   /** @param {string} path */
   const at = (path) => join(root, mirrorKey(year, path));
 
@@ -167,10 +179,34 @@ async function main() {
   };
   const listed = () => new Map(manifest.files.map((f) => [f.path, f]));
 
-  // Every file of the chosen states, with the record it must hold.
+  // Every file of the chosen states, with the member it must hold.
   /** @type {{path: string, need: string, seed: string}[]} */
   const files = [];
-  for (const st of states) {
+  // A shapefile archive holds its .dbf (listed, not read); an RT archive its
+  // RT1 (or the state's NAM), read.
+  /** @param {string} z
+   * @param {string} need */
+  const holds = async (z, need) =>
+    shp ? listsMember(z, need) : (await member(z, need)) !== undefined;
+  if (shp) {
+    const shpLister = openShpArchive({ source: { kind: from }, year, net, log });
+    /** @param {string} path */
+    const add = (path) => {
+      files.push({ path, need: shpDbfMember(path), seed: "" });
+    };
+    for (const st of states) {
+      for (const c of await shpLister.counties(st)) {
+        const l = shpLister.layers(st, c);
+        for (const p of [l.edges, l.featnames, l.addr, l.faces, l.cousub]) if (p !== null) add(p);
+      }
+      const s = shpLister.state(st);
+      add(s.place);
+      if (s.cousub !== null) add(s.cousub);
+      log(`[${String(year)}] ${st}: listed`);
+    }
+    add(await shpLister.countyFile());
+  }
+  for (const st of shp ? [] : states) {
     if (year === 1992)
       files.push({
         path: namArchive(st),
@@ -221,7 +257,7 @@ async function main() {
         continue;
       }
       let seeded = false;
-      if (!existsSync(file) && seed) {
+      if (!existsSync(file) && seed && f.seed) {
         const src = join(seed, String(year), f.seed);
         if (existsSync(src)) {
           seeded = true;
@@ -232,7 +268,7 @@ async function main() {
           utimesSync(file, atime, mtime);
         }
       }
-      if (existsSync(file) && (await member(file, f.need)) === undefined) {
+      if (existsSync(file) && !(await holds(file, f.need))) {
         log(`[${String(year)}] ${f.path}: no ${f.need}; fetching again`);
         rmSync(file, { force: true });
       }
@@ -245,10 +281,10 @@ async function main() {
           : { source: "census", url: censusUrl(f.path) };
       /** @param {string} z */
       const holdsNeed = async (z) => {
-        if ((await member(z, f.need)) === undefined) throw new Error(`zip has no ${f.need}`);
+        if (!(await holds(z, f.need))) throw new Error(`zip has no ${f.need}`);
       };
       if (!existsSync(file)) {
-        const has = async () => existsSync(file) && (await member(file, f.need)) !== undefined;
+        const has = async () => existsSync(file) && (await holds(file, f.need));
         // UChicago first (with --from uchicago); a file it fails after its
         // retries comes from Census, then the Wayback Machine.
         /** @type {UchicagoFirstFetch} */

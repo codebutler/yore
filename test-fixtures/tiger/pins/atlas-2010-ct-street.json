@@ -1,0 +1,282 @@
+{
+  "year": 2010,
+  "source": "dir",
+  "codes": "mtfcc",
+  "levers": {
+    "dpMeters": 8
+  },
+  "bytes": 4653056,
+  "sha256": "3af31287872214cdd27e801d926002f45cfd53eb846bb76841b0c31d890edd61",
+  "parts": {
+    "streets": 2068707,
+    "streetsNames": 601432,
+    "graph": 158805,
+    "lines": 154668,
+    "address": 1791868,
+    "places": 10657,
+    "highways": 9962
+  },
+  "counts": {
+    "a0xRouted": 0,
+    "addressDropped": {},
+    "addressEntries": {
+      "09": 374583
+    },
+    "byMtfcc": {
+      "H1100": 4926,
+      "H3010": 24651,
+      "H3013": 5,
+      "H3020": 3562,
+      "K2451": 32,
+      "L4010": 91,
+      "L4020": 733,
+      "L4110": 47,
+      "L4121": 2,
+      "L4140": 1088,
+      "L4165": 2,
+      "P0001": 35776,
+      "P0002": 10969,
+      "P0003": 2,
+      "P0004": 8977,
+      "R1011": 3800,
+      "R1051": 3,
+      "S1100": 4524,
+      "S1200": 28430,
+      "S1400": 209998,
+      "S1500": 4454,
+      "S1630": 3208,
+      "S1640": 226,
+      "S1710": 229,
+      "S1730": 5,
+      "S1740": 8935,
+      "S1750": 910,
+      "S1780": 210,
+      "S1820": 10
+    },
+    "chains": 355805,
+    "counties": 8,
+    "drawnOnlyChains": 14753,
+    "duplicatesMerged": 87,
+    "excludedSides": 0,
+    "graphEdges": 8834,
+    "graphNodes": 7440,
+    "highways": 309,
+    "interiorNodePoints": 0,
+    "mergeResolved": {
+      "ranges": 60
+    },
+    "nameConflicts": {},
+    "nudges": 54,
+    "provisionalMerged": 0,
+    "quirks": {
+      "09001 addr-off-road": 5,
+      "09001 unnamed-route-gap": 138,
+      "09003 unnamed-route-gap": 107,
+      "09005 unnamed-route-gap": 48,
+      "09007 unnamed-route-gap": 29,
+      "09009 addr-off-road": 5,
+      "09009 unnamed-route-gap": 91,
+      "09011 unnamed-route-gap": 25,
+      "09013 unnamed-route-gap": 40,
+      "09015 unnamed-route-gap": 24
+    },
+    "roads": 261139,
+    "routable": 246386,
+    "routableChains": 246299,
+    "skippedRanges": 1956,
+    "streetTiles": 620,
+    "undocumentedFlags": {},
+    "unknownCfcc": {},
+    "unnamedCodes": {},
+    "unparsedRouteLike": {
+      "Chestnut Hill Road Route 106": 1,
+      "Co Rte 2": 1,
+      "E Old Rte 6": 8,
+      "General Samuel Jaskilka Hwy Rt8": 2,
+      "Hwy 2": 1,
+      "Old Route 7 Plz": 1,
+      "Old Rte 12": 4,
+      "Old Rte 2": 18,
+      "Old Rte 32": 9,
+      "Old Rte 44": 2,
+      "Old Rte 6a": 1,
+      "Old Rte 7": 4,
+      "Old Rte 72": 1,
+      "Old Rte 87": 5,
+      "Old Rte 89": 6,
+      "Old Rte 9": 1,
+      "Old State Hwy 25": 3,
+      "Old State Hwy 34": 2,
+      "Old State Hwy 37": 1,
+      "Old State Hwy 39": 2,
+      "Old State Hwy 79": 5,
+      "Old US Hwy 44": 3,
+      "Old US Hwy 6": 3,
+      "Rte 1": 51,
+      "Rte 12": 14,
+      "Rte 126": 18,
+      "Rte 14": 10,
+      "Rte 14 A": 1,
+      "Rte 140": 2,
+      "Rte 145": 26,
+      "Rte 156": 90,
+      "Rte 163": 17,
+      "Rte 171": 23,
+      "Rte 184": 20,
+      "Rte 190": 5,
+      "Rte 193": 11,
+      "Rte 197": 1,
+      "Rte 198": 22,
+      "Rte 1a": 43,
+      "Rte 200": 10,
+      "Rte 201": 16,
+      "Rte 205": 1,
+      "Rte 222": 1,
+      "Rte 234": 9,
+      "Rte 27": 24,
+      "Rte 30": 10,
+      "Rte 32": 2,
+      "Rte 37": 54,
+      "Rte 37 S": 31,
+      "Rte 39 N": 10,
+      "Rte 39 S": 55,
+      "Rte 41": 6,
+      "Rte 43": 3,
+      "Rte 44": 18,
+      "Rte 6 E": 3,
+      "Rte 61": 3,
+      "Rte 63": 26,
+      "Rte 66": 6,
+      "Rte 7": 2,
+      "Rte 7 N": 8,
+      "Rte 75": 5,
+      "Rte 812": 1,
+      "Rte 83": 2,
+      "Rte 97": 20,
+      "Somers Tpke Or Rte 171": 3,
+      "State Hwy.10": 1,
+      "W Old Rte 6": 2
+    },
+    "visitors": 0
+  },
+  "peakRssMb": 1457,
+  "tools": {
+    "xorriso": "1.5.8.pl02"
+  },
+  "stages": {
+    "mirror read (sha256 verify)": {
+      "wallMs": 157,
+      "cpuMs": 143,
+      "childCpuMs": 0,
+      "calls": 35,
+      "cores": 0.91
+    },
+    "unzip": {
+      "wallMs": 51235,
+      "cpuMs": 0,
+      "childCpuMs": 2466,
+      "calls": 121,
+      "childPeakRssMb": 2,
+      "cores": 0.05
+    },
+    "listing (elapsed)": {
+      "wallMs": 141,
+      "cpuMs": 110,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 0.78
+    },
+    "county assembly (shapefile read + assemble)": {
+      "wallMs": 14952,
+      "cpuMs": 12463,
+      "childCpuMs": 0,
+      "calls": 8,
+      "cores": 0.83
+    },
+    "county pass (drawing + bucket filing)": {
+      "wallMs": 1095,
+      "cpuMs": 904,
+      "childCpuMs": 0,
+      "calls": 8,
+      "cores": 0.82
+    },
+    "county pass (elapsed)": {
+      "wallMs": 17530,
+      "cpuMs": 14159,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 0.81
+    },
+    "street passes (merge + layer + home tiles)": {
+      "wallMs": 10693,
+      "cpuMs": 10757,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.01
+    },
+    "streets.bin encode": {
+      "wallMs": 8,
+      "cpuMs": 11,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.4
+    },
+    "graph build": {
+      "wallMs": 117,
+      "cpuMs": 187,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.6
+    },
+    "graph encode": {
+      "wallMs": 20,
+      "cpuMs": 35,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.78
+    },
+    "lines encode": {
+      "wallMs": 30,
+      "cpuMs": 51,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.71
+    },
+    "places + highways": {
+      "wallMs": 18,
+      "cpuMs": 27,
+      "childCpuMs": 0,
+      "calls": 3,
+      "cores": 1.5
+    },
+    "address shards": {
+      "wallMs": 632,
+      "cpuMs": 801,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.27
+    },
+    "street data (elapsed)": {
+      "wallMs": 11663,
+      "cpuMs": 12025,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.03
+    },
+    "xorriso (ISO)": {
+      "wallMs": 114,
+      "cpuMs": 2,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 0.02
+    },
+    "sha256": {
+      "wallMs": 3,
+      "cpuMs": 3,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1
+    }
+  },
+  "pool": 6
+}

@@ -264,6 +264,28 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Data 2006",
   },
+  "atlas-2010": {
+    pkgId: "atlas-2010",
+    title: "Atlas USA 2010",
+    isoName: "atlas-2010.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2010/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2010",
+  },
+  "atlas-2020": {
+    pkgId: "atlas-2020",
+    title: "Atlas USA 2020",
+    isoName: "atlas-2020.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2020/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2020",
+  },
   // Detailed terrain overlay for the Atlas app — worldwide Natural Earth 1:10m
   // land / water / rivers as a streaming PMTiles archive (built by
   // scripts/atlas/build-terrain-disc.mjs, published by the atlas-terrain-disc

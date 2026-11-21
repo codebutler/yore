@@ -13,6 +13,7 @@ import {
 import { ROAD_EDITIONS, TIGER_EDITIONS, tigerEditionYear } from "./editions.ts";
 import { manifest } from "./manifest.ts";
 import { searchAddress } from "./address-search.ts";
+import { TIGER_MPH } from "./tiger/classes.ts";
 
 describe("the edition catalog", () => {
   test("the catalog and the package registry agree, both ways", () => {
@@ -83,7 +84,7 @@ describe("the edition catalog", () => {
   test("the TIGER/Line rows", () => {
     for (const e of EDITIONS)
       expect(e).toMatchObject({
-        kind: "tiger-rt",
+        kind: e.year >= 2007 ? "tiger-shp" : "tiger-rt",
         publisher: "Census",
         routable: true,
         addresses: true,
@@ -162,6 +163,57 @@ describe("the edition catalog", () => {
       });
   });
 
+  test("the shapefile rows: 2010 and 2020, in year order", () => {
+    expect(editionById("atlas-2010")?.kind).toBe("tiger-shp");
+    const years = EDITIONS.map((e) => e.year);
+    expect(years).toEqual([...years].sort((a, b) => a - b));
+    expect(years).toContain(2010);
+    expect(years).toContain(2020);
+    for (const year of [2010, 2020]) {
+      expect(editionById(`atlas-${String(year)}`)).toEqual({
+        id: `atlas-${String(year)}`,
+        year,
+        label: `${String(year)} Edition`,
+        kind: "tiger-shp",
+        source: `TIGER/Line Shapefiles ${String(year)}`,
+        publisher: "Census",
+        released: null,
+        datum: "NAD83",
+        routable: true,
+        addresses: true,
+        detail: "streets",
+        coverage: "Every county",
+        note: null,
+      });
+      expect(getPackage(`atlas-${String(year)}`)).toEqual({
+        pkgId: `atlas-${String(year)}`,
+        title: `Atlas USA ${String(year)}`,
+        isoName: `atlas-${String(year)}.iso`,
+        channel: true,
+        url: `https://pc-previews.eric-c6b.workers.dev/packages/atlas-${String(year)}/1.iso`,
+        bytes: 0,
+        sha256: "0".repeat(64),
+        version: 1,
+        volumeName: `Atlas Data ${String(year)}`,
+      });
+    }
+  });
+
+  test("Help carries the shapefile note and the MTFCC speeds", () => {
+    const help = readFileSync(join(import.meta.dir, "help.md"), "utf8");
+    expect(help).toContain(
+      "From 2007 the Census Bureau published TIGER/Line as shapefiles; these editions class roads by MTFCC and carry no ferry routes.",
+    );
+    for (const row of [
+      `| S1100 primary road (limited-access highways) | ${String(TIGER_MPH.A1)} mph |`,
+      `| S1200 secondary road | ${String(TIGER_MPH.A2)} mph on an interstate or US route, else ${String(TIGER_MPH.A3)} mph |`,
+      `| S1400 local street | ${String(TIGER_MPH.A4)} mph |`,
+      `| S1630 ramp | ${String(TIGER_MPH.ramp)} mph |`,
+      `| S1640 service drive | ${String(TIGER_MPH.A6)} mph |`,
+    ])
+      expect(help).toContain(row);
+  });
+
   test("the base maps and the road-less map", () => {
     expect(NO_ROADS).toBe("none");
     expect(BASE_MAPS).toEqual([
@@ -170,8 +222,8 @@ describe("the edition catalog", () => {
     ]);
   });
 
-  test("the derived lists name the seven editions", () => {
-    const seven = [
+  test("the derived lists name the nine editions", () => {
+    const nine = [
       "atlas-1992",
       "atlas-1999",
       "atlas-2000",
@@ -179,12 +231,14 @@ describe("the edition catalog", () => {
       "atlas-2003",
       "atlas-2005",
       "atlas-2006",
+      "atlas-2010",
+      "atlas-2020",
     ];
-    expect(TIGER_EDITIONS).toEqual(seven);
-    expect(ROAD_EDITIONS).toEqual(["base", "atlas-data", ...seven]);
-    expect(ROAD_ROWS.map((s) => s.id)).toEqual(["base", "atlas-data", ...[...seven].reverse()]);
+    expect(TIGER_EDITIONS).toEqual(nine);
+    expect(ROAD_EDITIONS).toEqual(["base", "atlas-data", ...nine]);
+    expect(ROAD_ROWS.map((s) => s.id)).toEqual(["base", "atlas-data", ...[...nine].reverse()]);
     expect(ROAD_ROWS.slice(2).map((s) => [s.label, s.sub])).toEqual(
-      [1992, 1999, 2000, 2002, 2003, 2005, 2006]
+      [1992, 1999, 2000, 2002, 2003, 2005, 2006, 2010, 2020]
         .reverse()
         .map((y) => [`${String(y)} Edition`, "TIGER/Line"]),
     );

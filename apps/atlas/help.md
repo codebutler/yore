@@ -138,6 +138,21 @@ the Census feature class of each street:
 interstate or US route, A3 for a state route and A4 otherwise. Trails,
 walkways, gated barriers and railroads are never routed.
 
+On the **2010 and 2020 editions** (TIGER/Line Shapefiles) they come from
+each street's MTFCC, the class code the shapefiles use:
+
+| MTFCC | Speed (est.) |
+|---|---|
+| S1100 primary road (limited-access highways) | 60 mph |
+| S1200 secondary road | 50 mph on an interstate or US route, else 40 mph |
+| S1400 local street | 25 mph |
+| S1630 ramp | 30 mph |
+| S1640 service drive | 15 mph |
+
+Walkways, stairways, alleys, private and parking-lot roads, trails and the
+Census Bureau's internal roads (S1500, S1710–S1750, S1780, S1820, S1830)
+are drawn but never routed. These editions have no ferry crossings.
+
 A ferry crossing is a step of its own ("Take the Glastonbury-Rocky Hill
 Ferry toward Marlborough"). **Avoid ferries** skips the crossings the Census
 filed as ferries (A65). Some
@@ -397,10 +412,10 @@ Beyond the built-in map you can install edition discs from the card in
 
 - **Detailed** (Natural Earth): every US state and territory, far more
   lakes, finer road shapes and many more towns.
-- **1992, 1999, 2000, 2002, 2003, 2005 and 2006 Editions** (TIGER/Line): a
-  throwback to the annual road-atlas CD-ROMs, built from that year's US
-  Census road data. The 2005 and 2006 Editions are the Census Bureau's
-  Second Editions of those years.
+- **1992, 1999, 2000, 2002, 2003, 2005, 2006, 2010 and 2020 Editions**
+  (TIGER/Line): a throwback to the annual road-atlas CD-ROMs, built from
+  that year's US Census road data. The 2005 and 2006 Editions are the
+  Census Bureau's Second Editions of those years. From 2007 the Census Bureau published TIGER/Line as shapefiles; these editions class roads by MTFCC and carry no ferry routes.
 
 An edition whose disc is not published yet shows a hollow tick on the
 timeline and reads **Not published yet** on its card; until it is, its

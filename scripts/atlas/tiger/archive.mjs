@@ -4,7 +4,10 @@
 // the UChicago mirror's R2 copy of it (uchicago.ts: at most 4 requests at a
 // time, throttle bodies retried, HTML refused), or a local source mirror
 // (read in place, every file checked against the mirror's manifest). Shared
-// by build-tiger-edition.mjs and mirror.mjs.
+// by build-tiger-edition.mjs and mirror.mjs. The fixed-width (RT) years open
+// with `openArchive`; the shapefile years (shp-years.ts) with
+// `openShpArchive`, which lists each state's layer files (shp-paths.ts) and
+// fetches them through the same `get`.
 
 // Build-time shell-outs (curl / unzip); the rules they follow live in
 // sources.ts and retry.ts.
@@ -12,6 +15,7 @@
 /** @import {Source, SourceManifest, SourceYear} from "./sources.ts" */
 /** @import {FetchedBody, OracleResult} from "./uchicago.ts" */
 /** @import {ManifestFile} from "./sources.ts" */
+/** @import {ShpCountyPaths, ShpStatePaths} from "./shp-paths.ts" */
 import { createHash } from "node:crypto";
 import {
   closeSync,
@@ -30,8 +34,14 @@ import { dirname, join } from "node:path";
 import { checkStateCounties } from "./expected-counties.ts";
 import { fetchChecked, listCounties, parseCounties, retryUrl, withRetries } from "./retry.ts";
 import {
+  shpCountyListPath,
+  shpCountyListPrefix,
+  shpListPrefixes,
+  shpStateFiles,
+} from "./shp-paths.ts";
+import { isShpYear, shpYear } from "./shp-years.ts";
+import {
   ARCHIVES,
-  RELEASE_ROOT,
   censusUrl,
   checkAgainst,
   countyOf,
@@ -42,6 +52,7 @@ import {
   manifestKey,
   mirrorKey,
   parseManifest,
+  releaseRoot,
   stateDirs,
   UchicagoBreaker,
   listUchicagoFirst,
@@ -145,15 +156,21 @@ function toNumber(v) {
 
 /**
  * Runs a child process; its wall time, CPU time and peak RSS go to the stage
- * clock under `stage`. Resolves `{ code, stdout }` (latin-1 text), and
- * rejects on a nonzero exit unless `ok` accepts the code.
+ * clock under `stage`. Resolves `{ code, stdout, bytes }`: stdout as latin-1
+ * text, or with `binary` as raw bytes (`stdout` is then empty); rejects on a
+ * nonzero exit unless `ok` accepts the code.
  * @param {string} stage
  * @param {string} cmd
  * @param {string[]} args
- * @param {{cwd?: string, ok?: (code: number) => boolean}} [opts]
- * @returns {Promise<{code: number, stdout: string}>}
+ * @param {{cwd?: string, ok?: (code: number) => boolean, binary?: boolean}} [opts]
+ * @returns {Promise<{code: number, stdout: string, bytes: Uint8Array}>}
  */
-export async function run(stage, cmd, args, { cwd, ok = (code) => code === 0 } = {}) {
+export async function run(
+  stage,
+  cmd,
+  args,
+  { cwd, ok = (code) => code === 0, binary = false } = {},
+) {
   const w = performance.now();
   const p = Bun.spawn([cmd, ...args], { cwd, stdout: "pipe", stderr: "pipe" });
   const [out, err, code] = await Promise.all([
@@ -172,7 +189,8 @@ export async function run(stage, cmd, args, { cwd, ok = (code) => code === 0 } =
     throw new Error(
       `${cmd} ${args.join(" ").slice(0, 200)} exited ${String(code)}: ${err.slice(0, 500)}`,
     );
-  return { code, stdout: new TextDecoder("latin1").decode(out) };
+  if (binary) return { code, stdout: "", bytes: new Uint8Array(out) };
+  return { code, stdout: new TextDecoder("latin1").decode(out), bytes: new Uint8Array(0) };
 }
 
 /** The first four bytes of a file (fewer when it is shorter).
@@ -252,6 +270,32 @@ export async function member(zip, name) {
   return r.code === 11 || !r.stdout.length ? undefined : r.stdout;
 }
 
+/** One zip member's raw bytes (`unzip -p`), or undefined when the zip has none (unzip exit 11).
+ * @param {string} zip
+ * @param {string} name
+ * @returns {Promise<Uint8Array | undefined>} */
+export async function memberBytes(zip, name) {
+  const r = await run("unzip", "unzip", ["-p", "-C", zip, name], {
+    ok: (code) => code === 0 || code === 11,
+    binary: true,
+  }).catch((/** @type {unknown} */ e) => {
+    throw new Error(`unzip ${zip} ${name}: ${messageOf(e)}`);
+  });
+  return r.code === 11 || !r.bytes.length ? undefined : r.bytes;
+}
+
+/** Whether a zip's directory names a member (`unzip -l`), without reading it.
+ * @param {string} zip
+ * @param {string} name */
+export async function listsMember(zip, name) {
+  const r = await run("unzip", "unzip", ["-l", "-C", zip, name], {
+    ok: (code) => code === 0 || code === 11,
+  }).catch((/** @type {unknown} */ e) => {
+    throw new Error(`unzip -l ${zip} ${name}: ${messageOf(e)}`);
+  });
+  return r.code === 0;
+}
+
 /**
  * The archive of one year from one source.
  *   source  { kind: "census" } | { kind: "uchicago" } | { kind: "dir", path }
@@ -315,6 +359,28 @@ export function openArchive({ source, year, net, log }) {
   /** A directory listing from the network source.
    * @param {string} path */
   const listDir = (path) => (source.kind === "uchicago" ? ucList(path) : censusList(path));
+  /** Census directory pages already fetched this run, by path.
+   * @type {Map<string, Promise<string[]>>} */
+  const censusPages = new Map();
+  /**
+   * Every path (below `tiger/`) under a listing prefix, which may end inside
+   * a file name (`EDGES/tl_2010_09`). UChicago lists the prefix itself;
+   * Census cannot, so its directory page is fetched once a run and filtered.
+   * @param {string} prefix
+   * @returns {Promise<string[]>}
+   */
+  async function listPaths(prefix) {
+    if (source.kind === "uchicago") return (await ucList(prefix)).map((n) => prefix + n);
+    if (source.kind === "dir") throw new Error("a source mirror lists from its manifest");
+    const dir = prefix.slice(0, prefix.lastIndexOf("/") + 1);
+    const rest = prefix.slice(dir.length);
+    let page = censusPages.get(dir);
+    if (!page) {
+      page = censusList(dir);
+      censusPages.set(dir, page);
+    }
+    return (await page).filter((n) => n.startsWith(rest)).map((n) => dir + n);
+  }
 
   /** The mirror's manifest (null from the network). */
   function loadManifest() {
@@ -335,6 +401,8 @@ export function openArchive({ source, year, net, log }) {
    * @param {string} st
    * @returns {Promise<string[]>} */
   async function counties(st) {
+    if (isShpYear(year))
+      throw new Error(`${String(year)} is a shapefile year: open it with openShpArchive`);
     const found = await listedCounties(st);
     checkStateCounties(year, st, found, countySourceName());
     return found;
@@ -354,10 +422,10 @@ export function openArchive({ source, year, net, log }) {
     if (!constructed) {
       // Listed years: the release root's state directories, then the
       // state's directory; every path is the listing's own.
-      rootDirs ??= listDir(RELEASE_ROOT[year]).then((names) => stateDirs(names, year));
+      rootDirs ??= listDir(releaseRoot(year)).then((names) => stateDirs(names, year));
       const stateDir = (await rootDirs).get(st);
       if (stateDir === undefined) throw new Error(`${String(year)}: no directory for ${st}`);
-      const dir = RELEASE_ROOT[year] + stateDir;
+      const dir = releaseRoot(year) + stateDir;
       /** @type {[string, string][]} */
       const found = [];
       for (const name of await listDir(dir)) {
@@ -472,7 +540,88 @@ export function openArchive({ source, year, net, log }) {
 
   /** Whether `get` returns the source's own file (a directory), which must not be deleted. */
   const inPlace = source.kind === "dir";
-  return { counties, path, get, inPlace, manifest: loadManifest };
+  return { counties, path, get, inPlace, manifest: loadManifest, list: listPaths };
+}
+
+/**
+ * The archive of one shapefile year (shp-years.ts) from one source: each
+ * state's county layer files and state files from its listing (shp-paths.ts;
+ * a mirror's from its manifest), the national COUNTY file, and `get`, the
+ * same fetch-and-check as `openArchive`'s.
+ * @param {{source: Source, year: SourceYear, net: ReturnType<typeof semaphore>, log: (line: string) => void}} opts
+ */
+export function openShpArchive({ source, year, net, log }) {
+  const spec = shpYear(year);
+  const base = openArchive({ source, year, net, log });
+  /** Each listed state's files.
+   * @type {Map<string, {counties: Map<string, ShpCountyPaths>, state: ShpStatePaths}>} */
+  const states = new Map();
+  /** The mirror's paths (a directory source lists from its manifest). */
+  function manifestPaths() {
+    const m = base.manifest();
+    if (!m) throw new Error("the source mirror has no manifest");
+    return m.files.map((f) => f.path);
+  }
+  /** @param {string} st */
+  async function listState(st) {
+    if (source.kind === "dir") return shpStateFiles(spec, st, manifestPaths());
+    /** @type {string[]} */
+    const listed = [];
+    for (let p = shpListPrefixes(spec, st); p.length; p = shpListPrefixes(spec, st, listed)) {
+      const got = (await Promise.all(p.map((x) => base.list(x)))).flat();
+      if (!got.length) throw new Error(`${String(year)} ${st}: ${p.join(", ")} list nothing`);
+      listed.push(...got);
+    }
+    return shpStateFiles(spec, st, listed);
+  }
+  /** What a state's county list was read from, for the short-state error. */
+  function where() {
+    if (source.kind === "dir") return `the source mirror's manifest (${source.path})`;
+    return source.kind === "uchicago" ? "the UChicago listing" : "the Census listing";
+  }
+  /** A listed state's files; throws when `counties(st)` has not run.
+   * @param {string} st */
+  function listed(st) {
+    const f = states.get(st);
+    if (!f) throw new Error(`${String(year)} ${st}: not listed (list its counties first)`);
+    return f;
+  }
+  return {
+    /** Every county of a state (5-digit FIPS, sorted) with EDGES; an empty,
+     * short or unexpected state throws (`checkStateCounties`).
+     * @param {string} st
+     * @returns {Promise<string[]>} */
+    async counties(st) {
+      const files = await listState(st);
+      const found = [...files.counties.keys()];
+      checkStateCounties(year, st, found, where());
+      states.set(st, files);
+      return found;
+    },
+    /** A county's layer files.
+     * @param {string} st
+     * @param {string} c
+     * @returns {ShpCountyPaths} */
+    layers(st, c) {
+      const l = listed(st).counties.get(c);
+      if (!l) throw new Error(`${String(year)} ${c}: not in ${st}'s listing`);
+      return l;
+    },
+    /** A state's PLACE and COUSUB files.
+     * @param {string} st
+     * @returns {ShpStatePaths} */
+    state: (st) => listed(st).state,
+    /** The national COUNTY file's path.
+     * @returns {Promise<string>} */
+    async countyFile() {
+      const paths =
+        source.kind === "dir" ? manifestPaths() : await base.list(shpCountyListPrefix(spec));
+      return shpCountyListPath(spec, paths);
+    },
+    get: base.get,
+    inPlace: base.inPlace,
+    manifest: base.manifest,
+  };
 }
 
 /**

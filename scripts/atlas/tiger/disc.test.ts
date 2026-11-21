@@ -374,6 +374,23 @@ describe("street disc build", () => {
   }, 60_000);
 });
 
+test("a bucket the disk lost a write in fails the street pass naming it (run 44864338132)", () => {
+  const work = join(root, "swlost");
+  const b = new TigerDiscBuild({ year: 2006, work, ...OPTS, drawing: false });
+  b.addCounty("09", "007", ctFiles(2006));
+  expect(b.endCounties()).toEqual({});
+  const name = requiredFixtureValue(readdirSync(join(work, "buckets"))[0], "a bucket file");
+  const path = join(work, "buckets", name);
+  const text = readFileSync(path, "utf8");
+  // NULs from inside one record's string onward, the length unchanged: what
+  // ext4 reads back after a failed writeback of an unwritten extent.
+  const at = text.indexOf('"county"') + 3;
+  writeFileSync(path, text.slice(0, at) + "\0".repeat(64) + text.slice(at + 64));
+  expect(() => b.buildStreets(join(root, "sdlost"), ["09"])).toThrow(
+    new RegExp(`buckets/${name.replace(/[.-]/g, "\\$&")}: not what this build wrote`),
+  );
+});
+
 test("the bucket pass collects only once the heap has grown (Task 18b)", () => {
   expect(BUCKET_GC_GROWTH).toBe(512 * 1048576);
   collectGarbage();

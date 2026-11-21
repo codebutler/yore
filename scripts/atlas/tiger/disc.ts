@@ -43,8 +43,9 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { gzipSync } from "node:zlib";
+import { AppendLedger } from "./append-ledger.ts";
 import {
   chainCm,
   decodeLine,
@@ -177,39 +178,9 @@ export function collectGarbageIfGrown(
   return true;
 }
 
-/** Peak resident memory seen so far, bytes (sampled at every stage step). */
-/**
- * Calls `fn` with each non-empty line of a UTF-8 text file, read 4 MB at a
- * time: the file is never one string, nor its lines one array (California's
- * 2006 address NDJSON is 508 MB).
- */
-export function forEachLine(
-  path: string,
-  fn: (line: string) => void,
-  chunkBytes = 4 * 1048576,
-): void {
-  const fd = openSync(path, "r");
-  const buf = new Uint8Array(chunkBytes);
-  const decoder = new TextDecoder();
-  let rest = "";
-  let at = 0;
-  try {
-    for (;;) {
-      const n = readSync(fd, buf, 0, buf.length, at);
-      if (n === 0) break;
-      at += n;
-      const text = rest + decoder.decode(buf.subarray(0, n), { stream: true });
-      const lines = text.split("\n");
-      rest = lines.pop() ?? "";
-      for (const l of lines) if (l) fn(l);
-    }
-    rest += decoder.decode();
-    if (rest) fn(rest);
-  } finally {
-    closeSync(fd);
-  }
-}
+export { forEachLine } from "./append-ledger.ts";
 
+/** Peak resident memory seen so far, bytes (sampled at every stage step). */
 let peakRss = 0;
 export function sampleRss(): number {
   const r = process.memoryUsage().rss;
@@ -460,18 +431,31 @@ export class TileSpool {
   }
 }
 
-/** Bucket files: `<work>/buckets/<x>,<y>.ndjson`. */
-function fileBuckets(dir: string): BucketSource {
+/**
+ * Bucket files: `<work>/buckets/<x>,<y>.ndjson`, each read back only once
+ * `ledger` confirms it holds exactly what this build appended (a bucket the
+ * disk lost or changed fails naming it, never as a bare parse error).
+ */
+function fileBuckets(dir: string, ledger: AppendLedger): BucketSource {
+  const path = (k: string) => join(dir, `${k}.ndjson`);
   return {
-    keys: () =>
-      existsSync(dir)
-        ? readdirSync(dir)
-            .filter((f) => f.endsWith(".ndjson"))
-            .map((f) => f.slice(0, -".ndjson".length))
-        : [],
+    keys: () => {
+      const keys = ledger.paths().map((p) => basename(p, ".ndjson"));
+      const written = new Set(keys);
+      const stray = existsSync(dir)
+        ? readdirSync(dir).filter(
+            (f) => f.endsWith(".ndjson") && !written.has(f.slice(0, -".ndjson".length)),
+          )
+        : [];
+      if (stray.length)
+        throw new Error(
+          `${dir}: bucket files this build never wrote: ${stray.slice(0, 5).join(", ")}`,
+        );
+      return keys;
+    },
     read: (k) => {
       collectGarbageIfGrown(); // the earlier buckets' chains are garbage now
-      return parseRecords(readFileSync(join(dir, `${k}.ndjson`), "utf8"));
+      return parseRecords(ledger.readText(path(k)), `bucket ${path(k)}`);
     },
   };
 }
@@ -533,6 +517,8 @@ export class TigerDiscBuild {
   readonly #dpMeters: number;
   readonly #work: string;
   readonly #keepStages: boolean;
+  /** What each bucket file was given (`fileBuckets` checks it back). */
+  readonly #buckets = new AppendLedger();
   /** Per-stage times (`StageClock`); the caller adds its own stages to it. */
   readonly clock = new StageClock();
   readonly #o: BucketOptions;
@@ -662,7 +648,7 @@ export class TigerDiscBuild {
         if (l.name && l.lon !== undefined && l.lat !== undefined)
           this.#landmarks.push({ name: l.name, lon: l.lon / 1e6, lat: l.lat / 1e6 });
     for (const [k, text] of p.buckets)
-      appendFileSync(join(this.#work, "buckets", `${k}.ndjson`), text);
+      this.#buckets.append(join(this.#work, "buckets", `${k}.ndjson`), text);
     if (p.bbox) {
       const b = this.#bbox;
       b[0] = Math.min(b[0], p.bbox[0]);
@@ -736,16 +722,17 @@ export class TigerDiscBuild {
     const addrDir = join(this.#work, "address");
     rmSync(addrDir, { recursive: true, force: true });
     mkdirSync(addrDir, { recursive: true });
+    const addrLedger = new AppendLedger();
     const pending = new Map<string, string[]>();
     let held = 0;
     const flush = (): void => {
       for (const [st, lines] of pending)
-        appendFileSync(join(addrDir, `${st}.ndjson`), lines.join("\n") + "\n");
+        addrLedger.append(join(addrDir, `${st}.ndjson`), lines.join("\n") + "\n");
       pending.clear();
       held = 0;
     };
     const buckets = this.clock.time("bucket passes (merge + layer + tiles)", () =>
-      runBuckets(fileBuckets(join(this.#work, "buckets")), this.#o, {
+      runBuckets(fileBuckets(join(this.#work, "buckets"), this.#buckets), this.#o, {
         tile: (tx, ty, chains) => {
           tiles.add(tx, ty, chains);
         },
@@ -786,7 +773,7 @@ export class TigerDiscBuild {
     const addressDropped: Record<string, number> = {};
     for (const st of filed)
       if (!states.includes(st))
-        forEachLine(join(addrDir, `${st}.ndjson`), () => {
+        addrLedger.forEachLine(join(addrDir, `${st}.ndjson`), () => {
           addressDropped[st] = (addressDropped[st] ?? 0) + 1;
         });
     const addressEntries: Record<string, number> = {};
@@ -795,8 +782,8 @@ export class TigerDiscBuild {
       const path = join(addrDir, `${st}.ndjson`);
       const shard = this.clock.time("address shards", () => {
         const builder = new AddressShardBuilder();
-        if (existsSync(path))
-          forEachLine(path, (l) => {
+        if (addrLedger.appended(path))
+          addrLedger.forEachLine(path, (l) => {
             builder.add(JSON.parse(l) as AddressEntry);
           });
         addressEntries[st] = builder.count;
@@ -903,18 +890,19 @@ export class TigerDiscBuild {
     const addrDir = join(this.#work, "address");
     rmSync(addrDir, { recursive: true, force: true });
     mkdirSync(addrDir, { recursive: true });
+    const addrLedger = new AppendLedger();
     const pending = new Map<string, string[]>();
     let held = 0;
     const flush = (): void => {
       for (const [st, lines] of pending)
-        appendFileSync(join(addrDir, `${st}.ndjson`), lines.join("\n") + "\n");
+        addrLedger.append(join(addrDir, `${st}.ndjson`), lines.join("\n") + "\n");
       pending.clear();
       held = 0;
     };
     const classes = new Map<string, number>();
     const pass = this.clock.time("street passes (merge + layer + home tiles)", () =>
       runStreetBuckets(
-        fileBuckets(join(this.#work, "buckets")),
+        fileBuckets(join(this.#work, "buckets"), this.#buckets),
         { ...this.#o, classes, dpMeters: this.#dpMeters },
         {
           tile: (index, tx, ty, block, chains, reachE, reachN) => {
@@ -1031,7 +1019,7 @@ export class TigerDiscBuild {
     const addressDropped: Record<string, number> = {};
     for (const st of filed)
       if (!states.includes(st))
-        forEachLine(join(addrDir, `${st}.ndjson`), (l) => {
+        addrLedger.forEachLine(join(addrDir, `${st}.ndjson`), (l) => {
           addressDropped[st] = (addressDropped[st] ?? 0) + ranges(JSON.parse(l) as AddressPosting);
         });
     const addressEntries: Record<string, number> = {};
@@ -1040,8 +1028,8 @@ export class TigerDiscBuild {
       const path = join(addrDir, `${st}.ndjson`);
       const shard = this.clock.time("address shards", () => {
         const builder = new AddressShard3Builder();
-        if (existsSync(path))
-          forEachLine(path, (l) => {
+        if (addrLedger.appended(path))
+          addrLedger.forEachLine(path, (l) => {
             builder.add(JSON.parse(l) as AddressPosting);
           });
         addressEntries[st] = builder.count;

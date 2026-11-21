@@ -358,10 +358,27 @@ export interface BucketStats {
   classDisagree: Record<string, number>;
 }
 
-/** Bucket text (`CountyPass.buckets` lines), parsed. */
-export function parseRecords(text: string): BucketRecord[] {
+/**
+ * Bucket text (`CountyPass.buckets` lines), parsed. A line that does not
+ * parse fails naming `where` (the bucket), its line number and its offset.
+ */
+export function parseRecords(text: string, where = "bucket"): BucketRecord[] {
   const out: BucketRecord[] = [];
-  for (const line of text.split("\n")) if (line) out.push(JSON.parse(line) as BucketRecord);
+  let at = 0;
+  let n = 0;
+  for (const line of text.split("\n")) {
+    n++;
+    if (line)
+      try {
+        out.push(JSON.parse(line) as BucketRecord);
+      } catch (e) {
+        throw new Error(
+          `${where} line ${String(n)} (character ${String(at)}): ${e instanceof Error ? e.message : String(e)}`,
+          { cause: e },
+        );
+      }
+    at += line.length + 1;
+  }
   return out;
 }
 

@@ -160,9 +160,11 @@ export const SHP_YEARS: Partial<Record<ShpYear, ShpYearSpec>> = {
     dpMeters: 8,
     released: null,
   },
-  2011: flat(2011, "09007"),
-  2012: flat(2012, "09007"),
-  2013: flat(2013, "09007"),
+  // Measured nationally by the vintage workflow (2026-11-21), each over the
+  // CD at 4 m: 704,249,856, 702,808,064 and 704,905,216 bytes.
+  2011: { ...flat(2011, "09007"), dpMeters: 8 },
+  2012: { ...flat(2012, "09007"), dpMeters: 8 },
+  2013: { ...flat(2013, "09007"), dpMeters: 8 },
   2014: flat(2014, "09007"),
   2015: flat(2015, "09007"),
   2016: flat(2016, "09007"),

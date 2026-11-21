@@ -35,3 +35,10 @@ test("the digest has the key fields and summarises map-valued counts", () => {
 test("the digest stays short", () => {
   expect(digestLines(record).length).toBeLessThan(40);
 });
+
+test("a disc with a chosen tolerance shows it; one without has no row", () => {
+  expect(digestLines({ ...record, levers: { dpMeters: 8 } })).toContain(
+    "| Douglas-Peucker | 8 m |",
+  );
+  expect(digestLines(record).join("\n")).not.toContain("Douglas-Peucker");
+});

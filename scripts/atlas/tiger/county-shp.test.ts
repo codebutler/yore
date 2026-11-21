@@ -581,6 +581,95 @@ describe("assembleShpCounty strict paths", () => {
     });
   });
 
+  // CT 2008 splits road lines at 1-2 m boundary stubs: I-95's TLIDs 3251894
+  // and 3251066 meet only through P0001 TLID 605378001 (1.7 m, ROADFLG N).
+  describe("a two-point boundary stub under 2 m between two road ends", () => {
+    // 1 m of longitude at 41.4°N, in degrees.
+    const M = 1 / (111195 * Math.cos((41.4 * Math.PI) / 180));
+    const x = (m: number) => -72.499 + m * M;
+    const seg = (a: number, b: number) => [[x(a), 41.4, x(b), 41.4]];
+    const road = (tlid: number, a: number, b: number, o: Partial<Edge> = {}): Edge => ({
+      tlid,
+      mtfcc: "S1100",
+      parts: seg(a, b),
+      ...o,
+    });
+    const stub = (tlid: number, a: number, b: number, o: Partial<Edge> = {}): Edge => ({
+      tlid,
+      mtfcc: "P0001",
+      roadflg: "N",
+      parts: seg(a, b),
+      ...o,
+    });
+    const welded = (edges: Edge[]) => run(build(edges));
+    const ends = (a: ReturnType<typeof run>, tlid: number) => {
+      const c = must(
+        a.chains.find((k) => k.tlid === tlid),
+        "chain",
+      );
+      return [c.pts[0], c.pts[c.pts.length - 1]];
+    };
+
+    test("joins the two road ends into one node, at the smaller coordinate, counted", () => {
+      const a = welded([road(10, -900, 0), stub(20, 0, 1.7), road(12, 1.7, 900)]);
+      expect(ends(a, 12)[0]).toEqual(ends(a, 10)[1]);
+      expect(ends(a, 10)[1]).toEqual([Math.round(x(0) * 1e6), 41400000]);
+      expect(a.chains.map((c) => c.tlid).sort((p, q) => p - q)).toEqual([10, 12]);
+      expect(a.stats.quirks["boundary-stub-weld"]).toBe(1);
+    });
+
+    test("a stub that does not end at a road end is left", () => {
+      const a = welded([road(10, -900, 0), stub(20, 0, 1), road(12, 1.5, 900)]);
+      expect(a.stats.quirks["boundary-stub-weld"]).toBeUndefined();
+    });
+
+    test("a stub of 2 m or more is left", () => {
+      const a = welded([road(10, -900, 0), stub(20, 0, 2.5), road(12, 2.5, 900)]);
+      expect(ends(a, 12)[0]).not.toEqual(ends(a, 10)[1]);
+      expect(a.stats.quirks["boundary-stub-weld"]).toBeUndefined();
+    });
+
+    test("a short edge with a code other than P is left", () => {
+      const a = welded([road(10, -900, 0), stub(20, 0, 1, { mtfcc: "H3010" }), road(12, 1, 900)]);
+      expect(ends(a, 12)[0]).not.toEqual(ends(a, 10)[1]);
+    });
+
+    test("a boundary edge of more than two points is left", () => {
+      const a = welded([
+        road(10, -900, 0),
+        stub(20, 0, 1, { parts: [[x(0), 41.4, x(0.5), 41.4, x(1), 41.4]] }),
+        road(12, 1, 900),
+      ]);
+      expect(ends(a, 12)[0]).not.toEqual(ends(a, 10)[1]);
+    });
+
+    test("ends a road edge already joins are left", () => {
+      const a = welded([road(10, -900, 0), road(11, 0, 1.5), stub(20, 0, 1.5), road(12, 1.5, 900)]);
+      expect(ends(a, 11)).toEqual([
+        [Math.round(x(0) * 1e6), 41400000],
+        [Math.round(x(1.5) * 1e6), 41400000],
+      ]);
+      expect(a.stats.quirks["boundary-stub-weld"]).toBeUndefined();
+    });
+
+    test("an end with a county-line road edge is left", () => {
+      const a = welded([road(10, -900, 0, { tfidl: 99 }), stub(20, 0, 1), road(12, 1, 900)]);
+      expect(ends(a, 12)[0]).not.toEqual(ends(a, 10)[1]);
+    });
+
+    test("a run of stubs through road ends makes one node, whatever order the edges come in", () => {
+      const side = road(11, 1, 1, { mtfcc: "S1400", parts: [[x(1), 41.4, x(1), 41.401]] });
+      const edges = [road(10, -900, 0), stub(20, 1, 1.8), side, stub(21, 0, 1), road(12, 1.8, 900)];
+      const a = welded(edges);
+      const b = welded([...edges].reverse());
+      expect(ends(a, 12)[0]).toEqual(ends(a, 10)[1]);
+      expect(ends(a, 11)[0]).toEqual(ends(a, 10)[1]);
+      expect(ends(b, 12)).toEqual(ends(a, 12));
+      expect(ends(b, 10)).toEqual(ends(a, 10));
+      expect(a.stats.quirks["boundary-stub-weld"]).toBe(2);
+    });
+  });
+
   test("a blank-name P row is no primary; blank-name A rows are dropped", () => {
     const a = run(
       build([{ tlid: 10 }], {

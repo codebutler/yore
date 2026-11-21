@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-20T19:55:00Z</updated>
+  <updated>2026-11-20T22:22:08Z</updated>
+  <entry>
+    <title>The nation Connecticut didn&#39;t show</title>
+    <id>2026-11-20-the-nation-connecticut-didnt-show</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-20-the-nation-connecticut-didnt-show.md"/>
+    <published>2026-11-20T22:22:08Z</published>
+    <updated>2026-11-20T22:22:08Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="shapefiles"/>
+    <category term="measurement"/>
+    <category term="memory"/>
+    <category term="cd"/>
+    <summary>The shapefile reader passed every Connecticut test with zero quirks. Before building 2010 and 2020 for the whole country, a survey read all 6,286 county sets and found four kinds of data Connecticut never had. Then the CD came down to 1.1 MB.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, atlas-shp-years (Task 8)" title="Session"/>
+    <content type="text/markdown" src="2026-11-20-the-nation-connecticut-didnt-show.md"/>
+  </entry>
   <entry>
     <title>Getting the equals key into one executable</title>
     <id>2026-11-20-standalone-calc</id>

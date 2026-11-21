@@ -63,6 +63,8 @@ import {
   USER_AGENT,
   censusOracle,
   fetchZip,
+  isDataMember,
+  isZipHead,
   listPrefix,
   parseHtmlListing,
 } from "./uchicago.ts";
@@ -227,25 +229,70 @@ export async function curlTo(url, file) {
 }
 
 /**
+ * A shapefile zip's data members (uchicago.ts `SHP_DATA_MEMBERS`), member
+ * name → sha256, each read with `unzip -p`. Null when the zip lists none.
+ * @param {string} zip
+ * @returns {Promise<Record<string, string> | null>}
+ */
+export async function zipDataMembers(zip) {
+  const listed = await run("unzip", "unzip", ["-Z1", zip]);
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const name of listed.stdout.split("\n").filter(isDataMember)) {
+    const bytes = await memberBytes(zip, name);
+    out[name] = createHash("sha256")
+      .update(bytes ?? new Uint8Array(0))
+      .digest("hex");
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/**
  * The Census oracle (uchicago.ts `censusOracle`) over a manifest's UChicago
  * files: each sample fetched from Census one at a time into a scratch
  * directory that is removed afterwards. Shared by mirror.mjs and
- * build-oracle.mjs.
+ * build-oracle.mjs. In a shapefile year a sample whose whole zip differs is
+ * compared by its data members, the UChicago copy's from `copy`: it puts
+ * the copy at a path (the mirror's own file, or a fresh download into the
+ * scratch file it is given) and answers that path, or null. A copy whose
+ * sha256 is not the manifest's is no copy (the sample then differs).
  * @param {SourceManifest} manifest
  * @param {(line: string) => void} log
+ * @param {(f: ManifestFile, scratchFile: string) => Promise<string | null>} [copy]
  * @returns {Promise<OracleResult>}
  */
-export async function runCensusOracle(manifest, log) {
+export async function runCensusOracle(manifest, log, copy) {
   const scratch = mkdtempSync(join(tmpdir(), "tiger-oracle-"));
+  const shp = isShpYear(manifest.year);
   try {
     return await censusOracle(manifest, {
       census: async (path, attempt) => {
         const tmp = join(scratch, "sample.zip");
         const got = await curlTo(retryUrl(censusUrl(path), attempt), tmp);
         const sha256 = got.size ? sha256File(tmp) : "";
+        const zip = got.status === 200 && isZipHead(got.head);
+        const members = shp && zip ? await zipDataMembers(tmp) : null;
         rmSync(tmp, { force: true });
-        return { ...got, sha256 };
+        return { ...got, sha256, members };
       },
+      ...(copy
+        ? {
+            copyMembers: async (/** @type {ManifestFile} */ f) => {
+              const tmp = join(scratch, "copy.zip");
+              try {
+                const at = await copy(f, tmp);
+                if (at === null || !existsSync(at)) return null;
+                if (sha256File(at) !== f.sha256) {
+                  log(`oracle: ${f.path}: the UChicago copy is not the bytes the manifest lists`);
+                  return null;
+                }
+                return await zipDataMembers(at);
+              } finally {
+                rmSync(tmp, { force: true });
+              }
+            },
+          }
+        : {}),
       today: new Date().toISOString().slice(0, 10),
       log,
     });

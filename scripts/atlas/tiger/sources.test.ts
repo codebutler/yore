@@ -102,6 +102,25 @@ describe("TIGER sources", () => {
     ).toThrow(/malformed/);
   });
 
+  test("a data-member match is kept in the manifest; a malformed one is refused", () => {
+    const sha = (c: string) => c.repeat(64);
+    const entry = { ...file("TIGER2024/EDGES/tl_2024_09130_edges.zip"), source: "uchicago" };
+    const ok = {
+      ...entry,
+      censusChecked: "2026-11-20",
+      censusMatch: "members",
+      censusSha256: sha("c"),
+    };
+    const read = (f: object) => parseManifest(JSON.stringify({ year: 2024, files: [f] }), 2024);
+    expect(read(ok).files[0]).toEqual(ok);
+    // An old manifest (no censusMatch) still reads.
+    expect(read({ ...entry, censusChecked: "2026-11-20" }).files[0]?.censusMatch).toBeUndefined();
+    expect(() => read({ ...ok, censusMatch: "zip" })).toThrow(/malformed/);
+    expect(() => read({ ...ok, censusSha256: "zz" })).toThrow(/malformed/);
+    expect(() => read({ ...ok, censusChecked: undefined })).toThrow(/malformed/);
+    expect(() => read({ ...entry, censusSha256: sha("c") })).toThrow(/malformed/);
+  });
+
   test("counties come from the manifest; files are checked against it", () => {
     const m = mergeManifest(1992, null, [
       file("TIGER1992/09/09007.zip"),

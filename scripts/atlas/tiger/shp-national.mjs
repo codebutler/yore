@@ -20,7 +20,7 @@
 //   --redo    forget the recorded outcomes of the chosen years first
 //
 // Per year: the mirror runs with its defaults from the year's row (Census
-// alone for a year read from Census: 2024, 2025); its exit 1 (a recorded
+// alone for a year read from Census: 2025); its exit 1 (a recorded
 // Census mismatch, or an unmounted volume) or 3 (oracle samples unchecked)
 // stops that year. The survey's exit 1 (a county the reader throws on)
 // stops it too: the build would fail on that county after hours. Each rung

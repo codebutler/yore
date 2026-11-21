@@ -94,7 +94,7 @@
 // mirror's manifest). A shapefile year takes every path from its listing
 // (shp-paths.ts); `--source uchicago` lists and fetches UChicago first, then
 // Census, then the Wayback Machine, as for the RT years (a year whose row
-// is read from Census alone, 2024 and 2025, refuses `--source uchicago`).
+// is read from Census alone, 2025, refuses `--source uchicago`).
 //   --cache <dir>    keep downloaded zips at <dir>/<year>/<ss>/ and reuse them
 //   --keep-work      leave the intermediate files (NDJSON, buckets, spools)
 //   --any-tippecanoe pmtiles only: build with a tippecanoe other than the

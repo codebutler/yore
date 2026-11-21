@@ -45,10 +45,10 @@ describe("shp-years", () => {
       });
   });
 
-  test("2024 and 2025 come from Census alone; every other year from UChicago first", () => {
+  test("2025 comes from Census alone; every other year from UChicago first", () => {
+    // 2024's re-packaged zips are checked by their data members (uchicago.ts).
     expect(shpYear(2025).uchicago).toBe(false);
-    expect(shpYear(2024).uchicago).toBe(false);
-    for (let y = 2007; y <= 2023; y++) expect(shpYear(y).uchicago).toBe(true);
+    for (let y = 2007; y <= 2024; y++) expect(shpYear(y).uchicago).toBe(true);
   });
 
   test("from 2022 the fixture's county is the planning region holding Haddam", () => {

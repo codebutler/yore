@@ -49,9 +49,8 @@ export interface ShpYearSpec {
   stateDirs?: { place: string; cousub: string; county: string };
   /**
    * Whether the year is read from the UChicago mirror first (Census then
-   * samples it). False where UChicago has no copy (2025) or has another
-   * package than Census's (2024): such a year comes from Census alone,
-   * one request at a time.
+   * samples it). False where UChicago has no copy (2025): such a year comes
+   * from Census alone, one request at a time.
    */
   uchicago: boolean;
   /** Whether EDGES carries TNIDF/TNIDT. */
@@ -201,9 +200,9 @@ export const SHP_YEARS: Partial<Record<ShpYear, ShpYearSpec>> = {
   2023: flat(2023, "09130"),
   // Census re-packaged every 2024 zip on June 27, 2025 (new metadata XML;
   // the .dbf, .shp, .shx, .prj and .cpg members are byte-identical), so
-  // UChicago's September 2024 copy fails the Census oracle on every
-  // sample: 2024 comes from Census, the package of record.
-  2024: flat(2024, "09130", false),
+  // UChicago's September 2024 zips differ from Census's: the oracle checks
+  // them by their data members (uchicago.ts `sameDataMembers`).
+  2024: flat(2024, "09130"),
   // The UChicago mirror has no 2025: it comes from Census, sequentially.
   2025: flat(2025, "09130", false),
 };

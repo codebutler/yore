@@ -207,6 +207,15 @@ export interface ManifestFile {
   fetched: string;
   /** When the Census oracle found the same sha256 on the Census archive (ISO date). */
   censusChecked?: string;
+  /**
+   * How the oracle's check agreed, when not by the whole file: "members"
+   * means a shapefile zip whose outer zip differs from Census's but whose
+   * data members (.dbf, .shp, .shx, .prj, .cpg) are byte-identical
+   * (uchicago.ts `sameDataMembers`; Census re-packaged 2024's zips).
+   */
+  censusMatch?: "members";
+  /** With `censusMatch`: the sha256 of the zip Census served. */
+  censusSha256?: string;
 }
 
 /** A file the Census oracle found different from the UChicago copy. */
@@ -295,7 +304,12 @@ export function parseManifest(text: string, year: SourceYear): SourceManifest {
       !/^[0-9a-f]{64}$/.test(f.sha256) ||
       !["census", "uchicago", "wayback"].includes(f.source) ||
       (f.source === "wayback" && !/^\d{14}$/.test(f.capture ?? "")) ||
-      (f.censusChecked !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(f.censusChecked))
+      (f.censusChecked !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(f.censusChecked)) ||
+      (f.censusMatch !== undefined &&
+        (!["members"].includes(f.censusMatch) ||
+          f.censusChecked === undefined ||
+          !/^[0-9a-f]{64}$/.test(f.censusSha256 ?? ""))) ||
+      (f.censusMatch === undefined && f.censusSha256 !== undefined)
     )
       throw new Error(`manifest entry ${JSON.stringify(f)} is malformed`);
   return m;

@@ -27,8 +27,12 @@
 // .dbf, but the manifest's sha256 is of the zip), per state its PLACE and COUSUB archives, and the national COUNTY
 // archive (or, a year with none, each state's own COUNTY archive), every
 // path from the listings (shp-paths.ts). A year whose row says UChicago lacks
-// it (2024, 2025) comes from Census, one request at a time. A shapefile archive
-// present but unlisted is listed once `unzip -l` shows its .dbf.
+// it (2025) comes from Census, one request at a time. A shapefile archive
+// present but unlisted is listed once `unzip -l` shows its .dbf. The Census
+// oracle compares a shapefile zip whose whole sha256 differs by its data
+// members (.dbf, .shp, .shx, .prj, .cpg; uchicago.ts `sameDataMembers`):
+// Census re-packaged every 2024 zip with new metadata, and a sample that
+// agrees only that way carries `censusMatch: "members"` in the manifest.
 //
 //   bun scripts/atlas/tiger/mirror.mjs --year 1992|1999|2000|2002|2003|2005|2006|2007…2025 \
 //     [--states all|09,44] [--from uchicago|census] [--oracle] \
@@ -134,7 +138,7 @@ async function main() {
     return argv[i + 1] && i !== -1 ? argv[i + 1] : d;
   };
   const year = Number(arg("--year", ""));
-  // A shapefile year read from Census alone (its row says so: 2024, 2025)
+  // A shapefile year read from Census alone (its row says so: 2025)
   // comes from Census by default, and refuses --from uchicago.
   const ucHas = !isShpYear(year) || shpYear(year).uchicago;
   const from = arg("--from", ucHas ? "uchicago" : "census");
@@ -355,7 +359,9 @@ async function main() {
     // The Census oracle: a sample of the UChicago files, fetched from Census
     // one at a time into a scratch directory (never the mirror). Its verdict
     // is kept in the manifest (`oracle`).
-    const result = await runCensusOracle(manifest, log);
+    // A shapefile zip Census re-packaged is compared by its data members,
+    // the mirror's own copy's (archive.mjs `runCensusOracle`).
+    const result = await runCensusOracle(manifest, log, (f) => Promise.resolve(at(f.path)));
     manifest = result.manifest;
     save();
     log(

@@ -33,13 +33,20 @@
 #      version/digest at runtime (no commit-back, #297).
 # Publishing is OFF by default: a dispatch builds and reports sizes only.
 #
-# The CD gate: a disc over 650 MiB (681,574,400 bytes) fails the build step,
-# leaving its <iso>.json (reported) and no ISO. A shapefile year builds at
-# its row's Douglas-Peucker tolerance (`dpMeters`: 2010 at 8 m, the rest at
-# 4 m); choosing that rung (4 m, then 8 m, then stop and report) is the local
-# driver's job (scripts/atlas/tiger/shp-national.mjs), as is the survey that
+# The CD gate: a disc over 650 MiB (681,574,400 bytes) fails its build,
+# leaving its <iso>.json (reported) and no ISO. A shapefile year climbs the
+# Douglas-Peucker ladder (scripts/atlas/tiger/dp-ladder.ts) in the build
+# step, as the local driver (shp-national.mjs) does: it builds at its row's
+# `dpMeters` (2010–2013 at 8 m, the rest at 4 m), and a disc the CD gate
+# refuses is built again at the next rung (8 m); a disc still over fails the
+# step (scripts/atlas/tiger/vintage-ladder.ts). The step summary lists every
+# rung with its size, and the digest the disc's tolerance. A second rung
+# downloads the year again (about 80 min more, inside the job's limit): the
+# build's --cache would hold ~25 GB of zips through every first rung, on a
+# VM whose host disk the container cannot see. The survey that
 # reads every county of a year from a source mirror before its first
-# national build (survey-shp.ts) — this job has no mirror.
+# national build (survey-shp.ts) stays the local driver's: this job has no
+# mirror.
 #
 # Heavy: "--states all" downloads ~3,200 county archives per record year and
 # ~13,000 layer files (about 24–25 GB) per shapefile year, so this is a
@@ -213,6 +220,10 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "publishing atlas-${YEAR} v$VERSION"
 
+      # A record year builds once; a shapefile year climbs the DP ladder from
+      # its row's tolerance (vintage-ladder.ts). Its rungs go to
+      # $RUNNER_TEMP/ladder.md for the summary, the shipped tolerance to
+      # steps.build.outputs.dp.
       - name: Build edition disc (states=all is heavy — ~3,200 counties)
         id: build
         env:
@@ -225,7 +236,8 @@ jobs:
         run: |
           start=$(date +%s)
           status=0
-          bun scripts/atlas/build-tiger-edition.mjs --year "$YEAR" --states "$STATES" --source "$SOURCE" --format "$FORMAT" || status=$?
+          bun scripts/atlas/tiger/vintage-ladder.ts --year "$YEAR" --states "$STATES" --source "$SOURCE" --format "$FORMAT" \
+            --report "$RUNNER_TEMP/ladder.md" || status=$?
           echo "$(( $(date +%s) - start ))" > "$RUNNER_TEMP/build-seconds"
           exit "$status"
 
@@ -242,13 +254,20 @@ jobs:
           PUBLISH: ${{ inputs.publish }}
           YEAR: ${{ matrix.year }}
           OUTCOME: ${{ steps.build.outcome }}
+          DP: ${{ steps.build.outputs.dp }}
         run: |
           record="data/atlas/_dist/atlas-${YEAR}.iso.json"
+          echo "### Atlas USA ${YEAR} disc (${OUTCOME}; states ${STATES}, source ${SOURCE}, format ${FORMAT}, publish=${PUBLISH})" >> "$GITHUB_STEP_SUMMARY"
+          # Every rung tried, before the record: a refused 4 m rung's size
+          # stays in the summary even when the 8 m build failed outright.
+          if [ -s "$RUNNER_TEMP/ladder.md" ]; then
+            { echo "Douglas-Peucker ladder${DP:+ (ships at ${DP} m)}:"; cat "$RUNNER_TEMP/ladder.md"; echo; } \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           if [ ! -f "$record" ]; then
-            echo "no disc record ($OUTCOME)"
+            echo "no disc record ($OUTCOME)" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          echo "### Atlas USA ${YEAR} disc (${OUTCOME}; states ${STATES}, source ${SOURCE}, format ${FORMAT}, publish=${PUBLISH})" >> "$GITHUB_STEP_SUMMARY"
           bun scripts/atlas/tiger/digest.ts "$record" "$(cat "$RUNNER_TEMP/build-seconds")" \
             | tee -a "$GITHUB_STEP_SUMMARY"
 

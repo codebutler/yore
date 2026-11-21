@@ -128,23 +128,29 @@ const ALASKA_2008_ADDS: CountyChange[] = [
   { county: "02275", change: "add", why: "Wrangell City and Borough, AK, was created in 2008" },
 ];
 
-/** Alaska's census areas as of the 2010 releases: three split in 2007 and 2008. */
+/** The census area split in 2007, gone from the 2008 release's current geography. */
+const SKAGWAY_HOONAH_ANGOON_SPLIT: CountyChange = {
+  county: "02232",
+  change: "remove",
+  why: "Skagway-Hoonah-Angoon Census Area, AK, was split in 2007 into Skagway Municipality and Hoonah-Angoon",
+};
+/** The census areas split in 2008, gone from the 2009 release's current geography. */
+const PRINCE_OF_WALES_SPLIT: CountyChange = {
+  county: "02201",
+  change: "remove",
+  why: "Prince of Wales-Outer Ketchikan Census Area, AK, was split in 2008 into Prince of Wales-Hyder and Ketchikan Gateway",
+};
+const WRANGELL_PETERSBURG_SPLIT: CountyChange = {
+  county: "02280",
+  change: "remove",
+  why: "Wrangell-Petersburg Census Area, AK, was split in 2008 into Wrangell City and Borough and Petersburg Census Area",
+};
+
+/** Alaska's census areas as of the 2009 and 2010 releases: three split in 2007 and 2008. */
 const ALASKA_2010: CountyChange[] = [
-  {
-    county: "02201",
-    change: "remove",
-    why: "Prince of Wales-Outer Ketchikan Census Area, AK, was split in 2008 into Prince of Wales-Hyder and Ketchikan Gateway",
-  },
-  {
-    county: "02232",
-    change: "remove",
-    why: "Skagway-Hoonah-Angoon Census Area, AK, was split in 2007 into Skagway Municipality and Hoonah-Angoon",
-  },
-  {
-    county: "02280",
-    change: "remove",
-    why: "Wrangell-Petersburg Census Area, AK, was split in 2008 into Wrangell City and Borough and Petersburg Census Area",
-  },
+  PRINCE_OF_WALES_SPLIT,
+  SKAGWAY_HOONAH_ANGOON_SPLIT,
+  WRANGELL_PETERSBURG_SPLIT,
   ...ALASKA_2007_ADDS,
   ...ALASKA_2008_ADDS,
 ];
@@ -232,12 +238,16 @@ export const COUNTY_CHANGES: Partial<Record<SourceYear, readonly CountyChange[]>
   2003: [],
   2005: [],
   2006: [],
-  // 2007–2009 still file Clifton Forge city (the RT years from 2002 do not),
-  // and 2008 and 2009 file Alaska's new census areas beside the ones they
-  // split from, which they still file too: every listing has both.
-  2007: [CLIFTON_FORGE],
-  2008: [CLIFTON_FORGE, ...ALASKA_2007_ADDS],
-  2009: [CLIFTON_FORGE, ...ALASKA_2007_ADDS, ...ALASKA_2008_ADDS],
+  // A shapefile year's county is one with an EDGES file. 2007–2009 keep a
+  // directory for Clifton Forge city (51560), and 2008 and 2009 for each
+  // Alaska census area split since, but those directories hold only the
+  // Census 2000 layers (`bg00`, `cousub00`, `tabblock00`, `tract00`,
+  // `vtd00`): no EDGES, FACES, FEATNAMES or ADDR. Their current geography is
+  // the baseline's (2007, which has no Clifton Forge since 2001) and the new
+  // areas' (2008, 2009). Read from every state's UChicago listing.
+  2007: [],
+  2008: [SKAGWAY_HOONAH_ANGOON_SPLIT, ...ALASKA_2007_ADDS],
+  2009: ALASKA_2010,
   2010: ALASKA_2010,
   2011: ALASKA_2010,
   2012: ALASKA_2010,

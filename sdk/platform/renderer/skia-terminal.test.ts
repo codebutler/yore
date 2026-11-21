@@ -290,6 +290,25 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
     );
     expect(pixel(312, 24)).not.toEqual(track);
     expect(pixel(312, 136)).toEqual(track);
+
+    // A tab grip owns its drag through release over the terminal cells.
+    const phases: string[] = [];
+    const grip = new Box().absolute().left(0).top(0).w(32).h(16);
+    grip.onPointer((event) => {
+      if (event.phase === "down") grip.capturePointer(event.pointerId);
+      phases.push(event.phase);
+    });
+    root.child(grip);
+    root.flush();
+    renderer.draw(tree);
+    renderer.pointer(tree, { type: "down", x: 8, y: 8, button: 0, buttons: 1 });
+    renderer.pointer(tree, { type: "move", x: 240, y: 80, buttons: 1 });
+    renderer.pointer(tree, { type: "up", x: 240, y: 80, button: 0, buttons: 0 });
+    expect(phases.filter((phase) => ["down", "move", "up"].includes(phase))).toEqual([
+      "down",
+      "move",
+      "up",
+    ]);
   } finally {
     mounted.dispose();
     text.dispose();

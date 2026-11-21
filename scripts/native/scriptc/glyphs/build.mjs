@@ -157,7 +157,7 @@ const graph = inspectImportGraph({
   root,
   entries: [
     `scripts/native/scriptc/glyphs/${entryName}`,
-    "scripts/native/scriptc/glyphs/bidi-worker.ts",
+    "scripts/native/scriptc/standalone/bidi-worker.ts",
   ],
   trusted: (file) =>
     file.startsWith("vendor/") || file.includes("node_modules/") || file.startsWith("../"),
@@ -166,7 +166,7 @@ const runtimeGraph = inspectImportGraph({
   root,
   entries: [
     `scripts/native/scriptc/glyphs/${entryName}`,
-    "scripts/native/scriptc/glyphs/bidi-worker.ts",
+    "scripts/native/scriptc/standalone/bidi-worker.ts",
   ],
   traverseTypeOnly: false,
   trusted: (file) =>

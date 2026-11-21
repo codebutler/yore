@@ -2,7 +2,7 @@
   "extends": "../../../../tsconfig.json",
   "include": [],
   "exclude": [],
-  "files": ["glyphs.ts"],
+  "files": ["launch.ts", "wren.ts", "wren-worker.ts"],
   "compilerOptions": {
     "types": ["node"],
     "typeRoots": ["../../../../node_modules/@types"]

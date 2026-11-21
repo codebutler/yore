@@ -45,11 +45,11 @@ function eventValue(values: Float64Array, index: number): number {
 }
 
 export interface StandaloneWindow {
-  root: Window;
+  readonly root: Window | null;
   closed(): boolean;
   requestClose(): Promise<boolean>;
   activate(active: boolean): void;
-  resize(width: number, height: number): void;
+  resize?(width: number, height: number): void;
   restoreInputLead(): void;
   dispose(): Promise<void> | void;
 }
@@ -58,6 +58,7 @@ export interface StandaloneApp {
   width: number;
   height: number;
   inset: number;
+  fitInitialWindow?: boolean;
   openLink(url: string): void;
   mount(environment: UiEnvironment): Promise<StandaloneWindow>;
 }
@@ -72,7 +73,16 @@ export async function runStandaloneWindow(
   const text = new SkiaText(native.kit, fonts);
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
-  const renderer = new SkiaWidgetRenderer(layout, "broker");
+  let dirty = true;
+  // An app worker can commit a widget update between native input events.
+  class WindowRenderer extends SkiaWidgetRenderer {
+    override apply(...args: Parameters<SkiaWidgetRenderer["apply"]>) {
+      const changed = super.apply(...args);
+      if (changed) dirty = true;
+      return changed;
+    }
+  }
+  const renderer = new WindowRenderer(layout, "broker");
   const palette = themePalette("light", "blue");
   const peer = native.createWindow(app.width, app.height);
   let status = peer.poll();
@@ -82,7 +92,6 @@ export async function runStandaloneWindow(
     if (!surface) throw new Error("Could not allocate the native backing surface");
     return surface;
   }
-  let dirty = true;
   const assets = {
     async read(path: string, signal?: AbortSignal) {
       signal?.throwIfAborted();
@@ -127,14 +136,30 @@ export async function runStandaloneWindow(
     },
   };
   const trees: SkiaTree[] = [];
+  function hitTree(x: number, y: number) {
+    for (let i = trees.length - 1; i >= 0; i--) {
+      const tree = trees[i];
+      if (tree && renderer.pointerHit(tree, x, y)) return tree;
+    }
+    return undefined;
+  }
   let pointerOwner: SkiaTree | undefined;
   let window: StandaloneWindow | undefined;
+  const geometryListeners = new Set<() => void>();
   const environment = new UiEnvironment(
     {
       scheduler,
       keyboard,
       textInput: true,
-      geometry: { read: () => status.geometry.geometry, subscribe: () => () => {} },
+      geometry: {
+        read: () => status.geometry.geometry,
+        subscribe(listener) {
+          geometryListeners.add(listener);
+          return () => {
+            geometryListeners.delete(listener);
+          };
+        },
+      },
       assets,
       fonts: {
         ready(roles) {
@@ -171,17 +196,59 @@ export async function runStandaloneWindow(
       return mount;
     },
   );
+  // Desktop lifecycle calls can await frames during both launch and shutdown.
+  let previousTime = performance.now();
+  const timer = setInterval(() => {
+    const now = performance.now();
+    scheduler.advance(Math.min(250, Math.max(0, now - previousTime)));
+    previousTime = now;
+  }, 8);
   try {
     window = await app.mount(environment);
-    const root = window.root;
-    root.flush();
-    const tree = renderer.tree(windowSystem(root).frameId());
-    let previousTime = performance.now();
+
+    let fitInitial = app.fitInitialWindow;
+    let fitted: Window | undefined;
+    let closeState: "idle" | "pending" | "closed" = "idle";
+    let closeFailure: { cause: unknown } | undefined;
+    function requestClose(owner: StandaloneWindow) {
+      if (closeState !== "idle") return;
+      closeState = "pending";
+      void owner.requestClose().then(
+        (closed) => {
+          closeState = closed ? "closed" : "idle";
+        },
+        (cause: unknown) => {
+          closeFailure = { cause };
+        },
+      );
+    }
+    function closed() {
+      return closeState === "closed";
+    }
     for (;;) {
+      if (closeFailure) throw closeFailure.cause;
+      if (closed() || window.closed()) break;
+      const root = window.root;
+      if (fitInitial && root) {
+        // Adopt the lead window's declared geometry once. Later windows keep
+        // their desktop positions, and the OS owns user-initiated resizes.
+        root.flush();
+        const rect = root.rect();
+        if (rect.width > 0 && rect.height > 0) {
+          fitted = root;
+          root.move(0, 0);
+          peer.resize(Math.ceil(rect.width), Math.ceil(rect.height));
+          fitInitial = false;
+        }
+      }
       const next = peer.poll();
       if (next.revision !== status.revision) {
         status = next;
-        window.resize(status.geometry.geometry.width, status.geometry.geometry.height);
+        const { width, height } = status.geometry.geometry;
+        if (fitted && windowSystem(fitted).frameMounted() && width > 0 && height > 0) {
+          fitted.setGeometry({ left: 0, top: 0, width, height });
+        }
+        window.resize?.(width, height);
         const replacement = newSurface();
         const previous = surface;
         surface = replacement;
@@ -190,23 +257,21 @@ export async function runStandaloneWindow(
           status.geometry.geometry.height,
         );
         previous.dispose();
+        for (const listener of geometryListeners) listener();
         dirty = true;
       }
-      const now = performance.now();
-      scheduler.advance(Math.min(250, Math.max(0, now - previousTime)));
-      previousTime = now;
-      let closing = false;
+
       for (const e of peer.events()) {
         const v = e.values;
         const kind = v[0];
         dirty = true;
         if (kind === 1) {
-          if (await window.requestClose()) {
-            closing = true;
-            break;
-          }
+          requestClose(window);
           continue;
         }
+        const root = window.root;
+        const tree = root && renderer.tree(windowSystem(root).frameId());
+        if (!tree) continue;
         if (kind === 2 || kind === 3 || kind === 4) {
           const button = v[4] === 3 ? 2 : v[4] === 2 ? 1 : 0;
           let capture: "confirmed" | "refused" | undefined;
@@ -220,10 +285,7 @@ export async function runStandaloneWindow(
           }
           const x = eventValue(v, 2);
           const y = eventValue(v, 3);
-          const destination =
-            pointerOwner ??
-            trees.findLast((candidate) => renderer.pointerHit(candidate, x, y)) ??
-            tree;
+          const destination = pointerOwner ?? hitTree(x, y) ?? tree;
           if (kind === 3) pointerOwner = destination;
           renderer.pointer(destination, {
             type: kind === 2 ? "move" : kind === 3 ? "down" : "up",
@@ -243,8 +305,7 @@ export async function runStandaloneWindow(
         } else if (kind === 5) {
           const x = eventValue(v, 2);
           const y = eventValue(v, 3);
-          const destination =
-            trees.findLast((candidate) => renderer.pointerHit(candidate, x, y)) ?? tree;
+          const destination = hitTree(x, y) ?? tree;
           renderer.wheel(destination, {
             x,
             y,
@@ -315,9 +376,9 @@ export async function runStandaloneWindow(
           window.activate(kind === 11);
         }
       }
-      if (closing || window.closed()) break;
-      root.flush();
-      tree.flush();
+      if (window.closed()) break;
+      window.root?.flush();
+      for (const tree of trees) tree.flush();
       if (dirty) {
         dirty = false;
         try {
@@ -348,10 +409,14 @@ export async function runStandaloneWindow(
     try {
       await window?.dispose();
     } finally {
-      environment.dispose();
       try {
-        await environment.retirement.settled();
+        try {
+          environment.dispose();
+        } finally {
+          await environment.retirement.settled();
+        }
       } finally {
+        clearInterval(timer);
         surface.dispose();
         peer.dispose();
         scheduler.dispose();

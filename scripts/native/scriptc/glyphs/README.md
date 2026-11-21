@@ -1,16 +1,21 @@
 # Native Glyphs on Apple Silicon
 
-## Reproduce the standalone build
+## Reproduce the packaged app build
 
-The pinned compiler currently stops during lowering on the unmodified Glyphs and SDK sources. This command exercises the complete application. A working comparison build used additional widget changes.
+The standalone launcher uses the YoreOS installed-app registry. The build selects an app by ID and embeds its files. Glyphs contributes its existing TypeScript manifest and Calc contributes the shipped `apps/calc/calc.wap`. At runtime both go through the ordinary `/Apps` provider and `openApp(id)`. The pinned ScriptC build still stops during compilation.
 
-Follow the [standalone Calc instructions](../calc/README.md) to prepare ScriptC, its Darwin runtime pack and the static Skia and Yoga profiles. From the Yore checkout, use the same shell and build directory.
+Prepare the static renderer and Yoga profiles using the [Calc build instructions](../calc/README.md). Run either command from the Yore checkout. For Wrench apps, first build the [Wasmtime static library](../probes/wasmtime/README.md) and set `YORE_NATIVE_ROOT` to the directory containing `yore-native-target/release/libyore_native.a`.
 
 ```sh
-bun scripts/native/scriptc/glyphs/build-standalone.ts "$work/skia/renderer.ffi.json" "$work/glyphs-app" "$work/yoga/ffi.json"
+bun scripts/native/scriptc/standalone/build-app.ts glyphs "$work/skia/renderer.ffi.json" "$work/glyphs-app" "$work/yoga/ffi.json"
+bun scripts/native/scriptc/standalone/build-app.ts calc "$work/skia/renderer.ffi.json" "$work/calc-wap" "$work/yoga/ffi.json"
 ```
 
-After a successful build, run `"$work/glyphs-app/glyphs"`. The executable contains the Glyphs application, icon sets, attribution, fonts and the text editor’s worker. Its runtime libraries come with macOS. It stores widget preferences in `~/Library/Application Support/Yore/Glyphs/`. Choose **Icons v2**, enter `arrow` in the search field and select a tile to see its name in the status bar.
+The build writes the executable to the output directory under the app ID when compilation succeeds. The existing `glyphs/build-standalone.ts` command invokes the same builder. The earlier standalone Calc command still builds the TypeScript reference application.
+
+The desktop runtime owns discovery, windows, filesystem access, and shutdown. Native manifest factories currently run in the desktop realm. A Wrench app runs its VM in a worker and sends service requests and widget updates across the existing worker protocol. The package's module imports are local to the host. The launch request carries an app ID, which allows the supervisor to choose a process-backed implementation later.
+
+Run `bun test scripts/native/scriptc/standalone/session.test.ts` for the host integration check. It loads each generated package into a fresh desktop and exercises window ownership, Calc arithmetic, and quit. The graphical Bun reference also supports searching Icons v2 for `arrow` in Glyphs.
 
 ## Native reference and compiler probes
 

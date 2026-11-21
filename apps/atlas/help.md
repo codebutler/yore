@@ -138,7 +138,7 @@ the Census feature class of each street:
 interstate or US route, A3 for a state route and A4 otherwise. Trails,
 walkways, gated barriers and railroads are never routed.
 
-On the **2010 and 2020 editions** (TIGER/Line Shapefiles) they come from
+On the **2007 to 2025 editions** (TIGER/Line Shapefiles) they come from
 each street's MTFCC, the class code the shapefiles use:
 
 | MTFCC | Speed (est.) |
@@ -149,9 +149,9 @@ each street's MTFCC, the class code the shapefiles use:
 | S1630 ramp | 30 mph |
 | S1640 service drive | 15 mph |
 
-Walkways, stairways, alleys, private and parking-lot roads, trails and the
-Census Bureau's internal roads (S1500, S1710–S1750, S1780, S1820, S1830)
-are drawn but never routed. These editions have no ferry crossings.
+Walkways, stairways, alleys, private and parking-lot roads, trails, winter
+trails and the Census Bureau's internal roads (S1500, S1710–S1750, S1780,
+S1810, S1820, S1830) are drawn but never routed. These editions have no ferry crossings.
 
 A ferry crossing is a step of its own ("Take the Glastonbury-Rocky Hill
 Ferry toward Marlborough"). **Avoid ferries** skips the crossings the Census
@@ -412,7 +412,8 @@ Beyond the built-in map you can install edition discs from the card in
 
 - **Detailed** (Natural Earth): every US state and territory, far more
   lakes, finer road shapes and many more towns.
-- **1992, 1999, 2000, 2002, 2003, 2005, 2006, 2010 and 2020 Editions**
+- **1992, 1999, 2000, 2002, 2003, 2005 and 2006 Editions, and every year
+  from 2007 to 2025**
   (TIGER/Line): a throwback to the annual road-atlas CD-ROMs, built from
   that year's US Census road data. The 2005 and 2006 Editions are the
   Census Bureau's Second Editions of those years. From 2007 the Census Bureau published TIGER/Line as shapefiles; these editions class roads by MTFCC and carry no ferry routes.
@@ -436,6 +437,8 @@ used the older NAD27 datum, so the 1992 disc is shifted to NAD83 with the
 NOAA NADCON grids (about 40 m in Connecticut) and lines up with the later
 editions, which were filed in NAD83. Hawaii's 1992 datum is not recorded, so Hawaii on the 1992 disc is left
 as filed and may sit a little off.
+
+The 2022 to 2025 Editions file Connecticut by region. In Connecticut, Find lists the nine planning regions, which took the place of its eight counties in 2022.
 
 The 1999 Edition has no roads in western Nebraska. Western Nebraska (25 counties) is missing from every surviving copy of this release. Atlas leaves it out
 rather than fill it in from another year.

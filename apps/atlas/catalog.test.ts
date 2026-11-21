@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { getPackage, listPackages } from "../../sdk/system/packages/internal/registry.ts";
 import {
   BASE_MAPS,
+  CT_PLANNING_REGIONS,
   EDITIONS,
   editionById,
   MISSING_EDITIONS,
@@ -163,13 +164,15 @@ describe("the edition catalog", () => {
       });
   });
 
-  test("the shapefile rows: 2010 and 2020, in year order", () => {
+  test("26 TIGER editions, ascending: every shapefile year 2007–2025", () => {
     expect(editionById("atlas-2010")?.kind).toBe("tiger-shp");
     const years = EDITIONS.map((e) => e.year);
+    expect(years).toHaveLength(26);
     expect(years).toEqual([...years].sort((a, b) => a - b));
-    expect(years).toContain(2010);
-    expect(years).toContain(2020);
-    for (const year of [2010, 2020]) {
+    expect(new Set(years).size).toBe(26);
+    const shp = Array.from({ length: 19 }, (_, i) => 2007 + i);
+    expect(EDITIONS.filter((e) => e.kind === "tiger-shp").map((e) => e.year)).toEqual(shp);
+    for (const year of shp) {
       expect(editionById(`atlas-${String(year)}`)).toEqual({
         id: `atlas-${String(year)}`,
         year,
@@ -183,7 +186,7 @@ describe("the edition catalog", () => {
         addresses: true,
         detail: "streets",
         coverage: "Every county",
-        note: null,
+        note: year >= 2022 ? CT_PLANNING_REGIONS : null,
       });
       expect(getPackage(`atlas-${String(year)}`)).toEqual({
         pkgId: `atlas-${String(year)}`,
@@ -222,25 +225,23 @@ describe("the edition catalog", () => {
     ]);
   });
 
-  test("the derived lists name the nine editions", () => {
-    const nine = [
-      "atlas-1992",
-      "atlas-1999",
-      "atlas-2000",
-      "atlas-2002",
-      "atlas-2003",
-      "atlas-2005",
-      "atlas-2006",
-      "atlas-2010",
-      "atlas-2020",
+  test("the derived lists name the 26 editions", () => {
+    const years = [
+      1992,
+      1999,
+      2000,
+      2002,
+      2003,
+      2005,
+      2006,
+      ...Array.from({ length: 19 }, (_, i) => 2007 + i),
     ];
-    expect(TIGER_EDITIONS).toEqual(nine);
-    expect(ROAD_EDITIONS).toEqual(["base", "atlas-data", ...nine]);
-    expect(ROAD_ROWS.map((s) => s.id)).toEqual(["base", "atlas-data", ...[...nine].reverse()]);
+    const all = years.map((y) => `atlas-${String(y)}`);
+    expect(TIGER_EDITIONS).toEqual(all);
+    expect(ROAD_EDITIONS).toEqual(["base", "atlas-data", ...all]);
+    expect(ROAD_ROWS.map((s) => s.id)).toEqual(["base", "atlas-data", ...[...all].reverse()]);
     expect(ROAD_ROWS.slice(2).map((s) => [s.label, s.sub])).toEqual(
-      [1992, 1999, 2000, 2002, 2003, 2005, 2006, 2010, 2020]
-        .reverse()
-        .map((y) => [`${String(y)} Edition`, "TIGER/Line"]),
+      [...years].reverse().map((y) => [`${String(y)} Edition`, "TIGER/Line"]),
     );
     expect(tigerEditionYear("atlas-2000")).toBe(2000);
   });

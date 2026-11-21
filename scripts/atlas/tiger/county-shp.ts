@@ -52,6 +52,20 @@
 //   +149%. Named, it is 211 pieces, the largest 96%.
 //   A gap at a county line stays, as does a road Census filed as a non-road
 //   edge (P0001, ROADFLG N: US 44's TLID 610239954 in 2010).
+// - Two road-edge ends joined by a two-point boundary edge (a P code,
+//   ROADFLG N) under 2 m, and by no road edge, are one node
+//   (`weldBoundaryStubs`), quirks["boundary-stub-weld"] per end moved. CT
+//   2008 splits road lines and junctions at 1-2 m boundary stubs: I-95's
+//   TLIDs 3251894 and 3251066 meet only through P0001 TLID 605378001
+//   (1.7 m). CT has 846 such stubs in 2008, 59 in 2009, 24 in 2010 and 6 in
+//   2020; from 2 to 10 m every year has 160 to 350, so longer ones are left
+//   (they cannot be told from real gaps). Unwelded, half of CT 2008's A1-A3
+//   and ramp dead ends sat on one: its long-distance graph fell into 428
+//   pieces, the largest 78% of its length, and legs over the byte budget
+//   detoured up to +101%. The stub is evidence only: it is not read as a
+//   road. An end with a county-line road edge is not moved (the other
+//   county's copy would not move with it), nor are ends a road edge would
+//   close into a point.
 //
 // Memory: one county's files at a time; rows are reduced to compact per-TLID
 // lists as they are read, never kept as row objects.
@@ -108,9 +122,10 @@ export interface ShpNames {
   counties: Record<string, string>;
 }
 
-const EDGES_FIELDS = ["TLID", "TFIDL", "TFIDR", "MTFCC", "ROADFLG"] as const;
-const TNID_FIELDS = ["TNIDF", "TNIDT"] as const;
-const FEATNAMES_FIELDS = [
+/** The fields county-shp.ts reads from each layer (a year missing one cannot be a year row). */
+export const EDGES_FIELDS = ["TLID", "TFIDL", "TFIDR", "MTFCC", "ROADFLG"] as const;
+export const TNID_FIELDS = ["TNIDF", "TNIDT"] as const;
+export const FEATNAMES_FIELDS = [
   "TLID",
   "NAME",
   "PREDIRABRV",
@@ -122,7 +137,7 @@ const FEATNAMES_FIELDS = [
   "MTFCC",
   "PAFLAG",
 ] as const;
-const ADDR_FIELDS = ["TLID", "FROMHN", "TOHN", "SIDE", "ZIP", "FROMTYP", "TOTYP"] as const;
+export const ADDR_FIELDS = ["TLID", "FROMHN", "TOHN", "SIDE", "ZIP", "FROMTYP", "TOTYP"] as const;
 
 const DIGITS = /^\d+$/;
 const ROUTE_WORD = /\b(?:Hwy|Highway|Rte|Route)\b/i;
@@ -426,6 +441,8 @@ export function assembleShpCounty(
   };
 
   const chains: TigerChain[] = [];
+  // Two-point boundary edges (weldBoundaryStubs), as lon, lat, lon, lat.
+  const stubs: Float64Array[] = [];
   const geo = new Map<number, SideGeo>();
   const tnidAt = new Map<number, string>(); // TNID → "x,y"
   const atTnid = new Map<string, number>(); // "x,y" → TNID
@@ -439,7 +456,14 @@ export function assembleShpCounty(
       continue;
     }
     const roadflg = edges.str(row, i, "ROADFLG");
-    if (roadflg !== "Y") continue;
+    if (roadflg !== "Y") {
+      if (mtfcc.startsWith("P")) {
+        const part = sf.shapes[i]?.parts;
+        const line = part?.length === 1 ? part[0] : undefined;
+        if (line?.length === 4) stubs.push(line);
+      }
+      continue;
+    }
 
     const featRows = feats.get(tlid) ?? [];
     const p = featRows.find((x) => x.primary);
@@ -564,6 +588,9 @@ export function assembleShpCounty(
       cousubR: right.cousub,
     });
   }
+  weldBoundaryStubs(chains, stubs, geo, (n) => {
+    quirk("boundary-stub-weld", n);
+  });
   fillRouteGaps(chains, routeCtx, (n) => {
     quirk("unnamed-route-gap", n);
   });
@@ -576,6 +603,102 @@ export function assembleShpCounty(
   const localities = placeLocalities(chains, geo, names.places, cousubs, state, county, stats);
   const landmarks: RT7[] = [];
   return { chains, landmarks, localities, counties: { [county]: countyName }, stats };
+}
+
+/** A boundary stub shorter than this joins two road ends into one node (weldBoundaryStubs). */
+export const BOUNDARY_STUB_METERS = 2;
+
+/**
+ * Makes one node of each set of road-edge ends that two-point boundary edges
+ * (`stubs`, lon, lat, lon, lat in degrees) under BOUNDARY_STUB_METERS join,
+ * where no road edge joins the two ends itself. Every end in a set moves to
+ * its smallest coordinate (x, then y), so the result does not depend on the
+ * order of edges or stubs. A set is left as it is when a road edge with
+ * sides in two counties ends in it (the other county's copy of that edge
+ * would not move) or when a road edge has both ends in it. `count` hears how
+ * many ends moved.
+ */
+function weldBoundaryStubs(
+  chains: TigerChain[],
+  stubs: readonly Float64Array[],
+  geo: ReadonlyMap<number, SideGeo>,
+  count: (n: number) => void,
+): void {
+  const key = (p: readonly [number, number]): string => `${String(p[0])},${String(p[1])}`;
+  const first = (c: TigerChain) => must(c.pts[0], "pts[0]");
+  const last = (c: TigerChain) => must(c.pts[c.pts.length - 1], "last");
+  const at = new Map<string, TigerChain[]>();
+  for (const c of chains)
+    for (const k of new Set([key(first(c)), key(last(c))])) {
+      const list = at.get(k);
+      if (list) list.push(c);
+      else at.set(k, [c]);
+    }
+  const parent = new Map<string, string>();
+  const find = (k: string): string => {
+    let r = k;
+    for (let up = parent.get(r); up !== undefined && up !== r; up = parent.get(r)) r = up;
+    return r;
+  };
+  const point = (k: string): [number, number] => {
+    const [x, y] = k.split(",").map(Number);
+    return [must(x, "x"), must(y, "y")];
+  };
+  const before = (a: string, b: string): boolean => {
+    const [ax, ay] = point(a);
+    const [bx, by] = point(b);
+    return ax < bx || (ax === bx && ay < by);
+  };
+  for (const s of stubs) {
+    const micro = (k: number): number => Math.round(must(s[k], "stub") * 1e6);
+    const a: [number, number] = [micro(0), micro(1)];
+    const b: [number, number] = [micro(2), micro(3)];
+    const lat = ((a[1] + b[1]) / 2e6) * (Math.PI / 180);
+    const meters = Math.hypot((b[0] - a[0]) * Math.cos(lat), b[1] - a[1]) * 0.111195;
+    if (meters >= BOUNDARY_STUB_METERS) continue;
+    const ka = key(a);
+    const kb = key(b);
+    const la = at.get(ka);
+    const lb = at.get(kb);
+    if (ka === kb || !la || !lb || la.some((c) => lb.includes(c))) continue;
+    for (const k of [ka, kb]) if (!parent.has(k)) parent.set(k, k);
+    const ra = find(ka);
+    const rb = find(kb);
+    if (ra === rb) continue;
+    if (before(ra, rb)) parent.set(rb, ra);
+    else parent.set(ra, rb);
+  }
+  const sets = new Map<string, string[]>();
+  for (const k of parent.keys()) {
+    const r = find(k);
+    const list = sets.get(r);
+    if (list) list.push(k);
+    else sets.set(r, [k]);
+  }
+  let moved = 0;
+  for (const [rep, members] of sets) {
+    const inSet = new Set(members);
+    const blocked = members.some((k) =>
+      must(at.get(k), "at").some((c) => {
+        const g = geo.get(c.tlid);
+        return (
+          (inSet.has(key(first(c))) && inSet.has(key(last(c)))) ||
+          (g !== undefined && g.countyL !== g.countyR)
+        );
+      }),
+    );
+    if (blocked) continue;
+    const to = point(rep);
+    for (const k of members) {
+      if (k === rep) continue;
+      for (const c of must(at.get(k), "at")) {
+        if (key(first(c)) === k) c.pts[0] = [to[0], to[1]];
+        if (key(last(c)) === k) c.pts[c.pts.length - 1] = [to[0], to[1]];
+      }
+      moved++;
+    }
+  }
+  if (moved > 0) count(moved);
 }
 
 /**

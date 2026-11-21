@@ -48,6 +48,13 @@ export interface ShpStatePaths {
   place: string;
   /** The state's COUSUB file, or null when each county has its own (`ShpCountyPaths.cousub`). */
   cousub: string | null;
+  /**
+   * The state's own COUNTY file (`<prefix>_<ss>_county.zip`), or null when
+   * the listing names none. Read only when the year has no national COUNTY
+   * file (`shpCountyListPath` is null: 2007's nested tree has per-state
+   * ones only); a year with both reads the national one.
+   */
+  county: string | null;
 }
 
 const base = (p: string): string => p.slice(p.lastIndexOf("/") + 1);
@@ -154,6 +161,11 @@ export function shpStateFiles(
     new RegExp(`^${pre}_cousub${v}\\.zip$`),
     `${spec.root} ${st} cousub`,
   );
+  const stateCounty = only(
+    mine,
+    new RegExp(`^${pre}_county${v}\\.zip$`),
+    `${spec.root} ${st} county`,
+  );
   const counties = new Map<string, ShpCountyPaths>();
   for (const c of [...layers.keys()].sort()) {
     const l = layers.get(c) ?? {};
@@ -179,7 +191,7 @@ export function shpStateFiles(
     });
   }
   if (!counties.size) throw new Error(`${spec.root} ${st}: the listing names no county EDGES`);
-  return { counties, state: { place, cousub: stateCousub } };
+  return { counties, state: { place, cousub: stateCousub, county: stateCounty } };
 }
 
 /** The listing prefix holding the national COUNTY file: `stateDirs.county` (flat), else the root. */
@@ -187,18 +199,40 @@ export function shpCountyListPrefix(spec: ShpYearSpec): string {
   return spec.root + (spec.stateDirs?.county ?? "");
 }
 
-/** The national COUNTY file (`tl_<y>_us_county*.zip`) among listed paths; throws on none or several. */
-export function shpCountyListPath(spec: ShpYearSpec, paths: readonly string[]): string {
-  const p = only(
+/**
+ * The national COUNTY file (`tl_<y>_us_county*.zip`) among listed paths, or
+ * null when the listing has none (then each state's own COUNTY file,
+ * `ShpStatePaths.county`, stands in); throws on several.
+ */
+export function shpCountyListPath(spec: ShpYearSpec, paths: readonly string[]): string | null {
+  return only(
     paths.filter((x) => x.startsWith(spec.root)),
     new RegExp(`^${escape(spec.prefix)}_us_county${vintage(spec)}\\.zip$`),
     `${spec.root} national county`,
   );
-  if (p === null) throw new Error(`${spec.root}: no national county file in the listing`);
+}
+
+/**
+ * The COUNTY file a state's names are read from: the national one when the
+ * year has it, else the state's own; throws when neither is listed.
+ */
+export function shpStateCountyPath(
+  spec: ShpYearSpec,
+  st: string,
+  national: string | null,
+  state: ShpStatePaths,
+): string {
+  const p = national ?? state.county;
+  if (p === null)
+    throw new Error(`${spec.root} ${st}: no national county file and none for the state`);
   return p;
 }
 
-/** Every path a mirror keeps for one state: each county's layers and the state's files. */
+/**
+ * Every path a mirror keeps for one state: each county's layers and the
+ * state's PLACE and COUSUB files (its COUNTY file is the caller's to add,
+ * only when there is no national one: `shpStateCountyPath`).
+ */
 export function shpStatePaths(files: {
   counties: Map<string, ShpCountyPaths>;
   state: ShpStatePaths;

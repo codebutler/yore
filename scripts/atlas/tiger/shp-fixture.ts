@@ -6,6 +6,9 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import type { DbfInput, ShpCountyFiles } from "./county-shp.ts";
 
+/** The years with a committed clip (the spec's Testing list: 2007, 2009, 2010, 2020 and 2025). */
+export type ShpFixtureYear = 2007 | 2009 | 2010 | 2020 | 2025;
+
 const DIR = new URL("../../../test-fixtures/tiger/09007-shp/", import.meta.url);
 
 function bytes(year: number, name: string): Uint8Array {
@@ -25,8 +28,8 @@ function table(year: number, layer: string): DbfInput {
   return { dbf: bytes(year, `${layer}.dbf`), cpg: text(year, `${layer}.cpg`) };
 }
 
-/** The clipped Middlesex County layers for one year (Haddam's edges, names, ranges and faces). */
-export function ctShpFiles(year: 2010 | 2020): ShpCountyFiles {
+/** The clipped county layers for one year (Haddam's edges, names, ranges and faces; the county is the year row's `haddam`). */
+export function ctShpFiles(year: ShpFixtureYear): ShpCountyFiles {
   return {
     edges: {
       ...table(year, "edges"),
@@ -40,7 +43,7 @@ export function ctShpFiles(year: 2010 | 2020): ShpCountyFiles {
 }
 
 /** The state's place and cousub tables (unclipped) and the county table (Connecticut's rows). */
-export function ctShpNames(year: 2010 | 2020): {
+export function ctShpNames(year: ShpFixtureYear): {
   place: DbfInput;
   cousub: DbfInput;
   county: DbfInput;

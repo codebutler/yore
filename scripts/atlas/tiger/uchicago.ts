@@ -22,8 +22,14 @@
 // The Census oracle fetches a sample of each year's files from the Census
 // archive, one at a time with backoff, and compares sha256. A difference
 // stops the year until a human looks; a Census that never answers leaves
-// the sample unchecked, which is never read as a difference.
+// the sample unchecked, which is never read as a difference. A shapefile
+// year's zip whose whole sha256 differs is compared again by its data
+// members (`SHP_DATA_MEMBERS`): Census re-packaged every 2024 zip on
+// 2025-06-27 with new metadata, so the outer zips differ while the
+// .dbf/.shp/.shx/.prj/.cpg inside are byte-identical. A file that agrees
+// only that way is recorded as such (`censusMatch: "members"`).
 
+import { isShpYear } from "./shp-years.ts";
 import {
   oracleSample,
   type ManifestFile,
@@ -186,9 +192,41 @@ export async function listPrefix(
 
 // ----------------------------------------------------------- the Census oracle
 
+/**
+ * The members of a shapefile zip that hold its data, by extension. A
+ * shapefile zip's other members (the `.xml` metadata, `.ea.iso.xml`) are
+ * documentation Census rewrites without changing the map.
+ */
+export const SHP_DATA_MEMBERS: readonly string[] = [".dbf", ".shp", ".shx", ".prj", ".cpg"];
+
+/** A shapefile zip's data members, member name → sha256. */
+export type MemberHashes = Readonly<Record<string, string>>;
+
+/** Whether a zip member name is a data member (`SHP_DATA_MEMBERS`, any case). */
+export function isDataMember(name: string): boolean {
+  const lower = name.toLowerCase();
+  return SHP_DATA_MEMBERS.some((ext) => lower.endsWith(ext));
+}
+
+/**
+ * Whether two shapefile zips hold the same data: the same data members by
+ * name, each with the same sha256, and a `.dbf` among them. A member on one
+ * side only is a difference (a `.cpg` absent from both, as in 2007–2014, is
+ * not); a zip with no data members never matches.
+ */
+export function sameDataMembers(a: MemberHashes, b: MemberHashes): boolean {
+  const names = Object.keys(a).filter(isDataMember).sort();
+  const other = Object.keys(b).filter(isDataMember).sort();
+  if (!names.some((n) => n.toLowerCase().endsWith(".dbf"))) return false;
+  if (names.length !== other.length || names.some((n, i) => n !== other[i])) return false;
+  return names.every((n) => a[n] === b[n]);
+}
+
 /** One Census fetch of a sample file: what came back, and its sha256 when it is a whole ZIP. */
 export interface CensusSample extends FetchedBody {
   sha256: string;
+  /** A shapefile year's ZIP: its data members (`SHP_DATA_MEMBERS`), or null when unread. */
+  members?: MemberHashes | null;
 }
 
 export interface OracleOptions {
@@ -196,6 +234,12 @@ export interface OracleOptions {
   census: (path: string, attempt: number) => Promise<CensusSample>;
   /** Today's ISO date. */
   today: string;
+  /**
+   * A shapefile year's UChicago copy of `f`: its data members, or null when
+   * the copy cannot be had or is no longer the bytes the manifest lists.
+   * Without it a zip whose whole sha256 differs is a difference.
+   */
+  copyMembers?: (f: ManifestFile) => Promise<MemberHashes | null>;
   tries?: number;
   baseMs?: number;
   sleep?: (ms: number) => Promise<void>;
@@ -222,8 +266,12 @@ export interface OracleResult {
  * archive, sequentially. A sample already `censusChecked` is skipped. Each
  * fetch is retried after `baseMs` × 2ⁿ (30 s, 60 s, …), up to `tries`, while
  * Census answers anything but a ZIP (a throttle page, a challenge, an
- * error). A ZIP whose sha256 differs ends the check: the manifest keeps the
- * UChicago entry as fetched, unchecked.
+ * error). In a shapefile year a ZIP whose whole sha256 differs is compared
+ * by its data members (`sameDataMembers`, the UChicago copy's from
+ * `copyMembers`): equal, the sample agrees, recorded as `censusMatch:
+ * "members"` with Census's whole-zip `censusSha256`. A ZIP that differs
+ * otherwise ends the check: the manifest keeps the UChicago entry as
+ * fetched, unchecked.
  */
 export async function censusOracle(m: SourceManifest, o: OracleOptions): Promise<OracleResult> {
   const tries = o.tries ?? 5;
@@ -261,12 +309,27 @@ export async function censusOracle(m: SourceManifest, o: OracleOptions): Promise
       unchecked.push(path);
       continue;
     }
-    if (got.sha256 !== f.sha256) {
-      differs = { path, uchicago: f.sha256, census: got.sha256 };
-      break;
+    if (got.sha256 === f.sha256) {
+      set.set(path, { ...f, censusChecked: o.today });
+      o.log?.(`oracle: ${path} matches Census`);
+      continue;
     }
-    set.set(path, { ...f, censusChecked: o.today });
-    o.log?.(`oracle: ${path} matches Census`);
+    const census = got.members;
+    const copy = isShpYear(m.year) && census && o.copyMembers ? await o.copyMembers(f) : null;
+    if (census && copy && sameDataMembers(copy, census)) {
+      set.set(path, {
+        ...f,
+        censusChecked: o.today,
+        censusMatch: "members",
+        censusSha256: got.sha256,
+      });
+      o.log?.(
+        `oracle: ${path} matches Census by its data members (${Object.keys(copy).sort().join(", ")}); the zips differ`,
+      );
+      continue;
+    }
+    differs = { path, uchicago: f.sha256, census: got.sha256 };
+    break;
   }
   const files = m.files.map((f) => set.get(f.path) ?? f);
   const mismatched = (m.oracle?.mismatched ?? []).filter(

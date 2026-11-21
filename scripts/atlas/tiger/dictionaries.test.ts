@@ -17,6 +17,7 @@ import {
   lineErrors,
   type DictionaryRecordType,
 } from "./dictionaries.ts";
+import { MTFCC_ROADS } from "../../../apps/atlas/tiger/classes.ts";
 import { layoutFor, RELEASE_TYPES, RT7_FILE } from "./layouts.ts";
 import { rtcNameMayBeBlank } from "./reader.ts";
 
@@ -171,7 +172,24 @@ describe("TIGER/Line dictionaries", () => {
 });
 
 describe("MTFCC dictionaries (shapefile editions)", () => {
-  for (const y of [2010, 2020]) {
+  // 2010 and 2020 hold the 14 S1 codes every year from 2007 to 2021
+  // documents; 2022 is the first year with a 15th, S1810 (Winter Trail),
+  // which 2023–2025 keep. The class table (MTFCC_ROADS) has all 15: S1810
+  // drawn, not routed.
+  const codes: Record<number, number> = { 2010: 14, 2020: 14, 2022: 15 };
+  test("S1810 is the one code 2022 adds, and the class table draws it", () => {
+    const read = (y: number) =>
+      (
+        JSON.parse(
+          readFileSync(join(import.meta.dir, "dictionaries", `mtfcc-${String(y)}.json`), "utf8"),
+        ) as { roads: { code: string }[] }
+      ).roads.map((r) => r.code);
+    expect(read(2022).filter((c) => !read(2020).includes(c))).toEqual(["S1810"]);
+    expect(read(2020).filter((c) => !read(2022).includes(c))).toEqual([]);
+    expect(MTFCC_ROADS.S1810).toBe("drawn");
+    for (const c of read(2022)) expect(Object.hasOwn(MTFCC_ROADS, c)).toBe(true);
+  });
+  for (const [y, n] of Object.entries(codes).map(([k, v]) => [Number(k), v] as const)) {
     test(`${String(y)} MTFCC dictionary is complete`, () => {
       const d = JSON.parse(
         readFileSync(join(import.meta.dir, "dictionaries", `mtfcc-${String(y)}.json`), "utf8"),
@@ -186,13 +204,13 @@ describe("MTFCC dictionaries (shapefile editions)", () => {
       expect(d.pagesAre).toBe("PDF page index");
       expect(d.source.sha256).toMatch(/^[0-9a-f]{64}$/);
       expect(d.source.url).toMatch(/^https:\/\//);
-      expect(d.roads).toHaveLength(14);
+      expect(d.roads).toHaveLength(n);
       for (const r of d.roads) {
         expect(r.code).toMatch(/^S1\d{3}$/);
         expect(r.name.length).toBeGreaterThan(0);
         expect(r.definition.length).toBeGreaterThan(0);
       }
-      expect(new Set(d.roads.map((r) => r.code)).size).toBe(14);
+      expect(new Set(d.roads.map((r) => r.code)).size).toBe(n);
       expect(Object.keys(d.addrTypes).sort()).toEqual(["", "I"]);
     });
   }

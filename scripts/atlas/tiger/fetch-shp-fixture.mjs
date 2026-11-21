@@ -1,14 +1,18 @@
 // scripts/atlas/tiger/fetch-shp-fixture.mjs
 // Regenerates test-fixtures/tiger/09007-shp/<year>/ — the town of Haddam,
-// Connecticut (COUSUB 35230) clipped out of Middlesex County's TIGER/Line
-// Shapefile layers — from a source mirror filled by mirror.mjs.
+// Connecticut (COUSUB 35230) clipped out of its county's TIGER/Line
+// Shapefile layers (Middlesex, 09007; from 2022 the Lower Connecticut River
+// Valley planning region, 09130: the year row's `haddam`) — from a source
+// mirror filled by mirror.mjs.
 //
-//   bun scripts/atlas/tiger/fetch-shp-fixture.mjs --year 2010|2020 --mirror <root>
+//   bun scripts/atlas/tiger/fetch-shp-fixture.mjs --year <2007…2025> --mirror <root>
 //
 // The clip is every EDGES record whose TFIDL or TFIDR face has COUSUBFP 35230.
 // FACES keeps the faces those edges reference; FEATNAMES and ADDR keep the rows
-// whose TLID is clipped. The state's PLACE and COUSUB tables are kept whole, and
-// COUNTY is clipped to STATEFP 09. Records are copied byte for byte (clipDbf,
+// whose TLID is clipped. The state's PLACE and COUSUB tables are kept whole
+// (a year with no state COUSUB file, 2007, keeps the county's), and COUNTY
+// (the national file, or a year with none the state's) is clipped to
+// STATEFP 09. Records are copied byte for byte (clipDbf,
 // clipShp), every zip's sha256 is checked against the mirror's manifest first,
 // and every file is written gzip -9 with no timestamp, so a rerun over the same
 // mirror writes identical bytes. Each clip is read back with the strict readers.
@@ -22,14 +26,13 @@ import { encodingFromCpg, readDbf } from "../shp/dbf.ts";
 import { readShp } from "../shp/shp.ts";
 import { clipDbf, clipShp } from "../shp/testing.ts";
 import { memberBytes } from "./archive.mjs";
-import { shpCountyListPath, shpStateFiles } from "./shp-paths.ts";
-import { shpYear } from "./shp-years.ts";
+import { shpCountyListPath, shpStateCountyPath, shpStateFiles } from "./shp-paths.ts";
+import { isShpYear, SHP_YEARS, shpYear } from "./shp-years.ts";
 
 /** @import {DbfTable, DbfValue} from "../shp/dbf.ts" */
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "../../../test-fixtures/tiger/09007-shp");
 const COUSUB = "35230";
-const COUNTY = "09007";
 const STATE = "09";
 
 const args = process.argv.slice(2);
@@ -40,11 +43,12 @@ const arg = (name) => {
 };
 const year = Number(arg("year"));
 const mirror = arg("mirror");
-if (!mirror || ![2010, 2020].includes(year)) {
-  console.error("usage: fetch-shp-fixture.mjs --year 2010|2020 --mirror <root>");
+if (!mirror || !isShpYear(year) || SHP_YEARS[year] === undefined) {
+  console.error("usage: fetch-shp-fixture.mjs --year <2007…2025> --mirror <root>");
   process.exit(2);
 }
 const spec = shpYear(year);
+const COUNTY = spec.haddam;
 /** @type {{ files: { path: string; sha256: string }[] }} */
 const manifest = /** @type {never} */ (
   JSON.parse(readFileSync(join(mirror, String(year), "manifest.json"), "utf8"))
@@ -72,7 +76,7 @@ const listed = manifest.files.map((f) => f.path);
 const state = shpStateFiles(spec, STATE, listed);
 const county = state.counties.get(COUNTY);
 if (!county) throw new Error(`${COUNTY}: not in the mirror`);
-const countyPath = shpCountyListPath(spec, listed);
+const countyPath = shpStateCountyPath(spec, STATE, shpCountyListPath(spec, listed), state.state);
 const text = new TextDecoder();
 
 const out = join(OUT, String(year));
@@ -161,8 +165,8 @@ for (const [layer, path] of /** @type {const} */ ([
 }
 
 // PLACE, COUSUB whole; COUNTY clipped to the state.
-const stateCousub = state.state.cousub;
-if (stateCousub === null) throw new Error(`${STATE}: no state cousub file`);
+const stateCousub = state.state.cousub ?? county.cousub;
+if (stateCousub === null) throw new Error(`${STATE}: no cousub file for the state or ${COUNTY}`);
 for (const [layer, path, keepState] of /** @type {const} */ ([
   ["place", state.state.place, false],
   ["cousub", stateCousub, false],

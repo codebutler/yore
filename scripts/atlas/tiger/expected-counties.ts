@@ -112,6 +112,22 @@ const CLIFTON_FORGE: CountyChange = {
   why: "Clifton Forge city, VA, became a town in Alleghany County in July 2001",
 };
 
+/** Alaska's census areas created in 2007 (from Skagway-Hoonah-Angoon), first filed by the 2008 release. */
+const ALASKA_2007_ADDS: CountyChange[] = [
+  { county: "02105", change: "add", why: "Hoonah-Angoon Census Area, AK, was created in 2007" },
+  { county: "02230", change: "add", why: "Skagway Municipality, AK, was created in 2007" },
+];
+/** Alaska's census areas created in 2008, first filed by the 2009 release. */
+const ALASKA_2008_ADDS: CountyChange[] = [
+  { county: "02195", change: "add", why: "Petersburg Census Area, AK, was created in 2008" },
+  {
+    county: "02198",
+    change: "add",
+    why: "Prince of Wales-Hyder Census Area, AK, was created in 2008",
+  },
+  { county: "02275", change: "add", why: "Wrangell City and Borough, AK, was created in 2008" },
+];
+
 /** Alaska's census areas as of the 2010 releases: three split in 2007 and 2008. */
 const ALASKA_2010: CountyChange[] = [
   {
@@ -129,16 +145,62 @@ const ALASKA_2010: CountyChange[] = [
     change: "remove",
     why: "Wrangell-Petersburg Census Area, AK, was split in 2008 into Wrangell City and Borough and Petersburg Census Area",
   },
-  { county: "02105", change: "add", why: "Hoonah-Angoon Census Area, AK, was created in 2007" },
-  { county: "02230", change: "add", why: "Skagway Municipality, AK, was created in 2007" },
-  { county: "02195", change: "add", why: "Petersburg Census Area, AK, was created in 2008" },
-  {
-    county: "02198",
-    change: "add",
-    why: "Prince of Wales-Hyder Census Area, AK, was created in 2008",
-  },
-  { county: "02275", change: "add", why: "Wrangell City and Borough, AK, was created in 2008" },
+  ...ALASKA_2007_ADDS,
+  ...ALASKA_2008_ADDS,
 ];
+
+const BEDFORD: CountyChange = {
+  county: "51515",
+  change: "remove",
+  why: "Bedford city, VA, became a town in Bedford County in July 2013",
+};
+/** The two renamed county equivalents of 2015. */
+const RENAMES_2015: CountyChange[] = [
+  {
+    county: "46113",
+    change: "remove",
+    why: "Shannon County, SD, was renamed Oglala Lakota County (46102) in 2015",
+  },
+  { county: "46102", change: "add", why: "Oglala Lakota County, SD, took this code in 2015" },
+  {
+    county: "02270",
+    change: "remove",
+    why: "Wade Hampton Census Area, AK, was renamed Kusilvak Census Area (02158) in 2015",
+  },
+  { county: "02158", change: "add", why: "Kusilvak Census Area, AK, took this code in 2015" },
+];
+const VALDEZ_CORDOVA: CountyChange[] = [
+  {
+    county: "02261",
+    change: "remove",
+    why: "Valdez-Cordova Census Area, AK, was split in 2019 into Chugach and Copper River",
+  },
+  { county: "02063", change: "add", why: "Chugach Census Area, AK, was created in 2019" },
+  { county: "02066", change: "add", why: "Copper River Census Area, AK, was created in 2019" },
+];
+
+/** 2015–2019: the 2010 set less Bedford, with the 2015 renames (the 2019 release predates the Valdez-Cordova split). */
+const COUNTIES_2015: CountyChange[] = [...ALASKA_2010, BEDFORD, ...RENAMES_2015];
+const COUNTIES_2020: CountyChange[] = [...COUNTIES_2015, ...VALDEZ_CORDOVA];
+
+/** Connecticut's eight counties, replaced as county equivalents by its nine planning regions from the 2022 release. */
+const CT_PLANNING_REGIONS: CountyChange[] = [
+  ...["001", "003", "005", "007", "009", "011", "013", "015"].map(
+    (c): CountyChange => ({
+      county: `09${c}`,
+      change: "remove",
+      why: "Connecticut's counties gave way to its nine planning regions as county equivalents in the 2022 release (Federal Register, June 6, 2022)",
+    }),
+  ),
+  ...["110", "120", "130", "140", "150", "160", "170", "180", "190"].map(
+    (c): CountyChange => ({
+      county: `09${c}`,
+      change: "add",
+      why: "a Connecticut planning region, a county equivalent from the 2022 release",
+    }),
+  ),
+];
+const COUNTIES_2022: CountyChange[] = [...COUNTIES_2020, ...CT_PLANNING_REGIONS];
 
 /** Each release's departures from the baseline (none for 2002–2006). Only the years with a row have counties. */
 export const COUNTY_CHANGES: Partial<Record<SourceYear, readonly CountyChange[]>> = {
@@ -170,34 +232,28 @@ export const COUNTY_CHANGES: Partial<Record<SourceYear, readonly CountyChange[]>
   2003: [],
   2005: [],
   2006: [],
+  // 2007–2009 still file Clifton Forge city (the RT years from 2002 do not),
+  // and 2008 and 2009 file Alaska's new census areas beside the ones they
+  // split from, which they still file too: every listing has both.
+  2007: [CLIFTON_FORGE],
+  2008: [CLIFTON_FORGE, ...ALASKA_2007_ADDS],
+  2009: [CLIFTON_FORGE, ...ALASKA_2007_ADDS, ...ALASKA_2008_ADDS],
   2010: ALASKA_2010,
-  2020: [
-    ...ALASKA_2010,
-    {
-      county: "51515",
-      change: "remove",
-      why: "Bedford city, VA, became a town in Bedford County in July 2013",
-    },
-    {
-      county: "46113",
-      change: "remove",
-      why: "Shannon County, SD, was renamed Oglala Lakota County (46102) in 2015",
-    },
-    { county: "46102", change: "add", why: "Oglala Lakota County, SD, took this code in 2015" },
-    {
-      county: "02270",
-      change: "remove",
-      why: "Wade Hampton Census Area, AK, was renamed Kusilvak Census Area (02158) in 2015",
-    },
-    { county: "02158", change: "add", why: "Kusilvak Census Area, AK, took this code in 2015" },
-    {
-      county: "02261",
-      change: "remove",
-      why: "Valdez-Cordova Census Area, AK, was split in 2019 into Chugach and Copper River",
-    },
-    { county: "02063", change: "add", why: "Chugach Census Area, AK, was created in 2019" },
-    { county: "02066", change: "add", why: "Copper River Census Area, AK, was created in 2019" },
-  ],
+  2011: ALASKA_2010,
+  2012: ALASKA_2010,
+  2013: ALASKA_2010,
+  2014: [...ALASKA_2010, BEDFORD],
+  2015: COUNTIES_2015,
+  2016: COUNTIES_2015,
+  2017: COUNTIES_2015,
+  2018: COUNTIES_2015,
+  2019: COUNTIES_2015,
+  2020: COUNTIES_2020,
+  2021: COUNTIES_2020,
+  2022: COUNTIES_2022,
+  2023: COUNTIES_2022,
+  2024: COUNTIES_2022,
+  2025: COUNTIES_2022,
 };
 
 /** A release's county changes (`COUNTY_CHANGES`); throws for a year with no row. */

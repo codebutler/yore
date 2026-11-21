@@ -63,6 +63,8 @@ import {
   USER_AGENT,
   censusOracle,
   fetchZip,
+  isDataMember,
+  isZipHead,
   listPrefix,
   parseHtmlListing,
 } from "./uchicago.ts";
@@ -227,25 +229,70 @@ export async function curlTo(url, file) {
 }
 
 /**
+ * A shapefile zip's data members (uchicago.ts `SHP_DATA_MEMBERS`), member
+ * name → sha256, each read with `unzip -p`. Null when the zip lists none.
+ * @param {string} zip
+ * @returns {Promise<Record<string, string> | null>}
+ */
+export async function zipDataMembers(zip) {
+  const listed = await run("unzip", "unzip", ["-Z1", zip]);
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const name of listed.stdout.split("\n").filter(isDataMember)) {
+    const bytes = await memberBytes(zip, name);
+    out[name] = createHash("sha256")
+      .update(bytes ?? new Uint8Array(0))
+      .digest("hex");
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/**
  * The Census oracle (uchicago.ts `censusOracle`) over a manifest's UChicago
  * files: each sample fetched from Census one at a time into a scratch
  * directory that is removed afterwards. Shared by mirror.mjs and
- * build-oracle.mjs.
+ * build-oracle.mjs. In a shapefile year a sample whose whole zip differs is
+ * compared by its data members, the UChicago copy's from `copy`: it puts
+ * the copy at a path (the mirror's own file, or a fresh download into the
+ * scratch file it is given) and answers that path, or null. A copy whose
+ * sha256 is not the manifest's is no copy (the sample then differs).
  * @param {SourceManifest} manifest
  * @param {(line: string) => void} log
+ * @param {(f: ManifestFile, scratchFile: string) => Promise<string | null>} [copy]
  * @returns {Promise<OracleResult>}
  */
-export async function runCensusOracle(manifest, log) {
+export async function runCensusOracle(manifest, log, copy) {
   const scratch = mkdtempSync(join(tmpdir(), "tiger-oracle-"));
+  const shp = isShpYear(manifest.year);
   try {
     return await censusOracle(manifest, {
       census: async (path, attempt) => {
         const tmp = join(scratch, "sample.zip");
         const got = await curlTo(retryUrl(censusUrl(path), attempt), tmp);
         const sha256 = got.size ? sha256File(tmp) : "";
+        const zip = got.status === 200 && isZipHead(got.head);
+        const members = shp && zip ? await zipDataMembers(tmp) : null;
         rmSync(tmp, { force: true });
-        return { ...got, sha256 };
+        return { ...got, sha256, members };
       },
+      ...(copy
+        ? {
+            copyMembers: async (/** @type {ManifestFile} */ f) => {
+              const tmp = join(scratch, "copy.zip");
+              try {
+                const at = await copy(f, tmp);
+                if (at === null || !existsSync(at)) return null;
+                if (sha256File(at) !== f.sha256) {
+                  log(`oracle: ${f.path}: the UChicago copy is not the bytes the manifest lists`);
+                  return null;
+                }
+                return await zipDataMembers(at);
+              } finally {
+                rmSync(tmp, { force: true });
+              }
+            },
+          }
+        : {}),
       today: new Date().toISOString().slice(0, 10),
       log,
     });
@@ -611,8 +658,9 @@ export function openShpArchive({ source, year, net, log }) {
      * @param {string} st
      * @returns {ShpStatePaths} */
     state: (st) => listed(st).state,
-    /** The national COUNTY file's path.
-     * @returns {Promise<string>} */
+    /** The national COUNTY file's path, or null when the year has none
+     * (each state's own then stands in: `shpStateCountyPath`).
+     * @returns {Promise<string | null>} */
     async countyFile() {
       const paths =
         source.kind === "dir" ? manifestPaths() : await base.list(shpCountyListPrefix(spec));
@@ -625,34 +673,20 @@ export function openShpArchive({ source, year, net, log }) {
 }
 
 /**
- * A UChicago-first archive for a build (`--source uchicago`): counties and
- * paths from the UChicago listing, or from the Census listing when UChicago's
- * fails after its retries (`listUchicagoFirst`); each file from UChicago, and
- * a file it fails after its retries from Census, then the Wayback Machine
- * (`fetchUchicagoFirst`), with one breaker for the run, listings included.
- * `tally` counts each file by where it really came from.
- * @param {{year: SourceYear, net: ReturnType<typeof semaphore>, log: (line: string) => void}} opts
+ * The fetch half of a UChicago-first run: each file from UChicago, and a
+ * file it fails after its retries from Census, then the Wayback Machine
+ * (`fetchUchicagoFirst`), under one breaker for the run. `files` lists every
+ * file fetched, as a source manifest's entries; `tally` counts them by where
+ * they really came from.
+ * @param {{get: ReturnType<typeof openArchive>["get"]}} uc
+ * @param {{get: ReturnType<typeof openArchive>["get"]}} census
+ * @param {UchicagoBreaker} breaker
+ * @param {(line: string) => void} log
  */
-export function openUchicagoFirst({ year, net, log }) {
-  const uc = openArchive({ source: { kind: "uchicago" }, year, net, log });
-  const census = openArchive({ source: { kind: "census" }, year, net, log });
-  const breaker = new UchicagoBreaker();
+function uchicagoFirstGet(uc, census, breaker, log) {
   /** @type {ManifestFile[]} */
   const files = [];
   const fetchOne = uchicagoFirstFetcher(breaker);
-  /** The archive whose listing named each state's counties (and so their paths).
-   * @type {Map<string, typeof uc>} */
-  const listedBy = new Map();
-  /** @param {string} st */
-  async function counties(st) {
-    const got = await listUchicagoFirst(
-      st,
-      { uchicago: () => uc.counties(st), census: () => census.counties(st), log },
-      breaker,
-    );
-    listedBy.set(st, got.from === "uchicago" ? uc : census);
-    return got.counties;
-  }
   // archive.org: at most two requests at a time.
   const wayback = semaphore(2);
   /** @param {string} path
@@ -690,17 +724,105 @@ export function openUchicagoFirst({ year, net, log }) {
     });
     return file;
   }
+  return { get, files, tally: fetchOne.tally };
+}
+
+/**
+ * A UChicago-first archive for a build (`--source uchicago`): counties and
+ * paths from the UChicago listing, or from the Census listing when UChicago's
+ * fails after its retries (`listUchicagoFirst`); each file from UChicago, and
+ * a file it fails after its retries from Census, then the Wayback Machine
+ * (`fetchUchicagoFirst`), with one breaker for the run, listings included.
+ * `tally` counts each file by where it really came from.
+ * @param {{year: SourceYear, net: ReturnType<typeof semaphore>, log: (line: string) => void}} opts
+ */
+export function openUchicagoFirst({ year, net, log }) {
+  const uc = openArchive({ source: { kind: "uchicago" }, year, net, log });
+  const census = openArchive({ source: { kind: "census" }, year, net, log });
+  const breaker = new UchicagoBreaker();
+  const fetched = uchicagoFirstGet(uc, census, breaker, log);
+  /** The archive whose listing named each state's counties (and so their paths).
+   * @type {Map<string, typeof uc>} */
+  const listedBy = new Map();
+  /** @param {string} st */
+  async function counties(st) {
+    const got = await listUchicagoFirst(
+      st,
+      { uchicago: () => uc.counties(st), census: () => census.counties(st), log },
+      breaker,
+    );
+    listedBy.set(st, got.from === "uchicago" ? uc : census);
+    return got.counties;
+  }
   return {
     counties,
     /** @param {string} st
      * @param {string} c */
     path: (st, c) => (listedBy.get(st) ?? uc).path(st, c),
-    get,
+    get: fetched.get,
     inPlace: false,
     manifest: () => null,
-    tally: fetchOne.tally,
+    tally: fetched.tally,
     /** Every file the run read, as a source manifest's entries: what
      * build-oracle.mjs checks against Census before a publish. */
-    files,
+    files: fetched.files,
+  };
+}
+
+/**
+ * `openUchicagoFirst` for a shapefile year: each state's layer files from
+ * the UChicago listing, or from the Census listing when UChicago's fails
+ * after its retries (the paths below `tiger/` are the same on both), the
+ * national COUNTY file likewise, and each file UChicago first, then Census,
+ * then the Wayback Machine, under one breaker. The same face as
+ * `openShpArchive`, plus `tally` and `files`.
+ * @param {{year: SourceYear, net: ReturnType<typeof semaphore>, log: (line: string) => void}} opts
+ */
+export function openShpUchicagoFirst({ year, net, log }) {
+  const uc = openShpArchive({ source: { kind: "uchicago" }, year, net, log });
+  const census = openShpArchive({ source: { kind: "census" }, year, net, log });
+  const breaker = new UchicagoBreaker();
+  const fetched = uchicagoFirstGet(uc, census, breaker, log);
+  /** @type {Map<string, typeof uc>} */
+  const listedBy = new Map();
+  /** @param {string} st */
+  const by = (st) => listedBy.get(st) ?? uc;
+  return {
+    /** @param {string} st */
+    async counties(st) {
+      const got = await listUchicagoFirst(
+        st,
+        { uchicago: () => uc.counties(st), census: () => census.counties(st), log },
+        breaker,
+      );
+      listedBy.set(st, got.from === "uchicago" ? uc : census);
+      return got.counties;
+    },
+    /** @param {string} st
+     * @param {string} c */
+    layers: (st, c) => by(st).layers(st, c),
+    /** @param {string} st */
+    state: (st) => by(st).state(st),
+    /** @returns {Promise<string | null>} */
+    async countyFile() {
+      if (!breaker.open) {
+        try {
+          const p = await uc.countyFile();
+          breaker.success();
+          return p;
+        } catch (e) {
+          log(
+            `the UChicago county listing failed (${messageOf(e).slice(0, 200)}); listing from Census`,
+          );
+          breaker.failure();
+        }
+      }
+      return census.countyFile();
+    },
+    get: fetched.get,
+    inPlace: false,
+    manifest: () => null,
+    tally: fetched.tally,
+    files: fetched.files,
   };
 }

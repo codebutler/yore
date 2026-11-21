@@ -1,25 +1,31 @@
 # Manually-triggered build + publish of the VINTAGE Atlas editions (#288):
-# "Atlas USA 1992 / 1999 / 2000 / 2002 / 2003 / 2005 / 2006" — the throwback
-# annual-CD shelf.
+# "Atlas USA 1992 / 1999 / 2000 / 2002 / 2003 / 2005 / 2006" (the TIGER/Line
+# record years) and "Atlas USA 2007 … 2025" (the TIGER/Line Shapefile years,
+# one row each in scripts/atlas/tiger/shp-years.ts) — the annual-CD shelf.
 #
 # Each year is a separate channel disc package (atlas-<year>). This job, per
 # year:
-#   1. fetch + read the legacy Census TIGER/Line data (per-county RT/F5x
-#      format) from the `source` input — the UChicago Data Mirror's R2 copy of
-#      the Census archive (default; a listing or file it fails comes from
-#      Census, a file then from the Wayback Machine, and <iso>.json's
-#      `sources` counts where each came from; with publish=true a sample of
-#      its UChicago files is checked against Census before any upload,
-#      scripts/atlas/tiger/build-oracle.mjs) or the Census archive itself —
-#      with our own reader (no GDAL), classify roads by CFCC, and build the
-#      disc's parts (scripts/atlas/build-tiger-edition.mjs --states
-#      all|<fips,fips> --format street|pmtiles),
+#   1. fetch + read the year's Census TIGER/Line data from the `source`
+#      input — the UChicago Data Mirror's R2 copy of the Census archive
+#      (default; a listing or file it fails comes from Census, a file then
+#      from the Wayback Machine, and <iso>.json's `sources` counts where each
+#      came from; with publish=true a sample of its UChicago files is checked
+#      against Census before any upload, scripts/atlas/tiger/build-oracle.mjs)
+#      or the Census archive itself — with our own readers (no GDAL), and
+#      build the disc's parts (scripts/atlas/build-tiger-edition.mjs --states
+#      all|<fips,fips> --format street|pmtiles). A record year reads the
+#      per-county RT/F5x files and classes roads by CFCC. A shapefile year
+#      reads, per county, the EDGES, FEATNAMES, ADDR and FACES layers (only
+#      FACES's .dbf), and per state its PLACE, COUSUB and COUNTY names, and
+#      classes roads by MTFCC; 2025, which UChicago lacks, always reads
+#      Census (scripts/atlas/tiger/vintage-params.ts resolves the source).
 #   2. pack data/atlas/_dist/atlas-<year>.iso. With `format` street (the
 #      default) that is the compact layout — streets.bin, graph.bin v3,
 #      lines.bin and v3 address shards, no tippecanoe — aimed at a 650 MiB
 #      CD. With `format` pmtiles it is the legacy layout (a tippecanoe
 #      roads.pmtiles + a format:"pmtiles" meta.json) that installed discs
-#      still read until every year is republished,
+#      still read until every year is republished. A shapefile year builds
+#      the street format only: with pmtiles its first step fails.
 #   3. (only with publish=true) upload it to R2 at
 #      pc-packages/atlas-<year>/<version>.iso, and
 #   4. (only with publish=true) publish the channel pointer
@@ -27,19 +33,29 @@
 #      version/digest at runtime (no commit-back, #297).
 # Publishing is OFF by default: a dispatch builds and reports sizes only.
 #
-# Heavy: "--states all" downloads ~3,200 county archives per year, so this is a
-# manual, long-running job (workflow_dispatch only). EVERY road class (CFCC A1–A4 + other)
-# is kept; both formats switch classes at the same zooms (apps/atlas/tiger/
+# The CD gate: a disc over 650 MiB (681,574,400 bytes) fails the build step,
+# leaving its <iso>.json (reported) and no ISO. A shapefile year builds at
+# its row's Douglas-Peucker tolerance (`dpMeters`: 2010 at 8 m, the rest at
+# 4 m); choosing that rung (4 m, then 8 m, then stop and report) is the local
+# driver's job (scripts/atlas/tiger/shp-national.mjs), as is the survey that
+# reads every county of a year from a source mirror before its first
+# national build (survey-shp.ts) — this job has no mirror.
+#
+# Heavy: "--states all" downloads ~3,200 county archives per record year and
+# ~13,000 layer files (about 24–25 GB) per shapefile year, so this is a
+# manual, long-running job (workflow_dispatch only). EVERY road class is
+# kept; both formats switch classes at the same zooms (apps/atlas/tiger/
 # draw-zoom.ts): interstates nationwide, local streets once you zoom into a city.
 #
-# Memory: the lima runner caps a job at 4,500 MiB. A national 2006 pmtiles build fits
-# in a linux/arm64 container with that cap (2026-11-17: cgroup anon peak
-# 3,639 MiB, Bun 3,637 MB at the graph build, 3,164 s, no OOM); see
-# .claude/rules/disc-packages.md, "TIGER build memory". 1992 is unmeasured
-# there since the address shards began streaming, and so are 1999, 2002,
-# 2003 and 2005 SE: their memory in the 4,500 MiB container is unmeasured.
-# The street format has not yet been built nationally (Phase 4 of
-# docs/superpowers/specs/2026-11-18-atlas-compact-disc-design.md measures it).
+# Memory: the lima runner capped a job at 4,500 MiB; the heavy runner now
+# has 8 GB. A national 2006 pmtiles build fits in a linux/arm64 container
+# with the 4,500 MiB cap (2026-11-17: cgroup anon peak 3,639 MiB, Bun
+# 3,637 MB at the graph build, 3,164 s, no OOM), and so does a national
+# 2010 street build at pool 6 (2026-11-20: anon peak 3,942 MiB, on Los
+# Angeles in the county pass); see .claude/rules/disc-packages.md, "TIGER
+# build memory". Shapefile years run at ATLAS_POOL 4 (vintage-params.ts
+# says why; unmeasured). 1992, 1999, 2002, 2003 and 2005 SE, and every
+# shapefile year but 2010, are unmeasured in the container.
 #
 # Secrets are needed only with publish=true: R2_ACCESS_KEY_ID and
 # R2_SECRET_ACCESS_KEY (the R2 S3 keys rclone uses) and CLOUDFLARE_ACCOUNT_ID.
@@ -54,17 +70,46 @@ on:
   workflow_dispatch:
     inputs:
       year:
-        description: "Which vintage year to (re)build"
+        description: "Which year to (re)build"
         type: choice
-        options: ["1992", "1999", "2000", "2002", "2003", "2005", "2006", "all"]
+        options:
+          [
+            "1992",
+            "1999",
+            "2000",
+            "2002",
+            "2003",
+            "2005",
+            "2006",
+            "2007",
+            "2008",
+            "2009",
+            "2010",
+            "2011",
+            "2012",
+            "2013",
+            "2014",
+            "2015",
+            "2016",
+            "2017",
+            "2018",
+            "2019",
+            "2020",
+            "2021",
+            "2022",
+            "2023",
+            "2024",
+            "2025",
+            "all",
+          ]
         default: "all"
       source:
-        description: "Where the county archives come from: the UChicago R2 mirror of the Census archive, or Census itself"
+        description: "Where the county archives come from: the UChicago R2 mirror of the Census archive, or Census itself (2025 always reads Census)"
         type: choice
         options: ["uchicago", "census"]
         default: "uchicago"
       format:
-        description: "Disc layout: street (compact, no tippecanoe) or pmtiles (the legacy layout, tippecanoe)"
+        description: "Disc layout: street (compact, no tippecanoe) or pmtiles (the legacy layout, tippecanoe; record years only)"
         type: choice
         options: ["street", "pmtiles"]
         default: "street"
@@ -90,14 +135,26 @@ jobs:
       # Serialized: years hitting the Census FTP (or r2.dev) at once trips its
       # per-source throttling (the runners share egress), which stalled the
       # listing fetch to a timeout. One year at a time is slower but reliable;
-      # "all" is seven years run one after another.
+      # "all" is every year, 26 of them, run one after another.
       max-parallel: 1
       matrix:
         # The year choice builds the matrix, so unselected years never occupy
         # a lima runner slot. (The matrix context is not available in a
         # job-level `if:` — a workflow using it fails to load.)
-        year: ${{ fromJSON(inputs.year == 'all' && '["1992","1999","2000","2002","2003","2005","2006"]' || format('["{0}"]', inputs.year)) }}
+        year: ${{ fromJSON(inputs.year == 'all' && '["1992","1999","2000","2002","2003","2005","2006","2007","2008","2009","2010","2011","2012","2013","2014","2015","2016","2017","2018","2019","2020","2021","2022","2023","2024","2025"]' || format('["{0}"]', inputs.year)) }}
     steps:
+      # First, before anything is fetched: the shapefile years (2007 on,
+      # shp-years.ts) build the street format only, as the build itself
+      # refuses.
+      - name: Check the format
+        env:
+          YEAR: ${{ matrix.year }}
+          FORMAT: ${{ inputs.format }}
+        run: |
+          if [ "$YEAR" -ge 2007 ] && [ "$FORMAT" != street ]; then
+            echo "shapefile years build the street format only"
+            exit 1
+          fi
       - uses: actions/checkout@v4.2.2
       # The pointer step runs `node -e`, and the runner's ambient node is v20, so
       # pin 22. See .claude/rules/ci-workflows.md.
@@ -108,6 +165,15 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
+
+      # The year's source and ATLAS_POOL, from its row (vintage-params.ts):
+      # 2025 reads Census; shapefile years run at pool 4.
+      - name: Resolve the year's parameters
+        id: plan
+        env:
+          YEAR: ${{ matrix.year }}
+          SOURCE: ${{ inputs.source }}
+        run: bun scripts/atlas/tiger/vintage-params.ts --year "$YEAR" --source "$SOURCE" | tee -a "$GITHUB_OUTPUT"
 
       # xorriso/unzip come from apt; no GDAL — our own TIGER reader does it.
       - name: Install xorriso
@@ -135,38 +201,55 @@ jobs:
       - name: Resolve channel version
         if: inputs.publish
         id: params
+        env:
+          YEAR: ${{ matrix.year }}
         run: |
           channel_version() {
             curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/$1/latest.json" 2>/dev/null \
               | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).version' 2>/dev/null \
               || echo 0
           }
-          VERSION=$(( $(channel_version atlas-${{ matrix.year }}) + 1 ))
+          VERSION=$(( $(channel_version "atlas-${YEAR}") + 1 ))
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "publishing atlas-${{ matrix.year }} v$VERSION"
+          echo "publishing atlas-${YEAR} v$VERSION"
 
       - name: Build edition disc (states=all is heavy — ~3,200 counties)
+        id: build
         env:
+          YEAR: ${{ matrix.year }}
           STATES: ${{ inputs.states }}
-          SOURCE: ${{ inputs.source }}
+          SOURCE: ${{ steps.plan.outputs.source }}
           FORMAT: ${{ inputs.format }}
+          # Empty for a record year: the build's default (6).
+          ATLAS_POOL: ${{ steps.plan.outputs.pool }}
         run: |
           start=$(date +%s)
-          bun scripts/atlas/build-tiger-edition.mjs --year ${{ matrix.year }} --states "$STATES" --source "$SOURCE" --format "$FORMAT"
+          status=0
+          bun scripts/atlas/build-tiger-edition.mjs --year "$YEAR" --states "$STATES" --source "$SOURCE" --format "$FORMAT" || status=$?
           echo "$(( $(date +%s) - start ))" > "$RUNNER_TEMP/build-seconds"
+          exit "$status"
 
       # The whole <iso>.json is ~1 MB nationally (per-key tallies); the summary
       # gets its key fields (scripts/atlas/tiger/digest.ts), the log the same.
+      # It also runs after a failed build that left its record: a disc over
+      # the CD (the build removed the ISO) is reported with its sizes.
       - name: Report digest
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
         env:
           STATES: ${{ inputs.states }}
-          SOURCE: ${{ inputs.source }}
+          SOURCE: ${{ steps.plan.outputs.source }}
           FORMAT: ${{ inputs.format }}
           PUBLISH: ${{ inputs.publish }}
           YEAR: ${{ matrix.year }}
+          OUTCOME: ${{ steps.build.outcome }}
         run: |
-          echo "### Atlas USA ${YEAR} disc built (states ${STATES}, source ${SOURCE}, format ${FORMAT}, publish=${PUBLISH})" >> "$GITHUB_STEP_SUMMARY"
-          bun scripts/atlas/tiger/digest.ts "data/atlas/_dist/atlas-${YEAR}.iso.json" "$(cat "$RUNNER_TEMP/build-seconds")" \
+          record="data/atlas/_dist/atlas-${YEAR}.iso.json"
+          if [ ! -f "$record" ]; then
+            echo "no disc record ($OUTCOME)"
+            exit 0
+          fi
+          echo "### Atlas USA ${YEAR} disc (${OUTCOME}; states ${STATES}, source ${SOURCE}, format ${FORMAT}, publish=${PUBLISH})" >> "$GITHUB_STEP_SUMMARY"
+          bun scripts/atlas/tiger/digest.ts "$record" "$(cat "$RUNNER_TEMP/build-seconds")" \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
       # A UChicago-first build read the UChicago copy of the Census archive
@@ -176,7 +259,7 @@ jobs:
       # sha256 — the oracle mirror.mjs runs. A disagreement, or no sample
       # checked at all, fails the job here, before the upload steps.
       - name: Check the build against Census (before publishing)
-        if: inputs.publish && inputs.source == 'uchicago'
+        if: inputs.publish && steps.plan.outputs.source == 'uchicago'
         env:
           YEAR: ${{ matrix.year }}
         run: bun scripts/atlas/tiger/build-oracle.mjs "data/atlas/_dist/atlas-${YEAR}.iso.sources.json"

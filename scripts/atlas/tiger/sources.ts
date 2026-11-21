@@ -21,7 +21,7 @@
 
 import { parseCounties } from "./retry.ts";
 import { shpFileOf } from "./shp-paths.ts";
-import { isShpYear, shpYear, type ShpYear } from "./shp-years.ts";
+import { isShpYear, SHP_YEARS, shpYear, type ShpYear } from "./shp-years.ts";
 import { ALL_STATES, stateAbbr } from "./states.ts";
 
 /** The fixed-width (Record Type) releases: one archive per county. */
@@ -33,8 +33,8 @@ export type ConstructedYear = 1992 | 2000 | 2006;
 
 /**
  * Each release's directory on the Census archive (and the UChicago mirror),
- * relative to `CENSUS_TIGER`. Only the years with a row are source years: a
- * shapefile year gains one with its `SHP_YEARS` row (the same root).
+ * relative to `CENSUS_TIGER`. Only the years with a row are source years:
+ * each shapefile year has its `SHP_YEARS` row's root.
  */
 export const RELEASE_ROOT: Partial<Record<SourceYear, string>> = {
   1992: "TIGER1992/",
@@ -44,8 +44,8 @@ export const RELEASE_ROOT: Partial<Record<SourceYear, string>> = {
   2003: "TIGER2003/",
   2005: "tiger2005se/",
   2006: "tiger2006se/",
-  2010: "TIGER2010/",
-  2020: "TIGER2020/",
+  // Every shapefile year's root is its row's.
+  ...Object.fromEntries(Object.values(SHP_YEARS).map((y) => [y.year, y.root])),
 };
 
 /** A release's root (`RELEASE_ROOT`); throws for a year with no row. */
@@ -207,6 +207,15 @@ export interface ManifestFile {
   fetched: string;
   /** When the Census oracle found the same sha256 on the Census archive (ISO date). */
   censusChecked?: string;
+  /**
+   * How the oracle's check agreed, when not by the whole file: "members"
+   * means a shapefile zip whose outer zip differs from Census's but whose
+   * data members (.dbf, .shp, .shx, .prj, .cpg) are byte-identical
+   * (uchicago.ts `sameDataMembers`; Census re-packaged 2024's zips).
+   */
+  censusMatch?: "members";
+  /** With `censusMatch`: the sha256 of the zip Census served. */
+  censusSha256?: string;
 }
 
 /** A file the Census oracle found different from the UChicago copy. */
@@ -295,7 +304,12 @@ export function parseManifest(text: string, year: SourceYear): SourceManifest {
       !/^[0-9a-f]{64}$/.test(f.sha256) ||
       !["census", "uchicago", "wayback"].includes(f.source) ||
       (f.source === "wayback" && !/^\d{14}$/.test(f.capture ?? "")) ||
-      (f.censusChecked !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(f.censusChecked))
+      (f.censusChecked !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(f.censusChecked)) ||
+      (f.censusMatch !== undefined &&
+        (!["members"].includes(f.censusMatch) ||
+          f.censusChecked === undefined ||
+          !/^[0-9a-f]{64}$/.test(f.censusSha256 ?? ""))) ||
+      (f.censusMatch === undefined && f.censusSha256 !== undefined)
     )
       throw new Error(`manifest entry ${JSON.stringify(f)} is malformed`);
   return m;

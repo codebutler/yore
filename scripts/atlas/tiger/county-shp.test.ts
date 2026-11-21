@@ -11,7 +11,7 @@ import {
   type ShpNames,
 } from "./county-shp.ts";
 import { mergeDuplicate } from "./county.ts";
-import { ctShpFiles, ctShpNames } from "./shp-fixture.ts";
+import { ctShpFiles, ctShpNames, type ShpFixtureYear } from "./shp-fixture.ts";
 import { shpYear, TIGER_PRJ } from "./shp-years.ts";
 
 const BY_CFCC = {
@@ -19,10 +19,10 @@ const BY_CFCC = {
   2020: { S1100: 47, S1200: 131, S1400: 858, S1500: 23, S1630: 19, S1740: 26, S1750: 5 },
 } as const;
 
-function haddam(year: 2010 | 2020) {
+function haddam(year: ShpFixtureYear) {
   const spec = shpYear(year);
   const names = readShpNames(spec, "09", ctShpNames(year));
-  return assembleShpCounty(ctShpFiles(year), spec, "09", "007", names);
+  return assembleShpCounty(ctShpFiles(year), spec, "09", spec.haddam.slice(2), names);
 }
 
 describe("assembleShpCounty on the Haddam clip", () => {
@@ -94,6 +94,83 @@ describe("assembleShpCounty on the Haddam clip", () => {
       const l = a.localities.find((x) => x.kind === "cousub" && x.code === "35230");
       expect(l?.name).toBe("Haddam");
     }
+  });
+});
+
+describe("assembleShpCounty on the 2007, 2009 and 2025 Haddam clips", () => {
+  const ROADS = {
+    2007: { roads: 744, routable: 719, S1100: 43, S1200: 93, S1400: 565, S1630: 18, S1740: 25 },
+    2009: { roads: 1172, routable: 1106, S1100: 48, S1200: 130, S1400: 906, S1630: 22, S1740: 31 },
+    2025: { roads: 1092, routable: 1050, S1100: 46, S1200: 131, S1400: 855, S1630: 18, S1740: 15 },
+  } as const;
+  for (const year of [2007, 2009, 2025] as const) {
+    test(`${String(year)} road counts and classes`, () => {
+      const a = haddam(year);
+      const { roads, routable, ...codes } = ROADS[year];
+      expect([a.stats.roads, a.stats.routable]).toEqual([roads, routable]);
+      for (const [code, n] of Object.entries(codes))
+        expect([code, a.stats.byCfcc[code]]).toEqual([code, n]);
+      expect(a.stats.quirks).toEqual({});
+      expect(a.localities.find((l) => l.kind === "cousub" && l.code === "35230")?.name).toBe(
+        "Haddam",
+      );
+    });
+  }
+
+  test("2007 has no TNIDs, and its county is read from the state's own COUNTY file", () => {
+    expect(shpYear(2007).tnid).toBe(false);
+    expect(haddam(2007).counties).toEqual({ "007": "Middlesex" });
+  });
+
+  test("2025's county is the planning region holding Haddam", () => {
+    expect(haddam(2025).counties).toEqual({ "130": "Lower Connecticut River Valley" });
+  });
+
+  test("TLID 113902940, West Shore Drive, in 2007, 2009 and 2025", () => {
+    const shore = { dirp: "W", name: "Shore", type: "Dr", dirs: "" };
+    const ranges = (year: ShpFixtureYear) => {
+      const c = haddam(year).chains.find((x) => x.tlid === 113902940);
+      expect(c?.primary).toEqual(shore);
+      expect([c?.cfcc, c?.cls, c?.stateL, c?.stateR, c?.skippedRanges]).toEqual([
+        "S1400",
+        "A4",
+        "09",
+        "09",
+        0,
+      ]);
+      return {
+        n: c?.pts.length,
+        first: c?.pts[0],
+        ranges: c?.ranges.map((r) => [r.side, r.from, r.to, r.imputed, r.zip]),
+      };
+    };
+    // 2007 draws it with 4 points, a little off the later line.
+    expect(ranges(2007)).toEqual({
+      n: 4,
+      first: [-72572427, 41421449],
+      ranges: [
+        ["L", 40, 2, true, "06441"],
+        ["R", 39, 37, false, "06441"],
+        ["R", 33, 1, false, "06441"],
+      ],
+    });
+    expect(ranges(2009)).toEqual({
+      n: 9,
+      first: [-72572542, 41421500],
+      ranges: [
+        ["L", 40, 2, true, "06441"],
+        ["R", 39, 37, false, "06441"],
+        ["R", 33, 1, false, "06441"],
+      ],
+    });
+    expect(ranges(2025)).toEqual({
+      n: 9,
+      first: [-72572542, 41421500],
+      ranges: [
+        ["L", 31, 1, false, "06441"],
+        ["R", 28, 2, false, "06441"],
+      ],
+    });
   });
 });
 
@@ -360,14 +437,24 @@ describe("assembleShpCounty strict paths", () => {
     );
   });
 
-  test("an S1810 road edge", () => {
-    const files = build([{ tlid: 10 }, { tlid: 11, mtfcc: "S1810" }]);
+  test("an undocumented S1 road edge", () => {
+    const files = build([{ tlid: 10 }, { tlid: 11, mtfcc: "S1999" }]);
     expect(() => run(files)).toThrow(UnknownMtfccError);
-    expect(() => run(files)).toThrow(/tl_2010_09007_edges\.dbf: record 2 .*unknown MTFCC "S1810"/);
+    expect(() => run(files)).toThrow(/tl_2010_09007_edges\.dbf: record 2 .*unknown MTFCC "S1999"/);
     const unknown: Record<string, number> = {};
     const a = run(files, unknown);
-    expect(unknown).toEqual({ S1810: 1 });
+    expect(unknown).toEqual({ S1999: 1 });
     expect(a.chains.map((c) => c.tlid)).toEqual([10]);
+  });
+
+  test("an S1810 (Winter Trail) road edge is drawn, not routed", () => {
+    const unknown: Record<string, number> = {};
+    const a = run(build([{ tlid: 10 }, { tlid: 11, mtfcc: "S1810" }]), unknown);
+    expect(unknown).toEqual({});
+    expect(a.chains.map((c) => [c.tlid, c.cfcc])).toEqual([
+      [10, "S1400"],
+      [11, "S1810"],
+    ]);
   });
 
   test("a malformed S code is an unknown MTFCC", () => {
@@ -501,6 +588,95 @@ describe("assembleShpCounty strict paths", () => {
         mid: { tlid: 11, parts: [[-72.499, 41.4, -72.4985, 41.401, -72.499, 41.4]] },
       });
       expect(mid(a)?.alts).toEqual([]);
+    });
+  });
+
+  // CT 2008 splits road lines at 1-2 m boundary stubs: I-95's TLIDs 3251894
+  // and 3251066 meet only through P0001 TLID 605378001 (1.7 m, ROADFLG N).
+  describe("a two-point boundary stub under 2 m between two road ends", () => {
+    // 1 m of longitude at 41.4°N, in degrees.
+    const M = 1 / (111195 * Math.cos((41.4 * Math.PI) / 180));
+    const x = (m: number) => -72.499 + m * M;
+    const seg = (a: number, b: number) => [[x(a), 41.4, x(b), 41.4]];
+    const road = (tlid: number, a: number, b: number, o: Partial<Edge> = {}): Edge => ({
+      tlid,
+      mtfcc: "S1100",
+      parts: seg(a, b),
+      ...o,
+    });
+    const stub = (tlid: number, a: number, b: number, o: Partial<Edge> = {}): Edge => ({
+      tlid,
+      mtfcc: "P0001",
+      roadflg: "N",
+      parts: seg(a, b),
+      ...o,
+    });
+    const welded = (edges: Edge[]) => run(build(edges));
+    const ends = (a: ReturnType<typeof run>, tlid: number) => {
+      const c = must(
+        a.chains.find((k) => k.tlid === tlid),
+        "chain",
+      );
+      return [c.pts[0], c.pts[c.pts.length - 1]];
+    };
+
+    test("joins the two road ends into one node, at the smaller coordinate, counted", () => {
+      const a = welded([road(10, -900, 0), stub(20, 0, 1.7), road(12, 1.7, 900)]);
+      expect(ends(a, 12)[0]).toEqual(ends(a, 10)[1]);
+      expect(ends(a, 10)[1]).toEqual([Math.round(x(0) * 1e6), 41400000]);
+      expect(a.chains.map((c) => c.tlid).sort((p, q) => p - q)).toEqual([10, 12]);
+      expect(a.stats.quirks["boundary-stub-weld"]).toBe(1);
+    });
+
+    test("a stub that does not end at a road end is left", () => {
+      const a = welded([road(10, -900, 0), stub(20, 0, 1), road(12, 1.5, 900)]);
+      expect(a.stats.quirks["boundary-stub-weld"]).toBeUndefined();
+    });
+
+    test("a stub of 2 m or more is left", () => {
+      const a = welded([road(10, -900, 0), stub(20, 0, 2.5), road(12, 2.5, 900)]);
+      expect(ends(a, 12)[0]).not.toEqual(ends(a, 10)[1]);
+      expect(a.stats.quirks["boundary-stub-weld"]).toBeUndefined();
+    });
+
+    test("a short edge with a code other than P is left", () => {
+      const a = welded([road(10, -900, 0), stub(20, 0, 1, { mtfcc: "H3010" }), road(12, 1, 900)]);
+      expect(ends(a, 12)[0]).not.toEqual(ends(a, 10)[1]);
+    });
+
+    test("a boundary edge of more than two points is left", () => {
+      const a = welded([
+        road(10, -900, 0),
+        stub(20, 0, 1, { parts: [[x(0), 41.4, x(0.5), 41.4, x(1), 41.4]] }),
+        road(12, 1, 900),
+      ]);
+      expect(ends(a, 12)[0]).not.toEqual(ends(a, 10)[1]);
+    });
+
+    test("ends a road edge already joins are left", () => {
+      const a = welded([road(10, -900, 0), road(11, 0, 1.5), stub(20, 0, 1.5), road(12, 1.5, 900)]);
+      expect(ends(a, 11)).toEqual([
+        [Math.round(x(0) * 1e6), 41400000],
+        [Math.round(x(1.5) * 1e6), 41400000],
+      ]);
+      expect(a.stats.quirks["boundary-stub-weld"]).toBeUndefined();
+    });
+
+    test("an end with a county-line road edge is left", () => {
+      const a = welded([road(10, -900, 0, { tfidl: 99 }), stub(20, 0, 1), road(12, 1, 900)]);
+      expect(ends(a, 12)[0]).not.toEqual(ends(a, 10)[1]);
+    });
+
+    test("a run of stubs through road ends makes one node, whatever order the edges come in", () => {
+      const side = road(11, 1, 1, { mtfcc: "S1400", parts: [[x(1), 41.4, x(1), 41.401]] });
+      const edges = [road(10, -900, 0), stub(20, 1, 1.8), side, stub(21, 0, 1), road(12, 1.8, 900)];
+      const a = welded(edges);
+      const b = welded([...edges].reverse());
+      expect(ends(a, 12)[0]).toEqual(ends(a, 10)[1]);
+      expect(ends(a, 11)[0]).toEqual(ends(a, 10)[1]);
+      expect(ends(b, 12)).toEqual(ends(a, 12));
+      expect(ends(b, 10)).toEqual(ends(a, 10));
+      expect(a.stats.quirks["boundary-stub-weld"]).toBe(2);
     });
   });
 

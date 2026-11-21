@@ -1,12 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { censusUrl, mergeManifest, type ManifestFile, type SourceManifest } from "./sources.ts";
+import {
+  censusUrl,
+  mergeManifest,
+  parseManifest,
+  type ManifestFile,
+  type SourceManifest,
+} from "./sources.ts";
 import {
   LISTING_CAP,
   UCHICAGO_FILES,
   UCHICAGO_LIST,
   censusOracle,
   fetchZip,
+  isDataMember,
   isThrottleBody,
   isZipHead,
   listPrefix,
@@ -14,6 +21,8 @@ import {
   parseListing,
   mirrorExit,
   publishRefusal,
+  SHP_DATA_MEMBERS,
+  sameDataMembers,
   stopLine,
   type CensusSample,
   type FetchedBody,
@@ -372,6 +381,156 @@ describe("the Census oracle", () => {
       unchecked: false,
       at: "2026-11-20",
     });
+  });
+});
+
+describe("a shapefile zip's data members", () => {
+  const h = (c: string): string => c.repeat(64);
+  const DATA = {
+    "tl_2024_09130_edges.dbf": h("1"),
+    "tl_2024_09130_edges.shp": h("2"),
+    "tl_2024_09130_edges.shx": h("3"),
+    "tl_2024_09130_edges.prj": h("4"),
+    "tl_2024_09130_edges.cpg": h("5"),
+  };
+
+  test("the data members are the .dbf, .shp, .shx, .prj and .cpg, in any case", () => {
+    expect(SHP_DATA_MEMBERS).toEqual([".dbf", ".shp", ".shx", ".prj", ".cpg"]);
+    for (const n of ["a.dbf", "A.DBF", "a.shp", "a.shx", "a.prj", "a.cpg"])
+      expect(isDataMember(n)).toBe(true);
+    for (const n of ["a.shp.xml", "a.shp.ea.iso.xml", "a.shp.iso.xml", "readme.txt"])
+      expect(isDataMember(n)).toBe(false);
+  });
+
+  test("equal when every data member is equal; the metadata is ignored", () => {
+    expect(sameDataMembers(DATA, { ...DATA })).toBe(true);
+    expect(
+      sameDataMembers({ ...DATA, "a.shp.xml": h("8") }, { ...DATA, "a.shp.xml": h("9") }),
+    ).toBe(true);
+  });
+
+  test("one member differing, or a member on one side only, is a difference", () => {
+    expect(sameDataMembers(DATA, { ...DATA, "tl_2024_09130_edges.shp": h("9") })).toBe(false);
+    const { "tl_2024_09130_edges.cpg": _cpg, ...noCpg } = DATA;
+    expect(sameDataMembers(DATA, noCpg)).toBe(false);
+    expect(sameDataMembers(noCpg, DATA)).toBe(false);
+    // No .cpg on either side (2007–2014) is equal.
+    expect(sameDataMembers(noCpg, { ...noCpg })).toBe(true);
+  });
+
+  test("no data members, or no .dbf, never matches", () => {
+    expect(sameDataMembers({}, {})).toBe(false);
+    const prjOnly = { "a.prj": h("4") };
+    expect(sameDataMembers(prjOnly, { ...prjOnly })).toBe(false);
+  });
+});
+
+describe("the Census oracle on a shapefile year", () => {
+  const sha = (c: string): string => c.repeat(64);
+  const EDGES = "TIGER2024/EDGES/tl_2024_09130_edges.zip";
+  const OTHER = "TIGER2024/EDGES/tl_2024_09110_edges.zip";
+  const uc = (path: string, s = "a"): ManifestFile => ({
+    path,
+    bytes: 10,
+    sha256: sha(s),
+    source: "uchicago",
+    url: UCHICAGO_FILES + path,
+    fetched: "2026-11-20",
+  });
+  const DATA = { "x.dbf": sha("1"), "x.shp": sha("2"), "x.shx": sha("3"), "x.prj": sha("4") };
+  const sample = (s: string, members: Record<string, string> | null = DATA): CensusSample => ({
+    status: 200,
+    size: 10,
+    head: ZIP,
+    sha256: sha(s),
+    members,
+  });
+
+  test("an equal zip agrees without reading the copy's members", async () => {
+    const r = await censusOracle(mergeManifest(2024, null, [uc(EDGES)]), {
+      census: () => Promise.resolve(sample("a")),
+      copyMembers: () => {
+        throw new Error("read the copy");
+      },
+      today: "2026-11-20",
+    });
+    expect(r.differs).toBeNull();
+    expect(r.manifest.files[0]).toEqual({ ...uc(EDGES), censusChecked: "2026-11-20" });
+  });
+
+  test("a re-packaged zip with the same data members agrees, recorded as such", async () => {
+    const asked: string[] = [];
+    const r = await censusOracle(mergeManifest(2024, null, [uc(EDGES), uc(OTHER)]), {
+      census: () => Promise.resolve(sample("c")),
+      copyMembers: (f) => {
+        asked.push(f.path);
+        return Promise.resolve({ ...DATA });
+      },
+      today: "2026-11-20",
+    });
+    expect(r.differs).toBeNull();
+    expect(r.checked).toBe(2);
+    expect(asked).toEqual([EDGES, OTHER]);
+    expect(r.manifest.files.find((f) => f.path === EDGES)).toEqual({
+      ...uc(EDGES),
+      censusChecked: "2026-11-20",
+      censusMatch: "members",
+      censusSha256: sha("c"),
+    });
+    expect(r.manifest.oracle?.mismatched).toEqual([]);
+    // The record round-trips through the manifest reader.
+    expect(parseManifest(JSON.stringify(r.manifest), 2024)).toEqual(r.manifest);
+  });
+
+  test("a data member that differs is a STOP", async () => {
+    const r = await censusOracle(mergeManifest(2024, null, [uc(EDGES)]), {
+      census: () => Promise.resolve(sample("c")),
+      copyMembers: () => Promise.resolve({ ...DATA, "x.shp": sha("9") }),
+      today: "2026-11-20",
+    });
+    expect(r.differs).toEqual({ path: EDGES, uchicago: sha("a"), census: sha("c") });
+    expect(r.manifest.files[0]?.censusChecked).toBeUndefined();
+  });
+
+  test("a member on one side only is a STOP", async () => {
+    const r = await censusOracle(mergeManifest(2024, null, [uc(EDGES)]), {
+      census: () => Promise.resolve(sample("c", { ...DATA, "x.cpg": sha("5") })),
+      copyMembers: () => Promise.resolve({ ...DATA }),
+      today: "2026-11-20",
+    });
+    expect(r.differs?.path).toBe(EDGES);
+  });
+
+  test("no copy, or no members read, is a STOP", async () => {
+    for (const [members, copy] of [
+      [DATA, null],
+      [null, DATA],
+      [{}, {}],
+    ] as const) {
+      const r = await censusOracle(mergeManifest(2024, null, [uc(EDGES)]), {
+        census: () => Promise.resolve(sample("c", members)),
+        copyMembers: () => Promise.resolve(copy),
+        today: "2026-11-20",
+      });
+      expect(r.differs?.path).toBe(EDGES);
+    }
+    const none = await censusOracle(mergeManifest(2024, null, [uc(EDGES)]), {
+      census: () => Promise.resolve(sample("c")),
+      today: "2026-11-20",
+    });
+    expect(none.differs?.path).toBe(EDGES);
+  });
+
+  test("an RT year compares whole zips only", async () => {
+    const path = "TIGER2002/09_ct/tgr09007.zip";
+    const r = await censusOracle(mergeManifest(2002, null, [uc(path)]), {
+      census: () => Promise.resolve(sample("c")),
+      copyMembers: () => {
+        throw new Error("read the copy");
+      },
+      today: "2026-11-20",
+    });
+    expect(r.differs?.path).toBe(path);
   });
 });
 

@@ -12,8 +12,8 @@ import { ROAD_SOURCES } from "./data-source.ts";
 import { TILE_DEG } from "./tiger/format.ts";
 
 describe("TIGER edition ids", () => {
-  test("the nine years are TIGER editions; nothing else is", () => {
-    expect(TIGER_EDITIONS.length).toBe(9);
+  test("the 26 years are TIGER editions; nothing else is", () => {
+    expect(TIGER_EDITIONS.length).toBe(26);
     expect(TIGER_EDITIONS.every(isTigerEdition)).toBe(true);
     for (const id of ["base", "atlas-data", "atlas-terrain", "atlas-hydro", "atlas-1993"])
       expect(isTigerEdition(id)).toBe(false);

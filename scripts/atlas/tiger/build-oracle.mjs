@@ -5,7 +5,8 @@
 // Middlesex CT first, the rest spread evenly across the sorted paths, so
 // across states) is fetched from the Census archive one at a time and
 // compared by sha256 — the same oracle mirror.mjs runs over a source mirror
-// (archive.mjs `runCensusOracle`).
+// (archive.mjs `runCensusOracle`), which compares a shapefile zip whose whole
+// sha256 differs by its data members.
 //
 //   bun scripts/atlas/tiger/build-oracle.mjs data/atlas/_dist/atlas-2002.iso.sources.json
 //
@@ -15,7 +16,7 @@
 // upload when `publish` is set and `source` is uchicago.
 
 import { readFileSync } from "node:fs";
-import { runCensusOracle } from "./archive.mjs";
+import { curlTo, runCensusOracle } from "./archive.mjs";
 import { isSourceYear, parseManifest } from "./sources.ts";
 import { publishRefusal } from "./uchicago.ts";
 
@@ -35,9 +36,19 @@ const fromUchicago = manifest.files.filter((f) => f.source === "uchicago").lengt
 console.error(
   `[${String(year)}] oracle over the build: ${String(manifest.files.length)} archives, ${String(fromUchicago)} from UChicago`,
 );
-const result = await runCensusOracle(manifest, (line) => {
-  console.error(line);
-});
+// A shapefile zip Census re-packaged (2024) is compared by its data members:
+// the build kept no zips, so the UChicago copy is fetched again from the URL
+// the build read, and must still be the bytes it listed.
+const result = await runCensusOracle(
+  manifest,
+  (line) => {
+    console.error(line);
+  },
+  async (f, scratchFile) => {
+    const got = await curlTo(f.url, scratchFile);
+    return got.status === 200 ? scratchFile : null;
+  },
+);
 console.error(
   `[${String(year)}] oracle: ${String(result.checked)} matched Census; ${String(result.unchecked.length)} unchecked`,
 );

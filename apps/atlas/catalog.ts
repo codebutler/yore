@@ -101,6 +101,10 @@ export const tigerShp = (year: number, released: string | null, note: string | n
     note,
   });
 
+/** The note on every edition from 2022: Connecticut's counties are its planning regions. */
+export const CT_PLANNING_REGIONS =
+  "In Connecticut, Find lists the nine planning regions, which took the place of its eight counties in 2022.";
+
 /** Every edition, ascending by year. */
 export const EDITIONS: readonly EditionSpec[] = Object.freeze([
   tigerRt(1992, "TIGER/Line 1992", "NAD27", "Hawaii is drawn as filed and may sit a little off."),
@@ -120,8 +124,12 @@ export const EDITIONS: readonly EditionSpec[] = Object.freeze([
   tigerRt(2003, "TIGER/Line 2003", "NAD83", null, "Issued March 2004"),
   tigerRt(2005, "TIGER/Line 2005 Second Edition", "NAD83", null, "Issued May 2006"),
   tigerRt(2006, "TIGER/Line 2006 Second Edition", "NAD83", null),
-  tigerShp(2010, null, null),
-  tigerShp(2020, null, null),
+  // The TIGER/Line Shapefile years, one edition each (scripts/atlas/tiger/shp-years.ts).
+  // From 2022 the Census Bureau files Connecticut by its nine planning
+  // regions in place of its eight counties; Help carries the note verbatim.
+  ...Array.from({ length: 2025 - 2007 + 1 }, (_, i) =>
+    tigerShp(2007 + i, null, 2007 + i >= 2022 ? CT_PLANNING_REGIONS : null),
+  ),
 ]);
 
 /** The years Atlas does not have, ascending; Help carries each reason verbatim. */

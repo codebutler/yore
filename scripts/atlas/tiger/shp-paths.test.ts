@@ -6,6 +6,7 @@ import {
   shpFileOf,
   shpListPrefixes,
   shpStateFiles,
+  shpStateCountyPath,
   shpStatePaths,
 } from "./shp-paths.ts";
 import { shpYear, type ShpYearSpec } from "./shp-years.ts";
@@ -54,17 +55,22 @@ describe("shapefile listings (flat, 2010)", () => {
     expect(state).toEqual({
       place: "TIGER2010/PLACE/2010/tl_2010_09_place10.zip",
       cousub: "TIGER2010/COUSUB/2010/tl_2010_09_cousub10.zip",
+      // Listed, but the national file wins (shpStateCountyPath).
+      county: "TIGER2010/COUNTY/2010/tl_2010_09_county10.zip",
     });
   });
 
-  test("the national county file", () => {
-    expect(shpCountyListPath(Y2010, paths)).toBe("TIGER2010/COUNTY/2010/tl_2010_us_county10.zip");
-    expect(() =>
-      shpCountyListPath(
-        Y2010,
-        paths.filter((p) => !p.includes("_us_")),
-      ),
-    ).toThrow(/no national county file/);
+  test("the national county file, or null when the listing has none", () => {
+    const national = "TIGER2010/COUNTY/2010/tl_2010_us_county10.zip";
+    expect(shpCountyListPath(Y2010, paths)).toBe(national);
+    const without = paths.filter((p) => !p.includes("_us_"));
+    expect(shpCountyListPath(Y2010, without)).toBeNull();
+    const { state } = shpStateFiles(Y2010, "09", paths);
+    expect(shpStateCountyPath(Y2010, "09", national, state)).toBe(national);
+    expect(shpStateCountyPath(Y2010, "09", null, state)).toBe(state.county);
+    expect(() => shpStateCountyPath(Y2010, "09", null, { ...state, county: null })).toThrow(
+      /no national county file and none for the state/,
+    );
   });
 
   test("a county with names but no EDGES throws, naming it", () => {
@@ -166,7 +172,11 @@ describe("shapefile listings (nested, 2007)", () => {
     expect(state).toEqual({
       place: "TIGER2007FE/09_CONNECTICUT/fe_2007_09_place.zip",
       cousub: null,
+      // 2007 has no national COUNTY file; the state's own stands in.
+      county: "TIGER2007FE/09_CONNECTICUT/fe_2007_09_county.zip",
     });
+    expect(shpCountyListPath(Y2007, paths)).toBeNull();
+    expect(shpStateCountyPath(Y2007, "09", null, state)).toBe(state.county);
   });
 
   test("the walk: the root, then the state, then each county directory", () => {

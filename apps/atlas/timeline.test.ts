@@ -53,15 +53,14 @@ const PLANNED_SLOTS = timelineSlots(
   [{ year: 1990 }, { year: 1994 }],
 );
 
-test("phase 1 slots and a scale that starts at 1790 and ends at 2025", () => {
-  expect(timelineSlots(EDITIONS, MISSING_EDITIONS)).toEqual([
-    1980, 1990, 1992, 1994, 1995, 1997, 1998, 1999, 2000, 2002, 2003, 2004, 2005, 2006, 2010, 2020,
-    2025,
-  ]);
+test("the full catalog's slots and a scale that starts at 1790 and ends at 2025", () => {
+  // Every shapefile year 2007–2025 is a catalog edition, so the catalog's
+  // slots are the planned ones.
+  expect(timelineSlots(EDITIONS, MISSING_EDITIONS)).toEqual(PLANNED_SLOTS);
   const s = timelineScale(timelineSlots(EDITIONS, MISSING_EDITIONS));
   expect(s[0]).toEqual({ from: 1790, to: 1980, share: 0.2 });
   expect(s.at(-1)?.to).toBe(2025);
-  expect(s).toHaveLength(17);
+  expect(s).toHaveLength(PLANNED_SLOTS.length);
 });
 
 test("the toolkit accepts both scales", () => {
@@ -104,12 +103,12 @@ test("cards at the edges and holes", () => {
     note: "The 2005 First Edition survives only in a research archive that needs an account.",
   });
   expect(editionCard({ map: "year", year: 2025 }, missingAll)).toMatchObject({
-    heading: "2020 Edition — TIGER/Line Shapefiles 2020 (Census)",
-    cursor: "2025 — no edition that year; showing the 2020 Edition",
+    heading: "2025 Edition — TIGER/Line Shapefiles 2025 (Census)",
+    cursor: null,
   });
-  expect(editionCard({ map: "year", year: 2009 }, missingAll)).toMatchObject({
-    heading: "2006 Edition — TIGER/Line 2006 Second Edition (Census)",
-    cursor: "2009 — no edition that year; showing the 2006 Edition",
+  expect(editionCard({ map: "year", year: 2001 }, missingAll)).toMatchObject({
+    heading: "2000 Edition — TIGER/Line 2000 (Census)",
+    cursor: "2001 — no edition that year; showing the 2000 Edition",
   });
   expect(editionCard({ map: "year", year: 2000 }, missingAll)).toMatchObject({
     heading: "2000 Edition — TIGER/Line 2000 (Census)",
@@ -257,11 +256,11 @@ test("base and Detailed cards", () => {
 });
 
 test("the card names the older installed edition the map draws", () => {
-  // 2009 selected (the 2006 Edition), only the 1992 disc installed and current.
+  // 2001 selected (the 2000 Edition), only the 1992 disc installed and current.
   const st = (id: string): DiscStatus =>
     id === "atlas-1992" ? { state: "current", bytes: 1, published: true } : missingAll();
-  expect(editionCard({ map: "year", year: 2009 }, st)).toMatchObject({
-    heading: "2006 Edition — TIGER/Line 2006 Second Edition (Census)",
+  expect(editionCard({ map: "year", year: 2001 }, st)).toMatchObject({
+    heading: "2000 Edition — TIGER/Line 2000 (Census)",
     action: "Install",
     onMap: "On the map: the 1992 Edition.",
   });
@@ -303,8 +302,7 @@ test("marks: installed solid, not installed hollow, gaps hatched, labels none", 
     // 2005's Second Edition is a tick; its missing First Edition adds no hatch.
     { value: 2005, tone: "hollow", pageStop: true },
     { value: 2006, tone: "hollow", pageStop: true },
-    { value: 2010, tone: "hollow", pageStop: true },
-    { value: 2020, tone: "hollow", pageStop: true },
+    ...range(2007, 2025).map((value) => ({ value, tone: "hollow", pageStop: true })),
   ]);
   expect(marks.filter((m) => m.tone === "none")).toEqual(
     LABEL_YEARS.map((y) => ({ value: y, tone: "none", label: String(y), pageStop: false })),
@@ -354,16 +352,15 @@ function drawnLabels(slots: readonly number[], width = LAYERS_TRACK_PX): string[
   }
 }
 
-test("1980 is drawn on the Layers track (phase 0 and the full catalog)", () => {
-  // Phase 0: 2020 shares the 2006–2025 gap with 2010, so the shared rule
-  // skips it; the full catalog spreads them apart.
+test("1980 is drawn on the Layers track (the full catalog)", () => {
+  // The full catalog spreads 2010 and 2020 apart, so both are drawn.
   expect(drawnLabels(timelineSlots(EDITIONS, MISSING_EDITIONS))).toEqual([
     "1790",
     "1980",
     "2000",
     "2010",
+    "2020",
   ]);
-  expect(drawnLabels(PLANNED_SLOTS)).toEqual(["1790", "1980", "2000", "2010", "2020"]);
 });
 
 test("at the default column's real width (266 px) 1980 is still drawn", () => {

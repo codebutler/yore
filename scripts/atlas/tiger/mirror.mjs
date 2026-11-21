@@ -21,14 +21,20 @@
 // sha256 no longer matches fails the run: the mirror is never silently
 // rewritten.
 //
-// Shapefile years (2010, 2020: every year with a SHP_YEARS row) mirror the
+// Shapefile years (2007–2025: every year with a SHP_YEARS row) mirror the
 // same way, with the same layout and manifest keys: per county its EDGES,
 // FEATNAMES, ADDR and FACES archives (whole: the build reads only FACES's
 // .dbf, but the manifest's sha256 is of the zip), per state its PLACE and COUSUB archives, and the national COUNTY
-// archive, every path from the listings (shp-paths.ts). A shapefile archive
-// present but unlisted is listed once `unzip -l` shows its .dbf.
+// archive (or, a year with none, each state's own COUNTY archive), every
+// path from the listings (shp-paths.ts). A year whose row says UChicago lacks
+// it (2025) comes from Census, one request at a time. A shapefile archive
+// present but unlisted is listed once `unzip -l` shows its .dbf. The Census
+// oracle compares a shapefile zip whose whole sha256 differs by its data
+// members (.dbf, .shp, .shx, .prj, .cpg; uchicago.ts `sameDataMembers`):
+// Census re-packaged every 2024 zip with new metadata, and a sample that
+// agrees only that way carries `censusMatch: "members"` in the manifest.
 //
-//   bun scripts/atlas/tiger/mirror.mjs --year 1992|1999|2000|2002|2003|2005|2006|2010|2020 \
+//   bun scripts/atlas/tiger/mirror.mjs --year 1992|1999|2000|2002|2003|2005|2006|2007…2025 \
 //     [--states all|09,44] [--from uchicago|census] [--oracle] \
 //     [--mirror|--root <dir>] [--seed <build --cache dir>]
 //
@@ -91,8 +97,8 @@ import {
   sha256File,
 } from "./archive.mjs";
 import { recordFileName } from "./reader.ts";
-import { shpDbfMember } from "./shp-paths.ts";
-import { isShpYear } from "./shp-years.ts";
+import { shpDbfMember, shpStateCountyPath } from "./shp-paths.ts";
+import { isShpYear, shpYear } from "./shp-years.ts";
 import {
   NAS_MIRROR,
   censusUrl,
@@ -132,10 +138,19 @@ async function main() {
     return argv[i + 1] && i !== -1 ? argv[i + 1] : d;
   };
   const year = Number(arg("--year", ""));
-  const from = arg("--from", "uchicago");
+  // A shapefile year read from Census alone (its row says so: 2025)
+  // comes from Census by default, and refuses --from uchicago.
+  const ucHas = !isShpYear(year) || shpYear(year).uchicago;
+  const from = arg("--from", ucHas ? "uchicago" : "census");
   if (!isSourceYear(year) || (from !== "uchicago" && from !== "census")) {
     console.error(
-      "usage: bun scripts/atlas/tiger/mirror.mjs --year 1992|1999|2000|2002|2003|2005|2006|2010|2020 [--states all|<fips,…>] [--from uchicago|census] [--oracle] [--mirror|--root <dir>] [--seed <cache dir>]",
+      "usage: bun scripts/atlas/tiger/mirror.mjs --year 1992|1999|2000|2002|2003|2005|2006|2007…2025 [--states all|<fips,…>] [--from uchicago|census] [--oracle] [--mirror|--root <dir>] [--seed <cache dir>]",
+    );
+    process.exit(2);
+  }
+  if (from === "uchicago" && !ucHas) {
+    console.error(
+      `${String(year)} is read from Census alone (shp-years.ts: its row has uchicago false); use --from census`,
     );
     process.exit(2);
   }
@@ -159,7 +174,8 @@ async function main() {
   const log = (m) => {
     console.log(m);
   };
-  const net = semaphore(Number(process.env.ATLAS_NET || 3));
+  // Census alone for a year UChicago lacks: one request at a time.
+  const net = semaphore(Number(process.env.ATLAS_NET || (ucHas ? 3 : 1)));
   const census = openArchive({ source: { kind: "census" }, year, net, log });
   const uchicago = openArchive({ source: { kind: "uchicago" }, year, net, log });
   const lister = from === "uchicago" ? uchicago : census;
@@ -194,6 +210,9 @@ async function main() {
     const add = (path) => {
       files.push({ path, need: shpDbfMember(path), seed: "" });
     };
+    // The national COUNTY file, or (a year with none) each state's own.
+    const national = await shpLister.countyFile();
+    if (national !== null) add(national);
     for (const st of states) {
       for (const c of await shpLister.counties(st)) {
         const l = shpLister.layers(st, c);
@@ -202,9 +221,9 @@ async function main() {
       const s = shpLister.state(st);
       add(s.place);
       if (s.cousub !== null) add(s.cousub);
+      if (national === null) add(shpStateCountyPath(shpYear(year), st, null, s));
       log(`[${String(year)}] ${st}: listed`);
     }
-    add(await shpLister.countyFile());
   }
   for (const st of shp ? [] : states) {
     if (year === 1992)
@@ -340,7 +359,9 @@ async function main() {
     // The Census oracle: a sample of the UChicago files, fetched from Census
     // one at a time into a scratch directory (never the mirror). Its verdict
     // is kept in the manifest (`oracle`).
-    const result = await runCensusOracle(manifest, log);
+    // A shapefile zip Census re-packaged is compared by its data members,
+    // the mirror's own copy's (archive.mjs `runCensusOracle`).
+    const result = await runCensusOracle(manifest, log, (f) => Promise.resolve(at(f.path)));
     manifest = result.manifest;
     save();
     log(

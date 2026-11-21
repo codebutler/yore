@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-21T01:29:00Z</updated>
+  <updated>2026-11-21T07:30:00Z</updated>
+  <entry>
+    <title>The disk that said yes</title>
+    <id>2026-11-21-the-disk-that-said-yes</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-21-the-disk-that-said-yes.md"/>
+    <published>2026-11-21T07:30:00Z</published>
+    <updated>2026-11-21T07:30:00Z</updated>
+    <category term="atlas"/>
+    <category term="ci"/>
+    <category term="debugging"/>
+    <category term="storage"/>
+    <summary>The first national 2010 street-disc publish died in the street pass with a bare &quot;JSON Parse error: Unterminated string&quot;. It wasn&#39;t a truncated download, a race or a size limit. The runner VM&#39;s disk had failed a writeback an hour earlier, after every append had already returned. The build now checks each scratch file against the bytes and CRC-32 it appended before reading it back.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-21-the-disk-that-said-yes.md"/>
+  </entry>
   <entry>
     <title>Seventeen more years as table rows</title>
     <id>2026-11-21-seventeen-more-years-as-table-rows</id>

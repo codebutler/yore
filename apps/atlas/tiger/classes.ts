@@ -114,11 +114,19 @@ export function inGraphChain(c: { cls: TigerClass; identities: string[] }): bool
 }
 
 /**
+ * The class code of every street on the 1980 GBF/DIME disc (atlas-1980):
+ * DIME files no road class, so its streets are one drawn-only class.
+ */
+export const DIME_CODE = "DIME";
+
+/**
  * The tile `cls` a road draws as: A1 → P, A2 → S, A3 → A, A4 → L, anything
  * else (special roads, ramps, ferries, roads that do not route) → O. Classing
- * by effect puts a 1992 A0x numbered highway with its peers.
+ * by effect puts a 1992 A0x numbered highway with its peers. A DIME street
+ * (no class at all) draws as a street, L: the 1980 city maps are streets.
  */
-export function drawClass(c: TigerClass | null, _cfcc: string): "P" | "S" | "A" | "L" | "O" {
+export function drawClass(c: TigerClass | null, cfcc: string): "P" | "S" | "A" | "L" | "O" {
+  if (c === null && cfcc === DIME_CODE) return "L";
   switch (c) {
     case "A1":
       return "P";

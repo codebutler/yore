@@ -1,7 +1,8 @@
 // scripts/atlas/tiger/datum.ts
-// NAD27 -> NAD83 for 1992 TIGER/Line, and Old Hawaiian -> NAD83 for a
-// shapefile whose .prj names the Old Hawaiian datum (2007's First Edition
-// files four Hawaii counties that way), using NOAA's NADCON grids as published
+// NAD27 -> NAD83 for 1992 TIGER/Line and the 1980 DIME files, and Old
+// Hawaiian -> NAD83 for a shapefile whose .prj names the Old Hawaiian datum
+// (2007's First Edition files four Hawaii counties that way) and for DIME's
+// Honolulu (measured: dime-assemble.ts), using NOAA's NADCON grids as published
 // for PROJ (us_noaa_conus.tif, us_noaa_alaska.tif, us_noaa_hawaii.tif; see
 // data/SOURCE.md). The
 // grids are cloud-optimised GeoTIFFs: two float32 planes (latitude offset, then
@@ -196,13 +197,29 @@ function shiftIn(g: Grid, lon: number, lat: number): [number, number] | null {
  * no data.
  */
 export function nad27ToNad83(lon: number, lat: number): [number, number] {
+  return nad27ToNad83Covered(lon, lat) ?? [lon, lat];
+}
+
+/**
+ * `nad27ToNad83` where the CONUS or Alaska grid covers the point, else null
+ * (the 1980 DIME build fails on a node no grid shifts).
+ */
+export function nad27ToNad83Covered(lon: number, lat: number): [number, number] | null {
   for (const g of loaded()) {
     // Alaska's grid starts west of -180; its Aleutian points may arrive as +lon.
     const s =
       shiftIn(g, lon / 1e6, lat / 1e6) ?? (lon > 0 ? shiftIn(g, lon / 1e6 - 360, lat / 1e6) : null);
     if (s) return [Math.round(lon + s[0]), Math.round(lat + s[1])];
   }
-  return [lon, lat];
+  return null;
+}
+
+/** Whether a point (integer microdegrees) lies inside NADCON's Hawaii grid. */
+export function inHawaiiGrid(lon: number, lat: number): boolean {
+  const g = hawaiiGrid();
+  const fx = (lon / 1e6 - g.lon0) / g.dx;
+  const fy = (g.lat0 - lat / 1e6) / g.dy;
+  return fx >= 0 && fy >= 0 && fx <= g.w - 1 && fy <= g.h - 1;
 }
 
 /**

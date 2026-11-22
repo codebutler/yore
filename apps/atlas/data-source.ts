@@ -30,7 +30,13 @@ import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { hasDirectionsData } from "./layers.ts";
-import { isRetiredDisc, RetiredDiscError, tigerMeta, type TigerMeta } from "./editions.ts";
+import {
+  editionRoutes,
+  isRetiredDisc,
+  RetiredDiscError,
+  tigerMeta,
+  type TigerMeta,
+} from "./editions.ts";
 import { tigerFilesOf, type TigerFiles } from "./tiger-files.ts";
 import { NO_ROADS, ROAD_ROWS } from "./catalog.ts";
 import {
@@ -189,12 +195,18 @@ function tigerFilesAt(base: string, t: TigerMeta): Promise<TigerFiles> {
  * What the route worker routes an edition on (route-client.ts EditionData),
  * decided by the disc's own meta.json: a `tiger` member makes it a TIGER
  * disc's files, else Detailed's routing roads; null when the disc has no
- * routing data.
+ * routing data. An edition that never routes (the 1980 city maps) sends its
+ * street files all the same, for Find and addresses: the worker plans
+ * nothing on it.
  */
 export async function editionData(id: string): Promise<EditionData> {
   const base = await ensureDisc(id);
   const meta = await readShard(base, "/meta.json");
   if (isRetiredDisc(id, meta)) throw new RetiredDiscError(id);
+  if (!editionRoutes(id)) {
+    const t = tigerMeta(meta);
+    return t ? { kind: "tiger", files: await tigerFilesAt(base, t) } : null;
+  }
   if (!hasDirectionsData(meta)) return null;
   const t = tigerMeta(meta);
   if (t) return { kind: "tiger", files: await tigerFilesAt(base, t) };

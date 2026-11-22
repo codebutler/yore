@@ -34,6 +34,11 @@ export interface EditionSpec {
   readonly coverage: string;
   /** The card's one catalog note line. */
   readonly note: string | null;
+  /**
+   * Why there are no directions on this map, as the Directions panel says
+   * it; null on an edition that routes. Set exactly when `routable` is false.
+   */
+  readonly noDirections: string | null;
 }
 
 /** A year Atlas has no edition for, and why. */
@@ -81,6 +86,7 @@ const tigerRt = (
     detail: "streets",
     coverage: "Every county",
     note,
+    noDirections: null,
   });
 
 /** A TIGER/Line Shapefiles edition (2007 on): NAD83, roads classed by MTFCC. */
@@ -99,7 +105,33 @@ export const tigerShp = (year: number, released: string | null, note: string | n
     detail: "streets",
     coverage: "Every county",
     note,
+    noDirections: null,
   });
+
+/**
+ * The 1980 city maps: the Census Bureau's GBF/DIME files (ICPSR 8378), one
+ * per metropolitan area, city cores only. Streets carry names and address
+ * ranges but no road class, so there are no directions; the towns Find
+ * knows are the metropolitan areas' own names (scripts/atlas/tiger/
+ * dime-assemble.ts). San Juan's file is undigitized and not on the disc.
+ */
+export const DIME_1980: EditionSpec = Object.freeze({
+  id: "atlas-1980",
+  year: 1980,
+  label: "1980 Edition",
+  kind: "dime",
+  source: "GBF/DIME 1980",
+  publisher: "Census",
+  released: null,
+  datum: "NAD27",
+  routable: false,
+  addresses: true,
+  detail: "streets",
+  coverage: "323 metropolitan areas, city cores only",
+  note: "Only the cores of 323 metropolitan areas were mapped in 1980; rural roads and small towns are missing. Addresses are found by ZIP code or by the area's name.",
+  noDirections:
+    "The 1980 city maps have no road classes, so Atlas cannot tell a freeway overpass from a crossing. No directions on this map.",
+});
 
 /** The note on every edition from 2022: Connecticut's counties are its planning regions. */
 export const CT_PLANNING_REGIONS =
@@ -107,6 +139,7 @@ export const CT_PLANNING_REGIONS =
 
 /** Every edition, ascending by year. */
 export const EDITIONS: readonly EditionSpec[] = Object.freeze([
+  DIME_1980,
   tigerRt(1992, "TIGER/Line 1992", "NAD27", "Hawaii is drawn as filed and may sit a little off."),
   // `released` is each release's documentation, verbatim
   // (scripts/atlas/tiger/dictionaries/<year>.json `source.released`).
@@ -179,7 +212,12 @@ export interface RoadRow {
 /** The Layers panel's road rows (data-source.ts's LAYER_SOURCES takes them). */
 export const ROAD_ROWS: readonly RoadRow[] = Object.freeze([
   ...BASE_MAPS,
-  ...[...EDITIONS]
-    .reverse()
-    .map((e): RoadRow => Object.freeze({ id: e.id, label: e.label, sub: "TIGER/Line" })),
+  ...[...EDITIONS].reverse().map(
+    (e): RoadRow =>
+      Object.freeze({
+        id: e.id,
+        label: e.label,
+        sub: e.kind === "dime" ? "GBF/DIME" : "TIGER/Line",
+      }),
+  ),
 ]);

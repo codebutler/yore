@@ -73,6 +73,26 @@ export interface TigerGraph {
   roads: GraphRoad[];
 }
 
+/** A graph with no nodes or edges: a street disc with no routing (the 1980 DIME disc) opens on it. */
+export function emptyGraph(): TigerGraph {
+  return {
+    nodeLon: new Int32Array(0),
+    nodeLat: new Int32Array(0),
+    nodeLayer: new Uint8Array(0),
+    first: new Uint32Array(1),
+    adjEdge: new Uint32Array(0),
+    edgeA: new Uint32Array(0),
+    edgeB: new Uint32Array(0),
+    edgeCm: new Uint32Array(0),
+    edgeRoad: new Uint32Array(0),
+    geomOffset: new Float64Array(1),
+    tlidFirst: new Uint32Array(1),
+    tlids: new Float64Array(0),
+    memberReversed: new Uint8Array(0),
+    roads: [],
+  };
+}
+
 /** A town (place or county subdivision) and its point on a road, degrees. */
 export interface Locality {
   kind: "place" | "cousub";

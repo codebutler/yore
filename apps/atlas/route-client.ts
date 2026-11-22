@@ -30,7 +30,7 @@ import {
 } from "./route-plan.ts";
 import type { AddressAnswer } from "./address-answer.ts";
 import { NO_ROADS } from "./catalog.ts";
-import { isTigerEdition } from "./editions.ts";
+import { hasStreetFiles } from "./editions.ts";
 import type { FormerAnswer, SearchIndex } from "./search-index.ts";
 
 export type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
@@ -207,7 +207,7 @@ export function createRouteClient(
       held.add(edition);
       p = editionRoads(edition)
         .catch((err: unknown) => {
-          unreadable = isTigerEdition(edition);
+          unreadable = hasStreetFiles(edition);
           console.warn(
             unreadable
               ? `atlas: ${edition}'s roads could not be read; no directions on it`
@@ -286,8 +286,9 @@ export function createRouteClient(
       return send<AddressAnswer | Superseded>(
         { type: "address", edition: on, query, lane, debug: addressDebug },
         `address:${lane}`,
-        // Only a TIGER edition has addresses: Detailed's roads are not read for one.
-        isTigerEdition(on) ? roadsFor(on) : null,
+        // Only an edition with street files has addresses (the TIGER years and
+        // the 1980 city maps): Detailed's roads are not read for one.
+        hasStreetFiles(on) ? roadsFor(on) : null,
       );
     },
     former(query, limit, lane = "find") {

@@ -39,6 +39,7 @@ import {
   type Locality,
 } from "../../../apps/atlas/tiger/format.ts";
 import type { TopoChain } from "../../../apps/atlas/tiger/topology.ts";
+import { DIME_CODE } from "../../../apps/atlas/tiger/classes.ts";
 import { AddressShard3Builder, type AddressPosting } from "../../../apps/atlas/tiger/address3.ts";
 import { encodeGraph3 } from "../../../apps/atlas/tiger/graph3.ts";
 import { encodeLines } from "../../../apps/atlas/tiger/lines.ts";
@@ -71,6 +72,8 @@ import { StreetsWriter } from "./streets-writer.ts";
 
 /** A disc's edition year: a fixed-width record release or a TIGER/Line shapefile year. */
 export type EditionYear = Vintage | ShpYear;
+/** A disc's year: a TIGER edition's, or 1980 (the GBF/DIME city maps, `codes: "dime"`). */
+export type DiscYear = EditionYear | 1980;
 
 /** A 650 MiB CD: no disc's ISO may be larger (the shapefile years' gate). */
 export const CD_BYTES = 681_574_400;
@@ -392,7 +395,8 @@ export interface StreetResult {
     highways: number;
   };
   pass: StreetPassStats;
-  graph: GraphBuildStats;
+  /** Null on a `routing: false` build, which builds no graph. */
+  graph: GraphBuildStats | null;
   /** States with an address shard, sorted. */
   addressStates: string[];
   /** Address ranges written, per state. */
@@ -405,8 +409,9 @@ export interface StreetResult {
 }
 
 export class TigerDiscBuild {
-  readonly #year: EditionYear;
-  readonly #codes: "cfcc" | "mtfcc";
+  readonly #year: DiscYear;
+  readonly #codes: "cfcc" | "mtfcc" | "dime";
+  readonly #routing: boolean;
   readonly #dpMeters: number;
   readonly #work: string;
   readonly #keepStages: boolean;
@@ -447,19 +452,23 @@ export class TigerDiscBuild {
    * the default) or MTFCC (the shapefile years); `addAssembled` refuses a
    * chain of the other. `dpMeters`: the street pass's Douglas–Peucker
    * tolerance (default `STREET_DP_METERS`), the lever that keeps a large
-   * year on a CD.
+   * year on a CD. `codes: "dime"` is the 1980 GBF/DIME build: every chain
+   * carries the code `DIME` (dime-assemble.ts) and the disc has no routing
+   * (no graph, no lines, no highway rows; `buildStreets` writes the streets,
+   * places and address shards only).
    */
   constructor(
     o: {
-      year: EditionYear;
+      year: DiscYear;
       work: string;
       keepStages?: boolean;
-      codes?: "cfcc" | "mtfcc";
+      codes?: "cfcc" | "mtfcc" | "dime";
       dpMeters?: number;
     } & BucketOptions,
   ) {
     this.#year = o.year;
     this.#codes = o.codes ?? "cfcc";
+    this.#routing = this.#codes !== "dime";
     this.#dpMeters = o.dpMeters ?? STREET_DP_METERS;
     this.#work = o.work;
     this.#keepStages = o.keepStages ?? false;
@@ -476,9 +485,14 @@ export class TigerDiscBuild {
     return this.#bbox;
   }
 
-  /** The code system the build's chains carry (meta's `tiger.codes` when "mtfcc"). */
-  get codes(): "cfcc" | "mtfcc" {
+  /** The code system the build's chains carry (meta's `tiger.codes` when not "cfcc"). */
+  get codes(): "cfcc" | "mtfcc" | "dime" {
     return this.#codes;
+  }
+
+  /** Whether the disc carries routing data (every build but a DIME one). */
+  get routing(): boolean {
+    return this.#routing;
   }
 
   /** The street pass's Douglas–Peucker tolerance, meters. */
@@ -494,6 +508,10 @@ export class TigerDiscBuild {
   /** A record-year county from its RT files: `assembleCounty`, then `addAssembled`. */
   addCounty(state: string, county: string, files: Partial<Record<RecordType, string>>): void {
     const year = this.#year;
+    if (year === 1980)
+      throw new Error(
+        "addCounty reads TIGER record files; 1980 is a DIME build (use addAssembled)",
+      );
     if (isShpYear(year))
       throw new Error(
         `addCounty reads record files; TIGER/Line ${String(year)} is a shapefile year (use addAssembled)`,
@@ -516,10 +534,11 @@ export class TigerDiscBuild {
     const fips = state + county;
     if (this.#countyFips.includes(fips)) throw new Error(`county ${fips} added twice`);
     const mtfcc = this.#codes === "mtfcc";
+    const dime = this.#codes === "dime";
     for (const c of a.chains)
-      if (MTFCC_CODE.test(c.cfcc) !== mtfcc)
+      if (dime ? c.cfcc !== DIME_CODE : c.cfcc === DIME_CODE || MTFCC_CODE.test(c.cfcc) !== mtfcc)
         throw new Error(
-          `county ${fips}: TLID ${String(c.tlid)} has code ${c.cfcc}, not a${mtfcc ? "n MTFCC" : " CFCC"} (the build's codes)`,
+          `county ${fips}: TLID ${String(c.tlid)} has code ${c.cfcc}, not ${dime ? DIME_CODE : mtfcc ? "an MTFCC" : "a CFCC"} (the build's codes)`,
         );
     const p = this.clock.time("county pass (bucket filing)", () =>
       countyPass(a, state, county, this.#o),
@@ -599,9 +618,11 @@ export class TigerDiscBuild {
     states: string[],
     log: (msg: string) => void = () => {},
   ): StreetResult {
-    for (const d of ["routing", "find", "address"]) mkdirSync(join(disc, d), { recursive: true });
+    const routing = this.#routing;
+    for (const d of routing ? ["routing", "find", "address"] : ["find", "address"])
+      mkdirSync(join(disc, d), { recursive: true });
     const writer = new StreetsWriter(join(this.#work, "streets-spool.bin"));
-    const spool = new GraphSpool(join(this.#work, "graph-lines.bin"), streetCm);
+    const spool = routing ? new GraphSpool(join(this.#work, "graph-lines.bin"), streetCm) : null;
     const addrDir = join(this.#work, "address");
     rmSync(addrDir, { recursive: true, force: true });
     mkdirSync(addrDir, { recursive: true });
@@ -630,6 +651,8 @@ export class TigerDiscBuild {
             writer.visitor(k, id);
           },
           graphChain: (c) => {
+            if (!spool)
+              throw new Error(`TLID ${String(c.tlid)}: a graph chain on a disc with no routing`);
             spool.add(c);
           },
           posting: (st, p) => {
@@ -643,7 +666,7 @@ export class TigerDiscBuild {
     );
     flush();
     collectGarbage();
-    memProbe(`street pass done: graph spool ${String(spool.count)} chains`);
+    memProbe(`street pass done: graph spool ${String(spool?.count ?? 0)} chains`);
     this.#drop(join(this.#work, "buckets"));
     log(
       `street pass: ${String(pass.tiles)} tiles, ${String(pass.chains)} chains (${String(pass.drawnOnly)} drawn only), ${String(pass.nudges)} nudges, ${String(pass.visitors)} visitors, ${String(pass.interiorNodePoints)} interior node points; rss ${String(Math.round(sampleRss() / 1048576))} MB`,
@@ -656,14 +679,37 @@ export class TigerDiscBuild {
     memProbe("streets.bin written");
 
     // The graph, its lines and Find; the built graph never leaves this block.
+    // A disc with no routing writes Find's places and no highway rows.
     const g = ((): {
-      stats: GraphBuildStats;
+      stats: GraphBuildStats | null;
       graph: number;
       lines: number;
       places: number;
       highways: number;
       highwayRows: number;
     } => {
+      if (!spool) {
+        const places = this.clock.time("places + highways", () =>
+          gzip(
+            utf8.encode(
+              JSON.stringify(
+                placesFile(this.#localities, this.#counties, this.#zips, this.#landmarks),
+              ),
+            ),
+          ),
+        );
+        writeFileSync(join(disc, "places.json.gz"), places);
+        const highways = gzip(utf8.encode("[]"));
+        writeFileSync(join(disc, "find", "highways.json.gz"), highways);
+        return {
+          stats: null,
+          graph: 0,
+          lines: 0,
+          places: places.length,
+          highways: highways.length,
+          highwayRows: 0,
+        };
+      }
       const src = spool.source();
       memProbe("graph source sorted");
       let built: ReturnType<typeof buildGraphFrom>;
@@ -790,25 +836,31 @@ export class TigerDiscBuild {
   }
 }
 
-/** meta.json of a street-format TIGER disc. */
+/** meta.json of a street-format TIGER (or 1980 DIME) disc. */
 export function discMeta(o: {
   format: "street";
-  year: EditionYear;
+  year: DiscYear;
   volumeLabel: string;
   bbox: [number, number, number, number];
   builtFrom: string;
   states: string[];
   classes: StreetClass[];
-  /** Written as `tiger.codes` only when given (an MTFCC disc); absent means CFCC. */
-  codes?: "mtfcc";
+  /** Written as `tiger.codes` only when given (an MTFCC or DIME disc); absent means CFCC. */
+  codes?: "mtfcc" | "dime";
+  /**
+   * False for a disc with no routing (the 1980 DIME disc): no top-level
+   * `routing`, and no `graph` or `lines` paths.
+   */
+  routing?: boolean;
 }): Record<string, unknown> {
+  const routing = o.routing !== false;
   return {
     version: 1,
     volumeLabel: o.volumeLabel,
     format: "street",
     bbox: o.bbox,
     builtFrom: o.builtFrom,
-    routing: 1,
+    ...(routing ? { routing: 1 } : {}),
     datum: "NAD83",
     tiger: {
       year: o.year,
@@ -816,8 +868,7 @@ export function discMeta(o: {
       bucketDeg: (BUCKET_TILES * STREET_TILE_MICRO) / 1e6,
       q: STREET_Q,
       streets: DISC_PATHS.streets,
-      graph: DISC_PATHS.graph,
-      lines: DISC_PATHS.lines,
+      ...(routing ? { graph: DISC_PATHS.graph, lines: DISC_PATHS.lines } : {}),
       places: DISC_PATHS.places,
       highways: DISC_PATHS.highways,
       address: DISC_PATHS.address,

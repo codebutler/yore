@@ -7,8 +7,8 @@ businesses that appear and disappear as the year moves.
 **Spec:** `docs/superpowers/specs/2026-11-22-atlas-businesses-design.md`.
 Stacked on the Places work (PR #2468, branch `atlas-places`).
 
-**Architecture:** A three-pass local build (`scripts/atlas/businesses/
-ingest.ts` → `state.ts` → `scripts/atlas/build-businesses-disc.ts`) reads the
+**Architecture:** A four-pass local build (`scripts/atlas/businesses/
+ingest.ts` → `geo.ts` → `state.ts` → `scripts/atlas/build-businesses-disc.ts`) reads the
 NAS dumps through per-format readers that drop residential rows at the first
 read, geocodes each state's listings on the published TIGER street discs
 through Find's own address code, joins each business's years into one
@@ -78,8 +78,8 @@ Entries after joining years: 22,928,846 placed (540,278 entries with no
 placeable listing are counted and left off). Per year on the disc: 1995
 9.54 M, 1996 11.94 M, 1997 10.31 M, 1998 4.94 M, 2000 10.45 M.
 
-Disc: `atlas-businesses.iso`, 628,883,456 bytes (600 MiB), sha256
-`a7004338d741278e1981a3fbab90d5cb3fe750d8fd399fdc758fa36e7225f3a4`, 31,440
+Disc: `atlas-businesses.iso`, 628,359,168 bytes (600 MiB), sha256
+`101ed46b2131acef2162f75b30bdfd41da90670d7394d49488370cdbecc5698b`, 31,307
 tiles, 27.4 bytes per entry. One disc against five: on New York the combined
 tiles are 38.1 MB and five per-year discs would be 96.2 MB (2.5×); on
 Connecticut 8.2 MB against 19.8 MB (2.4×).

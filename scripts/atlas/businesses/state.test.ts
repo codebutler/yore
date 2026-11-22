@@ -102,3 +102,30 @@ describe("the committed synthetic fixture", () => {
     expect(n).toBeGreaterThan(100);
   });
 });
+
+describe("coverage", () => {
+  test("a year with a handful of strays does not cover a state", async () => {
+    const { coveredYears } = await import("../build-businesses-disc.ts");
+    const y = (n: number) => ({
+      listings: n,
+      addresses: 0,
+      interpolated: 0,
+      street: 0,
+      zip: 0,
+      unmatched: 0,
+      selectPhone: 0,
+      byKind: {},
+    });
+    expect(
+      coveredYears({
+        years: {
+          "1995": y(150000),
+          "1996": y(200000),
+          "1997": y(155000),
+          "1998": y(1),
+          "2000": y(160000),
+        },
+      }),
+    ).toEqual([1995, 1996, 1997, 2000]);
+  });
+});

@@ -105,10 +105,12 @@ export function omniaUrl(titles: readonly string[]): string {
 }
 
 /** What a business lookup asks for a callout's target: a Find hit's id, or the business at What's Here?'s point. */
-function businessLookup(c: CalloutView, year: number | null) {
+function businessLookup(c: CalloutView, year: number | null, showing: boolean) {
   const t = c.target;
   if ("id" in t && t.id.startsWith("biz:")) return { id: t.id, lon: c.lon, lat: c.lat, year };
-  if (!("id" in t) || t.id.startsWith("coord:")) return { lon: c.lon, lat: c.lat, year };
+  // What's Here? names a business only where the map draws them.
+  if (showing && (!("id" in t) || t.id.startsWith("coord:")))
+    return { lon: c.lon, lat: c.lat, year };
   return null;
 }
 
@@ -152,7 +154,7 @@ export function buildPlaceCard(deps: PlaceCardDeps): {
       const t = ++ticket;
       const year = deps.year.get();
       const q = places ? lookup(c, year) : null;
-      const bq = biz ? businessLookup(c, year) : null;
+      const bq = biz ? businessLookup(c, year, biz.showing) : null;
       answer.set({ target: c.target, answer: null, business: null });
       const got = { answer: null as CardAnswer | null, business: null as BusinessCardAnswer };
       const show = () => {

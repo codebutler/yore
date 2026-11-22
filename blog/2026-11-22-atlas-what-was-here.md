@@ -1,11 +1,11 @@
 ---
-title: "What was here: 60 million phone-book rows on Atlas's year maps"
+title: "What was here: 52 million phone-book listings on Atlas's year maps"
 date: 2026-11-22T17:21:35Z
 session: "Paseo workspace 25nhaapq, rich-turkey"
 tags: [atlas, businesses, geocoding, tiger, phone-directories, workers, privacy]
 summary: >
-  Five phone directories on CD-ROM from 1995 to 2000, about 160 million
-  rows, nine in ten of them people. Atlas keeps only the businesses, puts
+  Five phone directories on CD-ROM from 1995 to 2000, 143.6 million rows,
+  nearly two in three of them people. Atlas keeps only the businesses, puts
   each one on the TIGER street map of the nearest year with the same
   address code Find uses, and joins a business's years into one entry. The
   result is a Businesses disc: on a 1997 map, Main Street has its 1997
@@ -16,7 +16,7 @@ Somewhere on the owner's NAS sits a stack of phone directories from the
 years when a phone book came on a CD-ROM: PhoneDisc in September 1995,
 1997 and January 1998, Pro CD's Business Phone in 1996, Select Phone in
 2000. Someone exported them to text in 2009 and they have been sitting
-there since: 160 million rows, give or take.
+there since: 143.6 million rows.
 
 The idea for Atlas was simple. Atlas already draws a year's roads from
 that year's TIGER files. What if, on the 1997 map, Main Street also had
@@ -34,10 +34,11 @@ three times over.
 ## Rule one, before anything else
 
 Most of those rows are people. In the 1995 PhoneDisc files, **91,264,547 of
-101,250,017 rows are residential**: names, home addresses and phone numbers.
-The owner's ruling was absolute: business listings only, every residential
-row dropped at the first read, never written to a disk, a log, a fixture, a
-commit or a disc.
+101,250,017 rows are residential**: names, home addresses and phone numbers,
+64% of everything on the share. The owner settled that before any code was
+written, and allowed no exceptions: the households never leave the first
+function that reads them, and nothing of them reaches the work directory,
+the logs, the tests, the repository or the disc.
 
 That ruling shaped the code more than anything else. There is exactly one
 door into the build, `read.ts`, with one reader per format, and each reader
@@ -55,7 +56,7 @@ review called it out. After that every sample went through the reader, or a
 filter on the flag, before anything was printed. The dumps are sorted by
 name, too, so the head of a file is all "#1 Barber Shop" and "007
 Grocery": the head of `CENTRAL.CSV` is 20,099 businesses to 3 households,
-when the whole file is nine households to one business. A head sample would
+when the whole file is ten households to one business. A head sample would
 have told a very wrong story about the mix.
 
 ## Five formats, and a few surprises
@@ -78,7 +79,7 @@ them and turned up three things the samples could not:
   Atlantic and Midwest discs were ever exported. That matters later.
 
 The totals, business rows only: 9,985,001 (1995), 15,117,574 (1996),
-10,793,113 (1997), 5,172,625 (1998) and 11,308,696 (2000).
+10,793,113 (1997), 5,172,625 (1998) and 11,308,696 (2000): 52.4 million.
 
 ## Geocoding with Find's own code
 

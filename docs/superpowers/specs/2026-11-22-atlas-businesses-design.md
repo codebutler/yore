@@ -61,8 +61,10 @@ All four come from one new overlay disc, **`atlas-businesses`**
    off the share); nothing is copied whole.
 
 2. **Coverage is part of the data.** 1998's export covers only the
-   PhoneDisc NE, MW and MA regions (23 states and DC); the SE, WR and CN
-   discs were never exported. The disc's meta carries, per state, the years
+   PhoneDisc NE, MW and MA regions (22 states and DC); the SE, WR and CN
+   discs were never exported. A year covers a state when it lists at least a
+   quarter of that state's busiest year (the NE export has one stray
+   Alabama row, which must not make 1998 cover Alabama). The disc's meta carries, per state, the years
    whose directories cover it, and the layer never reads a missing year as a
    closure (ruling 7).
 
@@ -110,7 +112,9 @@ All four come from one new overlay disc, **`atlas-businesses`**
    telling words and half the shorter name's. A new business at an old one's
    phone and address ("Abdows Big Boy", then "Bickford's") stays a separate
    entry. An entry takes a SIC from any year that has one (the 1996 disc has
-   none) and the most precise point among its listings, a tie to the newer.
+   none). Its point is Select Phone 2000's own when it was listed in 2000
+   (the owner's ruling), else the most precise among its listings, a tie to
+   the newer.
 
 7. **Which year a map shows.** A map of year Y shows, in each state, the
    newest listing year at or before Y whose directories cover that state, if
@@ -138,7 +142,8 @@ All four come from one new overlay disc, **`atlas-businesses`**
    listings or is 1.6° wide, and lists the nearest first. A query that is a
    category's plural ("restaurants", "gas stations", "churches") lists the
    category; any other matches name words by prefix, or the SIC heading.
-   Along route filters the Businesses group like Cities.
+   Along route does not narrow the Businesses group: the worker lists the
+   businesses nearest the map's centre, not along a route (a follow-up).
 
 10. **Categories from SIC.** Fourteen map categories, each a range of
     four-digit 1987 SIC codes (restaurants and bars 5812–5813, groceries
@@ -155,8 +160,9 @@ All four come from one new overlay disc, **`atlas-businesses`**
     round.
 
 13. **The build runs locally.** The source exists only on the owner's NAS,
-    so there is no CI workflow. Three resumable passes (ingest per year,
-    geocode per state, tile), documented in
+    so there is no CI workflow. Four resumable passes (ingest per year;
+    geocode per year and state, each its own process; join per state;
+    tile), documented in
     `scripts/atlas/build-businesses-disc.ts`. The registry row is a channel
     row (`bytes: 0`, zero sha256) until the first publish.
 
@@ -208,7 +214,7 @@ National (every listing; 2000 is Select Phone's own codes):
 | 1998 | 5,172,625 | 77.2% | 7.3% | 14.8% | 0.7% |
 | 2000 | 11,308,696 | 87.0% | 3.6% | 9.5% | 0.0% |
 
-The disc: 22,928,846 entries, 628,883,456 bytes (600 MiB), 27.4 bytes an
+The disc: 22,928,846 entries, 628,359,168 bytes (600 MiB), 27.4 bytes an
 entry. 1996 places worst: Pro CD's addresses are the least standard of the
 five (and it lists the most rows).
 

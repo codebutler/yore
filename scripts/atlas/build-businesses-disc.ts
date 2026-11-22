@@ -1,15 +1,17 @@
 // scripts/atlas/build-businesses-disc.ts
 // Builds the "Atlas Businesses" overlay disc (pkgId atlas-businesses; spec
 // docs/superpowers/specs/2026-11-22-atlas-businesses-design.md) from the
-// phone-directory dumps on the NAS. Three passes, each its own command so a
+// phone-directory dumps on the NAS. Four passes, each its own command so a
 // national run can be resumed and spread over processes:
 //
 //   1. bun scripts/atlas/businesses/ingest.ts --year <Y> --work <dir>
 //        stream a year's dumps; business rows spill by state (residential
 //        rows are counted and dropped inside read.ts, never written)
-//   2. bun scripts/atlas/businesses/state.ts --work <dir> --state <ST> --disc 1992=<iso> …
-//        geocode a state's listings on the street discs and join years
-//   3. bun scripts/atlas/build-businesses-disc.ts --work <dir> --out <iso> [--states CT]
+//   2. bun scripts/atlas/businesses/geo.ts --work <dir> --year <Y> --state <ST> --disc 1992=<iso> …
+//        place one (year, state)'s listings on the street discs
+//   3. bun scripts/atlas/businesses/state.ts --work <dir> --state <ST>
+//        join a state's years into one entry per business
+//   4. bun scripts/atlas/build-businesses-disc.ts --work <dir> --out <iso> [--states CT]
 //        tile every state's entries into the disc:
 //
 //   /meta.json                  gzip JSON { format: "businesses", businesses: BusinessesMeta }
@@ -55,6 +57,18 @@ import type { EntryRow, StateCounts } from "./businesses/state.ts";
 export const VOLUME_LABEL = "Atlas Businesses";
 /** Level-0 cells per side of a build bucket (2°). */
 const SUPER_CELLS = 10;
+
+/**
+ * The years whose directories cover a state: those listing at least a
+ * quarter of its busiest year's count. A year with a handful of strays (one
+ * Alabama row in the 1998 Northeast export) does not cover it, or every
+ * other Alabama business would vanish from a 1998 map (spec ruling 2).
+ */
+export function coveredYears(counts: Pick<StateCounts, "years">): BusinessYear[] {
+  const n = (y: number) => counts.years[String(y)]?.listings ?? 0;
+  const most = Math.max(0, ...BUSINESS_YEARS.map(n));
+  return BUSINESS_YEARS.filter((y) => n(y) > 0 && n(y) >= most / 4);
+}
 
 /** Appends a file's bytes to another, in chunks. */
 function appendBlocks(to: string, from: string): void {
@@ -196,7 +210,7 @@ export function buildBusinessesDisc(opts: {
   };
   for (const st of states) {
     const counts = JSON.parse(readFileSync(join(outDir, `${st}.json`), "utf8")) as StateCounts;
-    coverage[st] = BUSINESS_YEARS.filter((y) => (counts.years[String(y)]?.listings ?? 0) > 0);
+    coverage[st] = coveredYears(counts);
     unplacedEntries += counts.unplacedEntries;
     for (const [y, c] of Object.entries(counts.years)) {
       const p = (perYear[y] ??= { listings: 0, interpolated: 0, street: 0, zip: 0, unmatched: 0 });

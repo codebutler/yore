@@ -36,6 +36,8 @@ export interface BusinessesClient {
     lat: number;
     year: number | null;
   }): Promise<BusinessCardAnswer>;
+  /** Whether the map draws businesses now (the switch on, a year's map, zoomed in): What's Here? asks only then. */
+  readonly showing: boolean;
 }
 
 type Unproject = (sx: number, sy: number) => [number, number];
@@ -102,6 +104,10 @@ export class BusinessesSource implements BusinessesClient {
   #seq = 0;
   #searchSeq = 0;
   #last: { W: number; H: number; unproject: Unproject } | null = null;
+  #showing = false;
+  get showing(): boolean {
+    return this.#showing;
+  }
 
   constructor(
     tiles: Blob,
@@ -207,7 +213,8 @@ export class BusinessesSource implements BusinessesClient {
     const [w0, n0] = unproject(0, 0);
     const [e0, s0] = unproject(W, H);
     const wide = Math.abs(e0 - w0) > BIZ_MAX_SPAN;
-    if (wide || !this.#on || this.#year === null) {
+    this.#showing = !wide && this.#on && this.#year !== null;
+    if (!this.#showing) {
       this.#asked = "";
       this.#seq++;
       if (this.bizMarks.length) {

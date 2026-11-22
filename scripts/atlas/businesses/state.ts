@@ -4,11 +4,13 @@
 // years' listings of one business into one entry (spec ruling 6).
 //
 // Years are read newest first, so an entry shows its newest listing's name,
-// address and phone. A listing joins an entry with the same phone, ZIP,
-// house number and first word of the name, or with the same name and
-// address line in the same ZIP; it adds its year to the entry's years, a
-// SIC when the entry has none (the 1996 disc has none), and its point when
-// that is more precise than the entry's (a tie keeps the newer year's).
+// address and phone. A listing joins an entry by the rules of
+// `sameBusiness` (the same name and address line; the same phone and house
+// number with a telling word in common; or the same address with two); it
+// adds its year to the entry's years, a SIC when the entry has none (the
+// 1996 disc has none), and its point when that is more precise than the
+// entry's (a tie keeps the newer year's), unless the entry's point is
+// Select Phone 2000's own, which stays.
 // A listing that cannot be placed at all is counted (`unmatched`); an entry
 // none of whose listings could be placed is not written.
 //
@@ -246,7 +248,9 @@ export async function buildState(
           e.years |= yearBit(year);
           if (!e.sic && sic) e.sic = sic;
           if (!e.phone && l.phone) e.phone = l.phone;
-          if (point && point.prec < e.prec) {
+          // Select Phone 2000's own point is kept (an owner's ruling); else
+          // the more precise point wins.
+          if (point && e.sp < 0 && (point.sp >= 0 || point.prec < e.prec)) {
             e.lon = point.lon;
             e.lat = point.lat;
             e.prec = point.prec;

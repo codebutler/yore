@@ -1,0 +1,280 @@
+// places-source.ts — the Places disc on the page: the client of
+// places-worker.ts (spec ruling 7), attached to the map as an overlay
+// (data-source.ts `openOverlaySource`) and handed to the view for Find, the
+// place card and the ribbon's profile (map-canvas.ts `onPlaces`).
+//
+// As an overlay it keeps `pois`, the points of interest of the screen's box:
+// `refresh` asks for the screen box snapped outward to POI_SNAP degrees once
+// the view is narrower than POI_MAX_SPAN, with the switches and year
+// `setPois` last gave; an answer older than the last asked is dropped.
+//
+// A worker that dies or reports an error is terminated and respawned (the
+// disc re-opened before the next request); after MAX_RESPAWNS failures with
+// no answer between, the source stops: requests reject and `pois` empties.
+//
+// Lifetime: map-canvas.ts disposes the source when no map shows it. DOM-free.
+
+import { MAX_RESPAWNS, type StreetWorkerLike } from "./street-source.ts";
+import type { PlaceSearch, PlaceAnswer, PlaceCard, Poi, Profile } from "./places/model.ts";
+import type { PoiKind } from "./places/format.ts";
+import type { PlacesRequest } from "./places-worker.ts";
+
+/** POIs draw once the view is at most this many degrees wide. */
+export const POI_MAX_SPAN = 3;
+/** The POI box snaps outward to this many degrees. */
+const POI_SNAP = 0.25;
+
+export interface PlacesFiles {
+  features: Blob;
+  elevation: Blob;
+}
+
+/** What a card lookup answers: the feature (or none) and the grid's metres there. */
+export interface CardAnswer {
+  card: PlaceCard | null;
+  ground: number | null;
+}
+
+/** The Places disc's queries, as the view uses them. */
+export interface PlacesClient {
+  search(s: Omit<PlaceSearch, "along">): Promise<PlaceAnswer>;
+  /** The route the along-route filter and the profile measure against (null forgets it). */
+  setRoute(line: [number, number][] | null): Promise<void>;
+  card(q: {
+    lon: number;
+    lat: number;
+    id?: string;
+    name?: string;
+    year: number | null;
+  }): Promise<CardAnswer>;
+  /** The elevation profile of a route's line (null for fewer than two points). */
+  profile(line: [number, number][]): Promise<Profile | null>;
+}
+
+type Unproject = (sx: number, sy: number) => [number, number];
+
+function spawnPlacesWorker(): StreetWorkerLike {
+  const w = new Worker(new URL("./places-worker.ts", import.meta.url), { type: "module" });
+  return {
+    postMessage: (m) => {
+      w.postMessage(m);
+    },
+    terminate: () => {
+      w.terminate();
+    },
+    set onmessage(fn: ((e: { data: unknown }) => void) | null) {
+      w.onmessage =
+        fn &&
+        ((e) => {
+          fn({ data: e.data });
+        });
+    },
+    set onerror(fn: ((e: unknown) => void) | null) {
+      w.onerror =
+        fn &&
+        ((e) => {
+          e.preventDefault();
+          fn(e.message);
+        });
+    },
+  };
+}
+
+export class PlacesSource implements PlacesClient {
+  onLoad?: () => void;
+  signature = "places:0";
+  pois: readonly Poi[] = [];
+  readonly land: never[] = [];
+  readonly water: never[] = [];
+  readonly rivers: never[] = [];
+  /** The client the view asks (map-canvas.ts reads it off the overlay). */
+  get places(): PlacesClient {
+    return this;
+  }
+  get alive(): boolean {
+    return !this.#disposed && !this.#stopped;
+  }
+  readonly #files: PlacesFiles;
+  readonly #spawn: () => StreetWorkerLike;
+  readonly #debug: boolean;
+  #worker: StreetWorkerLike | null = null;
+  #opened: Promise<unknown> | null = null;
+  #next = 1;
+  readonly #pending = new Map<
+    number,
+    { resolve: (v: unknown) => void; reject: (e: Error) => void }
+  >();
+  #failures = 0;
+  #stopped = false;
+  #disposed = false;
+  #kinds: PoiKind[] = [];
+  #year: number | null = null;
+  #route: [number, number][] | null = null;
+  /** The last setRoute's post: a search waits for it, so it is measured
+   *  against the route the page set in the same turn. */
+  #routeDone: Promise<unknown> = Promise.resolve();
+  #asked = "";
+  #poiSeq = 0;
+  #last: { W: number; H: number; unproject: Unproject } | null = null;
+
+  constructor(
+    files: PlacesFiles,
+    spawn: () => StreetWorkerLike = spawnPlacesWorker,
+    debug = false,
+  ) {
+    this.#files = files;
+    this.#spawn = spawn;
+    this.#debug = debug;
+  }
+
+  #open(): Promise<unknown> {
+    if (this.#opened) return this.#opened;
+    const w = this.#spawn();
+    this.#worker = w;
+    w.onmessage = (e) => {
+      if (this.#worker !== w) return;
+      const d = e.data as { id: number; result?: unknown; error?: string };
+      const p = this.#pending.get(d.id);
+      if (!p) return;
+      this.#pending.delete(d.id);
+      if (d.error !== undefined) p.reject(new Error(d.error));
+      else {
+        this.#failures = 0;
+        p.resolve(d.result);
+      }
+    };
+    w.onerror = (err) => {
+      if (this.#worker === w) this.#fail(err);
+    };
+    this.#opened = this.#post({
+      type: "open",
+      features: this.#files.features,
+      elevation: this.#files.elevation,
+      debug: this.#debug,
+    }).then(async (v) => {
+      // A worker respawned with a route still set gets it back first.
+      if (this.#route) await this.#post({ type: "route", line: this.#route });
+      return v;
+    });
+    return this.#opened;
+  }
+
+  #fail(err: unknown): void {
+    console.warn("atlas: the places worker failed", err);
+    this.#worker?.terminate();
+    this.#worker = null;
+    this.#opened = null;
+    for (const p of this.#pending.values()) p.reject(new Error("atlas: the places worker failed"));
+    this.#pending.clear();
+    if (++this.#failures > MAX_RESPAWNS) {
+      this.#stopped = true;
+      this.pois = [];
+      console.warn("atlas: the places worker keeps failing; Places is off until Atlas restarts");
+    }
+  }
+
+  #post(m: PlacesRequest): Promise<unknown> {
+    const w = this.#worker;
+    if (!w) return Promise.reject(new Error("atlas: no places worker"));
+    const id = this.#next++;
+    return new Promise((resolve, reject) => {
+      this.#pending.set(id, { resolve, reject });
+      w.postMessage({ id, ...m });
+    });
+  }
+
+  async #ask<T>(m: PlacesRequest): Promise<T> {
+    if (this.#disposed || this.#stopped) throw new Error("atlas: Places is off");
+    await this.#open();
+    return (await this.#post(m)) as T;
+  }
+
+  async search(s: Omit<PlaceSearch, "along">): Promise<PlaceAnswer> {
+    // A route set in this same turn (another effect of the same change) goes first.
+    await Promise.resolve();
+    await this.#routeDone.catch(() => undefined);
+    return this.#ask<PlaceAnswer>({ type: "search", search: s });
+  }
+  async setRoute(line: [number, number][] | null): Promise<void> {
+    this.#route = line;
+    const done = this.#ask<null>({ type: "route", line });
+    this.#routeDone = done;
+    await done;
+  }
+  card(q: {
+    lon: number;
+    lat: number;
+    id?: string;
+    name?: string;
+    year: number | null;
+  }): Promise<CardAnswer> {
+    return this.#ask<CardAnswer>({ type: "card", ...q });
+  }
+  profile(line: [number, number][]): Promise<Profile | null> {
+    return this.#ask<Profile | null>({ type: "profile", line });
+  }
+
+  /** Which POI switches are on and the map's year (null: a modern map); asks again. */
+  setPois(kinds: ReadonlySet<PoiKind>, year: number | null): void {
+    this.#kinds = [...kinds].sort();
+    this.#year = year;
+    this.#asked = "";
+    if (this.#last) this.refresh(this.#last.W, this.#last.H, this.#last.unproject);
+  }
+
+  refresh(W: number, H: number, unproject: Unproject): void {
+    this.#last = { W, H, unproject };
+    if (this.#disposed || this.#stopped) return;
+    const [w0, n0] = unproject(0, 0);
+    const [e0, s0] = unproject(W, H);
+    const wide = Math.abs(e0 - w0) > POI_MAX_SPAN;
+    if (wide || this.#kinds.length === 0) {
+      this.#asked = "";
+      this.#poiSeq++;
+      if (this.pois.length) {
+        this.pois = [];
+        this.signature = `places:${String(this.#poiSeq)}`;
+        this.onLoad?.();
+      }
+      return;
+    }
+    const snap = (v: number, up: boolean) =>
+      (up ? Math.ceil(v / POI_SNAP) : Math.floor(v / POI_SNAP)) * POI_SNAP;
+    const box: [number, number, number, number] = [
+      snap(Math.min(w0, e0), false),
+      snap(Math.min(s0, n0), false),
+      snap(Math.max(w0, e0), true),
+      snap(Math.max(s0, n0), true),
+    ];
+    const key = `${box.join(",")}|${this.#kinds.join(",")}|${String(this.#year)}`;
+    if (key === this.#asked) return;
+    this.#asked = key;
+    const seq = ++this.#poiSeq;
+    this.#ask<Poi[]>({ type: "pois", box, kinds: this.#kinds, year: this.#year }).then(
+      (pois) => {
+        if (seq !== this.#poiSeq || this.#disposed) return;
+        this.pois = pois;
+        this.signature = `places:${String(seq)}`;
+        this.onLoad?.();
+      },
+      (err: unknown) => {
+        if (seq === this.#poiSeq) this.#asked = "";
+        if (!this.#disposed) console.warn("atlas: points of interest could not be read", err);
+      },
+    );
+  }
+
+  dispose(): void {
+    this.#disposed = true;
+    this.#worker?.terminate();
+    this.#worker = null;
+    for (const p of this.#pending.values()) p.reject(new Error("atlas: Places was closed"));
+    this.#pending.clear();
+    this.pois = [];
+  }
+}
+
+/** Opens the Places disc's files as a source (the worker spawns on first use). */
+export function openPlacesSource(files: PlacesFiles, debug = false): PlacesSource {
+  return new PlacesSource(files, spawnPlacesWorker, debug);
+}

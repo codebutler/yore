@@ -9,6 +9,7 @@
 import {
   Box,
   Button,
+  Canvas,
   Checkbox,
   Frame,
   Segmented,
@@ -31,6 +32,9 @@ import {
   type Signal,
 } from "../../../sdk/std/signal.ts";
 import { storage } from "../../../sdk/system/prefs/app-state.ts";
+import { canvasPicture, recordPicture } from "../../../sdk/gui/canvas-surface.ts";
+import { MODERN_YEAR, POI_KINDS, type PoiKind } from "../places/format.ts";
+import { POI_MARKS, drawPoiMark } from "../places/marks.ts";
 import { BORDER, HISTORY_STROKES, INKS, PIN_FLAG, SAMPLE_WIDTH } from "../map-inks.ts";
 import { install } from "../../../sdk/system/packages.ts";
 import type { AtlasContext } from "../context.ts";
@@ -196,8 +200,51 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
       section("Edition", edition),
       section("Overlays", overlayRows),
       section("Show", show),
+      section(
+        "Points of interest",
+        poiRows(ctx, overlayOn.get("atlas-places") ?? computed(() => false)),
+      ),
       section("Opacity", [opacity]),
     ]);
+}
+
+/**
+ * The Places disc's five POI switches, each with its map mark (places/
+ * marks.ts, drawn by the same function the map uses). They apply while
+ * Places is on in Overlays; on a year's map before 2021 the modern ones
+ * (parks, rest areas, airports, campgrounds) do not draw, and say so
+ * (spec ruling 10). Gas and lodging are not among them: no public-domain
+ * source has them (Help says so).
+ */
+function poiRows(ctx: AtlasContext, placesOn: ReadSignal<boolean>): Widget[] {
+  const L = ctx.layers;
+  const old = computed(() => {
+    const y = ctx.historyYear.get();
+    return y !== null && y < MODERN_YEAR;
+  });
+  return POI_KINDS.map((kind) => {
+    const modern = kind !== "historic";
+    return switchRow(POI_MARKS[kind].label, L[kind], poiSwatch(kind), {
+      on: computed(() => placesOn.get() && !(modern && old.get())),
+      why: computed(() =>
+        !placesOn.get()
+          ? "Turn on Places in Overlays to see this."
+          : `Points of interest are today's: a map before ${String(MODERN_YEAR)} shows its own landmarks.`,
+      ),
+    });
+  });
+}
+
+/** A POI's legend sample: its map mark, drawn by the map's own function. */
+function poiSwatch(kind: PoiKind): Widget {
+  const canvas = new Canvas().w(22).h(14).flexNone();
+  canvasPicture(
+    canvas,
+    recordPicture(22, 14, (p) => {
+      drawPoiMark(p, kind, 11, 7);
+    }),
+  );
+  return canvas;
 }
 
 /** The three maps the Edition section picks between. */

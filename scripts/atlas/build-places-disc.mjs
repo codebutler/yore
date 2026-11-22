@@ -18,6 +18,7 @@
 
 /** @import {ElevationCell, PlaceRow} from "../../apps/atlas/places/format.ts" */
 /** @import {PlacesManifestEntry} from "./places/sources.ts" */
+/** @import {NrhpFeature} from "./places/nrhp.ts" */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -175,9 +176,9 @@ export async function buildPlacesDisc(opts) {
   const pop = joinPopulation(gnis.rows, gaz);
   log(`population: ${String(pop.joined)} of ${String(pop.gazetteer)} gazetteer places joined`);
 
-  /** @param {"nrhp" | "nrhp-polygons"} id @returns {import("./places/nrhp.ts").NrhpFeature[]} */
+  /** @param {"nrhp" | "nrhp-polygons"} id @returns {NrhpFeature[]} */
   const nrhpLayer = (id) =>
-    /** @type {{ features: import("./places/nrhp.ts").NrhpFeature[] }} */ (
+    /** @type {{ features: NrhpFeature[] }} */ (
       JSON.parse(readFileSync(verified(root, manifest, id).file, "utf8"))
     ).features;
   // Points first: a property mapped both ways keeps its point.

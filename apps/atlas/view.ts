@@ -74,6 +74,10 @@ import {
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { tigerMeta } from "./editions.ts";
 import { buildFindPanel } from "./panels/find.ts";
+import { buildPlaceCard } from "./panels/place-card.ts";
+import type { CalloutView } from "./map-canvas.ts";
+import type { PlacesClient } from "./places-source.ts";
+import { routeLine } from "./route-hit.ts";
 import { createVoice } from "../../sdk/system/speech.ts";
 import { createReader } from "./speak.ts";
 import { itineraryRows } from "./instructions.ts";
@@ -217,15 +221,25 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   const discs = deps.discs;
   /** The former places the routing worker searches for Find, or null. */
   const historyPlaces = signal<Blob | null>(null);
+  /** The Places disc's client while its overlay is attached, else null. */
+  const places = signal<PlacesClient | null>(null);
+  /** The open callout, where the place card shows it. */
+  const callout = signal<CalloutView | null>(null);
   const engine = mountAtlasEngine(stage, state, window, {
     newId: tripId,
     published: discs.published,
     // Find searches the history disc's former places while its overlay
     // shows: the routing worker holds them and answers each query (Find
     // asks again when they change).
-    onHistoryPlaces: (places) => {
-      routeClient.setHistoryPlaces(places);
-      historyPlaces.set(places);
+    onHistoryPlaces: (file) => {
+      routeClient.setHistoryPlaces(file);
+      historyPlaces.set(file);
+    },
+    onPlaces: (client) => {
+      places.set(client);
+    },
+    onCallout: (c) => {
+      callout.set(c);
     },
   });
 
@@ -786,6 +800,32 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       engine.setHistoryYear(year);
     });
   });
+  // The place card rides the map, at the callout's point.
+  const placeCard = buildPlaceCard({
+    callout,
+    places,
+    year: historyYear,
+    close: () => {
+      engine.closeCallout();
+    },
+  });
+  stage.child(placeCard.card);
+  stage.onResize(({ id, width }) => {
+    if (id === stage.id) placeCard.setStageWidth(width);
+  });
+  // The Places worker measures Find's Along route filter and the ribbon's
+  // profile against the plan's line (null forgets it).
+  effect(() => {
+    const client = places.get();
+    const steps = plan.get()?.itinerary.steps ?? [];
+    if (!client) return;
+    const line = steps.length ? routeLine(steps) : null;
+    untrack(() => {
+      client.setRoute(line && line.length > 1 ? line : null).catch((err: unknown) => {
+        console.warn("atlas: the Places worker could not take the route", err);
+      });
+    });
+  });
   const context: AtlasContext = {
     window,
     engine,
@@ -798,6 +838,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     index,
     ensureIndex,
     historyPlaces,
+    places,
+    historyYear,
     edition: state.edition,
     mapChoice,
     liveYear,

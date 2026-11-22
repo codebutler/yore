@@ -14,7 +14,10 @@
 //   road: a branch off the band labelled "→ I-25 S Denver" (road, heading,
 //   toward);
 // - **towns** — the itinerary's `passes` (towns within 10 km of the route),
-//   except one within STOP_TOWN_MILES of a stop (the stop names it).
+//   except one within STOP_TOWN_MILES of a stop (the stop names it);
+// - **passes and summits** — with the Places disc, the gaps and the highest
+//   summits near the route (places/model.ts profileOf), labelled with their
+//   heights beside the elevation profile.
 //
 // The vertical scale is distance, compressed where nothing happens:
 // - The base scale is `(height − padding) / miles`, but never less than
@@ -23,7 +26,7 @@
 //   shield, town). Each item's gap from the item before is its base-scale
 //   distance clamped to [MIN_GAP, MAX_GAP]: a stretch of nothing longer than
 //   MAX_GAP (60 px) is drawn 60 px, and no two items' labels touch.
-// - A town is the one item that gives way: one whose base-scale distance to
+// - A town (and a pass or summit) is the item that gives way: one whose base-scale distance to
 //   the item before or to the next non-town item is under TOWN_ROOM (6 px)
 //   is dropped; one with that much room is kept and pushed to MIN_GAP
 //   like any other item.
@@ -51,7 +54,7 @@ export const TOWN_ROOM = 6;
 /** A town this close to a stop is the stop. */
 const STOP_TOWN_MILES = 3;
 
-export type RibbonKind = "stop" | "town" | "state" | "shield" | "junction";
+export type RibbonKind = "stop" | "town" | "state" | "shield" | "junction" | "pass" | "summit";
 
 export type RibbonItem = {
   y: number;
@@ -68,7 +71,25 @@ export type RibbonItem = {
   road?: RoadRef["kind"];
 };
 
-const ORDER: Record<RibbonKind, number> = { stop: 0, state: 1, junction: 2, shield: 3, town: 4 };
+const ORDER: Record<RibbonKind, number> = {
+  stop: 0,
+  state: 1,
+  junction: 2,
+  shield: 3,
+  town: 4,
+  pass: 5,
+  summit: 6,
+};
+/** The items that give way when there is no room for them. */
+const yields = (k: RibbonKind) => k === "town" || k === "pass" || k === "summit";
+
+/** A labelled gap or summit beside the route (places/model.ts ProfileLabel). */
+export interface RibbonMark {
+  miles: number;
+  name: string;
+  ft: number;
+  kind: "pass" | "summit";
+}
 const TURNS = new Set(["bear", "turn", "sharp", "exit", "merge"]);
 
 /** The stop rows' letters by step index: the first depart row (the start)
@@ -115,7 +136,7 @@ interface Candidate {
   road?: RoadRef["kind"];
 }
 
-function candidates(it: Itinerary): Candidate[] {
+function candidates(it: Itinerary, marks: readonly RibbonMark[] = []): Candidate[] {
   const out: Candidate[] = [];
   const letters = stopLetters(it);
   const stopRows = [...letters.keys()];
@@ -169,13 +190,24 @@ function candidates(it: Itinerary): Candidate[] {
     if (stopMiles.some((m) => Math.abs(m - miles) < STOP_TOWN_MILES)) continue;
     out.push({ kind: "town", label: p.name, miles, step: stepAtMiles(it, miles) });
   }
+  for (const m of marks)
+    out.push({
+      kind: m.kind,
+      label: `${m.name} · ${m.ft.toLocaleString("en-US")} ft`,
+      miles: m.miles,
+      step: stepAtMiles(it, m.miles),
+    });
   return out.sort((a, b) => a.miles - b.miles || ORDER[a.kind] - ORDER[b.kind]);
 }
 
 /** Lays the itinerary out down a ribbon at least `height` px tall (see the
  *  header for every rule). */
-export function layoutRibbon(it: Itinerary, height: number): RibbonItem[] {
-  const all = candidates(it);
+export function layoutRibbon(
+  it: Itinerary,
+  height: number,
+  marks: readonly RibbonMark[] = [],
+): RibbonItem[] {
+  const all = candidates(it, marks);
   if (!all.length) return [];
   const total = Math.max(it.meters / MI, must(all.at(-1), "all.at(-1)").miles, 1e-9);
   return place(all, 0, total, height);
@@ -200,9 +232,9 @@ function place(
       continue;
     }
     const lin = (c.miles - prevMiles) * scale;
-    if (c.kind === "town") {
+    if (yields(c.kind)) {
       if (last && lin < TOWN_ROOM) continue;
-      const next = all.slice(i + 1).find((n) => n.kind !== "town");
+      const next = all.slice(i + 1).find((n) => !yields(n.kind));
       if (next && (next.miles - c.miles) * scale < TOWN_ROOM) continue;
     }
     const y = last

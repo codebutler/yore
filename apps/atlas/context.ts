@@ -10,6 +10,7 @@ import type { LayerVisibility } from "./layers.ts";
 import type { MapChoice } from "./map-choice.ts";
 import type { AtlasEngine } from "./map-canvas.ts";
 import type { RouteClient } from "./route-client.ts";
+import type { PlacesClient } from "./places-source.ts";
 import type { Reader } from "./speak.ts";
 import type { PlanResult } from "./route-plan.ts";
 import type { SearchIndex } from "./search-index.ts";
@@ -42,6 +43,12 @@ export interface AtlasContext {
    *  The routing worker holds them and searches them per query
    *  (RouteClient.former); a change means Find's answer must be asked again. */
   historyPlaces: Signal<Blob | null>;
+  /** The Places disc's client while its overlay is attached, else null:
+   *  Find's Places group, the place card and the ribbon's profile ask it. */
+  places: ReadSignal<PlacesClient | null>;
+  /** The year the shown map is of (null: built-in or Detailed, a modern
+   *  map): which points of interest it shows (places/model.ts shownIn). */
+  historyYear: ReadSignal<number | null>;
   /** The road edition on the map: a `ROAD_SOURCES` id, or "none" for the
    *  road-less map (a year with no installed edition at or before it). */
   edition: Signal<string>;

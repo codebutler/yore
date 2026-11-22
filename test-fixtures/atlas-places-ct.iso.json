@@ -1,0 +1,82 @@
+{
+  "bytes": 655360,
+  "sha256": "c919ef9641ccbd3b14d2bca88c1ad373dff78c1f959250fcf82318d212200d91",
+  "parts": {
+    "places/features.json.gz": 119440,
+    "places/elevation.bin": 41703
+  },
+  "states": [
+    "CT"
+  ],
+  "counts": {
+    "gnisRead": 18841,
+    "gnisNoCoords": 298,
+    "gnisDuplicate": 0,
+    "kept": {
+      "Summit": 1183,
+      "Reservoir": 813,
+      "Lake": 782,
+      "Park": 1123,
+      "Populated Place": 1081,
+      "Beach": 102,
+      "Island": 329,
+      "Gap": 6,
+      "Falls": 11,
+      "Campground": 23,
+      "Airport": 151,
+      "Historic site": 1627
+    },
+    "population": {
+      "gazetteer": 142,
+      "joined": 123,
+      "unmatched": 19,
+      "ambiguous": 0
+    },
+    "nrhp": {
+      "read": 97541,
+      "removed": 685,
+      "duplicate": 17,
+      "noCoords": 0,
+      "otherState": 254,
+      "noYear": 4
+    },
+    "cells": 9
+  },
+  "sources": [
+    {
+      "id": "gnis-2021",
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/Archive/MainDomestic/AllStates.zip",
+      "bytes": 85439697,
+      "sha256": "03e7c1187904c108041b8a7e7218f7190cef5822cdfcf93a720e02eab310fdaf",
+      "fetched": "2026-11-22"
+    },
+    {
+      "id": "gaz-places-2010",
+      "url": "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/Gaz_places_national.zip",
+      "bytes": 1276349,
+      "sha256": "db63b4ef027f2118221c057b9e4911a4bbda09975bdc4aac7d0c0ba286e04c76",
+      "fetched": "2026-11-22"
+    },
+    {
+      "id": "etopo1",
+      "url": "https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO1/data/ice_surface/grid_registered/binary/etopo1_ice_g_i2.zip",
+      "bytes": 322504559,
+      "sha256": "877cbe01350b009583fd3b9c5ea4231e269484fbdaeb513b17b3a1bfdccce1ce",
+      "fetched": "2026-11-22"
+    },
+    {
+      "id": "nrhp",
+      "url": "https://mapservices.nps.gov/arcgis/rest/services/cultural_resources/nrhp_locations/MapServer/0/query",
+      "bytes": 17234314,
+      "sha256": "e68c703e4d59dbef30b38e9b9728737aef64039c48cdd21b621bb10e5dd2bfe2",
+      "fetched": "2026-11-22"
+    },
+    {
+      "id": "nrhp-polygons",
+      "url": "https://mapservices.nps.gov/arcgis/rest/services/cultural_resources/nrhp_locations/MapServer/1/query",
+      "bytes": 6840350,
+      "sha256": "89515eee709f37b7fb51567344eda436e5d049504a297ef8cc004b6516f5945e",
+      "fetched": "2026-11-22"
+    }
+  ]
+}

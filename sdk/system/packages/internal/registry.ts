@@ -525,6 +525,22 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas History",
   },
+  // Atlas's place gazetteer overlay (docs/superpowers/specs/
+  // 2026-11-22-atlas-places-design.md): GNIS 2021 features with the 2010
+  // census populations, National Register sites and the ETOPO1 elevation
+  // grid, built by scripts/atlas/build-places-disc.mjs. Never routable.
+  // Channel package — bytes/sha256 zeroed until the first publish.
+  "atlas-places": {
+    pkgId: "atlas-places",
+    title: "Atlas Places",
+    isoName: "atlas-places.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-places/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Places",
+  },
   // Optional companion to "omnia": the EB1911 plate scans (#291). Image-heavy,
   // so it's a separate disc the user opts into (the Omnia manifest lists it as
   // an optional component); the base reference disc stays lean without it.

@@ -101,10 +101,16 @@ so each open choice is settled here as a ruling with its reason.
     1992 against 2020, I-91 came back "missing" in four pieces of 0.1–0.4 mi.
     Each was flanked by I-91 matched, and the 1992 route was missing at the
     same places. Those rows were the re-survey, not the road.
-16. **Not in this project:** the ribbon's fades of changed stretches (Atlas
-    design § Time project). The ribbon keeps drawing the shown route only.
-    Compare on the Natural Earth editions has no counterpart. They are not
-    years.
+16. **Fades (follow-up PR).** Each row carries its span (`at`, `to`) and a
+    tone: new (green), gone (red), changed (accent), different. The ribbon
+    recolours its band along the shown route's rows, because a stripe beside
+    the band hid under the shields. It draws a tick on the miles side for the
+    other route's rows. The map tints the same stretches over the route line.
+    When the answer changes, both fade the old rows out and the new ones in,
+    350 ms each way on the ribbon (its painter worker, animating only while
+    it fades) and five redraws on the map, so a Play step never shows two
+    years' rows at once. Compare on the Natural Earth editions has no
+    counterpart, because they are not years.
 
 ## Measured
 

@@ -100,6 +100,15 @@ import { scaleBar, type ViewPlace } from "./views.ts";
 /** How far past the edges (a fraction of the size, each way) a build reaches,
  *  so pans up to that far reuse it. */
 const MARGIN = 0.5;
+/** A Changes row's stretch as the map tints it (route-changes.ts ChangeRow). */
+export interface ChangeStroke {
+  path: [number, number][];
+  tone: "new" | "gone" | "changed" | "different";
+}
+/** The Changes fade: this many redraws, this far apart (about 300 ms). */
+const CHANGE_FADE_STEPS = 5;
+const CHANGE_FADE_TICK_MS = 60;
+
 /** The space a printed map leaves around the route, px. */
 const PRINT_MARGIN = 24;
 /** Room a printed map leaves to the right of the route for a town's label. */
@@ -359,6 +368,9 @@ export interface AtlasEngine {
   setOtherPlan(plan: PlanResult | null): void;
   /** Overdraws a Changes row's stretch, lon/lat degrees (null: none). */
   setChangeHighlight(path: [number, number][] | null): void;
+  /** Tints the Changes' stretches along the routes, fading the old ones out
+   *  and the new ones in (null: none). */
+  setChanges(rows: readonly ChangeStroke[] | null): void;
   /** Runs when the pointer, not dragging, rests within 6 px of a driving
    *  step's line that is not the selected one. */
   onHoverStep(fn: (step: number) => void): void;
@@ -533,6 +545,12 @@ export function mountAtlasEngine(
   let otherPath: [number, number][] | null = null;
   /** A Changes row's stretch, overdrawn. */
   let changePath: [number, number][] | null = null;
+  /** The Changes' stretches drawn, their opacity, and the ones waiting to
+   *  fade in once the old have faded out. */
+  let changeStrokes: readonly ChangeStroke[] = [];
+  let changeAlpha = 0;
+  let changeNext: readonly ChangeStroke[] | null = null;
+  let changeTimer: ReturnType<typeof setInterval> | null = null;
   // The plan's steps, their boxes for the hover hit-test, and the selection.
   let planSteps: PlanResult["itinerary"]["steps"] = [];
   let planBoxes: StepBox[] = [];
@@ -1082,6 +1100,18 @@ export function mountAtlasEngine(
       routePath && layers.route && selectedStep !== null ? planSteps[selectedStep] : undefined;
     if (sel && sel.path.length > 1)
       steps.push({ op: "line", lines: [linePoints(sel.path)], ink: "highlight", width: 1.6 });
+    // The Changes' stretches, tinted over the route (faded in and out).
+    if (changeAlpha > 0 && layers.route)
+      for (const c of changeStrokes) {
+        if (c.tone === "different" || c.path.length < 2) continue;
+        steps.push({
+          op: "line",
+          lines: [linePoints(c.path)],
+          ink: c.tone === "new" ? "changeNew" : c.tone === "gone" ? "changeGone" : "changeEdit",
+          width: 2.6,
+          alpha: changeAlpha,
+        });
+      }
     if (changePath && changePath.length > 1 && layers.route) {
       steps.push({ op: "line", lines: [linePoints(changePath)], ink: "casing", width: 7 });
       steps.push({ op: "line", lines: [linePoints(changePath)], ink: "highlight", width: 3 });
@@ -1140,6 +1170,7 @@ export function mountAtlasEngine(
       openPath,
       otherPath,
       changePath,
+      changeAlpha,
     };
     try {
       size.width = width;
@@ -1149,6 +1180,7 @@ export function mountAtlasEngine(
       // Compare's other year and a picked Changes row are views, not the trip's.
       otherPath = null;
       changePath = null;
+      changeAlpha = 0;
       callout = null;
       // A path still being measured is a preview, not the trip's.
       openPath = null;
@@ -1195,6 +1227,7 @@ export function mountAtlasEngine(
       printing = false;
       otherPath = saved.otherPath;
       changePath = saved.changePath;
+      changeAlpha = saved.changeAlpha;
     }
   }
   /** True while printFrame composes: points of interest are left off paper. */
@@ -1390,6 +1423,33 @@ export function mountAtlasEngine(
   function setChangeHighlight(path: [number, number][] | null): void {
     changePath = path && path.length > 1 ? path : null;
     draw("route");
+  }
+  /** Steps the Changes' fade: out to zero, swap in the waiting ones, in to one. */
+  function fadeChanges(): void {
+    if (changeTimer) return;
+    changeTimer = setInterval(() => {
+      const target = changeNext === null && changeStrokes.length ? 1 : 0;
+      changeAlpha = Math.max(0, Math.min(1, changeAlpha + (target ? 1 : -1) / CHANGE_FADE_STEPS));
+      if (changeAlpha === 0 && changeNext !== null) {
+        changeStrokes = changeNext;
+        changeNext = null;
+      }
+      draw("route");
+      const settled =
+        changeNext === null && (changeStrokes.length ? changeAlpha === 1 : changeAlpha === 0);
+      if (settled && changeTimer) {
+        clearInterval(changeTimer);
+        changeTimer = null;
+      }
+    }, CHANGE_FADE_TICK_MS);
+  }
+  function setChanges(rows: readonly ChangeStroke[] | null): void {
+    const next = rows ?? [];
+    if (changeAlpha === 0) {
+      changeStrokes = next;
+      changeNext = null;
+    } else changeNext = next;
+    fadeChanges();
   }
   function setSelectedStep(step: number | null): void {
     if (step === selectedStep) return;
@@ -2421,6 +2481,8 @@ export function mountAtlasEngine(
   function onQuit(): void {
     quitting = true;
     if (stuck) clearTimeout(stuck);
+    if (changeTimer) clearInterval(changeTimer);
+    changeTimer = null;
     calloutKeys?.();
     calloutKeys = null;
     measureKeys?.();
@@ -2497,6 +2559,7 @@ export function mountAtlasEngine(
     setSelectedStep,
     setOtherPlan,
     setChangeHighlight,
+    setChanges,
     onHoverStep: (fn) => {
       hoverStep = fn;
     },

@@ -41,6 +41,11 @@ export const INKS: Readonly<Record<MapInk, Color>> = {
   // Compare's other year: the danger red, dashed over a window-coloured
   // casing, so it reads against the amber route and the blue roads alike.
   compare: Color.danger,
+  // Changes along the route (the ribbon's tones): green on the newer map
+  // only, red on the older only, the accent for a changed road.
+  changeNew: Color.success,
+  changeGone: Color.danger,
+  changeEdit: Color.accent,
 };
 
 /** The history layers' strokes, px: the map and the Layers panel's samples

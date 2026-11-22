@@ -358,7 +358,11 @@ While comparing years, or while **Play Years** steps through the years,
 a **Changes** list sits under the table: what changed along the trip since
 (or by) the other year. Pick a row to light its stretch on the map; a
 double-click zooms to it. Under Play, each year is compared with the one
-before it, and that year's route is the dashed one.
+before it, and that year's route is the dashed one. The changed stretches
+are tinted on the map and on the strip map's band: green where only the
+newer map has the road, red where only the older one does, and blue where
+the road was renamed, renumbered or reclassified. A tick beside the band
+marks where the other year's route went its own way.
 
 ## The map's right-click menu
 

@@ -34,7 +34,12 @@ export type MapInk =
   | "interstateHistory"
   | "formerPlace"
   /** Compare's other year's route (and Play's year before), dashed. */
-  | "compare";
+  | "compare"
+  /** Changes along the route: a road only the newer map has, one only the
+   *  older map has, the same road renamed, renumbered or reclassified. */
+  | "changeNew"
+  | "changeGone"
+  | "changeEdit";
 
 /** A stop flag's colour: the start, a stop between, the end. */
 export type FlagTone = "start" | "mid" | "end";

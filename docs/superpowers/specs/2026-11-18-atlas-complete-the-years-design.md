@@ -668,7 +668,7 @@ provenance is still recorded.
 | DIME 1980 | NAD27 [U] | NADCON → NAD83 |
 | TIGER 1992 | NAD27 [V: 2000 doc §5] | NADCON → NAD83 (exists; Hawaii unshifted) |
 | TIGER 1999–2006 | NAD83 [V: research §A.2] | as filed |
-| TIGER 2007+ | NAD83 GEOGCS [V: `.prj` 2007, 2009] | as filed; any other `.prj` fails the build |
+| TIGER 2007+ | NAD83 GEOGCS [V: every county's EDGES `.prj`, 2007–2009], except 2007 Hawaii: Old Hawaiian GEOGCS (15001, 15005, 15007, 15009) and Census's "Undefined" text (15003) [V: `.prj`-only survey, 2026-11-22] | NAD83 as filed; Old Hawaiian → NADCON's Hawaii grid → NAD83; "Undefined" read as NAD83 (its metadata: NAD83 on Oahu, local astronomic only west of 161°W, where it has no roads); any other `.prj` fails the build |
 | NHPN | [U] | per `.prj`; must be NAD83 geographic or Albers |
 | Atack | Albers NAD83 [V: research §G] | Albers inverse → NAD83 |
 | Newberry | [U] | per `.prj` |
@@ -679,6 +679,15 @@ anything drawn here [U: magnitude]. If DIME has Alaska or Hawaii SMSAs
 (Anchorage, Honolulu [U]), Anchorage uses NADCON's Alaska grid, which already
 exists. Honolulu stays unshifted, as 1992's Hawaii does, and shares that Help
 note.
+
+The shapefile reader picks the shift by the `.prj`'s datum, never the year
+or state (`county-shp.ts` `edgesDatum`), and counts each converted county
+(quirks `datum-old-hawaiian`, `prj-undefined`, per state in the build
+record). Checked against NOAA NCAT at four Hawaii control points (within
+NCAT's own sigma plus 0.5 m; NCAT is NADCON 5, the grid NADCON 4), and on
+Kauai: 2007's Old Hawaiian roads are 437 m (median) from 2008's NAD83 ones,
+30 m once shifted, against 26 m for Oahu's unshifted roads (2008's
+realignment).
 
 ## Routing on each edition
 

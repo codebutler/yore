@@ -1,6 +1,9 @@
 // scripts/atlas/tiger/datum.ts
-// NAD27 -> NAD83 for 1992 TIGER/Line, using NOAA's NADCON grids as published
-// for PROJ (us_noaa_conus.tif, us_noaa_alaska.tif; see data/SOURCE.md). The
+// NAD27 -> NAD83 for 1992 TIGER/Line, and Old Hawaiian -> NAD83 for a
+// shapefile whose .prj names the Old Hawaiian datum (2007's First Edition
+// files four Hawaii counties that way), using NOAA's NADCON grids as published
+// for PROJ (us_noaa_conus.tif, us_noaa_alaska.tif, us_noaa_hawaii.tif; see
+// data/SOURCE.md). The
 // grids are cloud-optimised GeoTIFFs: two float32 planes (latitude offset, then
 // longitude offset, arc-seconds, east positive), Deflate, floating-point
 // predictor 3, one strip per plane. This is a minimal reader for exactly that.
@@ -16,7 +19,9 @@ import { isShpYear } from "./shp-years.ts";
 
 /**
  * 1992 (family F92) is filed in NAD27; every later release in NAD83, every
- * TIGER/Line shapefile year (2007–2025) included.
+ * TIGER/Line shapefile year (2007–2025) included. A shapefile county whose
+ * .prj names another datum is converted by what its .prj says, not by its
+ * year (county-shp.ts, `oldHawaiianToNad83`).
  */
 export function datumFor(year: EditionYear): "NAD27" | "NAD83" {
   if (isShpYear(year)) return "NAD83";
@@ -153,6 +158,11 @@ function loaded(): Grid[] {
   return (grids ??= [parseGrid("us_noaa_conus.tif"), parseGrid("us_noaa_alaska.tif")]);
 }
 
+let hawaii: Grid | undefined;
+function hawaiiGrid(): Grid {
+  return (hawaii ??= parseGrid("us_noaa_hawaii.tif"));
+}
+
 const NO_DATA = (v: number) => !Number.isFinite(v) || Math.abs(v) > 1000;
 
 function shiftIn(g: Grid, lon: number, lat: number): [number, number] | null {
@@ -193,4 +203,19 @@ export function nad27ToNad83(lon: number, lat: number): [number, number] {
     if (s) return [Math.round(lon + s[0]), Math.round(lat + s[1])];
   }
   return [lon, lat];
+}
+
+/**
+ * Shift an Old Hawaiian datum point to NAD83 (NADCON's Hawaii grid, bilinear).
+ * Input and output are integer microdegrees. Unlike `nad27ToNad83`, a point
+ * outside the grid (-161 to -154 east, 18 to 23 north) throws: an Old
+ * Hawaiian coordinate anywhere else has no shift to give it.
+ */
+export function oldHawaiianToNad83(lon: number, lat: number): [number, number] {
+  const s = shiftIn(hawaiiGrid(), lon / 1e6, lat / 1e6);
+  if (!s)
+    throw new Error(
+      `NADCON: (${String(lon / 1e6)}, ${String(lat / 1e6)}) is outside the Old Hawaiian grid`,
+    );
+  return [Math.round(lon + s[0]), Math.round(lat + s[1])];
 }

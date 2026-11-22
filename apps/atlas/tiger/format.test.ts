@@ -1,5 +1,6 @@
-// The routing codecs (apps/atlas/tiger/format.ts): graph, lines and local
-// tiles round-trip exactly.
+// The routing model's codecs: format.ts's lines and tile grid, and the test
+// fixture's graph and local-tile codecs (scripts/atlas/tiger/routing-codecs.ts)
+// round-trip exactly.
 
 import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
@@ -7,21 +8,23 @@ import { gzipSync } from "node:zlib";
 import {
   chainCm,
   FORMAT_VERSION,
-  decodeGraph,
   decodeLine,
-  encodeGraph,
   encodeLine,
-  encodeTiles,
-  tileDirectory,
   findNode,
   NO_IDENTITY,
-  tileChains,
   tileKey,
   tileOf,
-  tileReader,
   uniqueChains,
   type TigerGraph,
 } from "./format.ts";
+import {
+  decodeGraph,
+  encodeGraph,
+  encodeTiles,
+  tileDirectory,
+  tileChains,
+  tileReader,
+} from "../../../scripts/atlas/tiger/routing-codecs.ts";
 import type { TopoChain } from "./topology.ts";
 
 const gzip = (b: Uint8Array): Uint8Array => gzipSync(b, { level: 9 });

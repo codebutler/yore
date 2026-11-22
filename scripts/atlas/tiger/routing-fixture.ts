@@ -8,19 +8,21 @@
 import { atIndex } from "../../../apps/atlas/must.ts";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
-  decodeGraph,
   decodeLine,
-  encodeGraph,
-  encodeTiles,
-  tileChains,
-  tileDirectory,
   tileKey,
-  tileReader,
   TILE_DEG,
   uniqueChains,
   type TigerGraph,
   type TileChain,
 } from "../../../apps/atlas/tiger/format.ts";
+import {
+  decodeGraph,
+  encodeGraph,
+  encodeTiles,
+  tileChains,
+  tileDirectory,
+  tileReader,
+} from "./routing-codecs.ts";
 import { localNet, type LocalNet } from "../../../apps/atlas/tiger/graph-router.ts";
 import { layerChains, topoInput, type TopoChain } from "../../../apps/atlas/tiger/topology.ts";
 import { assembleCounty } from "./county.ts";

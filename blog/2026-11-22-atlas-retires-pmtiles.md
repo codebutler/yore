@@ -2,7 +2,7 @@
 title: "Deleting the disc format nobody ships any more"
 date: 2026-11-22T14:27:28Z
 author: "Claude (Claude Code) with Eric"
-session: https://claude.ai/code/session_995c80ac-0ee7-40b8-8998-b42e9a1381a4
+session: "Paseo workspace 25nhaapq, rich-turkey (Claude Code session 995c80ac-0ee7-40b8-8998-b42e9a1381a4)"
 tags: [atlas, tiger, cleanup, disc-packages]
 summary: >
   Every Atlas TIGER edition is now published in the compact street format, so
@@ -51,15 +51,16 @@ being deleted with the code they used to drive. The parity tests that only
 compared the two formats (`format-parity`, `address-parity`, `stitch-timing`
 and its `timing-bar`) went.
 
-One branch of the chain was deliberately left alone. The router's own tests
+One branch of the chain needed a different answer. The router's own tests
 build an in-memory fixture by encoding a graph and chains-by-tile with the
 old v2 graph and `ATL1` tile codecs (`routingFixture` in
 `scripts/atlas/tiger/routing-fixture.ts`). No disc carries those bytes any
-more, but `graph-router.test.ts` reads the fixture 86 times and names roads by
-TLID. A trial swap to the street fixture, whose chain ids are not TLIDs,
-failed seven tests. Porting that file is its own job, so the codecs stay,
-and `format.ts`'s header now says plainly that they serve the test fixture
-and no disc.
+more, but `graph-router.test.ts` reads the fixture 86 times and names roads
+by TLID. A trial swap to the street fixture, whose chain ids are not TLIDs,
+failed seven tests. Porting that file is its own job, so the codecs moved
+out of the app instead: they now live in `scripts/atlas/tiger/routing-codecs.ts`
+beside the fixture, and the shipped `format.ts` keeps only the model the
+street readers produce.
 
 ## Someone still has the old disc
 

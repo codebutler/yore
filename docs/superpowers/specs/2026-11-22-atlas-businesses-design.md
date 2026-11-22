@@ -219,11 +219,16 @@ National (every listing; 2000 is Select Phone's own codes):
 | 1995 | 9,985,001 | 71.2% | 6.9% | 21.2% | 0.6% |
 | 1996 | 15,117,574 | 63.5% | 6.4% | 26.0% | 4.2% |
 | 1997 | 10,793,113 | 78.1% | 7.1% | 14.2% | 0.6% |
-| 1998 | 5,172,625 | 77.2% | 7.3% | 14.8% | 0.7% |
+| 1998 | 10,636,551 | 77.2% | 6.9% | 15.3% | 0.6% |
+| 1999 | 10,699,622 | 79.9% | 7.2% | 12.4% | 0.5% |
 | 2000 | 11,308,696 | 87.0% | 3.6% | 9.5% | 0.0% |
 
-The disc: 22,928,846 entries, 628,359,168 bytes (600 MiB), 27.4 bytes an
-entry. 1996 places worst: Pro CD's addresses are the least standard of the
+The disc (with Yellow Pages USA 1998 and 1999, 2026-11-22): 23,761,061
+entries, 653,328,384 bytes (623 MiB), 27.5 bytes an entry, sha256
+`611af811b0fe4245afed692eb8104e5440dc095fe14a15764f4b81a19f8268d1`; every
+state's coverage is now all six years. (The first build, without them:
+22,928,846 entries, 628,359,168 bytes.) 1998 is PhoneDisc's text export in
+its 23 and ABI's elsewhere. 1996 places worst: Pro CD's addresses are the least standard of the
 five (and it lists the most rows).
 
 ## Testing

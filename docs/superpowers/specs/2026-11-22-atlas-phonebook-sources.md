@@ -168,7 +168,16 @@ Business Type Index", "PhoneDisc PowerFinder South 1998 Edition 1"), then
 a name index whose keys are high-bit lowercase text, then compressed data
 (entropy 7.96) from about 0x90000. The viewer is `PDWIN.EXE` (32-bit, with
 "Export Listings", which is how the owner's 1997 and 1998 dumps were
-made). The regional 1998 discs mix residential and business listings, so
+made); its engine is inside it (`FILES001.Z` holds only system files).
+r2ghidra shows the open routine (the one that reads a 14,000-byte header
+and checks the version byte at 0x36 against 0x1a): a header flag at 0x37
+(0x40 on `BUSNLITE.DBS`) picks the record decoders (0x427805 and
+0x428d41, else 0x4285db and 0x428f21), and tables are loaded from the
+offsets at 0x3a, 0x42 and 0x5e. 0x427805 parses a record from its end
+backwards, looks names and cities up in those tables, and spells the state
+from a 2-letter table indexed by a record byte. That is as far as it got:
+it adds nothing to the map now that Yellow Pages USA fills 1998's other
+states. The regional 1998 discs mix residential and business listings, so
 any work on the format must be done on `BUSNLITE.DBS` (business-only, with
 `PhoneDisc 1997 Businesses.txt` as its export) and must locate the
 business flag before a regional record is looked at.

@@ -26,6 +26,7 @@ import {
 import { BORDER, INKS, PIN_FLAG, STOP_INKS } from "./map-inks.ts";
 import { POI_KINDS } from "./places/format.ts";
 import { drawPoiMark } from "./places/marks.ts";
+import { drawBizMark } from "./businesses/marks.ts";
 
 // This worker is one map's instance state: it starts with the canvas and
 // ends with it, so its module scope is the instance (not app-wide state).
@@ -355,6 +356,9 @@ canvas
             const kind = POI_KINDS[k];
             if (kind) drawPoiMark(p, kind, x, y);
           }
+          break;
+        case "biz":
+          for (const [x, y, c] of step.marks) drawBizMark(p, c, x, y);
           break;
         case "tags":
           for (const [x, y, text] of step.tags) plateText(p, text, x, y);

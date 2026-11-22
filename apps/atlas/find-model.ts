@@ -25,6 +25,7 @@ export interface FindRow {
 export const GROUP_TITLES: Readonly<Record<HitKind, string>> = {
   cities: "Cities",
   places: "Places",
+  businesses: "Businesses",
   highways: "Highways",
   former: "Former places",
   addresses: "Addresses",

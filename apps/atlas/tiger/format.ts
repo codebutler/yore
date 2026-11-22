@@ -386,4 +386,6 @@ export interface AddressShard {
   lookup(core: string): Promise<AddressEntry[]>;
   /** Every street core the shard indexes, sorted (address3.ts keeps them in a section of its own). */
   cores(): string[];
+  /** Every entry of the shard, block by block, unsorted (a whole-shard pass: the businesses build's ZIP centroids). */
+  scan?(fn: (e: AddressEntry) => void): Promise<void>;
 }

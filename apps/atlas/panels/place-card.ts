@@ -13,6 +13,8 @@ import { computed, effect, signal, untrack, type ReadSignal } from "../../../sdk
 import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import type { CalloutView } from "../map-canvas.ts";
 import type { CardAnswer, PlacesClient } from "../places-source.ts";
+import type { BusinessCardAnswer, BusinessesClient } from "../businesses-source.ts";
+import type { BusinessCard } from "../businesses/model.ts";
 import { formatCoords } from "../store.ts";
 import { STATE_ABBR } from "../states.ts";
 
@@ -28,6 +30,8 @@ const thousands = (n: number) => Math.round(n).toLocaleString("en-US");
 export interface PlaceCardDeps {
   callout: ReadSignal<CalloutView | null>;
   places: ReadSignal<PlacesClient | null>;
+  /** The Businesses disc's client (a business Find found, or one at What's Here?'s point). */
+  businesses: ReadSignal<BusinessesClient | null>;
   /** The shown map's year (null: a modern map). */
   year: ReadSignal<number | null>;
   close(): void;
@@ -42,7 +46,24 @@ export interface CardLines {
   omnia: string[];
 }
 
-export function cardLines(c: CalloutView, answer: CardAnswer | null): CardLines {
+/** A business's card (spec ruling 9): its heading and town, address, phone, years and how it was placed. */
+export function businessCardLines(b: BusinessCard): CardLines {
+  const facts = [
+    b.address ? `${b.address}, ${b.where}` : b.where,
+    b.phone,
+    b.gap ? `${b.listed} (${b.gap})` : b.listed,
+    b.since,
+    b.placed,
+  ].filter(Boolean);
+  return { title: b.name, kind: b.heading || b.category, facts, omnia: [] };
+}
+
+export function cardLines(
+  c: CalloutView,
+  answer: CardAnswer | null,
+  business: BusinessCardAnswer = null,
+): CardLines {
+  if (business) return businessCardLines(business.card);
   const coords = formatCoords(c.lon, c.lat);
   const card = answer?.card ?? null;
   if (!card) {
@@ -83,6 +104,16 @@ export function omniaUrl(titles: readonly string[]): string {
   return `omnia:article?${titles.map((t) => `title=${encodeURIComponent(t)}`).join("&")}`;
 }
 
+/** What a business lookup asks for a callout's target: a Find hit's id, or the business at What's Here?'s point. */
+function businessLookup(c: CalloutView, year: number | null, showing: boolean) {
+  const t = c.target;
+  if ("id" in t && t.id.startsWith("biz:")) return { id: t.id, lon: c.lon, lat: c.lat, year };
+  // What's Here? names a business only where the map draws them.
+  if (showing && (!("id" in t) || t.id.startsWith("coord:")))
+    return { lon: c.lon, lat: c.lat, year };
+  return null;
+}
+
 /** What a card lookup asks the worker for a callout's target. */
 function lookup(c: CalloutView, year: number | null) {
   const t = c.target;
@@ -100,7 +131,11 @@ export function buildPlaceCard(deps: PlaceCardDeps): {
   card: Widget;
   setStageSize(width: number, height: number): void;
 } {
-  const answer = signal<{ target: CalloutView["target"]; answer: CardAnswer | null } | null>(null);
+  const answer = signal<{
+    target: CalloutView["target"];
+    answer: CardAnswer | null;
+    business: BusinessCardAnswer;
+  } | null>(null);
   const stage = signal({ width: 0, height: 0 });
   let ticket = 0;
   // A new target asks the worker once; a pan (same target) only moves the card.
@@ -108,6 +143,7 @@ export function buildPlaceCard(deps: PlaceCardDeps): {
   effect(() => {
     const c = deps.callout.get();
     const places = deps.places.get();
+    const biz = deps.businesses.get();
     untrack(() => {
       if (!c) {
         asked = null;
@@ -116,24 +152,42 @@ export function buildPlaceCard(deps: PlaceCardDeps): {
       if (c.target === asked) return;
       asked = c.target;
       const t = ++ticket;
-      const q = places ? lookup(c, deps.year.get()) : null;
-      answer.set({ target: c.target, answer: null });
-      if (!places || !q) return;
-      places.card(q).then(
-        (a) => {
-          if (t === ticket) answer.set({ target: c.target, answer: a });
-        },
-        (err: unknown) => {
-          console.warn("atlas: the place card lookup failed", err);
-        },
-      );
+      const year = deps.year.get();
+      const q = places ? lookup(c, year) : null;
+      const bq = biz ? businessLookup(c, year, biz.showing) : null;
+      answer.set({ target: c.target, answer: null, business: null });
+      const got = { answer: null as CardAnswer | null, business: null as BusinessCardAnswer };
+      const show = () => {
+        if (t === ticket) answer.set({ target: c.target, ...got });
+      };
+      if (places && q)
+        places.card(q).then(
+          (a) => {
+            got.answer = a;
+            show();
+          },
+          (err: unknown) => {
+            console.warn("atlas: the place card lookup failed", err);
+          },
+        );
+      if (biz && bq)
+        biz.card(bq).then(
+          (b) => {
+            got.business = b;
+            show();
+          },
+          (err: unknown) => {
+            console.warn("atlas: the business card lookup failed", err);
+          },
+        );
     });
   });
   const lines = computed((): CardLines | null => {
     const c = deps.callout.get();
     if (!c) return null;
     const a = answer.get();
-    return cardLines(c, a && a.target === c.target ? a.answer : null);
+    const mine = a && a.target === c.target ? a : null;
+    return cardLines(c, mine?.answer ?? null, mine?.business ?? null);
   });
 
   const title = new Text()

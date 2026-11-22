@@ -53,6 +53,7 @@ describe("layer visibility", () => {
       airports: true,
       campgrounds: true,
       historic: true,
+      businesses: true,
     });
     expect(v).toEqual(DEFAULT_LAYERS);
     expect([...poiKindsOn({ ...v, airports: false })]).toEqual([

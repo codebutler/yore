@@ -103,6 +103,9 @@ export type MapStep =
   /** Points of interest (the Places disc): x, y, and the kind's index in
    *  places/format.ts POI_KINDS, drawn with places/marks.ts. */
   | { readonly op: "pois"; readonly pois: [number, number, number][] }
+  /** Businesses (the Businesses disc): x, y, and the category's index in
+   *  businesses/format.ts BUSINESS_CATEGORIES, drawn with businesses/marks.ts. */
+  | { readonly op: "biz"; readonly marks: [number, number, number][] }
   /** Text on a label plate: x, y is the text's left end and middle. */
   | { readonly op: "tags"; readonly tags: [number, number, string][] }
   /** The trip's annotations: lines in the note ink, highlighter strokes

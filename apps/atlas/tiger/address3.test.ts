@@ -115,6 +115,16 @@ describe("address shard v3", () => {
     }
   });
 
+  test("scan gives every entry once, block by block", async () => {
+    const chains = assembleCounty(ctFiles(2006), 2006, "09", "007").chains;
+    const entries = chains.flatMap((c) => addressEntries(c, "09", 0.05).map((x) => x.entry));
+    const shard = await openAddressShard(blobOf(build(toPostings(entries))), home);
+    const seen: unknown[] = [];
+    await shard.scan?.((e) => seen.push(e));
+    const want = sortJson(entries.map((e) => ({ ...e, tile: home(e.tlid) })));
+    expect(sortJson(seen as typeof want)).toEqual(want);
+  }, 30000);
+
   test("a descending range, a one-number range and a side with three ranges round-trip", async () => {
     const p = posting({
       L: [

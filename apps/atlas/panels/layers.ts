@@ -35,6 +35,8 @@ import { storage } from "../../../sdk/system/prefs/app-state.ts";
 import { canvasPicture, recordPicture } from "../../../sdk/gui/canvas-surface.ts";
 import { MODERN_YEAR, POI_KINDS, type PoiKind } from "../places/format.ts";
 import { POI_MARKS, drawPoiMark } from "../places/marks.ts";
+import { drawBizMark } from "../businesses/marks.ts";
+import { BUSINESS_YEARS, SHOWN_YEARS_AFTER } from "../businesses/format.ts";
 import { BORDER, HISTORY_STROKES, INKS, PIN_FLAG, SAMPLE_WIDTH } from "../map-inks.ts";
 import { install } from "../../../sdk/system/packages.ts";
 import type { AtlasContext } from "../context.ts";
@@ -204,6 +206,9 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
         "Points of interest",
         poiRows(ctx, overlayOn.get("atlas-places") ?? computed(() => false)),
       ),
+      section("Businesses", [
+        businessRow(ctx, overlayOn.get("atlas-businesses") ?? computed(() => false)),
+      ]),
       section("Opacity", [opacity]),
     ]);
 }
@@ -232,6 +237,37 @@ function poiRows(ctx: AtlasContext, placesOn: ReadSignal<boolean>): Widget[] {
           : `Points of interest are today's: a map before ${String(MODERN_YEAR)} shows its own landmarks.`,
       ),
     });
+  });
+}
+
+/**
+ * The Businesses disc's switch (spec ruling 7): it applies while Businesses
+ * is on in Overlays and the map is a year's, from the first listing year to
+ * SHOWN_YEARS_AFTER past the last; otherwise it says why.
+ */
+function businessRow(ctx: AtlasContext, on: ReadSignal<boolean>): Widget {
+  const first = BUSINESS_YEARS[0];
+  const last = BUSINESS_YEARS[BUSINESS_YEARS.length - 1] ?? first;
+  const inRange = computed(() => {
+    const y = ctx.historyYear.get();
+    return y !== null && y >= first && y <= last + SHOWN_YEARS_AFTER;
+  });
+  const canvas = new Canvas().w(22).h(14).flexNone();
+  canvasPicture(
+    canvas,
+    recordPicture(22, 14, (p) => {
+      drawBizMark(p, 0, 6, 7);
+      drawBizMark(p, 2, 11, 7);
+      drawBizMark(p, 4, 16, 7);
+    }),
+  );
+  return switchRow("Business listings", ctx.layers.businesses, canvas, {
+    on: computed(() => on.get() && inRange.get()),
+    why: computed(() =>
+      !on.get()
+        ? "Turn on Businesses in Overlays to see this."
+        : `Listings are from ${String(first)}–${String(last)}: choose a year from ${String(first)} to ${String(last + SHOWN_YEARS_AFTER)} on the timeline.`,
+    ),
   });
 }
 

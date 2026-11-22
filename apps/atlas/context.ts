@@ -11,6 +11,7 @@ import type { MapChoice } from "./map-choice.ts";
 import type { AtlasEngine } from "./map-canvas.ts";
 import type { RouteClient } from "./route-client.ts";
 import type { PlacesClient } from "./places-source.ts";
+import type { BusinessesClient } from "./businesses-source.ts";
 import type { Reader } from "./speak.ts";
 import type { PlanResult } from "./route-plan.ts";
 import type { SearchIndex } from "./search-index.ts";
@@ -46,6 +47,9 @@ export interface AtlasContext {
   /** The Places disc's client while its overlay is attached, else null:
    *  Find's Places group, the place card and the ribbon's profile ask it. */
   places: ReadSignal<PlacesClient | null>;
+  /** The Businesses disc's client while its overlay is attached, else null:
+   *  Find's Businesses group and the place card ask it. */
+  businesses: ReadSignal<BusinessesClient | null>;
   /** The year the shown map is of (null: built-in or Detailed, a modern
    *  map): which points of interest it shows (places/model.ts shownIn). */
   historyYear: ReadSignal<number | null>;

@@ -10,7 +10,7 @@ import {
 } from "../../sdk/platform/renderer/slider-scale.ts";
 import { sliderIntrinsicSize } from "../../sdk/platform/renderer/slider-defaults.ts";
 import { EDITIONS, MISSING_EDITIONS } from "./catalog.ts";
-import { tigerEditionYear } from "./editions.ts";
+import { editionById } from "./editions.ts";
 import { discPublished, discPublishedForWrite, type DiscStatus } from "./layers.ts";
 import { editionInEffect, type MapChoice } from "./map-choice.ts";
 import { encodeMap } from "./trip-file.ts";
@@ -143,7 +143,7 @@ test("nothing published: no edition takes effect and the card says so", () => {
 
 /** Every edition after 2000 is unpublished. */
 const after2000Unpublished = (id: string): DiscStatus =>
-  (tigerEditionYear(id) ?? 0) > 2000
+  (editionById(id)?.year ?? 0) > 2000
     ? { state: "missing", bytes: 0, published: false }
     : missingAll();
 
@@ -295,14 +295,15 @@ test("marks: installed solid, not installed hollow, gaps hatched, labels none", 
     { value: 1990, tone: "hatched", pageStop: false },
     { value: 1992, tone: "solid", pageStop: true },
     { value: 1994, tone: "hatched", pageStop: false },
-    { value: 1995, tone: "hatched", pageStop: false },
-    { value: 1997, tone: "hatched", pageStop: false },
-    { value: 1998, tone: "hatched", pageStop: false },
+    { value: 1995, tone: "hollow", pageStop: true },
+    { value: 1997, tone: "hollow", pageStop: true },
+    { value: 1998, tone: "hollow", pageStop: true },
     { value: 1999, tone: "hollow", pageStop: true },
     { value: 2000, tone: "hollow", pageStop: true },
     { value: 2002, tone: "hollow", pageStop: true },
     { value: 2003, tone: "hollow", pageStop: true },
-    { value: 2004, tone: "hatched", pageStop: false },
+    // The NHPN years are ticks: their missing TIGER copy is the card's note, not a hatch.
+    { value: 2004, tone: "hollow", pageStop: true },
     // 2005's Second Edition is a tick; its missing First Edition adds no hatch.
     { value: 2005, tone: "hollow", pageStop: true },
     { value: 2006, tone: "hollow", pageStop: true },

@@ -113,6 +113,15 @@ export interface StreetPassOptions extends BucketOptions {
   deflate?: Deflate;
   /** Douglas–Peucker tolerance for every chain's points; defaults to `STREET_DP_METERS`. */
   dpMeters?: number;
+  /**
+   * How chain ends become nodes. `layered` (the default): TIGER's
+   * limited-access rule (`layerChains`: a freeway joins other roads only
+   * through ramps or where it ends). `noded`: every shared end is a
+   * junction, all on one layer — for a source with no ramps whose nodes are
+   * its interchanges (NHPN), measured so before a build may say it
+   * (scripts/atlas/nhpn/measure.ts).
+   */
+  junctions?: "layered" | "noded";
 }
 
 /** A class table key: "cfcc|cls", cls "" for a drawn-only chain. */
@@ -151,7 +160,12 @@ function newIssues(): MergeIssues {
  * Routable copies merge by TLID (`mergeCopies`); drawn-only ones merge among
  * themselves, and a TLID some county filed as routable is routable.
  */
-function load(src: BucketSource, k: string, issues: MergeIssues): Loaded {
+function load(
+  src: BucketSource,
+  k: string,
+  issues: MergeIssues,
+  junctions: "layered" | "noded" = "layered",
+): Loaded {
   const records = src.read(k);
   const routable = mergeCopies(
     records.filter((r) => r.chain.cls !== null),
@@ -166,7 +180,10 @@ function load(src: BucketSource, k: string, issues: MergeIssues): Loaded {
   return {
     routable,
     drawn,
-    layered: layerChains(routable.map((r) => topoOf(r.chain))),
+    layered:
+      junctions === "noded"
+        ? routable.map((r): TopoChain => ({ ...topoOf(r.chain), ends: [0, 0] }))
+        : layerChains(routable.map((r) => topoOf(r.chain))),
     duplicates: records.length - routable.length - drawnAll.length,
   };
 }
@@ -279,7 +296,7 @@ export function runStreetBuckets(
   const classKeys = new Set<string>();
   for (const [n, k] of keys.entries()) {
     if (n % 500 === 0) memProbe(`street pass 1: bucket ${String(n)}/${String(keys.length)}`);
-    const { routable, layered, drawn } = load(src, k, newIssues());
+    const { routable, layered, drawn } = load(src, k, newIssues(), o.junctions);
     memWorst(
       "street pass 1",
       () => `bucket ${k} (${String(routable.length + drawn.length)} chains)`,
@@ -386,7 +403,7 @@ export function runStreetBuckets(
       memProbe(
         `street pass 2: bucket ${String(pos)}/${String(order2.length)}, ${String(pendingNames.size)} names pending, issues ${String(issues.resolved.size + issues.provisional.size + issues.classes.size)}`,
       );
-    const { routable, layered: raw, drawn, duplicates: dup } = load(src, k, issues);
+    const { routable, layered: raw, drawn, duplicates: dup } = load(src, k, issues, o.junctions);
     duplicates += dup;
     memWorst(
       "street pass 2",

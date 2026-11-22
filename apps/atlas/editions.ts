@@ -41,11 +41,11 @@ export function tigerEditionYear(edition: string): number | null {
   return isTigerEdition(edition) ? (editionById(edition)?.year ?? null) : null;
 }
 
-/** The editions whose discs carry street files (the TIGER editions and the
- *  1980 city maps), ascending: Find and address search open them. */
-export const STREET_FILE_EDITIONS: readonly string[] = EDITIONS.filter(
-  (e) => e.kind === "tiger-rt" || e.kind === "tiger-shp" || e.kind === "dime",
-).map((e) => e.id);
+/** The editions whose discs carry street files, ascending: every catalog
+ *  kind does (TIGER, the NHPN major-road years, the 1980 city maps). Find
+ *  and address search open them, and a routable one routes on its own disc,
+ *  never on the built-in highways. */
+export const STREET_FILE_EDITIONS: readonly string[] = EDITIONS.map((e) => e.id);
 
 /** Whether an edition's disc carries street files (a `tiger` meta member). */
 export function hasStreetFiles(edition: string): boolean {

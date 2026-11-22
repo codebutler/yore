@@ -459,6 +459,17 @@ builds read the mirror:
   each part's bytes, stats totals, peak RSS). The committed CT fixture is a
   statewide build: `test-fixtures/atlas-1992-ct-street.iso` (its pin
   `test-fixtures/tiger/pins/atlas-1992-ct-street.json`).
+- **NHPN gap-year discs** (`atlas-1995`/`1997`/`1998`/`2004`, built by
+  `scripts/atlas/build-nhpn-edition.mjs`, published by `atlas-nhpn-disc.yml`):
+  the street layout, major roads only (no address shards, no towns: Find on
+  them searches the built-in towns). Each year's NHPN member is one entry of
+  an NTAD archive on `ntlrepository.blob.core.windows.net`, read with an HTTP
+  range and pinned by sha256 (`scripts/atlas/nhpn/sources.ts`; mirror
+  `<root>/nhpn/<year>/`). NHPN has no ramps, so a year routes only if its
+  topology measurement passed (`scripts/atlas/nhpn/measure-years.mjs` →
+  the committed `measurements.json`, which needs the TIGER 1999 mirror for
+  CT's and WY's ramps); a routable year is layered with every shared node a
+  junction (`junctions: "noded"`). National discs are 13–15 MB.
 - **TIGER build memory (the lima runner's 4,500 MiB cap).** National
   **street** builds fit, every year measured: 2026-11-20 in `docker run
   --platform linux/arm64 --memory=4500m --memory-swap=4500m` (Debian trixie +

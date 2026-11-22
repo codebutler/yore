@@ -25,6 +25,7 @@ import { readBlob, stat as vfsStat } from "../../sdk/system/files.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { openStreetSource, type StreetSource } from "./street-source.ts";
 import { openHistorySource, type HistorySource } from "./history-source.ts";
+import { openPlacesSource, type PlacesSource } from "./places-source.ts";
 import { discIdentityOf, pickOverlay } from "./overlay-merge.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
@@ -134,6 +135,14 @@ export const LAYER_SOURCES: LayerSource[] = [
     region: "United States",
     provides: ["history"],
   },
+  {
+    id: "atlas-places",
+    overlay: true,
+    label: "Places",
+    sub: "GNIS · Census · NRHP · ETOPO1",
+    region: "United States",
+    provides: ["places"],
+  },
 ];
 export const ROAD_SOURCES = LAYER_SOURCES.filter((s): s is RoadSource => s.group === "roads");
 export const OVERLAY_SOURCES = LAYER_SOURCES.filter((s): s is OverlaySource => s.overlay === true);
@@ -235,7 +244,7 @@ interface OverlayRecord {
   provides: string[];
   /** The disc it was opened on (overlay-merge.ts `discIdentityOf`): a later load reuses `src` only for this disc. */
   disc: string;
-  src: TiledSource | HistorySource;
+  src: TiledSource | HistorySource | PlacesSource;
 }
 
 // The shape every backing (disc/base/tiled) resolves to — see the file header
@@ -380,10 +389,11 @@ async function overlayIdentity(id: string): Promise<string | null> {
 
 // Open an overlay's disc (instant when already installed; ensureDisc runs
 // the Setup wizard otherwise): the history disc (meta.format "history") as a
-// HistorySource with its own worker, any other as a streaming TiledSource.
+// HistorySource with its own worker, the Places disc (meta.format "places")
+// as a PlacesSource with its own, any other as a streaming TiledSource.
 // `localStorage["yore.atlas.historyDebug"]="1"` logs the history source's
 // views, cell decodes, year filter passes and respawns (`[atlas-history]`).
-async function openOverlaySource(id: string): Promise<TiledSource | HistorySource> {
+async function openOverlaySource(id: string): Promise<TiledSource | HistorySource | PlacesSource> {
   const base = await ensureDisc(id);
   const meta = mapMetadata(await readShard(base, "/meta.json"));
   if (meta.format === "history") {
@@ -397,6 +407,20 @@ async function openOverlaySource(id: string): Promise<TiledSource | HistorySourc
     return openHistorySource({ history, places }, undefined, {
       debug: storage.getBool("yore.atlas.historyDebug"),
     });
+  }
+  if (meta.format === "places") {
+    const p = mapMetadata(meta.places);
+    const at = (path: unknown, what: string): Promise<Blob> => {
+      if (typeof path !== "string" || path === "")
+        throw new TypeError(`atlas: ${id} meta.places has no ${what}`);
+      return readBlob(`${base}/${path.replace(/^\/+/, "")}`);
+    };
+    const [features, elevation] = await Promise.all([
+      at(p.file, "file"),
+      at(p.elevation, "elevation"),
+    ]);
+    // `localStorage["yore.atlas.placesDebug"]="1"` logs the worker's requests (`[atlas-places]`).
+    return openPlacesSource({ features, elevation }, storage.getBool("yore.atlas.placesDebug"));
   }
   const blob = await readBlob(`${base}${tilePath(meta.tiles, "/terrain.pmtiles")}`);
   return openTiledSource(blob);

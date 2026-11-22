@@ -80,6 +80,9 @@ export interface AtlasScriptTarget {
 
 const KINDS: Record<HitKind, AtlasPlace["kind"]> = {
   cities: "city",
+  // Never listed to a script this round (spec ruling 13): placesFor passes
+  // no Places answer. A Places hit would read as the nearest kind, a city.
+  places: "city",
   highways: "highway",
   former: "former",
   addresses: "address",

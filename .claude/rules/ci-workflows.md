@@ -169,6 +169,12 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   `--no-check-dest`). Manual only (`workflow_dispatch`, input `publish`
   default `false`), on the heavy pool, concurrency group
   `atlas-history-disc` (not shared with `atlas-vintage-disc`)
+- `atlas-places-disc.yml` — `node -e` report + pointer steps (fetches GNIS
+  2021, the 2010 gazetteer, ETOPO1 and the National Register's pages with
+  `scripts/atlas/places/fetch.mjs`, builds with `build-places-disc.mjs
+  --mirror`, uploads via rclone with `--no-check-dest`). Manual only
+  (`workflow_dispatch`, input `publish` default `false`), on the heavy pool,
+  concurrency group `atlas-places-disc`
 - `machines-tools-discs.yml` — `node -e` version-resolve + pointer steps (mirrors
   virtio-win + spice-guest-tools into R2; uploads via rclone, not wrangler)
 - `atlas-vintage-disc.yml` — `node -e` pointer step (per-year matrix built

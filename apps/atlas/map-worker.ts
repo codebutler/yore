@@ -24,6 +24,8 @@ import {
   type MapStep,
 } from "./map-frame.ts";
 import { BORDER, INKS, PIN_FLAG, STOP_INKS } from "./map-inks.ts";
+import { POI_KINDS } from "./places/format.ts";
+import { drawPoiMark } from "./places/marks.ts";
 
 // This worker is one map's instance state: it starts with the canvas and
 // ends with it, so its module scope is the instance (not app-wide state).
@@ -151,6 +153,7 @@ function flags(p: Painter, list: readonly [number, number, string, FlagTone][]):
 function callout(p: Painter, x: number, y: number, title: string, detail: string): void {
   p.drawCircle(x, y, 6, new Paint().stroke(2).color(INKS.road));
   p.drawCircle(x, y, 2, fill(INKS.ink));
+  if (!title && !detail) return;
   const tw = Math.max(p.measureText(title, LABEL), p.measureText(detail, LETTER));
   const w = tw + 16;
   const h = 38;
@@ -345,6 +348,12 @@ canvas
           for (const [x, y] of step.dots) {
             p.drawCircle(x, y, step.radius + 1.5, fill(INKS.plate));
             p.drawCircle(x, y, step.radius, fill(INKS[step.ink]));
+          }
+          break;
+        case "pois":
+          for (const [x, y, k] of step.pois) {
+            const kind = POI_KINDS[k];
+            if (kind) drawPoiMark(p, kind, x, y);
           }
           break;
         case "tags":

@@ -4,6 +4,7 @@ import type { JsonValue } from "../../sdk/std/json-value.ts";
 import {
   DEFAULT_LAYERS,
   historyLayersOn,
+  poiKindsOn,
   createLayerVisibility,
   asksDirections,
   editionLine,
@@ -47,8 +48,19 @@ describe("layer visibility", () => {
       historicCounties: true,
       formerPlaces: true,
       interstatesByYear: true,
+      parks: true,
+      restAreas: true,
+      airports: true,
+      campgrounds: true,
+      historic: true,
     });
     expect(v).toEqual(DEFAULT_LAYERS);
+    expect([...poiKindsOn({ ...v, airports: false })]).toEqual([
+      "parks",
+      "restAreas",
+      "campgrounds",
+      "historic",
+    ]);
   });
 
   test("persistence round-trips through the store", () => {

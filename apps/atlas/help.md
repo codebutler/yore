@@ -41,12 +41,12 @@ The status bar shows the point under the pointer, the nearest road and town
 ## Find
 
 Press **⌘F** (Ctrl+F) or open the **Find** tab and type. Results are grouped:
-**Addresses** (on a TIGER edition, below), **Cities**, **Highways** (going to
-one fits it in the map) and your **Pins**.
+**Addresses** (on a TIGER edition, below), **Cities**, **Places** (with the
+Places disc, below), **Highways** (going to one fits it in the map) and your
+**Pins**.
 Type a latitude and longitude ("41.3, -105.6") to go to a point. **Enter**,
 a double-click or **Go To** goes to the chosen result; the map centres it and
-shows a callout with its name, population, nearest highway and coordinates.
-**Escape** closes the callout.
+opens its **place card**. **Escape** closes the card.
 
 Find (and each stop field in Directions) searches the places and highways
 of the edition on the map: on **Detailed** that includes Alaska, Hawaii and
@@ -204,13 +204,57 @@ Directions use the edition on the map where it has directions data:
 - The **1980 Edition** never plans, not even on the built-in highways. The
   line under the route options says why: "The 1980 city maps have no road classes, so Atlas cannot tell a freeway overpass from a crossing. No directions on this map."
 
+## Places
+
+Install **Places** under **Overlays** in Layers. It is one disc of the
+country's named features and adds:
+
+- **Place cards.** What's Here? and Go To open a card beside the spot: what
+  the feature is and where (county and state), its elevation, a town's 2010
+  census population, a historic site's year on the National Register, the
+  coordinates, and **Open in Omnia**, which opens Omnia's article on it (or
+  Omnia's search, when it has none). A spot with no named feature within
+  about a mile shows the ground's height, read from a one-minute grid (about
+  a mile and a quarter apart), so it is approximate.
+- **Find's Places group**: summits, gaps and passes, lakes, reservoirs,
+  falls, glaciers, arches, craters, islands, beaches, parks, airports,
+  campgrounds, rest areas and historic sites. Type a kind of place ("rest
+  areas", "airports", "summits") to list that kind, nearest the middle of
+  the map first.
+- **Along route.** Once there is a route, a choice under Find's field
+  narrows the list to places within 1, 5, 10 or 25 miles of it, in route
+  order, each with its mile: "rest area" within 5 miles is the motor club's
+  question.
+- **Points of interest** on the map (their own section in Layers): parks,
+  rest areas, airports, campgrounds and historic sites, each with its mark,
+  drawn once the map shows a few counties. Their names show when it is
+  zoomed in further.
+- **The elevation profile** beside the strip map: the ground along the
+  route, lowest at the left of its column and highest at the right, with
+  gaps and the highest summits near the route named and their heights.
+
+Where it comes from: the USGS Geographic Names Information System as of
+2021, the Census Bureau's 2010 gazetteer for populations, the National
+Park Service's National Register of Historic Places, and NOAA's ETOPO1
+elevation grid. GNIS has no class for campgrounds or rest areas: Atlas
+counts a place named "… Campground" or "… Rest Area" as one, so a few are
+missed. **There are no gas stations or lodging**: no public source lists
+them.
+
+The points of interest are today's. A year's map before 2021 does not show
+the parks, rest areas, airports and campgrounds (its own TIGER landmarks
+stand in), and shows a historic site only once it was on the Register.
+Summits, lakes and the other natural features show on every map.
+
 ## Itinerary
 
 The **Itinerary** panel reads the route two ways, side by side:
 
 - The **strip map** straightens the route into a ribbon, top to bottom: the
   lettered stops, towns passed, state lines, highway shields where the road
-  changes and junctions branching off, with miles down the left.
+  changes and junctions branching off, with miles down the left. With the
+  Places disc, the elevation profile runs down its left edge, with passes
+  and summits named beside the ribbon.
 - The **table** lists each step with its highway shields, compass heading,
   leg and total miles and clock time, plus rows for stops, state lines and
   each day's end ("Day 1 ends near Elko — 8 h driven").
@@ -228,7 +272,7 @@ Right-click the map for:
 
 - **Route From Here**, **Route To Here** (fill the start or the
   destination) and **Add as Stop** (before the destination).
-- **Drop Pushpin…** and **What's Here?** (the callout for that spot).
+- **Drop Pushpin…** and **What's Here?** (the place card for that spot).
 - **Measure From Here**: click to add points; each segment's distance and
   bearing and the total show on the map. **Escape** or **Finish Measuring**
   ends it, **Clear Measurements** removes it.
@@ -377,14 +421,17 @@ pushpins), `READ_ONLY` (a trip shared with you read-only) and `CANCELLED`
     least two installed editions.
   - In a trip shared with you read-only, or before its host has been
     reached, the Edition controls are greyed out.
-- **Overlays**: detailed terrain, US hydrography and History, installed with
-  their **Install** buttons. History adds the layers described under
-  **History layers**, below.
+- **Overlays**: detailed terrain, US hydrography, History and Places,
+  installed with their **Install** buttons. History adds the layers
+  described under **History layers**, below; Places is described under
+  **Places**, above.
 - **Show**: switch map layers on and off. Each has a sample of its line, so
   the list is also the map's legend: Interstates, Highways, Ferries, State
   lines, Lakes & rivers, City labels (Major or All), Pushpins, Route and the
   scale bar. With History on, a year's map also lists its six history
   layers, and a note under them when the year is past the railroad data.
+- **Points of interest**: parks, rest areas, airports, campgrounds and
+  historic sites, each with its map mark. They apply while Places is on.
 - **Terrain opacity** for the terrain overlay.
 
 ## History layers

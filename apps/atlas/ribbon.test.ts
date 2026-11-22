@@ -113,6 +113,20 @@ describe("layoutRibbon", () => {
     for (const h of [100, 400, 3000]) expectNoOverlap(layoutRibbon(fixture(), h));
   });
 
+  test("passes and summits are labelled with their heights and give way like towns", () => {
+    const marks = [
+      { miles: 250, name: "Donner Pass", ft: 7056, kind: "pass" as const },
+      { miles: 400.5, name: "Crowded Peak", ft: 9000, kind: "summit" as const },
+    ];
+    const items = layoutRibbon(fixture(), 400, marks);
+    expectMonotonic(items);
+    expectNoOverlap(items);
+    const pass = items.find((i) => i.kind === "pass");
+    expect(pass).toMatchObject({ label: "Donner Pass · 7,056 ft", miles: 250 });
+    // Half a mile past the state line: no room, so it gives way.
+    expect(items.some((i) => i.kind === "summit")).toBe(false);
+  });
+
   test("state rule at the crossing's mileage", () => {
     const items = layoutRibbon(fixture(), 400);
     const state = requiredFixtureValue(

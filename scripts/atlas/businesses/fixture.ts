@@ -187,7 +187,10 @@ if (import.meta.main) {
       [1999, disc],
       [2000, disc],
     ]);
-    const { rows, counts } = await buildState("CT", work, discs);
+    const { geocodeYear, writeGeo } = await import("./geo.ts");
+    for (const year of LISTING_YEARS)
+      writeGeo(work, year, "CT", await geocodeYear("CT", year, work, discs));
+    const { rows, counts } = await buildState("CT", work);
     mkdirSync(join(work, "out"), { recursive: true });
     writeFileSync(outPath(work, "CT"), gzipSync(rows.map((x) => JSON.stringify(x)).join("\n")));
     writeFileSync(join(work, "out", "CT.json"), JSON.stringify(counts));

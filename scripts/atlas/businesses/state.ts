@@ -1,7 +1,7 @@
-// scripts/atlas/businesses/state.ts — pass 2 of the businesses build, one
-// state at a time: read the state's spilled listings for every year, place
-// each on the street discs (geocode.ts, the ladder of spec ruling 4), and
-// join the years' listings of one business into one entry (spec ruling 6).
+// scripts/atlas/businesses/state.ts — pass 2b of the businesses build, one
+// state at a time: read the state's spilled listings for every year and
+// their placements (geo.ts wrote them, one line per listing), and join the
+// years' listings of one business into one entry (spec ruling 6).
 //
 // Years are read newest first, so an entry shows its newest listing's name,
 // address and phone. A listing joins an entry with the same phone, ZIP,
@@ -12,7 +12,7 @@
 // A listing that cannot be placed at all is counted (`unmatched`); an entry
 // none of whose listings could be placed is not written.
 //
-//   bun scripts/atlas/businesses/state.ts --work <dir> --state CT --disc 1992=<iso> …
+//   bun scripts/atlas/businesses/state.ts --work <dir> --state CT
 // writes <work>/out/<ST>.jsonl.gz (one JSON array per entry, `EntryRow`)
 // and <work>/out/<ST>.json (counts). Headless.
 
@@ -22,21 +22,18 @@ import { gzipSync } from "node:zlib";
 import { foldWord } from "../../../apps/atlas/tiger/vocab.ts";
 import { LISTING_YEARS, type Listing, type ListingYear } from "./read.ts";
 import { readSpill } from "./spill.ts";
-import { StreetDisc, geocode, parseListingAddress, type Precision } from "./geocode.ts";
-import { discOrder } from "./years.ts";
+import { geoPath, parseGeoLine, type GeoLine } from "./geo.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 
-/** Precision codes as stored: 0 interpolated, 1 street, 2 zip. */
-export const PRECISIONS: readonly Precision[] = ["interpolated", "street", "zip"];
+export { PRECISIONS, selectPhonePrecision } from "./geo.ts";
 
-/**
- * Select Phone 2000's own precision codes, as measured on CT, NY, CA and TX
- * (spec ruling 5): 3 varies within a ZIP+4 (an address point), 1 and 2 are
- * one point per ZIP+4 (a block face: our "street"), 0 one point per ZIP.
- */
-export function selectPhonePrecision(code: number): number {
-  if (code === 3) return 0;
-  if (code === 1 || code === 2) return 1;
-  return 2;
+/** A (year, state)'s placements, or null when geo.ts has not written them. */
+export function readGeo(work: string, year: number, st: string): GeoLine[] | null {
+  const path = geoPath(work, year, st);
+  if (!existsSync(path)) return null;
+  const text = gunzipSync(readFileSync(path)).toString("utf8");
+  return text ? text.split("\n").map(parseGeoLine) : [];
 }
 
 /**
@@ -169,7 +166,6 @@ export function yearBit(year: ListingYear): number {
 export async function buildState(
   st: string,
   work: string,
-  discs: ReadonlyMap<number, StreetDisc>,
   log?: (s: string) => void,
 ): Promise<{ rows: EntryRow[]; counts: StateCounts }> {
   const t0 = performance.now();
@@ -177,16 +173,17 @@ export async function buildState(
   const entries: Entry[] = [];
   /** Each key's entries (a phone or an address may be several businesses'). */
   const byKey = new Map<string, number[]>();
-  const memo = new Map<string, { lon: number; lat: number; prec: number; source: number } | null>();
 
   for (const year of [...LISTING_YEARS].reverse()) {
     const listings = await readSpill(work, year, st);
-    const order = discOrder(year)
-      .map((y) => discs.get(y))
-      .filter((d): d is StreetDisc => d !== undefined);
+    const geo = readGeo(work, year, st) ?? [];
+    if (listings.length && geo.length !== listings.length)
+      throw new Error(
+        `${st} ${String(year)}: ${String(geo.length)} placements for ${String(listings.length)} listings (run geo.ts)`,
+      );
     const c = {
       listings: listings.length,
-      addresses: 0,
+      addresses: new Set(listings.map((l) => `${l.street}|${l.city}|${l.zip}`)).size,
       interpolated: 0,
       street: 0,
       zip: 0,
@@ -195,70 +192,23 @@ export async function buildState(
       byKind: {} as Record<string, number>,
     };
     counts.years[String(year)] = c;
-    // Sorted by ZIP and street, so a core's shard blocks and a street's
-    // tiles are read once and stay cached.
-    listings.sort((a, b) =>
-      a.zip === b.zip
-        ? a.street < b.street
-          ? -1
-          : a.street > b.street
-            ? 1
-            : 0
-        : a.zip < b.zip
-          ? -1
-          : 1,
-    );
-    const addrSeen = new Set<string>();
-    let done = 0;
-    let tGeo = 0;
-    let tJoin = 0;
-    for (const l of listings) {
-      if (++done % 100_000 === 0)
-        log?.(
-          `${st} ${String(year)}: ${String(done)} (geocode ${String(Math.round(tGeo))} ms, join ${String(Math.round(tJoin))} ms)`,
-        );
-      const tg = performance.now();
-      let point: { lon: number; lat: number; prec: number; source: number; sp: number } | null =
-        null;
-      if (l.lon !== undefined && l.lat !== undefined && l.prec !== undefined) {
-        point = {
-          lon: l.lon,
-          lat: l.lat,
-          prec: selectPhonePrecision(l.prec),
-          source: 2000,
-          sp: l.prec,
-        };
-        c.selectPhone++;
-      } else {
-        const a = parseListingAddress(l.street, l.city, l.st, l.zip);
-        c.byKind[a.kind] = (c.byKind[a.kind] ?? 0) + 1;
-        const key = `${order.map((d) => d.year).join(",")}|${l.street}|${l.city}|${l.zip}`;
-        if (!addrSeen.has(key)) addrSeen.add(key);
-        let g = memo.get(key);
-        if (g === undefined && !memo.has(key)) {
-          const r = await geocode(order, a);
-          g = r
-            ? { lon: r.lon, lat: r.lat, prec: PRECISIONS.indexOf(r.precision), source: r.source }
-            : null;
-          memo.set(key, g);
-        }
-        if (g) point = { ...g, sp: -1 };
-      }
-      const tj = performance.now();
-      tGeo += tj - tg;
+    for (const [i, l] of listings.entries()) {
+      const g = geo[i];
+      if (g) c.byKind[g.kind] = (c.byKind[g.kind] ?? 0) + 1;
+      if (g?.sp !== undefined && g.sp >= 0) c.selectPhone++;
+      const point = g && !Number.isNaN(g.lon) ? g : null;
       if (!point) c.unmatched++;
       else if (point.prec === 0) c.interpolated++;
       else if (point.prec === 1) c.street++;
       else c.zip++;
-
       const keys = joinKeys(l);
       const tokens = nameTokens(l.name);
       let at: number | undefined;
       for (const [kind, k] of keys) {
-        for (const i of byKey.get(k) ?? []) {
-          const e = entries[i];
+        for (const ix of byKey.get(k) ?? []) {
+          const e = entries[ix];
           if (e && sameBusiness(kind, tokens, e.tokens)) {
-            at = i;
+            at = ix;
             break;
           }
         }
@@ -303,9 +253,7 @@ export async function buildState(
         if (!list) byKey.set(k, [at]);
         else if (!list.includes(at)) list.push(at);
       }
-      tJoin += performance.now() - tj;
     }
-    c.addresses = addrSeen.size;
     log?.(
       `${st} ${String(year)}: ${String(listings.length)} listings, ${String(c.unmatched)} unmatched`,
     );
@@ -350,15 +298,9 @@ if (import.meta.main) {
   };
   const work = opt("--work") ?? "";
   const states = (opt("--state") ?? "").split(",").filter(Boolean);
-  const discs = new Map<number, StreetDisc>();
-  for (let i = 0; i < args.length; i++)
-    if (args[i] === "--disc") {
-      const [y, p] = (args[i + 1] ?? "").split("=");
-      discs.set(Number(y), await StreetDisc.open(Bun.file(p ?? "")));
-    }
   mkdirSync(join(work, "out"), { recursive: true });
   for (const st of states) {
-    const { rows, counts } = await buildState(st, work, discs, (s) => {
+    const { rows, counts } = await buildState(st, work, (s) => {
       console.log(s);
     });
     writeFileSync(

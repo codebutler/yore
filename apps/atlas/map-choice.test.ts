@@ -31,7 +31,10 @@ describe("map choice", () => {
     expect(editionInEffect({ map: "year", year: 2019 }, ALL)).toBe("atlas-2019");
     expect(editionInEffect({ map: "year", year: 2009 }, ALL)).toBe("atlas-2009");
     expect(editionInEffect({ map: "year", year: 2006 }, ALL)).toBe("atlas-2006");
-    expect(editionInEffect({ map: "year", year: 2004 }, ALL)).toBe("atlas-2003");
+    // 2004 has an NHPN edition; 2001 has none, so 2000's is in effect.
+    expect(editionInEffect({ map: "year", year: 2004 }, ALL)).toBe("atlas-2004");
+    expect(editionInEffect({ map: "year", year: 2001 }, ALL)).toBe("atlas-2000");
+    expect(editionInEffect({ map: "year", year: 1996 }, ALL)).toBe("atlas-1995");
     expect(editionInEffect({ map: "base", year: 1850 }, ALL)).toBe("base");
     expect(editionInEffect({ map: "detailed", year: 1850 }, ALL)).toBe("atlas-data");
   });

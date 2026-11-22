@@ -161,6 +161,12 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   a publish changes every user's install and needs Eric's go-ahead at the time
 - `atlas-terrain-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step
   (builds tippecanoe from source — not in apt; worldwide NE-10m terrain disc)
+- `atlas-nhpn-disc.yml` — `node -e` report, oracle-switch and pointer steps
+  (the NHPN gap years 1995, 1997, 1998, 2004; uploads via rclone; heavy pool,
+  its own concurrency group `atlas-nhpn-disc` with `cancel-in-progress:
+  false`, so it queues behind a vintage build and never cancels one). Manual
+  only, `publish` default false; each member is fetched by its pinned HTTP
+  range and sha256 (scripts/atlas/nhpn/sources.ts)
 - `atlas-hydro-disc.yml` — `node -e` pointer step (uploads via rclone, not wrangler —
   national NHD can exceed the 300 MiB single-file cap; builds tippecanoe from source)
 - `atlas-history-disc.yml` — `node -e` report + pointer steps (fetches the

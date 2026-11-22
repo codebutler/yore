@@ -251,15 +251,19 @@ function addressShard(edition: string, state: string): Promise<AddressShard> {
 }
 
 /** Find's index over an edition's towns and highways (no pins): a TIGER
- *  edition's from its disc's places and prebuilt highway rows. */
+ *  edition's from its disc's places and prebuilt highway rows. A disc with
+ *  no towns of its own (an NHPN edition: major roads only) searches the
+ *  built-in towns with its highway rows (ruling 2's precedent). */
 function searchIndex(edition: string): Promise<SearchIndex> {
   let p = indexes.get(edition);
   if (!p) {
     p = (
       isTiger(edition)
-        ? tigerSource(edition).then((src) =>
+        ? tigerSource(edition).then(async (src) =>
             buildSearchIndex({
-              cities: tigerTowns(src.places),
+              cities: src.places.localities.length
+                ? tigerTowns(src.places)
+                : await loadFiles().then(({ us }) => us.towns ?? us.cities),
               roads: [],
               pins: [],
               highways: src.highways,

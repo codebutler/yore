@@ -18,7 +18,7 @@ import {
   type Signal,
 } from "../../sdk/std/signal.ts";
 import { NO_ROADS, editionById } from "./catalog.ts";
-import { editionRoutes, isTigerEdition, tigerEditionYear } from "./editions.ts";
+import { editionRoutes, hasStreetFiles } from "./editions.ts";
 import { editionInEffect, type MapChoice, type PublishedLookup } from "./map-choice.ts";
 import type { Itinerary } from "./itinerary.ts";
 import { STOP_INKS } from "./map-inks.ts";
@@ -52,14 +52,14 @@ const TOLL_EDITIONS: readonly string[] = ["base", "atlas-data"];
  */
 export function routingEdition(shown: string, discRouting: boolean | null): string | null {
   if (shown === NO_ROADS || !editionRoutes(shown)) return null;
-  const own = shown === "atlas-data" || isTigerEdition(shown);
+  const own = shown === "atlas-data" || hasStreetFiles(shown);
   return own && discRouting !== false ? shown : "base";
 }
 
 /** Whether an edition's roads include ferries (Natural Earth's, and TIGER's A65). */
 export function hasFerryData(edition: string | null): boolean {
   if (edition === null) return false;
-  return edition === "base" || edition === "atlas-data" || isTigerEdition(edition);
+  return edition === "base" || edition === "atlas-data" || hasStreetFiles(edition);
 }
 
 /** Whether a re-read of the Detailed disc's routing marker means its roads
@@ -95,7 +95,10 @@ export function dataLimitsLine(
   }
   const noDirections = editionById(shown)?.noDirections ?? null;
   if (noDirections !== null) return noDirections;
-  const year = tigerEditionYear(shown);
+  const spec = hasStreetFiles(shown) ? editionById(shown) : null;
+  const year = spec?.year ?? null;
+  if (spec?.detail === "major")
+    return `${String(year)} map: major roads only, no one-way or turn data; times are estimates.`;
   if (year !== null) {
     return discRouting === false
       ? `${String(year)} map shown; directions use the built-in highways.`

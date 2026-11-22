@@ -74,6 +74,12 @@ or ZIP code to find a street address." An address the year's ranges cannot
 place reads "Not found in the 2006 map"; on the built-in or Detailed map,
 street addresses need a TIGER edition.
 
+On the **1980 Edition** the town is the metropolitan area, named as the
+Census Bureau named it: "1901 S 17th St, Abilene, TX" or "1901 S 17th St,
+79602". An area named for several cities goes by its whole name
+("Albany-Schenectady-Troy"), so a ZIP code is often quicker there. The
+1980 files name no towns of their own.
+
 The point is placed along the block from the Census address range, so it is
 near, not on, the house. **approx.** after a 2000 or 2006 match means the
 Census filled that range in itself (an imputed range), so the number may be
@@ -195,6 +201,8 @@ Directions use the edition on the map where it has directions data:
   the built-in highways ("1992 map shown; directions use the built-in
   highways."), and Find says "The installed 1992 disc has no street
   addresses."
+- The **1980 Edition** never plans, not even on the built-in highways. The
+  line under the route options says why: "The 1980 city maps have no road classes, so Atlas cannot tell a freeway overpass from a crossing. No directions on this map."
 
 ## Itinerary
 
@@ -412,6 +420,10 @@ Beyond the built-in map you can install edition discs from the card in
 
 - **Detailed** (Natural Earth): every US state and territory, far more
   lakes, finer road shapes and many more towns.
+- **1980 Edition** (GBF/DIME): the Census Bureau's 1980 city street maps,
+  the files TIGER replaced. Only the cores of 323 metropolitan areas were mapped in 1980; rural roads and small towns are missing. Addresses are found by ZIP code or by the area's name. Each street keeps its 1980 name
+  and address ranges, and Find knows each area by its name. San Juan's 1980
+  file was never given coordinates, so Puerto Rico is not on this disc.
 - **1992, 1999, 2000, 2002, 2003, 2005 and 2006 Editions, and every year
   from 2007 to 2025**
   (TIGER/Line): a throwback to the annual road-atlas CD-ROMs, built from
@@ -435,7 +447,8 @@ Directions and street addresses work on the TIGER editions (see Directions
 and Find). Every edition is drawn on the NAD83 datum. The 1992 Census files
 used the older NAD27 datum, so the 1992 disc is shifted to NAD83 with the
 NOAA NADCON grids (about 40 m in Connecticut) and lines up with the later
-editions, which were filed in NAD83. Hawaii's 1992 datum is not recorded, so Hawaii on the 1992 disc is left
+editions, which were filed in NAD83. The 1980 files used NAD27 too (and
+Honolulu's the Old Hawaiian datum), and are shifted the same way. Hawaii's 1992 datum is not recorded, so Hawaii on the 1992 disc is left
 as filed and may sit a little off.
 
 The 2022 to 2025 Editions file Connecticut by region. In Connecticut, Find lists the nine planning regions, which took the place of its eight counties in 2022.

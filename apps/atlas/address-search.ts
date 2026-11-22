@@ -3,15 +3,17 @@
 // runs it (never on the page): parse the typed address (tiger/address.ts),
 // choose the state's address shard, look up each distinct street core once
 // (`addressCandidates`), keep the ranges in the town or ZIP that hold the
-// number, and place each on its chain's line, read from the local tile the
-// entry names. Headless: the worker hands it its opened disc, the bun tests
+// number, and place each on its chain's line, read from the street store
+// by the entry's chain id. Headless: the worker hands it its opened disc, the bun tests
 // the fixture ISO's.
 //
 // The state is the query's own ("…, CT"), else every state holding a town
 // of that name (`places.localities`), else the ZIP's (`places.zips`). A
 // bare street with no town or ZIP is `needLocality` (ruling 4); an edition
-// that is not a TIGER year is `needTiger`, and a TIGER disc built before
-// routing (no address shards) is `noAddressData`.
+// without addresses (the built-in map, Detailed) is `needTiger`, and a TIGER
+// disc built before routing (no address shards) is `noAddressData`. The
+// 1980 city maps (DIME) are searched the same way: their towns are the
+// metropolitan areas (scripts/atlas/tiger/dime-assemble.ts).
 //
 // One address is one row. Ranges often meet at a number (one chain's range
 // ends at 100 and the next one's starts there, or two short chains each file
@@ -21,7 +23,7 @@
 
 import { atIndex, must } from "./must.ts";
 import type { AddressAnswer } from "./address-answer.ts";
-import { tigerEditionYear } from "./editions.ts";
+import { addressEditionYear } from "./editions.ts";
 import { haversineMeters } from "./network.ts";
 import type { Hit } from "./search-index.ts";
 import { STATE_ABBR, STATE_FIPS } from "./states.ts";
@@ -149,9 +151,9 @@ export async function searchAddress(
 ): Promise<AddressAnswer> {
   const t = (line: string): void => trace?.(line);
   if (!looksLikeAddress(query)) return { kind: "hits", hits: [] };
-  const editionYear = tigerEditionYear(edition);
+  const editionYear = addressEditionYear(edition);
   if (editionYear === null) {
-    t(`${edition}: not a TIGER edition`);
+    t(`${edition}: not an edition with addresses`);
     return { kind: "needTiger" };
   }
   const year = src?.year ?? editionYear;
@@ -199,12 +201,10 @@ export async function searchAddress(
       const k = `${String(e.tlid)}:${e.side}`;
       if (seen.has(k)) continue;
       seen.add(k);
-      const chain = (await src.tiles.tile(e.tile[0], e.tile[1])).find((c) => c.tlid === e.tlid);
-      if (!chain) {
-        t(`chain ${String(e.tlid)} is not in tile ${e.tile.join(",")}: left out`);
-        continue;
-      }
-      const at = interpolate(e, first.number, chain.pts);
+      // The chain by id: it may be drawn-only (the 1980 streets all are),
+      // so not among its tile's routable chains.
+      const pts = await src.chainPoints(e.tlid);
+      const at = interpolate(e, first.number, pts);
       const town = townName(src, state, e, first);
       const where = [town, [ABBR_BY_FIPS.get(state) ?? "", e.zip].filter(Boolean).join(" ")]
         .filter(Boolean)

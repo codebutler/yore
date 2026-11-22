@@ -127,9 +127,10 @@ export function countyPass(
     bbox[2] = Math.max(bbox[2], e / 1e6);
     bbox[3] = Math.max(bbox[3], n / 1e6);
     // A drawn-only chain is filed with its class and no names, sides or
-    // ranges: the street store draws it and nothing reads more of it.
+    // ranges: the street store draws it and nothing reads more of it
+    // (unless it is `addressed`: a DIME street keeps both).
     const filed: TigerChain =
-      c.cls === null
+      c.cls === null && !c.addressed
         ? { ...c, primary: null, alts: [], stateL: "", stateR: "", ranges: [], skippedRanges: 0 }
         : c;
     const line = JSON.stringify({ county: fips, chain: filed } satisfies BucketRecord);
@@ -143,7 +144,7 @@ export function countyPass(
 }
 
 /**
- * A routable chain's address entries: one per kept range side and per name
+ * A routable (or `addressed`) chain's address entries: one per kept range side and per name
  * the chain is filed under — the primary and every alternate ("Boston Post
  * Rd" and "United States Highway 1"; a chain with only alternates still gets
  * entries) — each name by its street parts, names that fold alike once.
@@ -156,7 +157,7 @@ export function addressEntries(
   countyState: string,
   tileDeg: number,
 ): { state: string; entry: AddressEntry }[] {
-  if (c.cls === null) return [];
+  if (c.cls === null && !c.addressed) return [];
   const names: ReturnType<typeof streetParts>[] = [];
   const seen = new Set<string>();
   for (const f of c.primary ? [c.primary, ...c.alts] : c.alts) {

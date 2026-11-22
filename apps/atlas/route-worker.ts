@@ -53,6 +53,7 @@ import {
 import type { FormerPlace } from "./history/format.ts";
 import type { EditionData } from "./route-client.ts";
 import { searchAddress } from "./address-search.ts";
+import { editionRoutes } from "./editions.ts";
 import { inflate, type AddressShard } from "./tiger/format.ts";
 import { openAddressShard } from "./tiger/address3.ts";
 import {
@@ -276,9 +277,12 @@ function searchIndex(edition: string): Promise<SearchIndex> {
   return p;
 }
 
-/** The edition a request runs on: its own roads once they are here, else base. */
+/** The edition a request runs on: its own roads once they are here, else
+ *  base. Find's index runs on any edition whose street files are here (the
+ *  1980 city maps too, which never route). */
 function editionOf(m: Request): string {
   if (m.type === "plan") return editionFor(m.req.edition, (e) => editionData.has(e));
+  if (m.type === "index" && m.edition !== undefined && isTiger(m.edition)) return m.edition;
   if (m.type === "optimize" || m.type === "index")
     return editionFor(m.edition ?? "base", (e) => editionData.has(e));
   return "base";
@@ -389,6 +393,9 @@ async function answer(m: Request): Promise<void> {
     // highways under a year (the panel's data-limits line says why).
     const requested = m.type === "plan" ? m.req.edition : (m.edition ?? "base");
     if (unreadable.has(requested)) throw unreadableError(requested);
+    // An edition that never routes (the 1980 city maps) plans nothing either.
+    if (!editionRoutes(requested))
+      throw new Error(`the ${requested.replace(/^atlas-/, "")} map has no directions`);
     const edition = editionOf(m);
     if (isTiger(edition)) {
       const t0 = performance.now();

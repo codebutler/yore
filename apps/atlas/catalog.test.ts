@@ -5,13 +5,21 @@ import { getPackage, listPackages } from "../../sdk/system/packages/internal/reg
 import {
   BASE_MAPS,
   CT_PLANNING_REGIONS,
+  DIME_1980,
   EDITIONS,
   editionById,
   MISSING_EDITIONS,
   NO_ROADS,
   ROAD_ROWS,
 } from "./catalog.ts";
-import { ROAD_EDITIONS, TIGER_EDITIONS, tigerEditionYear } from "./editions.ts";
+import {
+  addressEditionYear,
+  editionRoutes,
+  ROAD_EDITIONS,
+  STREET_FILE_EDITIONS,
+  TIGER_EDITIONS,
+  tigerEditionYear,
+} from "./editions.ts";
 import { manifest } from "./manifest.ts";
 import { searchAddress } from "./address-search.ts";
 import { TIGER_MPH } from "./tiger/classes.ts";
@@ -83,7 +91,7 @@ describe("the edition catalog", () => {
   });
 
   test("the TIGER/Line rows", () => {
-    for (const e of EDITIONS)
+    for (const e of EDITIONS.filter((x) => x.kind !== "dime"))
       expect(e).toMatchObject({
         kind: e.year >= 2007 ? "tiger-shp" : "tiger-rt",
         publisher: "Census",
@@ -91,6 +99,7 @@ describe("the edition catalog", () => {
         addresses: true,
         detail: "streets",
         coverage: "Every county",
+        noDirections: null,
       });
     expect(editionById("atlas-1992")).toMatchObject({
       source: "TIGER/Line 1992",
@@ -138,6 +147,7 @@ describe("the edition catalog", () => {
         detail: "streets",
         coverage: "Every county",
         note: notes[year] ?? null,
+        noDirections: null,
       });
       const dictionary = JSON.parse(
         readFileSync(
@@ -166,7 +176,7 @@ describe("the edition catalog", () => {
 
   test("26 TIGER editions, ascending: every shapefile year 2007–2025", () => {
     expect(editionById("atlas-2010")?.kind).toBe("tiger-shp");
-    const years = EDITIONS.map((e) => e.year);
+    const years = EDITIONS.filter((e) => e.kind !== "dime").map((e) => e.year);
     expect(years).toHaveLength(26);
     expect(years).toEqual([...years].sort((a, b) => a - b));
     expect(new Set(years).size).toBe(26);
@@ -187,6 +197,7 @@ describe("the edition catalog", () => {
         detail: "streets",
         coverage: "Every county",
         note: year >= 2022 ? CT_PLANNING_REGIONS : null,
+        noDirections: null,
       });
       expect(getPackage(`atlas-${String(year)}`)).toEqual({
         pkgId: `atlas-${String(year)}`,
@@ -225,7 +236,42 @@ describe("the edition catalog", () => {
     ]);
   });
 
-  test("the derived lists name the 26 editions", () => {
+  test("the 1980 city maps: DIME, streets and addresses, never routed", () => {
+    expect(EDITIONS[0]).toBe(DIME_1980);
+    expect(DIME_1980).toMatchObject({
+      id: "atlas-1980",
+      year: 1980,
+      label: "1980 Edition",
+      kind: "dime",
+      source: "GBF/DIME 1980",
+      datum: "NAD27",
+      routable: false,
+      addresses: true,
+      detail: "streets",
+    });
+    // Every edition that never routes says why; every one that routes says nothing.
+    for (const e of EDITIONS) expect(e.noDirections === null).toBe(e.routable);
+    expect(getPackage("atlas-1980")).toEqual({
+      pkgId: "atlas-1980",
+      title: "Atlas USA 1980",
+      isoName: "atlas-1980.iso",
+      channel: true,
+      url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1980/1.iso",
+      bytes: 0,
+      sha256: "0".repeat(64),
+      version: 1,
+      volumeName: "Atlas Data 1980",
+    });
+    expect(ROAD_ROWS.at(-1)).toEqual({ id: "atlas-1980", label: "1980 Edition", sub: "GBF/DIME" });
+    expect(STREET_FILE_EDITIONS).toEqual(["atlas-1980", ...TIGER_EDITIONS]);
+    expect(addressEditionYear("atlas-1980")).toBe(1980);
+    expect(editionRoutes("atlas-1980")).toBe(false);
+    expect(editionRoutes("atlas-1992")).toBe(true);
+    expect(editionRoutes("base")).toBe(true);
+    expect(tigerEditionYear("atlas-1980")).toBeNull();
+  });
+
+  test("the derived lists name the 26 TIGER editions and the 1980 city maps", () => {
     const years = [
       1992,
       1999,
@@ -238,9 +284,14 @@ describe("the edition catalog", () => {
     ];
     const all = years.map((y) => `atlas-${String(y)}`);
     expect(TIGER_EDITIONS).toEqual(all);
-    expect(ROAD_EDITIONS).toEqual(["base", "atlas-data", ...all]);
-    expect(ROAD_ROWS.map((s) => s.id)).toEqual(["base", "atlas-data", ...[...all].reverse()]);
-    expect(ROAD_ROWS.slice(2).map((s) => [s.label, s.sub])).toEqual(
+    expect(ROAD_EDITIONS).toEqual(["base", "atlas-data", "atlas-1980", ...all]);
+    expect(ROAD_ROWS.map((s) => s.id)).toEqual([
+      "base",
+      "atlas-data",
+      ...[...all].reverse(),
+      "atlas-1980",
+    ]);
+    expect(ROAD_ROWS.slice(2, -1).map((s) => [s.label, s.sub])).toEqual(
       [...years].reverse().map((y) => [`${String(y)} Edition`, "TIGER/Line"]),
     );
     expect(tigerEditionYear("atlas-2000")).toBe(2000);
@@ -252,10 +303,10 @@ test("every atlas-<year> package the manifest lists is a catalog edition", () =>
   expect(years.sort()).toEqual(EDITIONS.map((e) => e.id).sort());
 });
 
-test("address search accepts every catalog TIGER edition and nothing else", async () => {
+test("address search accepts every catalog edition with street files and nothing else", async () => {
   const noShard = (): Promise<never> => Promise.reject(new Error("no shard"));
   const query = "100 Main St, Hartford, CT";
-  for (const id of TIGER_EDITIONS)
+  for (const id of STREET_FILE_EDITIONS)
     expect(await searchAddress(null, noShard, id, query)).toEqual({
       kind: "noAddressData",
       year: editionById(id)?.year ?? -1,

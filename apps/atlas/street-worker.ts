@@ -60,7 +60,8 @@ export const RUN_GAP_TILES = 8;
 
 export interface StreetFiles {
   streets: Blob;
-  lines: Blob;
+  /** Null on a disc with no routing (the 1980 DIME disc): nothing draws below the store's zooms. */
+  lines: Blob | null;
   places: Blob;
   classes: StreetClass[];
 }
@@ -102,7 +103,7 @@ const geometryBytes = (g: TileGeometry): number =>
 export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer> {
   const [store, lines, placesText] = await Promise.all([
     openStreetStore(files.streets, files.classes),
-    openLines(files.lines),
+    files.lines === null ? null : openLines(files.lines),
     inflate(files.places),
   ]);
   const places = JSON.parse(placesText) as PlacesFile;
@@ -151,6 +152,7 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
       };
       if (plan.source === "none") return done([]);
       if (plan.source === "lines") {
+        if (!lines) return done([]);
         const before = lines.cellsDecoded();
         const batches = await lines.inBox(micro, plan.level ?? 0, plan.classes);
         stats.lineCells = lines.cellsDecoded() - before;

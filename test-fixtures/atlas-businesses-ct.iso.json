@@ -1,7 +1,7 @@
 {
   "bytes": 524288,
-  "sha256": "c0ed9e270505a523792b0858c60c6fc01682515933052222e18a7149c20eeab2",
-  "tilesBytes": 5817,
+  "sha256": "aeeb94a1029ab964cefeecaa67709269c944972401bbf3aceba11a32d7c0e2f5",
+  "tilesBytes": 5819,
   "tiles": 7,
   "entries": 123,
   "bytesPerEntry": 47.3,
@@ -14,6 +14,7 @@
       1996,
       1997,
       1998,
+      1999,
       2000
     ]
   },
@@ -46,6 +47,13 @@
       "zip": 0,
       "unmatched": 0
     },
+    "1999": {
+      "listings": 60,
+      "interpolated": 60,
+      "street": 0,
+      "zip": 0,
+      "unmatched": 0
+    },
     "2000": {
       "listings": 75,
       "interpolated": 75,
@@ -59,6 +67,7 @@
     "1996": 75,
     "1997": 63,
     "1998": 75,
+    "1999": 60,
     "2000": 75
   },
   "unplacedEntries": 0

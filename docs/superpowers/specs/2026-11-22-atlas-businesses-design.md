@@ -29,7 +29,7 @@ All four come from one new overlay disc, **`atlas-businesses`**
 - Licences do not matter; no logins.
 - Publishing Atlas discs is authorized.
 - Geocoding: against the nearest TIGER street year, then the other
-  neighbour (1995 → 1992, 1999; 1996 → 1999, 1992; 1997 and 1998 → 1999,
+  neighbour (1995 → 1992, 1999; 1996 → 1999, 1992; 1997, 1998 and 1999 → 1999,
   2000); a tie goes to the earlier year; 2000 keeps Select Phone's own
   coordinates and precision. Each point records its source year and
   precision (interpolated, street midpoint, ZIP centroid); unmatched rows
@@ -52,6 +52,14 @@ All four come from one new overlay disc, **`atlas-businesses`**
    | 1997 | PhoneDisc 9702 Businesses `.txt` | tab-separated, 8 columns | 10,793,113 | 10,793,113 | 0 | 0 |
    | 1998 | PhoneDisc 9801 NE, MW, MA `_B.txt` | tab-separated, 8 columns | 5,177,648 | 5,172,625 | 0 | 5,023 |
    | 2000 | Select Phone 2000 Businesses `.txt` | quoted CSV, 27 columns, header row | 11,308,698 | 11,308,696 | 0 | 2 |
+   | 1998 | Yellow Pages USA 1998 (`AY32738B`) disc | ABI engine pages, `abi.ts` | 10,566,913 | 10,566,912 | 0 | 1 |
+   | 1999 | Yellow Pages USA 1999 (`YPPAN98`) disc | ABI engine pages, `abi.ts` | 10,699,624 | 10,699,622 | 0 | 2 |
+
+   The two ABI discs are read straight off their images; how, and the
+   evidence the reader is right, is
+   `2026-11-22-atlas-phonebook-sources.md`. AY32738B supplies 1998 only in
+   the states the PhoneDisc 1998 export does not cover (one 1998 source per
+   state).
 
    *Measured.* `MIDWEST.CSV` is not a duplicate of `MIDW2.CSV`: it is the
    first part of the same region (names "0…" to "A…", then binary noise),
@@ -62,7 +70,7 @@ All four come from one new overlay disc, **`atlas-businesses`**
 
 2. **Coverage is part of the data.** 1998's export covers only the
    PhoneDisc NE, MW and MA regions (22 states and DC); the SE, WR and CN
-   discs were never exported. A year covers a state when it lists at least a
+   discs were never exported, and Yellow Pages USA 1998 fills the rest. A year covers a state when it lists at least a
    quarter of that state's busiest year (the NE export has one stray
    Alabama row, which must not make 1998 cover Alabama). The disc's meta carries, per state, the years
    whose directories cover it, and the layer never reads a missing year as a
@@ -118,8 +126,8 @@ All four come from one new overlay disc, **`atlas-businesses`**
 
 7. **Which year a map shows.** A map of year Y shows, in each state, the
    newest listing year at or before Y whose directories cover that state, if
-   it is at most three years older; so 1999 shows 1998 in Connecticut and
-   1997 in California, 2003 shows 2000, and 2004 shows nothing. Before 1995
+   it is at most three years older; so 2001 shows 2000, 2003 shows 2000,
+   and 2004 shows nothing. Before 1995
    and on a modern map (Built-in, Detailed) the layer is empty; the Layers
    switch says why. The card lists a business's years and names the years
    with no directory for its state ("1998 has no listings for CA"), so a gap
@@ -181,7 +189,7 @@ columns as UTF-8 JSON, deflate-raw. A level-L tile is 0.2°/2^L on a side,
 split in four while it holds more than 3,000 entries (to level 6). Columns:
 `lon`/`lat` (delta-coded 1e-5°), `name`, `street`, `cities` + `city`,
 `zip`, `phone` (10 digits), `sic` (6 digits), `years` (bit i = 1995, 1996,
-1997, 1998, 2000), `prec` (0 interpolated, 1 street, 2 zip), `src` (1992,
+1997, 1998, 1999, 2000), `prec` (0 interpolated, 1 street, 2 zip), `src` (1992,
 1999, 2000 street disc, or Select Phone), `spc` (Select Phone's raw code),
 `st` (index into meta.states), `since`.
 
@@ -211,11 +219,16 @@ National (every listing; 2000 is Select Phone's own codes):
 | 1995 | 9,985,001 | 71.2% | 6.9% | 21.2% | 0.6% |
 | 1996 | 15,117,574 | 63.5% | 6.4% | 26.0% | 4.2% |
 | 1997 | 10,793,113 | 78.1% | 7.1% | 14.2% | 0.6% |
-| 1998 | 5,172,625 | 77.2% | 7.3% | 14.8% | 0.7% |
+| 1998 | 10,636,551 | 77.2% | 6.9% | 15.3% | 0.6% |
+| 1999 | 10,699,622 | 79.9% | 7.2% | 12.4% | 0.5% |
 | 2000 | 11,308,696 | 87.0% | 3.6% | 9.5% | 0.0% |
 
-The disc: 22,928,846 entries, 628,359,168 bytes (600 MiB), 27.4 bytes an
-entry. 1996 places worst: Pro CD's addresses are the least standard of the
+The disc (with Yellow Pages USA 1998 and 1999, 2026-11-22): 23,761,061
+entries, 653,328,384 bytes (623 MiB), 27.5 bytes an entry, sha256
+`611af811b0fe4245afed692eb8104e5440dc095fe14a15764f4b81a19f8268d1`; every
+state's coverage is now all six years. (The first build, without them:
+22,928,846 entries, 628,359,168 bytes.) 1998 is PhoneDisc's text export in
+its 23 and ABI's elsewhere. 1996 places worst: Pro CD's addresses are the least standard of the
 five (and it lists the most rows).
 
 ## Testing

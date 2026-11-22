@@ -78,7 +78,7 @@ describe("the committed synthetic fixture", () => {
     expect(meta.format).toBe("businesses");
     const m = parseBusinessesMeta(meta.businesses);
     expect(m.states).toEqual(["CT"]);
-    expect(m.coverage.CT).toEqual([1995, 1996, 1997, 1998, 2000]);
+    expect(m.coverage.CT).toEqual([1995, 1996, 1997, 1998, 1999, 2000]);
     const blob = at(`/${m.tiles}`);
     const dir = await readTileDirectory(blob);
     let n = 0;

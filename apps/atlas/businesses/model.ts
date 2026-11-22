@@ -7,6 +7,7 @@ import { haversineMeters } from "../network.ts";
 import type { Hit } from "../search-index.ts";
 import {
   BUSINESS_CATEGORIES,
+  BUSINESS_YEARS,
   OTHER_CATEGORY,
   PRECISIONS,
   SOURCES,
@@ -266,7 +267,7 @@ export function cardOfBusiness(r: BusinessRow, meta: BusinessesMeta): BusinessCa
   const heading = headingOf(r.sic, meta);
   const prec = PRECISIONS[r.prec] ?? "zip";
   const source = SOURCES[r.src] ?? 1992;
-  const missing = (meta.coverage[r.st] ? [1995, 1996, 1997, 1998, 2000] : []).filter(
+  const missing = (meta.coverage[r.st] ? BUSINESS_YEARS : []).filter(
     (y) => !(meta.coverage[r.st] ?? []).some((c) => c === y),
   );
   return {

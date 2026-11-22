@@ -208,7 +208,7 @@ test("nothing published and nothing installed: the slot reads Not published yet,
   await discs.loaded;
   const card = editionCard({ map: "year", year: 2002 }, (id) => discs.status(id));
   expect(card).toMatchObject({
-    heading: "No road map before 1992",
+    heading: "No road map before 1980",
     cursor: "2002 Edition — not published yet",
     unavailable: "Not published yet",
     action: null,
@@ -227,7 +227,7 @@ test("offline with nothing installed: nothing takes effect, nothing written, no 
   await discs.loaded;
   expect(editionInEffect({ map: "year", year: 2002 }, discs.published)).toBeNull();
   expect(editionCard({ map: "year", year: 2002 }, (id) => discs.status(id))).toMatchObject({
-    heading: "No road map before 1992",
+    heading: "No road map before 1980",
     cursor: "2002 Edition — can't reach the package host",
     action: null,
     unavailable: "Can't reach the package host",

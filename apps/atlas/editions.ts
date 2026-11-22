@@ -41,13 +41,39 @@ export function tigerEditionYear(edition: string): number | null {
   return isTigerEdition(edition) ? (editionById(edition)?.year ?? null) : null;
 }
 
+/** The editions whose discs carry street files (the TIGER editions and the
+ *  1980 city maps), ascending: Find and address search open them. */
+export const STREET_FILE_EDITIONS: readonly string[] = EDITIONS.filter(
+  (e) => e.kind === "tiger-rt" || e.kind === "tiger-shp" || e.kind === "dime",
+).map((e) => e.id);
+
+/** Whether an edition's disc carries street files (a `tiger` meta member). */
+export function hasStreetFiles(edition: string): boolean {
+  return STREET_FILE_EDITIONS.includes(edition);
+}
+
+/** An edition's year when its disc has addresses to search ("atlas-1980" →
+ *  1980), else null (the built-in map, Detailed). */
+export function addressEditionYear(edition: string): number | null {
+  const e = editionById(edition);
+  return e !== null && e.addresses && hasStreetFiles(edition) ? e.year : null;
+}
+
+/** Whether an edition plans directions on its own roads or never plans at
+ *  all: false for a catalog edition with `routable: false` (the 1980 city
+ *  maps), which never routes — not even on the built-in highways. */
+export function editionRoutes(edition: string): boolean {
+  return editionById(edition)?.routable !== false;
+}
+
 /** meta.json's `tiger` member of a street-format disc (discMeta, `format: "street"`). */
 export interface StreetTigerMeta {
   format: "street";
   year: number;
   streets: string;
-  graph: string;
-  lines: string;
+  /** Null on a disc with no routing (no top-level `routing`: the 1980 DIME disc). */
+  graph: string | null;
+  lines: string | null;
   places: string;
   highways: string;
   /** "/address/{ss}.bin": `{ss}` is a state FIPS code. */
@@ -88,7 +114,9 @@ const ROUTING_CLASSES: ReadonlySet<string> = new Set(Object.keys(TIGER_MPH));
  * a disc built before directions). Throws a `RetiredDiscError` on a disc
  * whose top-level `format` is "pmtiles" or absent (the retired layout), and
  * an Error on a malformed member, on an unknown format, and on a disc whose
- * `tileDeg`, bucket or q is not this Atlas's.
+ * `tileDeg`, bucket or q is not this Atlas's. A street disc with no
+ * top-level `routing` (the 1980 DIME disc: streets, places and addresses,
+ * never routed) names no graph or lines; one with `routing` must name both.
  */
 export function tigerMeta(meta: JsonValue): TigerMeta | null {
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return null;
@@ -131,12 +159,13 @@ export function tigerMeta(meta: JsonValue): TigerMeta | null {
       );
   const classes = m["classes"];
   if (!Array.isArray(classes)) throw new Error("atlas: meta.tiger.classes is not a list");
+  const routing = top["routing"] !== undefined;
   return {
     format,
     year,
     streets: str("streets"),
-    graph: str("graph"),
-    lines: str("lines"),
+    graph: routing ? str("graph") : null,
+    lines: routing ? str("lines") : null,
     places: str("places"),
     highways: str("highways"),
     address: str("address"),

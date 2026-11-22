@@ -12,14 +12,15 @@ import type { StreetClass } from "./tiger/streets.ts";
  * lazily: the route worker slices them). `address` is keyed by state FIPS
  * code ("09"). A street-format disc routes on streets.bin (its class table
  * in `classes`) and graph.bin v3; lines.bin is unused by routing until the
- * progressive route preview lands.
+ * progressive route preview lands. A disc with no routing (the 1980 DIME
+ * disc) has neither graph nor lines, and is read for Find and addresses only.
  */
 export interface TigerFiles {
   format: "street";
   year: number;
   streets: Blob;
-  graph: Blob;
-  lines: Blob;
+  graph: Blob | null;
+  lines: Blob | null;
   places: Blob;
   highways: Blob;
   address: Record<string, Blob>;
@@ -37,8 +38,8 @@ export async function tigerFilesOf(
     format: "street",
     year: t.year,
     streets: await at(t.streets),
-    graph: await at(t.graph),
-    lines: await at(t.lines),
+    graph: t.graph === null ? null : await at(t.graph),
+    lines: t.lines === null ? null : await at(t.lines),
     places: await at(t.places),
     highways: await at(t.highways),
     address,

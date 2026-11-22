@@ -868,6 +868,29 @@ describe("the road-less map", () => {
   });
 });
 
+describe("an edition that never routes (the 1980 city maps)", () => {
+  test("nothing routes on it — never the built-in highways — and the line says why", () => {
+    for (const discRouting of [null, true, false])
+      expect(routingEdition("atlas-1980", discRouting)).toBeNull();
+    expect(hasTollData(routingEdition("atlas-1980", null))).toBe(false);
+    expect(dataLimitsLine("atlas-1980", null, { map: "year", year: 1985 }, ALL)).toBe(
+      "The 1980 city maps have no road classes, so Atlas cannot tell a freeway overpass from a crossing. No directions on this map.",
+    );
+  });
+
+  test("the rows ask for no plan on it", () => {
+    const plan = buildPlanRequest({
+      rows: [place("a", "A", 1), place("b", "B", 2)],
+      roundTrip: false,
+      options: OPTS,
+      trip: DEFAULT_TRIP,
+      edition: "atlas-1980",
+      departDate: 0,
+    });
+    expect(plan).toEqual({ kind: "noRoads" });
+  });
+});
+
 describe("the routing edition and its toll data", () => {
   test("Detailed routes on its own roads unless its disc has none", () => {
     expect(routingEdition("atlas-data", true)).toBe("atlas-data");

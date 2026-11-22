@@ -188,6 +188,22 @@ const PACKAGES: Record<string, PackageEntry> = {
   // come from packages/<id>/latest.json on R2 once the workflow runs. Until the
   // first publish there is no seed object, so bytes/sha256 are zeroed (the
   // channel resolver treats this as "not yet published" — same as omnia-images).
+  // The 1980 city maps for Atlas: the Census Bureau's GBF/DIME files (ICPSR
+  // 8378), built by scripts/atlas/build-dime-edition.mjs into a street disc
+  // with no routing (streets, towns and addresses only). The source sits on
+  // the owner's NAS, so the disc is built locally; until it is published
+  // there is no seed object (bytes/sha256 zeroed, "not yet published").
+  "atlas-1980": {
+    pkgId: "atlas-1980",
+    title: "Atlas USA 1980",
+    isoName: "atlas-1980.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1980/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 1980",
+  },
   "atlas-1992": {
     pkgId: "atlas-1992",
     title: "Atlas USA 1992",

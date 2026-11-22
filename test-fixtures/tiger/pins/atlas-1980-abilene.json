@@ -1,0 +1,84 @@
+{
+  "year": 1980,
+  "source": "icpsr-8378",
+  "codes": "dime",
+  "sources": {
+    "collection": "ICPSR 8378, Geographic Base File/Dual Independent Map Encoding (GBF/DIME), 1980",
+    "doi": "10.3886/ICPSR08378",
+    "nara": null,
+    "codebook": {
+      "file": "08378-Codebook.pdf",
+      "sha256": "1db1507b5866405a68fcb8e1401f63a1065ef9e6e14726394a69aff0ea9afa6c",
+      "md5": "e5d672b12ba5596e6582f50aae28ef3e"
+    },
+    "root": "test-fixtures/dime/ICPSR_08378",
+    "files": [
+      {
+        "ds": "DS0001",
+        "title": "Abilene, TX",
+        "kind": "SMSA",
+        "file": "DS0001/08378-0001-Data.txt",
+        "bytes": 390999,
+        "sha256": "d5d698d93639006c81a6c99c0d678de0c156050a3b75a513383f5babdbbd90c2",
+        "md5": "11e0efba2f4a61c8aacd9163fb8a674b",
+        "lines": 1299,
+        "manifestCode": "0040",
+        "fileCode": "0040",
+        "headers": [
+          "00400040031384"
+        ],
+        "streets": 1235
+      }
+    ]
+  },
+  "bytes": 458752,
+  "sha256": "0214e0bb1aaae9f8e0f266e79a7f1c3f32034d2a42af578ef717a5a09f27eecc",
+  "parts": {
+    "streets": 4969,
+    "streetsNames": 1909,
+    "graph": 0,
+    "lines": 0,
+    "address": 6011,
+    "places": 167,
+    "highways": 22
+  },
+  "counts": {
+    "a0xRouted": 0,
+    "addressDropped": {},
+    "addressEntries": {
+      "48": 2470
+    },
+    "areas": 1,
+    "byCode": {
+      "DIME": 1235
+    },
+    "byNonStreetCode": {
+      "1": 24,
+      "2": 21,
+      "3": 18,
+      "street": 1235
+    },
+    "chains": 1235,
+    "drawnOnlyChains": 1235,
+    "duplicatesMerged": 0,
+    "excludedSides": 0,
+    "leftOut": [],
+    "nameConflicts": {},
+    "quirks": {
+      "FILL7 not blank": 1298,
+      "XX header record (undocumented)": 1,
+      "coordinates blank": 5
+    },
+    "roads": 1235,
+    "routable": 0,
+    "skippedRanges": 0,
+    "states": [
+      "48"
+    ],
+    "streetTiles": 4,
+    "streets": 1235,
+    "undocumentedFlags": {},
+    "unnamedCodes": {},
+    "unparsedRouteLike": {}
+  }
+}

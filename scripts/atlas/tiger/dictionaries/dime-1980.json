@@ -1,0 +1,560 @@
+{
+  "edition": "GBF/DIME 1980",
+  "source": {
+    "title": "Geographic Base File/Dual Independent Map Encoding (GBF/DIME), 1980 (ICPSR 8378) codebook",
+    "file": "08378-Codebook.pdf",
+    "doi": "10.3886/ICPSR08378",
+    "sha256": "1db1507b5866405a68fcb8e1401f63a1065ef9e6e14726394a69aff0ea9afa6c",
+    "md5": "e5d672b12ba5596e6582f50aae28ef3e",
+    "dictionary": "GBFDIME DATA DICTIONARY 09/17/80, RECORD 01"
+  },
+  "pagesAre": "PDF page index",
+  "notes": {
+    "coordinates": "FROMLAT/FROMLONG/TOLAT/TOLONG: 'Six and seven-digit coordinates, respectively, expressed in degrees and ten thousandths of a degree' (page 32). Longitudes are west and filed unsigned.",
+    "undigitized": "'NOTE: POSITIONS 205-258 ARE BLANK IN THE UNDIGITIZED FILES.' (page 41)",
+    "expandedAddresses": "Footnote 1: 'FOR SELECTED AREAS IN CHICAGO, MILWAUKEE, AND SAN JUAN, ADDRESS FIELD CONTAINS X'S. EXPANDED ADDRESS FIELDS FOR THESE SELECTED AREAS BEGIN IN CHARACTER LOCATION 259.' (page 47)",
+    "addressParity": "'The numeric fields are either odd or even within a record and are never mixed. If there is only one address on a block side, the high and low address are coded with the same number.' (page 31)",
+    "leftRight": "Left and right are 'looking in the direction of increasing addresses from the From node toward the To node' (page 29); the From node is 'at the low address end of a street segment' (page 31).",
+    "recordLength": "The dictionary ends at column 299; the ICPSR copy files 300 characters plus LF (08378-manifest.txt: record length 300).",
+    "streetTypes": "Appendix A, 'Street Types and Their Standard Abbreviations' (page 49), abbreviation \u2192 street type as printed (the codebook prints 'Tnroughway'; read as Throughway). 'Less commonly used street types that have not been standardized may appear in the file with inconsistent abbreviations or spellings or as part of the Name field' (page 29)."
+  },
+  "pages": {
+    "layout": [42, 43, 44, 45, 46, 47],
+    "nonStreetCodes": [30, 42],
+    "checkDigit": [109],
+    "streetTypes": [49]
+  },
+  "length": 299,
+  "fields": [
+    {
+      "name": "STPREDIR",
+      "begin": 1,
+      "size": 2,
+      "type": "A",
+      "page": 42,
+      "label": "STREET PREFIX DIRECTION"
+    },
+    {
+      "name": "STNAME",
+      "begin": 3,
+      "size": 20,
+      "type": "A",
+      "page": 42,
+      "label": "STREET OR NON-STREET FEATURE NAME"
+    },
+    {
+      "name": "STTYPE",
+      "begin": 23,
+      "size": 4,
+      "type": "A",
+      "page": 42,
+      "label": "STREET TYPE"
+    },
+    {
+      "name": "STSUFDIR",
+      "begin": 27,
+      "size": 2,
+      "type": "A",
+      "page": 42,
+      "label": "STREET SUFFIX DIRECTION"
+    },
+    {
+      "name": "NONSTCO",
+      "begin": 29,
+      "size": 1,
+      "type": "A",
+      "page": 42,
+      "label": "NON-STREET FEATURE CODE OR SPECIAL STREET ADDRESS SITUATION"
+    },
+    {
+      "name": "FILL1",
+      "begin": 30,
+      "size": 16,
+      "type": "A",
+      "page": 42,
+      "label": "FILLER"
+    },
+    {
+      "name": "MAPNO1",
+      "begin": 46,
+      "size": 3,
+      "type": "A",
+      "page": 42,
+      "label": "FROM MAP (BASIC NUMBER)"
+    },
+    {
+      "name": "MAPNO2",
+      "begin": 49,
+      "size": 2,
+      "type": "A",
+      "page": 42,
+      "label": "FROM MAP (SUFFIX)"
+    },
+    {
+      "name": "MAPNO3",
+      "begin": 51,
+      "size": 3,
+      "type": "A",
+      "page": 42,
+      "label": "TO MAP (BASIC NUMBER)"
+    },
+    {
+      "name": "MAPNO4",
+      "begin": 54,
+      "size": 2,
+      "type": "A",
+      "page": 42,
+      "label": "TO MAP (SUFFIX)"
+    },
+    {
+      "name": "COFLAG",
+      "begin": 56,
+      "size": 1,
+      "type": "A",
+      "page": 43,
+      "label": "CODING LIMIT FLAG"
+    },
+    {
+      "name": "LEFTADD1",
+      "begin": 57,
+      "size": 6,
+      "type": "A",
+      "page": 43,
+      "label": "LEFT LOW ADDRESS (SEE FOOTNOTE 1)"
+    },
+    {
+      "name": "LEFTADD2",
+      "begin": 63,
+      "size": 6,
+      "type": "A",
+      "page": 43,
+      "label": "LEFT HIGH ADDRESS (SEE FOOTNOTE 1)"
+    },
+    {
+      "name": "RGTADD1",
+      "begin": 69,
+      "size": 6,
+      "type": "A",
+      "page": 43,
+      "label": "RIGHT LOW ADDRESS (SEE FOOTNOTE 1)"
+    },
+    {
+      "name": "RGTADD2",
+      "begin": 75,
+      "size": 6,
+      "type": "A",
+      "page": 43,
+      "label": "RIGHT HIGH ADDRESS (SEE FOOTNOTE 1)"
+    },
+    {
+      "name": "FILECODE",
+      "begin": 81,
+      "size": 4,
+      "type": "N",
+      "page": 43,
+      "label": "FILE CODE"
+    },
+    {
+      "name": "RECNUM",
+      "begin": 85,
+      "size": 6,
+      "type": "N",
+      "page": 43,
+      "label": "RECORD NUMBER"
+    },
+    {
+      "name": "CHECKDIG",
+      "begin": 91,
+      "size": 1,
+      "type": "N",
+      "page": 43,
+      "label": "CHECK DIGIT"
+    },
+    {
+      "name": "CENTRA1",
+      "begin": 92,
+      "size": 4,
+      "type": "N",
+      "page": 43,
+      "label": "CENSUS TRACT LEFT (BASIC)"
+    },
+    {
+      "name": "CENTRA2",
+      "begin": 96,
+      "size": 2,
+      "type": "N",
+      "page": 43,
+      "label": "CENSUS TRACT LEFT (SUFFIX)"
+    },
+    {
+      "name": "CENTRA3",
+      "begin": 98,
+      "size": 4,
+      "type": "N",
+      "page": 43,
+      "label": "CENSUS TRACT RIGHT (BASIC)"
+    },
+    {
+      "name": "CENTRA4",
+      "begin": 102,
+      "size": 2,
+      "type": "N",
+      "page": 44,
+      "label": "CENSUS TRACT RIGHT (SUFFIX)"
+    },
+    {
+      "name": "ZIPCOLEF",
+      "begin": 104,
+      "size": 5,
+      "type": "N",
+      "page": 44,
+      "label": "ZIP CODE LEFT"
+    },
+    {
+      "name": "ZIPCORGT",
+      "begin": 109,
+      "size": 5,
+      "type": "N",
+      "page": 44,
+      "label": "ZIP CODE RIGHT"
+    },
+    {
+      "name": "SMSA",
+      "begin": 114,
+      "size": 4,
+      "type": "N",
+      "page": 44,
+      "label": "SMSA"
+    },
+    {
+      "name": "FILL2",
+      "begin": 118,
+      "size": 5,
+      "type": "A",
+      "page": 44,
+      "label": "FILLER"
+    },
+    {
+      "name": "FMNODE",
+      "begin": 123,
+      "size": 4,
+      "type": "N",
+      "page": 44,
+      "label": "FROM NODE"
+    },
+    {
+      "name": "TONODE",
+      "begin": 127,
+      "size": 4,
+      "type": "N",
+      "page": 44,
+      "label": "TO NODE"
+    },
+    {
+      "name": "PLACO1",
+      "begin": 131,
+      "size": 4,
+      "type": "N",
+      "page": 44,
+      "label": "PLACE CODE LEFT"
+    },
+    {
+      "name": "PLACO2",
+      "begin": 135,
+      "size": 4,
+      "type": "N",
+      "page": 44,
+      "label": "PLACE CODE RIGHT"
+    },
+    {
+      "name": "STCOLEFT",
+      "begin": 139,
+      "size": 2,
+      "type": "N",
+      "page": 44,
+      "label": "FIPS STATE CODE LEFT"
+    },
+    {
+      "name": "CNTCOLFT",
+      "begin": 141,
+      "size": 3,
+      "type": "N",
+      "page": 44,
+      "label": "FIPS COUNTY CODE LEFT"
+    },
+    {
+      "name": "MCDCCDL",
+      "begin": 144,
+      "size": 3,
+      "type": "N",
+      "page": 44,
+      "label": "MINOR CIVIL DIVISION CODE/CENSUS COUNTY DIVISION CODE LEFT"
+    },
+    {
+      "name": "FILL3",
+      "begin": 147,
+      "size": 5,
+      "type": "A",
+      "page": 45,
+      "label": "FILLER"
+    },
+    {
+      "name": "BLKLEFT",
+      "begin": 152,
+      "size": 3,
+      "type": "N",
+      "page": 45,
+      "label": "BLOCK LEFT"
+    },
+    {
+      "name": "FILL4",
+      "begin": 155,
+      "size": 3,
+      "type": "A",
+      "page": 45,
+      "label": "FILLER"
+    },
+    {
+      "name": "STCORGT",
+      "begin": 158,
+      "size": 2,
+      "type": "N",
+      "page": 45,
+      "label": "FIPS STATE CODE RIGHT"
+    },
+    {
+      "name": "CNTCORGT",
+      "begin": 160,
+      "size": 3,
+      "type": "N",
+      "page": 45,
+      "label": "FIPS COUNTY CODE RIGHT"
+    },
+    {
+      "name": "MCDCCDR",
+      "begin": 163,
+      "size": 3,
+      "type": "N",
+      "page": 45,
+      "label": "MINOR CIVIL DIVISION CODE/CENSUS COUNTY DIVISION CODE RIGHT"
+    },
+    {
+      "name": "FILL5",
+      "begin": 166,
+      "size": 5,
+      "type": "A",
+      "page": 45,
+      "label": "FILLER"
+    },
+    {
+      "name": "BLOCKRGT",
+      "begin": 171,
+      "size": 3,
+      "type": "N",
+      "page": 45,
+      "label": "BLOCK RIGHT"
+    },
+    {
+      "name": "FILL6",
+      "begin": 174,
+      "size": 3,
+      "type": "A",
+      "page": 45,
+      "label": "FILLER"
+    },
+    {
+      "name": "STPLACO1",
+      "begin": 177,
+      "size": 2,
+      "type": "N",
+      "page": 45,
+      "label": "FROM STATE PLANE CODE"
+    },
+    {
+      "name": "STPLACO2",
+      "begin": 179,
+      "size": 2,
+      "type": "N",
+      "page": 45,
+      "label": "TO STATE PLANE CODE"
+    },
+    {
+      "name": "FILL7",
+      "begin": 181,
+      "size": 24,
+      "type": "A",
+      "page": 45,
+      "label": "FILLER"
+    },
+    {
+      "name": "FROMLAT",
+      "begin": 205,
+      "size": 6,
+      "type": "N",
+      "page": 46,
+      "label": "FROM LATITUDE (Y COORDINATE)"
+    },
+    {
+      "name": "FROMLONG",
+      "begin": 211,
+      "size": 7,
+      "type": "N",
+      "page": 46,
+      "label": "FROM LONGITUDE (X COORDINATE)"
+    },
+    {
+      "name": "TOLAT",
+      "begin": 218,
+      "size": 6,
+      "type": "N",
+      "page": 46,
+      "label": "TO LATITUDE (Y COORDINATE)"
+    },
+    {
+      "name": "TOLONG",
+      "begin": 224,
+      "size": 7,
+      "type": "N",
+      "page": 46,
+      "label": "TO LONGITUDE (X COORDINATE)"
+    },
+    {
+      "name": "STPLA1",
+      "begin": 231,
+      "size": 7,
+      "type": "N",
+      "page": 46,
+      "label": "FROM STATE PLANE (Y COORDINATE)"
+    },
+    {
+      "name": "STPLA2",
+      "begin": 238,
+      "size": 7,
+      "type": "N",
+      "page": 46,
+      "label": "FROM STATE PLANE (X COORDINATE)"
+    },
+    {
+      "name": "STPLA3",
+      "begin": 245,
+      "size": 7,
+      "type": "N",
+      "page": 46,
+      "label": "TO STATE PLANE (Y COORDINATE)"
+    },
+    {
+      "name": "STPLA4",
+      "begin": 252,
+      "size": 7,
+      "type": "N",
+      "page": 46,
+      "label": "TO STATE PLANE (X COORDINATE)"
+    },
+    {
+      "name": "LEFTADD3",
+      "begin": 259,
+      "size": 10,
+      "type": "N",
+      "page": 46,
+      "label": "LEFT LOW-ADDRESS (SELECTED AREAS OF CHICAGO, MILWAUKEE, AND SAN JUAN ONLY.)"
+    },
+    {
+      "name": "LEFTADD4",
+      "begin": 269,
+      "size": 10,
+      "type": "N",
+      "page": 46,
+      "label": "LEFT HIGH ADDRESS (SELECTED AREAS OF CHICAGO, MILWAUKEE, AND SAN JUAN ONLY.)"
+    },
+    {
+      "name": "RGTADD3",
+      "begin": 279,
+      "size": 10,
+      "type": "N",
+      "page": 46,
+      "label": "RIGHT LOW ADDRESS (SELECTED AREAS OF CHICAGO, MILWAUKEE, AND SAN JUAN ONLY.)"
+    },
+    {
+      "name": "RGTADD4",
+      "begin": 289,
+      "size": 10,
+      "type": "N",
+      "page": 47,
+      "label": "RIGHT HIGH ADDRESS (SELECTED AREAS OF CHICAGO, MILWAUKEE, AND SAN JUAN ONLY.)"
+    },
+    {
+      "name": "FILL8",
+      "begin": 299,
+      "size": 1,
+      "type": "A",
+      "page": 47,
+      "label": "FILLER"
+    }
+  ],
+  "nonStreetCodes": {
+    " ": "Street segment",
+    "1": "Railroad",
+    "2": "Water feature shoreline (river, creek, lake, etc.)",
+    "3": "Political or census boundary (corporate limit, township boundary, census tract boundary, etc.)",
+    "4": "Other non-street feature (park boundary, street extension, etc.)",
+    "9": "Street segments for which more than one record is coded",
+    "W": "Addressed walkway"
+  },
+  "checkDigit": "Appendix G: starting with the right most digit of FILECODE+RECNUM, double it and every other digit (subtract 9 from a two-digit result), add the non-doubled digits, and the check digit is 10 minus the total's remainder by 10 (0 when the remainder is 0). The worked example: 164004517 6 \u2192 7.",
+  "streetTypes": {
+    "AL": "Alley",
+    "ARC": "Arcade",
+    "AV": "Avenue or Avenida",
+    "BLVD": "Boulevard",
+    "BR": "Branch",
+    "BRDG": "Bridge",
+    "BYP": "Bypass",
+    "C": "Calle",
+    "CSWY": "Causeway",
+    "CTR": "Center",
+    "CIR": "Circle",
+    "COM": "Common",
+    "CT": "Court",
+    "COVE": "Cove",
+    "CRES": "Crescent",
+    "CRSG": "Crossing",
+    "DR": "Drive",
+    "EXWY": "Expressway",
+    "FRWY": "Freeway",
+    "GDNS": "Gardens",
+    "HWY": "Highway",
+    "LA": "Lane",
+    "LOOP": "Loop",
+    "MALL": "Mall",
+    "MNR": "Manor",
+    "MEWS": "Mews",
+    "MTWY": "Motorway",
+    "OVAL": "Oval",
+    "OVPS": "Overpass",
+    "PARK": "Park",
+    "PKWY": "Parkway",
+    "PASS": "Pass",
+    "PATH": "Path",
+    "PKE": "Pike",
+    "PL": "Place",
+    "PLZ": "Plaza",
+    "PT": "Point",
+    "RAMP": "Ramp",
+    "RD": "Road",
+    "ROW": "Row",
+    "RUE": "Rue",
+    "SKWY": "Skyway",
+    "SQ": "Square",
+    "ST": "Street",
+    "TER": "Terrace",
+    "THWY": "Throughway",
+    "TFWY": "Trafficway",
+    "TRL": "Trail",
+    "TUN": "Tunnel",
+    "TPKE": "Turnpike",
+    "UNP": "Underpass",
+    "WALK": "Walk",
+    "WALL": "Wall",
+    "WY": "Way"
+  }
+}

@@ -77,16 +77,19 @@ const missingAll = (): DiscStatus => ({ state: "missing", bytes: 4_800_000_000, 
 
 test("cards at the edges and holes", () => {
   expect(editionCard({ map: "year", year: 1790 }, missingAll)).toMatchObject({
-    heading: "No road map before 1992",
+    heading: "No road map before 1980",
     cursor: null,
     action: null,
     supports: null,
   });
+  // Before 1992 the 1980 city maps are the edition in effect.
   expect(editionCard({ map: "year", year: 1990 }, missingAll)).toMatchObject({
-    heading: "No road map before 1992",
+    heading: "1980 Edition — GBF/DIME 1980 (Census)",
+    supports: "Streets, addresses, no directions",
+    note: "Only the cores of 323 metropolitan areas were mapped in 1980; rural roads and small towns are missing. Addresses are found by ZIP code or by the area's name.",
     cursor:
       "1990. The first TIGER/Line files. A complete copy survives only in a research archive that needs an account; Atlas does not use logins.",
-    action: null,
+    action: "Install",
   });
   expect(editionCard({ map: "year", year: 1993 }, missingAll)).toMatchObject({
     heading: "1992 Edition — TIGER/Line 1992 (Census)",
@@ -130,7 +133,7 @@ test("nothing published: no edition takes effect and the card says so", () => {
     published: false,
   }));
   expect(card).toMatchObject({
-    heading: "No road map before 1992",
+    heading: "No road map before 1980",
     cursor: "2006 Edition — not published yet",
     action: null,
     unavailable: "Not published yet",
@@ -203,7 +206,7 @@ test("a host that cannot be reached: the year is skipped and its line says why",
   // Nothing reachable at all: no edition, and the card says why.
   const none = (): DiscStatus => ({ state: "missing", bytes: 0, published: null });
   expect(editionCard({ map: "year", year: 2000 }, none)).toMatchObject({
-    heading: "No road map before 1992",
+    heading: "No road map before 1980",
     cursor: "2000 Edition — can't reach the package host",
     action: null,
     unavailable: "Can't reach the package host",
@@ -275,7 +278,7 @@ test("the card names the older installed edition the map draws", () => {
 });
 
 test("supports lines", () => {
-  const e = EDITIONS[0];
+  const e = EDITIONS.find((x) => x.id === "atlas-1992");
   if (!e) throw new Error("no edition");
   expect(supportsLine(e)).toBe("Streets, addresses and directions");
   expect(supportsLine({ ...e, detail: "major", addresses: false })).toBe(
@@ -288,6 +291,7 @@ test("supports lines", () => {
 test("marks: installed solid, not installed hollow, gaps hatched, labels none", () => {
   const marks = timelineMarks((id) => id === "atlas-1992");
   expect(marks.filter((m) => m.tone !== "none")).toEqual([
+    { value: 1980, tone: "hollow", pageStop: true },
     { value: 1990, tone: "hatched", pageStop: false },
     { value: 1992, tone: "solid", pageStop: true },
     { value: 1994, tone: "hatched", pageStop: false },
@@ -457,7 +461,7 @@ test("past the railroad data the card says railroads are shown as of 1916", () =
     id === "atlas-history" ? { state: "current", bytes: 1, published: true } : missingAll();
   const rail = "Railroads are shown as of 1916, the last year of the data.";
   expect(editionCard({ map: "year", year: 1916 }, current).overlays).not.toContain(rail);
-  for (const year of [1917, 1930, 1985])
+  for (const year of [1917, 1930, 1979])
     expect(editionCard({ map: "year", year }, current).overlays).toEndWith(rail);
   // History not installed: its layers are not there, so no rail sentence.
   for (const state of ["missing", "unavailable"])

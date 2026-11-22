@@ -22,7 +22,10 @@ describe("map choice", () => {
   test("the edition in effect is the latest catalog edition at or before the year", () => {
     expect(editionInEffect({ map: "year", year: 1993 }, ALL)).toBe("atlas-1992");
     expect(editionInEffect({ map: "year", year: 1992 }, ALL)).toBe("atlas-1992");
-    expect(editionInEffect({ map: "year", year: 1991 }, ALL)).toBeNull();
+    // The 1980 city maps stand in for every year before 1992.
+    expect(editionInEffect({ map: "year", year: 1991 }, ALL)).toBe("atlas-1980");
+    expect(editionInEffect({ map: "year", year: 1980 }, ALL)).toBe("atlas-1980");
+    expect(editionInEffect({ map: "year", year: 1979 }, ALL)).toBeNull();
     expect(editionInEffect({ map: "year", year: YEAR_MIN }, ALL)).toBeNull();
     expect(editionInEffect({ map: "year", year: 2025 }, ALL)).toBe("atlas-2025");
     expect(editionInEffect({ map: "year", year: 2019 }, ALL)).toBe("atlas-2019");
@@ -55,7 +58,8 @@ describe("map choice", () => {
     // Nothing installed at or before the year: no roads.
     expect(shownEdition({ map: "year", year: 2001 }, () => false, ALL)).toBe("none");
     // Before the first edition: no roads, whatever is installed.
-    expect(shownEdition({ map: "year", year: 1991 }, () => true, ALL)).toBe("none");
+    expect(shownEdition({ map: "year", year: 1979 }, () => true, ALL)).toBe("none");
+    expect(shownEdition({ map: "year", year: 1991 }, () => true, ALL)).toBe("atlas-1980");
     expect(shownEdition({ map: "year", year: YEAR_MIN }, () => true, ALL)).toBe("none");
   });
 
@@ -122,7 +126,10 @@ describe("map choice", () => {
       "Edition: 2000 Edition (not installed)",
     );
     expect(statusText({ map: "year", year: 1985 }, "none", ALL)).toBe(
-      "Edition: no road map (1985)",
+      "Edition: 1980 Edition (not installed)",
+    );
+    expect(statusText({ map: "year", year: 1979 }, "none", ALL)).toBe(
+      "Edition: no road map (1979)",
     );
   });
 });

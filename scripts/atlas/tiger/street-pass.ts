@@ -436,13 +436,15 @@ export function runStreetBuckets(
           `TLID ${String(record.chain.tlid)}: home ${tileName(box[0], box[1])} was not seen in the first pass`,
         );
       const c = record.chain;
+      // A drawn-only chain keeps its names only when it is `addressed`.
+      const named = topo !== null || c.addressed === true;
       const street: StreetChain = {
         pts,
         classIdx: must(o.classes.get(streetClassKey(c.cfcc, topo ? c.cls : null)), "class index"),
         ends: topo ? topo.ends : [0, 0],
-        primary: topo ? c.primary : null,
-        alts: topo ? c.alts : [],
-        state: topo && c.stateL !== "" && c.stateL === c.stateR ? c.stateL : "",
+        primary: named ? c.primary : null,
+        alts: named ? c.alts : [],
+        state: named && c.stateL !== "" && c.stateL === c.stateR ? c.stateL : "",
         tlid: c.tlid,
       };
       const list = byTile.get(index);
@@ -491,7 +493,7 @@ export function runStreetBuckets(
         tlidOfChain?.set(id, street.tlid);
         if (h.topo && inGraphChain(h.topo))
           sink.graphChain({ ...h.topo, tlid: id, pts: street.pts });
-        if (h.topo)
+        if (h.topo || h.record.chain.addressed)
           for (const { state, posting } of postingsOf(
             h.record.chain,
             h.record.county.slice(0, 2),

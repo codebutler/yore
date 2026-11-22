@@ -39,6 +39,7 @@ import { STATE_FIPS } from "../states.ts";
 import type { ResolvedStop } from "../trip.ts";
 import type { AddressQuery } from "./address.ts";
 import {
+  emptyGraph,
   inflate,
   TILE_DEG,
   tileKey,
@@ -65,6 +66,7 @@ import {
 import { decodeGraph3 } from "./graph3.ts";
 import { geometryCache, stitchEdge, streetTileReader } from "./street-routing.ts";
 import { openStreetStore } from "./streets.ts";
+import { splitChainId } from "./codec.ts";
 
 /** Local tiles kept decoded, most recently used last. */
 export const TILE_CACHE = 64;
@@ -95,6 +97,11 @@ export interface TigerSource {
   line(edge: number): Promise<[number, number][]>;
   /** A chain id's home tile. */
   homeTile(id: number): [number, number];
+  /**
+   * A chain's points by id (µdeg), routable or not: what an address is
+   * placed on (on the 1980 DIME disc every chain is drawn-only).
+   */
+  chainPoints(id: number): Promise<[number, number][]>;
   places: PlacesFile;
   highways: HighwayRow[];
   counters: SourceCounters;
@@ -178,13 +185,14 @@ function cachedTiles(
 export async function openTigerSource(files: TigerFiles): Promise<TigerSource> {
   const t0 = performance.now();
   const [graphBuf, store, placesText, highwaysText] = await Promise.all([
-    files.graph.arrayBuffer(),
+    files.graph?.arrayBuffer() ?? null,
     openStreetStore(files.streets, files.classes),
     inflate(files.places),
     inflate(files.highways),
   ]);
   const t1 = performance.now();
-  const graph = await decodeGraph3(new Uint8Array(graphBuf));
+  // A disc with no routing has no graph: it is opened for Find and addresses.
+  const graph = graphBuf === null ? emptyGraph() : await decodeGraph3(new Uint8Array(graphBuf));
   const decodeMs = performance.now() - t1;
   const counters: SourceCounters = { tilesRead: 0, bytesRead: 0 };
   const geometry = geometryCache(store);
@@ -200,6 +208,18 @@ export async function openTigerSource(files: TigerFiles): Promise<TigerSource> {
     ),
     line: (edge) => stitchEdge(store, graph, edge, geometry),
     homeTile: (id) => store.homeTile(id),
+    chainPoints: async (id) => {
+      const [index, i] = splitChainId(id);
+      const g = await geometry(index);
+      const from = g.starts[i];
+      const to = g.starts[i + 1];
+      if (from === undefined || to === undefined)
+        throw new Error(`streets.bin: tile ${String(index)} has no chain ${String(i)}`);
+      const pts: [number, number][] = [];
+      for (let k = from; k < to; k++)
+        pts.push([atIndex(g.coords, 2 * k), atIndex(g.coords, 2 * k + 1)]);
+      return pts;
+    },
     places: JSON.parse(placesText) as PlacesFile,
     highways: JSON.parse(highwaysText) as HighwayRow[],
     counters,

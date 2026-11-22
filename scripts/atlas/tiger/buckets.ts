@@ -1,38 +1,25 @@
 // scripts/atlas/tiger/buckets.ts
 // The TIGER disc build in bounded memory: counties are read one at a time
-// and their routable chains filed into coarse buckets on disk, then each
-// bucket is merged, layered and cut into local tiles on its own.
+// and their road chains filed into coarse buckets on disk, then each bucket
+// is merged and layered on its own by the street pass (street-pass.ts
+// `runStreetBuckets`).
 //
 // - The county pass (`countyPass`) turns one assembled county into its
-//   drawing NDJSON (tippecanoe's input: every road chain with its draw class,
-//   RT7 point landmarks as places) and its routable chains by bucket — a
-//   chain in every bucket its bbox touches. Drawn-only chains are filed too
-//   (for the street pass, street-pass.ts); `runBuckets` skips them.
-// - A bucket (`runBuckets`) holds every copy of every chain whose bbox
-//   touches it, from any county or state: copies of one chain have one line,
-//   so they land in the same buckets, and `mergeRecords` merges them by TLID
-//   (`mergeDuplicate`, copies in county order, so the result does not depend
-//   on the order the counties were read in).
-// - Layers. `layerChains` needs every chain at a node; a bucket has every
-//   chain at each node inside it (a chain ending there touches it), so an
-//   end's layer is right in the bucket that holds the end's point
-//   (`pointBucket`). A chain that spans buckets gets each end's layer from
-//   that end's bucket: a first pass over the buckets records them (the
-//   seams), and the second uses them.
-// - A tile lies inside one bucket (the bucket size is a multiple of the tile
-//   size), and every chain touching the tile is in that bucket, so the
-//   bucket emits its own tiles complete. A graph chain, and a chain's address
-//   entries, are emitted once, by the bucket holding its start: the entries
-//   come from the merged chain, so a copy another county filed in the other
-//   direction (sides and range ends reversed) gives no mirrored entry.
-// Chains are handled in TLID order throughout, so tiles and the graph come
-// out exactly as from the whole set sorted by TLID (buckets.test.ts).
+//   chains by bucket — a chain in every bucket its bbox touches, drawn-only
+//   chains included.
+// - A bucket holds every copy of every chain whose bbox touches it, from any
+//   county or state: copies of one chain have one line, so they land in the
+//   same buckets, and `mergeCopies` merges them by TLID (`mergeDuplicate`,
+//   copies in county order, so the result does not depend on the order the
+//   counties were read in).
+// - A chain's address entries (`addressEntries`) come from the merged chain,
+//   so a copy another county filed in the other direction (sides and range
+//   ends reversed) gives no mirrored entry.
 
 import { atIndex, must } from "../../../apps/atlas/must.ts";
-import { drawClass, inGraphChain } from "../../../apps/atlas/tiger/classes.ts";
 import { tileKey, tileOfMicro, type AddressEntry } from "../../../apps/atlas/tiger/format.ts";
 import { streetParts } from "../../../apps/atlas/tiger/names.ts";
-import { layerChains, topoInput, type TopoChain } from "../../../apps/atlas/tiger/topology.ts";
+import { topoInput, type TopoChain } from "../../../apps/atlas/tiger/topology.ts";
 import {
   classDisagreeQuirk,
   mergeDuplicate,
@@ -89,16 +76,6 @@ export function bucketKeys(pts: [number, number][], deg: number): string[] {
   return out;
 }
 
-function parseKey(k: string): [number, number] {
-  return k.split(",").map(Number) as [number, number];
-}
-
-/** The bucket a tile lies in. */
-function tileBucket(tx: number, ty: number, o: BucketOptions): string {
-  const step = Math.round(o.tileDeg * 1e6);
-  return pointBucket([tx * step, ty * step], o.bucketDeg);
-}
-
 function checkSizes(o: BucketOptions): void {
   const b = Math.round(o.bucketDeg * 1e6);
   const t = Math.round(o.tileDeg * 1e6);
@@ -111,7 +88,7 @@ function checkSizes(o: BucketOptions): void {
 /**
  * One copy of a road chain as a county filed it: `county` is the 5-digit
  * FIPS. A drawn-only chain (`cls === null`) carries no names, sides or
- * ranges; `runBuckets` skips it, the street pass draws it.
+ * ranges; the street pass draws it.
  */
 export interface BucketRecord {
   county: string;
@@ -120,10 +97,6 @@ export interface BucketRecord {
 
 /** One county's share of the build, as text to append. */
 export interface CountyPass {
-  /** tippecanoe "roads" layer: one GeoJSON Feature a line, `{ cls }`. */
-  roads: string;
-  /** tippecanoe "places" layer: RT7 point landmarks, `{ name, cls: "place" }`. */
-  places: string;
   /** Bucket key → `BucketRecord` lines. */
   buckets: Map<string, string>;
   /** Degrees, over the drawn roads; null for a county with none. */
@@ -140,7 +113,6 @@ export function countyPass(
 ): CountyPass {
   checkSizes(o);
   const fips = state + county;
-  const roads: string[] = [];
   const bbox: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   const buckets = new Map<string, string[]>();
   const push = (m: Map<string, string[]>, k: string, line: string): void => {
@@ -149,19 +121,11 @@ export function countyPass(
     else m.set(k, [line]);
   };
   for (const c of a.chains) {
-    const coordinates = c.pts.map(([x, y]) => [x / 1e6, y / 1e6]);
     const [w, s, e, n] = bboxMicro(c.pts);
     bbox[0] = Math.min(bbox[0], w / 1e6);
     bbox[1] = Math.min(bbox[1], s / 1e6);
     bbox[2] = Math.max(bbox[2], e / 1e6);
     bbox[3] = Math.max(bbox[3], n / 1e6);
-    roads.push(
-      JSON.stringify({
-        type: "Feature",
-        properties: { cls: drawClass(c.cls, c.cfcc) },
-        geometry: { type: "LineString", coordinates },
-      }),
-    );
     // A drawn-only chain is filed with its class and no names, sides or
     // ranges: the street store draws it and nothing reads more of it.
     const filed: TigerChain =
@@ -171,21 +135,8 @@ export function countyPass(
     const line = JSON.stringify({ county: fips, chain: filed } satisfies BucketRecord);
     for (const k of bucketKeys(c.pts, o.bucketDeg)) push(buckets, k, line);
   }
-  const places: string[] = [];
-  for (const l of a.landmarks) {
-    if (!l.name || l.lon === undefined || l.lat === undefined) continue;
-    places.push(
-      JSON.stringify({
-        type: "Feature",
-        properties: { name: l.name, cls: "place" },
-        geometry: { type: "Point", coordinates: [l.lon / 1e6, l.lat / 1e6] },
-      }),
-    );
-  }
   const text = (lines: string[]): string => (lines.length ? lines.join("\n") + "\n" : "");
   return {
-    roads: text(roads),
-    places: text(places),
     buckets: new Map([...buckets].map(([k, v]) => [k, text(v)])),
     bbox: a.chains.length ? bbox : null,
   };
@@ -333,31 +284,6 @@ export interface BucketSource {
   read: (key: string) => BucketRecord[];
 }
 
-export interface BucketSink {
-  /** A tile's chains, in TLID order; tiles in (x, y) order within a bucket. */
-  tile(tx: number, ty: number, chains: TopoChain[]): void;
-  /** A graph chain (`inGraphChain`), once, in TLID order within a bucket. */
-  graphChain(c: TopoChain): void;
-  /** One address entry of a merged chain (`addressEntries`), for state `state`'s shard. */
-  address(state: string, entry: AddressEntry): void;
-}
-
-export interface BucketStats {
-  buckets: number;
-  /** Distinct routable chains. */
-  chains: number;
-  /** Copies merged into another of the same TLID. */
-  duplicates: number;
-  /** Chains whose bbox spans buckets. */
-  spanning: number;
-  /** Chains merged from a provisional (P) and a confirmed (A) copy. */
-  provisionalMerged: number;
-  /** Chains whose copies disagreed and were resolved (`mergeDuplicate`), by kind. */
-  mergeResolved: Partial<Record<MergeResolution, number>>;
-  /** Chains whose copies' classes disagreed, by `classDisagreeQuirk` key (the build's quirks). */
-  classDisagree: Record<string, number>;
-}
-
 /**
  * Bucket text (`CountyPass.buckets` lines), parsed. A line that does not
  * parse fails naming `where` (the bucket), its line number and its offset.
@@ -406,104 +332,5 @@ export function memoryBuckets(passes: CountyPass[]): BucketSource & { all(): Buc
         }),
       );
     },
-  };
-}
-
-export function runBuckets(src: BucketSource, o: BucketOptions, sink: BucketSink): BucketStats {
-  checkSizes(o);
-  const keys = [...src.keys()].sort((a, b) => {
-    const [ax, ay] = parseKey(a);
-    const [bx, by] = parseKey(b);
-    return ax - bx || ay - by;
-  });
-  let duplicates = 0;
-  let chains = 0;
-  // Buckets with a routable chain (a bucket of drawn-only chains is not the legacy pass's).
-  let filled = 0;
-  const issues: MergeIssues = {
-    conflicts: new Set(),
-    resolved: new Map(),
-    provisional: new Set(),
-    classes: new Map(),
-  };
-  const layer = (k: string, count: boolean): { merged: BucketRecord[]; layered: TopoChain[] } => {
-    // Drawn-only records are the street pass's: the legacy outputs never saw them.
-    const records = src.read(k).filter((r) => r.chain.cls !== null);
-    // Pass 1 sees the same copies as pass 2: record its issues only once.
-    // (Pass 1 still finishes, keeping a disagreeing chain's first copy.)
-    const merged = mergeCopies(
-      records,
-      count
-        ? issues
-        : { conflicts: new Set(), resolved: new Map(), provisional: new Set(), classes: new Map() },
-    );
-    if (count) {
-      if (records.length > 0) filled++;
-      duplicates += records.length - merged.length;
-      for (const r of merged) if (pointBucket(atIndex(r.chain.pts, 0), o.bucketDeg) === k) chains++;
-    }
-    return { merged, layered: layerChains(merged.map((r) => topoOf(r.chain))) };
-  };
-  const spans = (c: TopoChain): boolean => bucketKeys(c.pts, o.bucketDeg).length > 1;
-  const endPoint = (c: TopoChain, e: 0 | 1): [number, number] =>
-    e === 0 ? atIndex(c.pts, 0) : atIndex(c.pts, c.pts.length - 1);
-
-  // Pass 1: each spanning chain's end layers, from the buckets holding its ends.
-  const seams = new Map<number, [number, number]>();
-  for (const k of keys)
-    for (const c of layer(k, false).layered) {
-      if (!spans(c)) continue;
-      let s = seams.get(c.tlid);
-      if (!s) seams.set(c.tlid, (s = [-1, -1]));
-      for (const e of [0, 1] as const)
-        if (pointBucket(endPoint(c, e), o.bucketDeg) === k) s[e] = c.ends[e];
-    }
-
-  // Pass 2: tiles and graph chains, with the seams' layers.
-  for (const k of keys) {
-    const { merged, layered: raw } = layer(k, true);
-    const layered = raw.map((c) => {
-      const s = seams.get(c.tlid);
-      if (!s) return c;
-      if (s[0] < 0 || s[1] < 0)
-        throw new Error(`TLID ${String(c.tlid)}: an end's bucket did not layer it`);
-      return { ...c, ends: [s[0] as 0 | 1, s[1] as 0 | 1] as [0 | 1, 0 | 1] };
-    });
-    const tiles = new Map<string, TopoChain[]>();
-    for (const c of layered) {
-      const [w, s, e, n] = bboxMicro(c.pts);
-      const [x0, y0] = tileOfMicro(w, s, o.tileDeg);
-      const [x1, y1] = tileOfMicro(e, n, o.tileDeg);
-      for (let tx = x0; tx <= x1; tx++)
-        for (let ty = y0; ty <= y1; ty++) {
-          if (tileBucket(tx, ty, o) !== k) continue;
-          const tk = tileKey(tx, ty);
-          const list = tiles.get(tk);
-          if (list) list.push(c);
-          else tiles.set(tk, [c]);
-        }
-    }
-    const order = [...tiles.keys()].map(parseKey).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    for (const [tx, ty] of order)
-      sink.tile(tx, ty, must(tiles.get(tileKey(tx, ty)), "tiles.get(tileKey(tx, ty))"));
-    for (const c of layered)
-      if (pointBucket(atIndex(c.pts, 0), o.bucketDeg) === k && inGraphChain(c)) sink.graphChain(c);
-    for (const r of merged)
-      if (pointBucket(atIndex(r.chain.pts, 0), o.bucketDeg) === k)
-        for (const { state, entry } of addressEntries(r.chain, r.county.slice(0, 2), o.tileDeg))
-          sink.address(state, entry);
-  }
-  if (issues.conflicts.size > 0)
-    throw new Error(
-      `${String(issues.conflicts.size)} chains' copies disagree:\n  ${[...issues.conflicts].sort().join("\n  ")}`,
-    );
-  return {
-    buckets: filled,
-    chains,
-    duplicates,
-    spanning: seams.size,
-    provisionalMerged: issues.provisional.size,
-    mergeResolved: Object.fromEntries([...issues.resolved].map(([k, v]) => [k, v.size])),
-    classDisagree: Object.fromEntries([...issues.classes].map(([k, v]) => [k, v.size])),
   };
 }

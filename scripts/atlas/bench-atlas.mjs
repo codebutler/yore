@@ -246,9 +246,8 @@ const FIXTURE_SET = arg("fixture", "") !== "";
 const replaced = new Set();
 /** @type {Partial<Record<string, string>>} */
 const FIXTURES = {
-  // --fixture <path> swaps the 1992 TIGER disc (e.g. the street-format
-  // sibling, /test-fixtures/atlas-1992-ct-street.iso); a path the dev server serves.
-  "atlas-1992": arg("fixture", "/test-fixtures/atlas-1992-ct.iso"),
+  // --fixture <path> swaps the 1992 TIGER disc; a path the dev server serves.
+  "atlas-1992": arg("fixture", "/test-fixtures/atlas-1992-ct-street.iso"),
   "atlas-terrain": "/test-fixtures/atlas-terrain-sample.iso",
   "atlas-hydro": "/test-fixtures/atlas-hydro-sample.iso",
   "atlas-data": "/test-fixtures/atlas-data.iso",

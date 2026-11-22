@@ -1,17 +1,14 @@
-// The disc's routing codecs (apps/atlas/tiger/format.ts): graph, lines,
-// local tiles and address shards round-trip exactly.
+// The routing codecs (apps/atlas/tiger/format.ts): graph, lines and local
+// tiles round-trip exactly.
 
 import { required as requiredFixtureValue } from "../../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
 import {
-  addressShardReader,
   chainCm,
   FORMAT_VERSION,
   decodeGraph,
   decodeLine,
-  AddressShardBuilder,
-  encodeAddressShard,
   encodeGraph,
   encodeLine,
   encodeTiles,
@@ -23,7 +20,6 @@ import {
   tileOf,
   tileReader,
   uniqueChains,
-  type AddressEntry,
   type TigerGraph,
 } from "./format.ts";
 import type { TopoChain } from "./topology.ts";
@@ -257,61 +253,5 @@ describe("tiles", () => {
       (e: unknown) => (e instanceof Error ? e.message : String(e)),
     );
     expect(last).toContain("outside");
-  });
-});
-
-describe("address shard", () => {
-  const entry = (side: "L" | "R", from: number, to: number, core: string): AddressEntry => ({
-    core,
-    dirp: "",
-    type: "Rd",
-    dirs: "",
-    side,
-    from,
-    to,
-    imputed: side === "L",
-    zip: "06413",
-    place: "",
-    cousub: "15350",
-    tlid: 113891510,
-    tile: [-1452, 826],
-  });
-
-  test("address shard", async () => {
-    const entries = [
-      entry("R", 210, 212, "COW HILL"),
-      entry("L", 175, 187, "COW HILL"),
-      entry("L", 1, 99, "MAIN"),
-      entry("R", 2, 98, "ÉCOLE"),
-    ];
-    const bytes = encodeAddressShard(entries, gzip);
-    expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe("ATA1");
-    expect(encodeAddressShard(entries.slice().reverse(), gzip)).toEqual(bytes);
-    // Built one entry at a time: the same bytes.
-    const builder = new AddressShardBuilder();
-    for (const e of entries) builder.add(e);
-    expect(builder.count).toBe(entries.length);
-    expect(builder.finish(gzip)).toEqual(bytes);
-    const shard = await addressShardReader(new Blob([bytes]));
-    const cow = await shard.lookup("COW HILL");
-    expect(cow.map((e) => e.side).sort()).toEqual(["L", "R"]);
-    expect(cow.find((e) => e.side === "L")).toEqual(
-      requiredFixtureValue(entries[1], "expected entries[1]"),
-    );
-    expect(await shard.lookup("ÉCOLE")).toEqual([
-      requiredFixtureValue(entries[3], "expected entries[3]"),
-    ]);
-    expect(await shard.lookup("MAIN")).toHaveLength(1);
-    expect(await shard.lookup("NOWHERE")).toEqual([]);
-    // Leftover directory bytes are refused.
-    const loose = bytes.slice();
-    const view = new DataView(loose.buffer);
-    view.setUint32(12, view.getUint32(12, true) + 1, true);
-    const err = await addressShardReader(new Blob([loose])).then(
-      () => "read",
-      (e: unknown) => (e instanceof Error ? e.message : String(e)),
-    );
-    expect(err).toContain("left in the directory");
-    expect(await shard.lookup("")).toEqual([]);
   });
 });

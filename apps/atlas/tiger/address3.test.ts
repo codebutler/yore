@@ -1,7 +1,7 @@
-// address3.ts: the v3 address shard round-trips v1's entries and refuses foreign bytes.
+// address3.ts: the v3 address shard round-trips its entries and refuses foreign bytes.
 
 import { describe, expect, test } from "bun:test";
-import { deflateRawSync, gzipSync } from "node:zlib";
+import { deflateRawSync } from "node:zlib";
 import { addressEntries } from "../../../scripts/atlas/tiger/buckets.ts";
 import { assembleCounty } from "../../../scripts/atlas/tiger/county.ts";
 import { ctFiles } from "../../../scripts/atlas/tiger/fixture.ts";
@@ -12,7 +12,7 @@ import {
   type AddressPosting,
   type PostingRange,
 } from "./address3.ts";
-import { encodeAddressShard, entryJson, type AddressEntry } from "./format.ts";
+import { entryJson, type AddressEntry } from "./format.ts";
 
 const deflate = (b: Uint8Array): Uint8Array => new Uint8Array(deflateRawSync(b));
 const blobOf = (b: Uint8Array): Blob => new Blob([b as BlobPart]);
@@ -232,14 +232,6 @@ describe("address shard v3", () => {
     const b = new AddressShard3Builder();
     b.add(posting({ L: [range(), range()], R: [range()] }));
     expect(b.count).toBe(3);
-  });
-
-  test("openAddressShard reads a v1 shard unchanged", async () => {
-    const e: AddressEntry = { ...atIndex(expected(posting()), 0), tile: [1, 2] };
-    const bytes = encodeAddressShard([e], (b) => new Uint8Array(gzipSync(b)));
-    const shard = await openAddressShard(blobOf(bytes), home);
-    expect(await shard.lookup("MAIN")).toEqual([e]);
-    expect(shard.cores()).toEqual(["MAIN"]);
   });
 
   test("the encoder rejects what the decoder rejects", () => {

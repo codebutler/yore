@@ -44,13 +44,13 @@ await page.evaluate(async (base) => {
   const vfs = await import("/sdk/system/files.ts");
   const { mountIso, ejectIso } = await import("/sdk/system/files/internal/iso-mount.ts");
   const buf = new Uint8Array(
-    await (await fetch(base + "/test-fixtures/atlas-1992-ct.iso")).arrayBuffer(),
+    await (await fetch(base + "/test-fixtures/atlas-1992-ct-street.iso")).arrayBuffer(),
   );
   const entry = {
     pkgId: "atlas-1992",
     title: "Atlas USA 1992",
     isoName: "atlas-1992.iso",
-    url: base + "/test-fixtures/atlas-1992-ct.iso",
+    url: base + "/test-fixtures/atlas-1992-ct-street.iso",
     bytes: buf.length,
     sha256: await sha256Hex(buf),
     version: 1,

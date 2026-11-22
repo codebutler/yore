@@ -126,7 +126,7 @@ describe("towns by zoom", () => {
 describe("edition lines", () => {
   test("directions need a routing version from 1", () => {
     expect(hasDirectionsData({ routing: 1 })).toBe(true);
-    expect(hasDirectionsData({ format: "pmtiles", routing: 3 })).toBe(true);
+    expect(hasDirectionsData({ format: "street", routing: 3 })).toBe(true);
     expect(hasDirectionsData({ routing: 0 })).toBe(false);
     expect(hasDirectionsData({ routing: 1.5 })).toBe(false);
     expect(hasDirectionsData({ routing: "1" })).toBe(false);

@@ -1,12 +1,7 @@
-// tiled-source.js — the vintage-edition map data, served as PMTiles vector tiles.
-//
-// The legacy TIGER vintages (atlas-1992/2000/2006) are FAR too dense to load as
-// one array (the 1992 national set is ~29.5M road segments). Instead each year
-// ships a PMTiles archive (built by scripts/atlas/build-tiger-edition.mjs
-// --ndjson → tippecanoe). The app range-reads only the handful of tiles in the
-// current viewport, at a zoom-appropriate level of detail — interstates at the
-// national view, every street only once you zoom into a city. RAM + draw cost
-// are bounded by the screen, never the country, so it can't freeze.
+// tiled-source.ts — a streamed overlay's map data (the terrain and hydro
+// discs), served as PMTiles vector tiles. The app range-reads only the handful
+// of tiles in the current viewport, at a zoom-appropriate level of detail, so
+// RAM and draw cost are bounded by the screen, never the country.
 //
 // Backed by a Blob (the mounted disc file) via blob.slice range reads, so the
 // 2GB archive is never loaded whole — one fetch per visible tile (~KB each).
@@ -70,12 +65,8 @@ interface VtTile {
 }
 
 // Decode one MVT tile into per-layer feature buckets. feature.toGeoJSON(x,y,z)
-// reprojects tile coords back to lon/lat for us. Handles the two archive shapes
-// the app streams:
-//   • road discs (vintage TIGER): roads (lines, w/ cls) + places (points)
-//   • terrain disc (detailed water/land): land + water (polygons) + rivers (lines)
-// Any layer the tile lacks just yields an empty bucket, so one decoder serves
-// both archive types.
+// reprojects tile coords back to lon/lat for us: land and water (polygons)
+// and rivers (lines). Any layer the tile lacks just yields an empty bucket.
 function decodeTile(
   buf: Uint8Array<ArrayBuffer> | ArrayBuffer,
   z: number,
@@ -83,8 +74,6 @@ function decodeTile(
   y: number,
 ): DecodedTile {
   const tile = new VectorTile(new Pbf(buf)) as VtTile;
-  const roads: RoadFeature[] = [];
-  const places: CityFeature[] = [];
   const land: PolyFeature[] = [];
   const water: PolyFeature[] = [];
   const rivers: RiverFeature[] = [];
@@ -95,23 +84,11 @@ function decodeTile(
     for (let i = 0; i < layer.length; i++) fn(layer.feature(i));
   };
 
-  // line layers → { pts:[[lon,lat]…] } (roads also carry a CFCC class)
-  eachFeature("roads", (f) => {
-    const g = f.toGeoJSON(x, y, z).geometry;
-    const cls = f.properties.cls;
-    const lines = (g.type === "MultiLineString" ? g.coordinates : [g.coordinates]) as LonLat[][];
-    for (const line of lines) if (line.length > 1) roads.push({ pts: line, cls });
-  });
+  // line layer → { pts:[[lon,lat]…] }
   eachFeature("rivers", (f) => {
     const g = f.toGeoJSON(x, y, z).geometry;
     const lines = (g.type === "MultiLineString" ? g.coordinates : [g.coordinates]) as LonLat[][];
     for (const line of lines) if (line.length > 1) rivers.push({ pts: line });
-  });
-
-  // point layer → { lon, lat, name }
-  eachFeature("places", (f) => {
-    const [lon, lat] = f.toGeoJSON(x, y, z).geometry.coordinates as LonLat;
-    places.push({ lon, lat, name: f.properties.name, pop: 0 });
   });
 
   // polygon layers → { rings:[[[lon,lat]…]…] } (rings grouped per polygon so
@@ -126,19 +103,9 @@ function decodeTile(
   eachFeature("land", polys(land));
   eachFeature("water", polys(water));
 
-  return { roads, places, land, water, rivers };
+  return { land, water, rivers };
 }
 
-interface RoadFeature {
-  pts: LonLat[];
-  cls: unknown;
-}
-interface CityFeature {
-  lon: number;
-  lat: number;
-  name: unknown;
-  pop: number;
-}
 interface PolyFeature {
   rings: LonLat[][];
 }
@@ -146,14 +113,12 @@ interface RiverFeature {
   pts: LonLat[];
 }
 interface DecodedTile {
-  roads: RoadFeature[];
-  places: CityFeature[];
   land: PolyFeature[];
   water: PolyFeature[];
   rivers: RiverFeature[];
 }
 
-const EMPTY_TILE = (): DecodedTile => ({ roads: [], places: [], land: [], water: [], rivers: [] });
+const EMPTY_TILE = (): DecodedTile => ({ land: [], water: [], rivers: [] });
 
 // Structural view of the vendored PMTiles instance this module reads.
 type PmTilesHandle = {
@@ -175,8 +140,6 @@ export class TiledSource {
   maxZoom: number;
   onLoad: () => void;
   cache: Map<string, TileCacheEntry>;
-  roads: RoadFeature[];
-  cities: CityFeature[];
   land: PolyFeature[];
   water: PolyFeature[];
   rivers: RiverFeature[];
@@ -194,9 +157,7 @@ export class TiledSource {
     this.maxZoom = maxZoom;
     this.onLoad = onLoad || (() => {});
     this.cache = new Map(); // "z/x/y" -> { state, data }
-    this.roads = []; // features for the current viewport (loaded tiles)
-    this.cities = [];
-    this.land = []; // terrain-disc polygon/line buckets (empty for road discs)
+    this.land = []; // features for the current viewport (loaded tiles)
     this.water = [];
     this.rivers = [];
     this.z = minZoom;
@@ -213,7 +174,7 @@ export class TiledSource {
   }
 
   // Recompute the visible tile set for the current view. Synchronous: collects
-  // already-loaded tiles into this.roads/this.cities and kicks async loads for
+  // already-loaded tiles into this.land/water/rivers and kicks async loads for
   // the rest (which call onLoad → redraw when they arrive).
   refresh(W: number, H: number, unproject: (x: number, y: number) => LonLat): void {
     const z = this.zoomFor(W, unproject);
@@ -231,8 +192,6 @@ export class TiledSource {
       ymax = Math.min(ymax, ymin + 19);
     }
 
-    const roads: RoadFeature[] = [];
-    const cities: CityFeature[] = [];
     const land: PolyFeature[] = [];
     const water: PolyFeature[] = [];
     const rivers: RiverFeature[] = [];
@@ -250,16 +209,12 @@ export class TiledSource {
         }
         if (e.state === "done" && e.data) {
           done.push(key);
-          for (const r of e.data.roads) roads.push(r);
-          for (const p of e.data.places) cities.push(p);
           for (const f of e.data.land) land.push(f);
           for (const f of e.data.water) water.push(f);
           for (const r of e.data.rivers) rivers.push(r);
         }
       }
     }
-    this.roads = roads;
-    this.cities = cities;
     this.land = land;
     this.water = water;
     this.rivers = rivers;

@@ -1,31 +1,31 @@
 // apps/atlas/tiger/format.ts
-// The routing data a TIGER disc carries, and its codecs. Shared by the
-// routing worker (readers) and the disc build (encoders). Pure and headless.
+// The routing model a TIGER edition is planned on (TigerGraph, TileChain,
+// the tile grid, centimetre lengths), the Find and address records, and the
+// codecs the router's test fixture uses. Pure and headless.
 //
-// Binary files are little-endian and start with a 4-byte magic and a u32
-// version (`FORMAT_VERSION`). Routing distances are integer centimetres
-// (`chainCm`), so the graph and the local tiles cost a road identically, and
-// an unnamed road's identity decodes as `NO_IDENTITY` in both:
-// - graph.bin "ATG1": the long-distance graph (A1, A2, A3, ramps, ferries),
-//   contracted at nodes where nothing changes; loaded whole. Sections are
-//   8-byte aligned so decoding is typed-array views, not a per-element loop.
-// - graph-geom.bin "ATGG": each graph edge's line (`encodeLine`), A → B, at
-//   `geomOffset[e]` .. `geomOffset[e + 1]` (byte offsets into the file, so
-//   the first is 8). Read by Blob range.
-// - local.bin "ATL1": every routable chain, by tile. A directory sorted by
-//   (tx, ty) of (tx i16, ty i16, offset u64, length u32), then one
-//   gzip(JSON TileChain[]) block per tile (a TopoChain plus its `cm`). A
-//   chain is in every tile its bbox touches; readers dedupe by TLID
-//   (`uniqueChains`).
-// - address/<ss>.bin "ATA1": a directory sorted by street core of (u16 byte
-//   length, UTF-8 core, offset u64, length u32), then one gzip(JSON
-//   AddressEntry[]) block per core.
+// A street-format disc stores its graph as graph.bin v3 (graph3.ts), its
+// chains in streets.bin (streets.ts) and its addresses as v3 shards
+// (address3.ts). The two binary codecs below are no disc's: they encode and
+// decode a graph and its chains by tile for scripts/atlas/tiger/
+// routing-fixture.ts, so the router is tested on the same model the street
+// readers produce. Both are little-endian and start with a 4-byte magic and
+// a u32 version (`FORMAT_VERSION`). Routing distances are integer
+// centimetres (`chainCm`), so the graph and the local tiles cost a road
+// identically, and an unnamed road's identity decodes as `NO_IDENTITY`:
+// - "ATG1": the long-distance graph (A1, A2, A3, ramps, ferries),
+//   contracted at nodes where nothing changes. Sections are 8-byte aligned
+//   so decoding is typed-array views, not a per-element loop. Each edge's
+//   line (`encodeLine`, after `geomHeader`) is at `geomOffset[e]` ..
+//   `geomOffset[e + 1]`.
+// - "ATL1": every routable chain, by tile. A directory sorted by (tx, ty) of
+//   (tx i16, ty i16, offset u64, length u32), then one gzip(JSON
+//   TileChain[]) block per tile (a TopoChain plus its `cm`). A chain is in
+//   every tile its bbox touches; readers dedupe by TLID (`uniqueChains`).
 // places.json.gz (`PlacesFile`) and find/highways.json.gz (`HighwayRow[]`)
 // are plain gzipped JSON.
 //
 // The encoders take the gzip function as an argument: this module compiles
-// without Node, and the build supplies node:zlib's gzipSync. The readers
-// inflate with DecompressionStream.
+// without Node. The readers inflate with DecompressionStream.
 
 import { atIndex, must } from "../must.ts";
 import { haversineMeters, type RouteKind } from "../network.ts";
@@ -38,7 +38,6 @@ export const FORMAT_VERSION = 2;
 const GRAPH_MAGIC = "ATG1";
 const GEOM_MAGIC = "ATGG";
 const TILES_MAGIC = "ATL1";
-const ADDRESS_MAGIC = "ATA1";
 
 /** A synchronous gzip (the build's node:zlib gzipSync). */
 export type Gzip = (bytes: Uint8Array) => Uint8Array;
@@ -117,9 +116,8 @@ export interface PlacesFile {
   counties: Record<string, string>;
   zips: Record<string, string>;
   /**
-   * A street-format disc's RT7 point landmarks (the pmtiles discs' "places"
-   * layer), drawn from `PLACE_MINZOOM`: degrees to 6 decimals, sorted by
-   * lon, lat, name. Absent on a pmtiles disc.
+   * The disc's RT7 point landmarks, drawn from `PLACE_MINZOOM`: degrees to
+   * 6 decimals, sorted by lon, lat, name.
    */
   landmarks?: Landmark[];
 }
@@ -401,15 +399,6 @@ export function geomHeader(): Uint8Array {
   return out;
 }
 
-/** Check graph-geom.bin's first 8 bytes. */
-export function checkGeomHeader(head: Uint8Array): void {
-  checkHeader(
-    new DataView(head.buffer, head.byteOffset, head.byteLength),
-    GEOM_MAGIC,
-    "graph-geom.bin",
-  );
-}
-
 // ---------------------------------------------------------------- lines
 
 function zigzag(n: number): number {
@@ -594,7 +583,7 @@ export function encodeTiles(tiles: Map<string, TopoChain[]>, gzip: Gzip): Uint8A
 }
 
 /** One tile's block of local.bin: gzip(JSON TileChain[]), chains in the order given. */
-export function encodeTileBlock(chains: TopoChain[], gzip: Gzip): Uint8Array {
+function encodeTileBlock(chains: TopoChain[], gzip: Gzip): Uint8Array {
   return gzip(utf8.encode(JSON.stringify(chains.map((c) => ({ ...c, cm: chainCm(c.pts) })))));
 }
 
@@ -603,7 +592,7 @@ export function encodeTileBlock(chains: TopoChain[], gzip: Gzip): Uint8Array {
  * given, which must be sorted by (tx, ty) (a streaming writer appends the
  * blocks after it; `encodeTiles` is this plus the blocks).
  */
-export function tilesDirectory(entries: { tx: number; ty: number; length: number }[]): Uint8Array {
+function tilesDirectory(entries: { tx: number; ty: number; length: number }[]): Uint8Array {
   const dirEnd = TILES_HEADER + TILE_ENTRY * entries.length;
   const out = new Uint8Array(dirEnd);
   const view = new DataView(out.buffer);
@@ -744,8 +733,6 @@ export async function tileReader(blob: Blob): Promise<TileReader> {
 
 // ---------------------------------------------------------------- addresses
 
-const ADDRESS_HEADER = 16; // magic, version, count, directory bytes
-
 /** Fixed key order: an entry's JSON is deterministic. */
 export function entryJson(e: AddressEntry): AddressEntry {
   return {
@@ -769,138 +756,8 @@ export function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/**
- * An address shard built one entry at a time: each entry is kept only as its
- * JSON text, filed by core, so a large state (California, 2.8 M entries in
- * 2006) never holds its entries as objects. `finish` gives the same bytes as
- * `encodeAddressShard` over the same entries in any order.
- */
-export class AddressShardBuilder {
-  #byCore = new Map<string, string[]>();
-  #count = 0;
-
-  add(e: AddressEntry): void {
-    const j = JSON.stringify(entryJson(e));
-    const list = this.#byCore.get(e.core);
-    if (list) list.push(j);
-    else this.#byCore.set(e.core, [j]);
-    this.#count++;
-  }
-
-  /** How many entries were added. */
-  get count(): number {
-    return this.#count;
-  }
-
-  /** The shard's bytes; the builder is empty afterwards. */
-  finish(gzip: Gzip): Uint8Array {
-    const byCore = this.#byCore;
-    this.#byCore = new Map();
-    this.#count = 0;
-    const cores = [...byCore.keys()].sort(cmp);
-    const names = cores.map((c) => utf8.encode(c));
-    for (const [i, n] of names.entries())
-      if (n.length > 65535) throw new Error(`address shard: core too long: ${String(cores[i])}`);
-    // Each core's texts are let go as soon as its block is compressed.
-    const blocks = cores.map((c) => {
-      const block = gzip(
-        utf8.encode(`[${must(byCore.get(c), "byCore.get(c)").sort(cmp).join(",")}]`),
-      );
-      byCore.delete(c);
-      return block;
-    });
-    let dirBytes = 0;
-    for (const n of names) dirBytes += 2 + n.length + 12;
-    let size = ADDRESS_HEADER + dirBytes;
-    for (const b of blocks) size += b.length;
-    const out = new Uint8Array(size);
-    const view = new DataView(out.buffer);
-    writeHeader(view, ADDRESS_MAGIC);
-    view.setUint32(8, cores.length, true);
-    view.setUint32(12, dirBytes, true);
-    let d = ADDRESS_HEADER;
-    let off = ADDRESS_HEADER + dirBytes;
-    names.forEach((n, i) => {
-      view.setUint16(d, n.length, true);
-      out.set(n, d + 2);
-      d += 2 + n.length;
-      view.setBigUint64(d, BigInt(off), true);
-      view.setUint32(d + 8, atIndex(blocks, i).length, true);
-      d += 12;
-      out.set(atIndex(blocks, i), off);
-      off += atIndex(blocks, i).length;
-    });
-    return out;
-  }
-}
-
-export function encodeAddressShard(entries: AddressEntry[], gzip: Gzip): Uint8Array {
-  const b = new AddressShardBuilder();
-  for (const e of entries) b.add(e);
-  return b.finish(gzip);
-}
-
 export interface AddressShard {
   lookup(core: string): Promise<AddressEntry[]>;
-  /**
-   * Every street core the shard indexes, sorted. Both shards answer it: the
-   * v1 shard keeps them in its directory, the v3 shard (address3.ts) in a
-   * cores list section of its own.
-   */
+  /** Every street core the shard indexes, sorted (address3.ts keeps them in a section of its own). */
   cores(): string[];
-}
-
-/** Reads a shard's directory once; each core is one Blob slice. */
-export async function addressShardReader(blob: Blob): Promise<AddressShard> {
-  const head = new DataView(await blob.slice(0, ADDRESS_HEADER).arrayBuffer());
-  checkHeader(head, ADDRESS_MAGIC, "address shard");
-  if (head.byteLength < ADDRESS_HEADER) throw new Error("address shard: truncated");
-  const count = head.getUint32(8, true);
-  const dirBytes = head.getUint32(12, true);
-  const dir = new Uint8Array(
-    await blob.slice(ADDRESS_HEADER, ADDRESS_HEADER + dirBytes).arrayBuffer(),
-  );
-  if (dir.length !== dirBytes) throw new Error("address shard: truncated directory");
-  const view = new DataView(dir.buffer);
-  const cores: string[] = [];
-  const offsets: number[] = [];
-  const lengths: number[] = [];
-  let d = 0;
-  for (let i = 0; i < count; i++) {
-    if (d + 2 > dirBytes)
-      throw new Error(`address shard: directory ends inside entry ${String(i)}`);
-    const len = view.getUint16(d, true);
-    if (d + 2 + len + 12 > dirBytes)
-      throw new Error(`address shard: directory ends inside entry ${String(i)}`);
-    cores.push(fromUtf8.decode(dir.subarray(d + 2, d + 2 + len)));
-    d += 2 + len;
-    offsets.push(Number(view.getBigUint64(d, true)));
-    lengths.push(view.getUint32(d + 8, true));
-    d += 12;
-  }
-  if (d !== dirBytes)
-    throw new Error(`address shard: ${String(dirBytes - d)} bytes left in the directory`);
-  return {
-    cores: () => [...cores],
-    async lookup(core) {
-      let lo = 0;
-      let hi = count - 1;
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        const c = cmp(atIndex(cores, mid), core);
-        if (c === 0) {
-          const off = atIndex(offsets, mid);
-          const len = atIndex(lengths, mid);
-          if (off < ADDRESS_HEADER + dirBytes || off + len > blob.size)
-            throw new Error(
-              `address shard: ${core} block ${String(off)}+${String(len)} outside ${String(blob.size)} bytes`,
-            );
-          return JSON.parse(await inflate(blob.slice(off, off + len))) as AddressEntry[];
-        }
-        if (c < 0) lo = mid + 1;
-        else hi = mid - 1;
-      }
-      return [];
-    },
-  };
 }

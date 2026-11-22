@@ -56,7 +56,8 @@ export function yearsLabel(mask: number): string {
 
 // ---------------------------------------------------------------- categories
 
-/** A map category: its id, legend label, the words Find lists it by, and the SIC ranges in it. */
+/** A map category: its id, legend label, the words Find lists the whole category by (plurals,
+ *  so "pizza" or "inn" still searches names), and the SIC ranges in it. */
 export interface BusinessCategory {
   id: string;
   label: string;
@@ -75,25 +76,13 @@ export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
   {
     id: "food",
     label: "Restaurants & bars",
-    words: [
-      "restaurant",
-      "restaurants",
-      "bar",
-      "bars",
-      "diner",
-      "diners",
-      "food",
-      "eat",
-      "pizza",
-      "cafe",
-      "tavern",
-    ],
+    words: ["restaurants", "bars", "eating places", "food"],
     sic: [[5812, 5813]],
   },
   {
     id: "grocery",
     label: "Groceries & markets",
-    words: ["grocery", "groceries", "market", "markets", "supermarket", "bakery", "liquor"],
+    words: ["groceries", "grocery stores", "supermarkets", "markets"],
     sic: [
       [5411, 5499],
       [5921, 5921],
@@ -102,17 +91,7 @@ export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
   {
     id: "auto",
     label: "Auto & gas",
-    words: [
-      "gas",
-      "gas station",
-      "service station",
-      "auto",
-      "garage",
-      "car",
-      "cars",
-      "repair",
-      "tires",
-    ],
+    words: ["gas stations", "service stations", "auto repair", "car dealers"],
     sic: [
       [5511, 5599],
       [7500, 7549],
@@ -121,13 +100,13 @@ export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
   {
     id: "lodging",
     label: "Lodging",
-    words: ["hotel", "hotels", "motel", "motels", "inn", "lodging"],
+    words: ["hotels", "motels", "lodging"],
     sic: [[7000, 7099]],
   },
   {
     id: "health",
     label: "Health",
-    words: ["doctor", "doctors", "dentist", "dentists", "hospital", "clinic", "health", "pharmacy"],
+    words: ["doctors", "dentists", "hospitals", "clinics", "health", "pharmacies"],
     sic: [
       [8000, 8099],
       [5912, 5912],
@@ -136,28 +115,19 @@ export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
   {
     id: "shops",
     label: "Shops",
-    words: ["shop", "shops", "store", "stores", "retail"],
+    words: ["shops", "stores", "retail"],
     sic: [[5200, 5999]],
   },
   {
     id: "money",
     label: "Banks, insurance & property",
-    words: ["bank", "banks", "insurance", "real estate", "realty", "finance"],
+    words: ["banks", "insurance", "real estate", "finance"],
     sic: [[6000, 6799]],
   },
   {
     id: "fun",
     label: "Entertainment & recreation",
-    words: [
-      "theater",
-      "theatre",
-      "cinema",
-      "movies",
-      "bowling",
-      "golf",
-      "recreation",
-      "entertainment",
-    ],
+    words: ["theaters", "theatres", "cinemas", "movies", "bowling", "recreation", "entertainment"],
     sic: [
       [7800, 7999],
       [8400, 8499],
@@ -166,13 +136,13 @@ export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
   {
     id: "church",
     label: "Churches",
-    words: ["church", "churches", "temple", "synagogue", "mosque"],
+    words: ["churches", "temples", "synagogues", "mosques"],
     sic: [[8661, 8661]],
   },
   {
     id: "civic",
     label: "Schools & government",
-    words: ["school", "schools", "college", "library", "government", "post office"],
+    words: ["schools", "colleges", "libraries", "government", "post offices"],
     sic: [
       [8200, 8299],
       [9100, 9999],
@@ -182,16 +152,7 @@ export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
   {
     id: "services",
     label: "Services",
-    words: [
-      "service",
-      "services",
-      "salon",
-      "barber",
-      "laundry",
-      "lawyer",
-      "attorney",
-      "accountant",
-    ],
+    words: ["services", "salons", "barbers", "laundries", "lawyers", "attorneys", "accountants"],
     sic: [
       [7200, 7399],
       [7600, 7699],
@@ -203,21 +164,13 @@ export const BUSINESS_CATEGORIES: readonly BusinessCategory[] = [
   {
     id: "trades",
     label: "Contractors",
-    words: [
-      "contractor",
-      "contractors",
-      "plumber",
-      "plumbers",
-      "electrician",
-      "builder",
-      "roofing",
-    ],
+    words: ["contractors", "plumbers", "electricians", "builders", "roofers"],
     sic: [[1500, 1799]],
   },
   {
     id: "industry",
     label: "Industry & wholesale",
-    words: ["factory", "manufacturer", "wholesale", "trucking", "farm", "industry"],
+    words: ["factories", "manufacturers", "wholesale", "trucking", "farms", "industry"],
     sic: [
       [100, 1499],
       [2000, 5199],
@@ -518,7 +471,7 @@ export function parseBusinessesMeta(v: unknown): BusinessesMeta {
     cov[st] = Array.isArray(ys) ? BUSINESS_YEARS.filter((y) => ys.some((x) => x === y)) : [];
   return {
     tiles,
-    states: states as string[],
+    states,
     coverage: cov,
     headings6: stringRecord(o["headings6"], "headings6"),
     headings4: stringRecord(o["headings4"], "headings4"),

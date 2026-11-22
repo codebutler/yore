@@ -100,6 +100,9 @@ export function categoryOfQuery(query: string): number | null {
   return null;
 }
 
+/** Half the side of the box Go To fits around a business, degrees (a few blocks). */
+const HIT_EXTENT_DEG = 0.003;
+
 export interface BusinessSearch {
   query: string;
   center: [number, number];
@@ -150,6 +153,12 @@ export function searchBusinesses(
           marks: [],
           lon,
           lat,
+          extent: [
+            lon - HIT_EXTENT_DEG,
+            lat - HIT_EXTENT_DEG,
+            lon + HIT_EXTENT_DEG,
+            lat + HIT_EXTENT_DEG,
+          ],
         },
       });
     }
@@ -217,6 +226,12 @@ const PLACED: Readonly<Record<string, string>> = {
   zip: "Placed at the ZIP code's centre",
 };
 
+const SELECT_PHONE_PLACED: Readonly<Record<string, string>> = {
+  interpolated: "at the address",
+  street: "at its ZIP+4 block",
+  zip: "at the ZIP code's centre",
+};
+
 export function cardOfBusiness(r: BusinessRow, meta: BusinessesMeta): BusinessCard {
   const cat = categoryOfSic(r.sic);
   const heading = headingOf(r.sic, meta);
@@ -239,7 +254,7 @@ export function cardOfBusiness(r: BusinessRow, meta: BusinessesMeta): BusinessCa
     placed:
       typeof source === "number"
         ? `${PLACED[prec] ?? ""} on the ${String(source)} street map`
-        : `${PLACED[prec] ?? ""} (Select Phone 2000's own point)`,
+        : `Placed by Select Phone 2000, ${SELECT_PHONE_PLACED[prec] ?? ""}`,
     since: r.since ? `Listed since ${r.since}` : "",
   };
 }

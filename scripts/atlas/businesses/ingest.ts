@@ -9,6 +9,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  LISTING_YEARS,
   PHONEBOOKS_ROOT,
   SOURCE_FILES,
   emptyCounts,
@@ -58,9 +59,9 @@ if (import.meta.main) {
     const i = args.indexOf(k);
     return i >= 0 ? args[i + 1] : undefined;
   };
-  const year = Number(opt("--year")) as ListingYear;
+  const year = LISTING_YEARS.find((y) => String(y) === opt("--year"));
   const work = opt("--work");
-  if (!work || !year)
+  if (!work || year === undefined)
     throw new Error("usage: ingest.ts --year Y --work DIR [--states CT] [--root R]");
   const st = opt("--states");
   await ingestYear(year, work, {

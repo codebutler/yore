@@ -9,7 +9,7 @@
 
 import { haversineMeters } from "../../../apps/atlas/network.ts";
 import { foldWord } from "../../../apps/atlas/tiger/vocab.ts";
-import { LISTING_YEARS, type ListingYear } from "./read.ts";
+import { LISTING_YEARS } from "./read.ts";
 import { readSpill } from "./spill.ts";
 import { StreetDisc, fipsOf, geocode, parseListingAddress } from "./geocode.ts";
 import { discOrder } from "./years.ts";
@@ -53,7 +53,7 @@ for (const year of LISTING_YEARS) {
   const rows = (await readSpill(work, year, st)).filter(
     (l) => !towns || towns.has(foldWord(l.city)),
   );
-  const order = discOrder(year as ListingYear)
+  const order = discOrder(year)
     .map((y) => discs.get(y))
     .filter((d): d is StreetDisc => d !== undefined);
   const seen = new Map<string, Awaited<ReturnType<typeof geocode>>>();

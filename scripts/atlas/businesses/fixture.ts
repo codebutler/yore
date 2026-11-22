@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { foldWord } from "../../../apps/atlas/tiger/vocab.ts";
 import type { AddressEntry } from "../../../apps/atlas/tiger/format.ts";
 import { StreetDisc } from "./geocode.ts";
-import { LISTING_YEARS, type Listing, type ListingYear } from "./read.ts";
+import { LISTING_YEARS, type Listing } from "./read.ts";
 import { SpillWriter } from "./spill.ts";
 
 export const CT_STREET_ISO = join(
@@ -110,7 +110,7 @@ export async function fixtureListings(disc: StreetDisc): Promise<Listing[]> {
     for (const [yi, year] of LISTING_YEARS.entries()) {
       if (!((span >> yi) & 1)) continue;
       out.push({
-        year: year as ListingYear,
+        year,
         // The 1995 and 1997–1998 discs print names in capitals, as the real ones do.
         name: year === 1996 || year === 2000 ? name : name.toUpperCase(),
         street: year === 1996 || year === 2000 ? street : street.toUpperCase(),

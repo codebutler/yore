@@ -96,6 +96,8 @@ export async function isoBlobs(iso: Blob): Promise<(path: string) => Blob> {
 
 /** How many decoded cores each disc keeps per state. */
 const CORE_CACHE = 4000;
+/** How many assembled street tiles each disc keeps. */
+const TILE_CACHE = 512;
 
 /** One opened street disc: its address shards, street tiles and places. */
 export class StreetDisc {
@@ -105,7 +107,7 @@ export class StreetDisc {
   readonly #homeTile: (id: number) => [number, number];
   readonly places: PlacesFile;
   readonly #shards = new Map<string, Promise<AddressShard>>();
-  readonly #cores = new Map<string, Promise<AddressEntry[]>>();
+  readonly #cores = new Map<string, Promise<CoreIndex>>();
   readonly #zips = new Map<string, Promise<Map<string, [number, number]>>>();
   readonly #towns = new Map<string, { places: Set<string>; cousubs: Set<string> }>();
   /** Lookups and tile reads, for the build report. */
@@ -164,7 +166,16 @@ export class StreetDisc {
   }
 
   /** A core's entries in a state, memoised (the newest CORE_CACHE). */
-  lookup(fips: string, core: string): Promise<AddressEntry[]> {
+  async lookup(fips: string, core: string): Promise<AddressEntry[]> {
+    return (await this.index(fips, core)).all;
+  }
+
+  /**
+   * A core's entries in a state by ZIP, place and county subdivision,
+   * memoised (the newest CORE_CACHE): a big state's "MAIN" is tens of
+   * thousands of ranges, and a listing only ever wants its ZIP's or town's.
+   */
+  index(fips: string, core: string): Promise<CoreIndex> {
     this.stats.lookups++;
     const k = `${fips}|${core}`;
     const hit = this.#cores.get(k);
@@ -174,7 +185,7 @@ export class StreetDisc {
       return hit;
     }
     this.stats.coreMisses++;
-    const p = this.#shard(fips).then((s) => s.lookup(core));
+    const p = this.#shard(fips).then(async (s) => indexEntries(await s.lookup(core)));
     this.#cores.set(k, p);
     if (this.#cores.size > CORE_CACHE) {
       const first = this.#cores.keys().next().value;
@@ -224,10 +235,51 @@ export class StreetDisc {
     return z;
   }
 
+  /** A tile's chains by TLID, the newest TILE_CACHE tiles kept (assembling a tile walks every chain in it). */
+  readonly #lines = new Map<string, Promise<Map<number, [number, number][]>>>();
+
   async line(e: AddressEntry): Promise<[number, number][] | null> {
-    const chain = (await this.#tiles.tile(e.tile[0], e.tile[1])).find((c) => c.tlid === e.tlid);
-    return chain ? chain.pts : null;
+    const k = `${String(e.tile[0])},${String(e.tile[1])}`;
+    let m = this.#lines.get(k);
+    if (m) {
+      this.#lines.delete(k);
+      this.#lines.set(k, m);
+    } else {
+      m = this.#tiles
+        .tile(e.tile[0], e.tile[1])
+        .then((cs) => new Map(cs.map((c) => [c.tlid, c.pts])));
+      this.#lines.set(k, m);
+      if (this.#lines.size > TILE_CACHE) {
+        const first = this.#lines.keys().next().value;
+        if (first !== undefined) this.#lines.delete(first);
+      }
+    }
+    return (await m).get(e.tlid) ?? null;
   }
+}
+
+/** One core's entries, and the same by ZIP, place and county subdivision. */
+export interface CoreIndex {
+  all: AddressEntry[];
+  zip: Map<string, AddressEntry[]>;
+  place: Map<string, AddressEntry[]>;
+  cousub: Map<string, AddressEntry[]>;
+}
+
+function indexEntries(all: AddressEntry[]): CoreIndex {
+  const ix: CoreIndex = { all, zip: new Map(), place: new Map(), cousub: new Map() };
+  const add = (m: Map<string, AddressEntry[]>, k: string, e: AddressEntry) => {
+    if (!k) return;
+    const l = m.get(k);
+    if (l) l.push(e);
+    else m.set(k, [e]);
+  };
+  for (const e of all) {
+    add(ix.zip, e.zip, e);
+    add(ix.place, e.place, e);
+    add(ix.cousub, e.cousub, e);
+  }
+  return ix;
 }
 
 /** What one disc can say about one address. */
@@ -280,15 +332,24 @@ export async function askDisc(disc: StreetDisc, a: ParsedAddress): Promise<DiscA
   const none: DiscAnswer = { interpolated: null, street: null };
   if (!a.byZip.length || !disc.hasState(a.st)) return none;
   const cores = [...new Set(a.byZip.map((q) => q.core))];
-  const entries = (await Promise.all(cores.map((c) => disc.lookup(a.fips, c)))).flat();
-  if (!entries.length) return none;
+  const indices = await Promise.all(cores.map((c) => disc.index(a.fips, c)));
   const town = a.city ? disc.towns(a.fips, a.city) : NO_TOWN;
+  const inZip = indices.flatMap((ix) => ix.zip.get(a.zip) ?? []);
+  const inTown = a.city
+    ? indices.flatMap((ix) => {
+        const out = new Set<AddressEntry>();
+        for (const p of town.places) for (const e of ix.place.get(p) ?? []) out.add(e);
+        for (const c of town.cousubs) for (const e of ix.cousub.get(c) ?? []) out.add(e);
+        return [...out];
+      })
+    : [];
+  if (!inZip.length && !inTown.length) return none;
   const number = a.byZip[0]?.number ?? 0;
 
   let interpolated: Placed | null = null;
   if (a.numbered) {
-    let hit = matchEntries(a.byZip, entries, NO_TOWN)[0];
-    if (!hit && a.byTown.length) hit = matchEntries(a.byTown, entries, town)[0];
+    let hit = matchEntries(a.byZip, inZip, NO_TOWN)[0];
+    if (!hit && a.byTown.length) hit = matchEntries(a.byTown, inTown, town)[0];
     if (hit) {
       const line = await disc.line(hit);
       if (line?.length) {
@@ -309,11 +370,8 @@ export async function askDisc(disc: StreetDisc, a: ParsedAddress): Promise<DiscA
         (!q.type || q.type === e.type) &&
         (!q.dirs || q.dirs === e.dirs),
     );
-  let pool = entries.filter((e) => sameParts(e) && e.zip === a.zip);
-  if (!pool.length && a.city)
-    pool = entries.filter(
-      (e) => sameParts(e) && (town.places.has(e.place) || town.cousubs.has(e.cousub)),
-    );
+  let pool = inZip.filter(sameParts);
+  if (!pool.length && a.city) pool = inTown.filter(sameParts);
   if (!pool.length) return none;
   let best = pool[0];
   let bestGap = Infinity;

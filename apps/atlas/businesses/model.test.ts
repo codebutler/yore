@@ -90,11 +90,11 @@ describe("Find", () => {
     expect(a.hits[0]?.detail).toBe("Hardware Stores · Middletown, CT");
   });
   test("a category lists the category; a modern map searches every year", () => {
-    expect(categoryOfQuery("gas station")).not.toBeNull();
-    const a = searchBusinesses(tiles, meta, { query: "gas station", year: null, ...at });
+    expect(categoryOfQuery("gas stations")).not.toBeNull();
+    const a = searchBusinesses(tiles, meta, { query: "gas stations", year: null, ...at });
     expect(a.hits.map((h) => h.label)).toEqual(["Shad Service Station"]);
     expect(a.hits[0]?.detail).toContain("1997");
-    expect(searchBusinesses(tiles, meta, { query: "gas station", year: 1995, ...at }).total).toBe(
+    expect(searchBusinesses(tiles, meta, { query: "gas stations", year: 1995, ...at }).total).toBe(
       0,
     );
   });
@@ -124,7 +124,7 @@ describe("cards", () => {
     });
     const ca = cardOfBusiness(row({ st: "CA", prec: 2, src: 3 }), meta);
     expect(ca.gap).toBe("1998 has no listings for CA");
-    expect(ca.placed).toBe("Placed at the ZIP code's centre (Select Phone 2000's own point)");
+    expect(ca.placed).toBe("Placed by Select Phone 2000, at the ZIP code's centre");
     expect(formatPhone("")).toBe("");
   });
 });

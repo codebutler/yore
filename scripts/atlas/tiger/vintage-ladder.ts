@@ -5,7 +5,7 @@
 // national driver (shp-national.mjs) climbs the same ladder.
 //
 //   bun scripts/atlas/tiger/vintage-ladder.ts --year 2011 --states all \
-//     --source uchicago --format street [--report <path>] [--cache <dir>]
+//     --source uchicago [--report <path>] [--cache <dir>]
 //
 // A record year builds once, at the build's own tolerance (no --dp-meters,
 // so its record carries no `levers`), and exits with the build's code. A
@@ -141,7 +141,6 @@ if (import.meta.main) {
   const year = Number(arg("--year"));
   const states = arg("--states") ?? "all";
   const source = arg("--source") ?? "census";
-  const format = arg("--format") ?? "street";
   const reportPath = arg("--report");
   const cacheArg = arg("--cache");
   const cache = cacheArg === null ? null : resolve(cacheArg);
@@ -163,8 +162,6 @@ if (import.meta.main) {
           states,
           "--source",
           source,
-          "--format",
-          format,
           "--out",
           out,
           ...(dp === null ? [] : ["--dp-meters", String(dp)]),

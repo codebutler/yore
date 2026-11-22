@@ -237,8 +237,7 @@ function addressShard(edition: string, state: string): Promise<AddressShard> {
     const d = editionData.get(edition);
     const blob = d?.kind === "tiger" ? d.files.address[state] : undefined;
     if (!blob) return Promise.reject(new Error(`${edition}: no address shard for state ${state}`));
-    // A street disc's v3 shard names chains by id; the store says each one's
-    // home tile. A pmtiles disc's v1 shard is opened as before.
+    // The v3 shard names chains by id; the store says each one's home tile.
     p = tigerSource(edition)
       .then((src) => openAddressShard(blob, (id) => src.homeTile(id)))
       .catch((err: unknown) => {

@@ -209,7 +209,7 @@ jobs:
             "wrench-runtime=bash scripts/e2e/run-wrench-runtime-review.sh 8981"
 
   # Disc install flow + Atlas streaming-edition rendering (issue #400), against
-  # the committed fixtures (test-fixtures/sample-disc.iso, atlas-1992-ct.iso).
+  # the committed fixtures (test-fixtures/sample-disc.iso, atlas-1992-ct-street.iso).
   atlas:
     needs: changes
     if: ${{ needs.changes.outputs.atlas == 'true' }}

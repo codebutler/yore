@@ -30,7 +30,7 @@ import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { hasDirectionsData } from "./layers.ts";
-import { tigerMeta, type TigerMeta } from "./editions.ts";
+import { isRetiredDisc, RetiredDiscError, tigerMeta, type TigerMeta } from "./editions.ts";
 import { tigerFilesOf, type TigerFiles } from "./tiger-files.ts";
 import { NO_ROADS, ROAD_ROWS } from "./catalog.ts";
 import {
@@ -61,7 +61,7 @@ import {
   type BaseMapJson,
 } from "./dataset-json.ts";
 
-export { CancelError };
+export { CancelError, RetiredDiscError };
 
 // ---- layer-source catalog ---------------------------------------------------
 // ONE declarative catalog of every map data source, in Layers panel order. This is the
@@ -194,6 +194,7 @@ function tigerFilesAt(base: string, t: TigerMeta): Promise<TigerFiles> {
 export async function editionData(id: string): Promise<EditionData> {
   const base = await ensureDisc(id);
   const meta = await readShard(base, "/meta.json");
+  if (isRetiredDisc(id, meta)) throw new RetiredDiscError(id);
   if (!hasDirectionsData(meta)) return null;
   const t = tigerMeta(meta);
   if (t) return { kind: "tiger", files: await tigerFilesAt(base, t) };
@@ -240,17 +241,20 @@ type AtlasDataset = {
   counties?: RingGeom[];
   secondaryRoads?: RoadGeom[];
   world?: WorldLayer;
-  tiled?: TiledSource | StreetSource;
+  tiled?: StreetSource;
   overlays?: OverlayRecord[];
 };
 
 // Load the dataset off a mounted disc. `base` is the mount path; only the layers
 // meta declares are fetched.
 async function loadFromDisc(base: string, editionId: string): Promise<AtlasDataset> {
-  const meta = mapMetadata(await readShard(base, "/meta.json"));
-  // Vintage editions ship a PMTiles vector-tile archive instead of whole-array
+  const raw = await readShard(base, "/meta.json");
+  // A TIGER disc in the retired pmtiles layout (an install the channel's
+  // street version has not replaced yet, say offline): stale, never read.
+  if (isRetiredDisc(editionId, raw)) throw new RetiredDiscError(editionId);
+  const meta = mapMetadata(raw);
+  // TIGER editions stream their roads from streets.bin instead of whole-array
   // JSON shards (the national street networks are far too dense to load whole).
-  if (meta.format === "pmtiles") return loadTiledDisc(base, meta, editionId);
   if (meta.format === "street") return loadStreetDisc(base, meta, editionId);
   const layers = layerFlags(meta.layers);
   const ds: AtlasDataset = {
@@ -271,38 +275,10 @@ async function loadFromDisc(base: string, editionId: string): Promise<AtlasDatas
   return ds;
 }
 
-// Load a PMTiles vintage edition: the roads/places live in the tile archive
-// (range-read per viewport), and the state/lake land context is borrowed from
-// the vendored base map so the streets draw on a real coastline. The renderer
-// reads `.tiled` (a TiledSource) for roads/cities and falls back to .states/
-// .lakes for the static land. `onTileLoad` is wired by the app after load.
-async function loadTiledDisc(
-  base: string,
-  meta: Record<string, unknown>,
-  editionId: string,
-): Promise<AtlasDataset> {
-  const blob = await readBlob(`${base}${tilePath(meta.tiles, "/roads.pmtiles")}`);
-  const tiled = await openTiledSource(blob);
-  const land = await loadBase();
-  return {
-    // Fit the initial view to the base map's CONUS bbox — the tile archive's own
-    // bbox spans the antimeridian (Alaska) and would zoom out to the whole globe.
-    bbox: land.bbox,
-    states: land.states,
-    lakes: land.lakes,
-    towns: land.towns,
-    roads: [],
-    cities: [],
-    tiled,
-    detailed: true,
-    source: "disc",
-    edition: editionId,
-  };
-}
-
 // Load a street-format TIGER edition (streets.bin + lines.bin): its roads
 // are drawn by a street worker (street-source.ts) that owns the disc's
-// Blobs; the land context is the base map's, as for a PMTiles edition.
+// Blobs; the land context is the vendored base map's, so the streets draw on
+// a real coastline (the initial view fits its CONUS bbox).
 // `localStorage["yore.atlas.streetDebug"]="1"` logs each answer's reads
 // (`[atlas-street]`).
 async function loadStreetDisc(
@@ -311,9 +287,8 @@ async function loadStreetDisc(
   editionId: string,
 ): Promise<AtlasDataset> {
   const t = tigerMeta(meta as JsonValue);
-  if (!t || t.format !== "street") throw new Error(`atlas: ${editionId} has no street files`);
+  if (!t) throw new Error(`atlas: ${editionId} has no street files`);
   const files = await tigerFilesAt(base, t);
-  if (files.format !== "street") throw new Error(`atlas: ${editionId} has no street files`);
   const land = await loadBase();
   const tiled = await openStreetSource(
     { streets: files.streets, lines: files.lines, places: files.places, classes: files.classes },

@@ -53,16 +53,9 @@ import {
   writeStreetHeader,
   type Deflate,
 } from "./codec.ts";
-import {
-  addressShardReader,
-  cmp,
-  entryJson,
-  type AddressEntry,
-  type AddressShard,
-} from "./format.ts";
+import { cmp, entryJson, type AddressEntry, type AddressShard } from "./format.ts";
 
 const MAGIC = "ATA3";
-const V1_MAGIC = "ATA1";
 const WHAT = "address shard";
 export const ADDRESS_BLOCK_BYTES = 8192;
 const FIXED = 24; // header, three u32s
@@ -696,13 +689,12 @@ async function readV3(
   };
 }
 
-/** Opens a v1 ("ATA1") or v3 ("ATA3") shard; anything else throws. */
+/** Opens a v3 ("ATA3") shard; anything else throws. */
 export async function openAddressShard(
   blob: Blob,
   homeTile: (chainId: number) => [number, number],
 ): Promise<AddressShard> {
   const magic = new TextDecoder().decode(await readRange(blob, 0, 4, WHAT));
-  if (magic === V1_MAGIC) return addressShardReader(blob);
   if (magic === MAGIC) return readV3(blob, homeTile);
-  throw new Error(`${WHAT}: magic ${JSON.stringify(magic)} is neither ${V1_MAGIC} nor ${MAGIC}`);
+  throw new Error(`${WHAT}: magic ${JSON.stringify(magic)} is not ${MAGIC}`);
 }

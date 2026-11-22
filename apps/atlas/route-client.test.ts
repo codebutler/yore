@@ -599,10 +599,12 @@ describe("route client: an edition's roads", () => {
   test("tiger edition data is sent once", async () => {
     const w = new FakeWorker();
     const files = {
+      format: "street" as const,
       year: 1992,
+      streets: blob,
       graph: blob,
-      graphGeom: blob,
-      local: blob,
+      lines: blob,
+      classes: [],
       places: blob,
       highways: blob,
       address: { "09": blob },

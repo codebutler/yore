@@ -10,7 +10,8 @@ import { buildGraph } from "../../../scripts/atlas/tiger/graph-build.ts";
 import { finalPoints, homeTile, planNudges } from "../../../scripts/atlas/tiger/quantize.ts";
 import { atIndex } from "../must.ts";
 import { ByteWriter, chainId, hilbertIndex, writeStreetHeader } from "./codec.ts";
-import { decodeLine, encodeGraph, TILE_DEG, type GraphRoad, type TigerGraph } from "./format.ts";
+import { decodeLine, TILE_DEG, type GraphRoad, type TigerGraph } from "./format.ts";
+import { encodeGraph } from "../../../scripts/atlas/tiger/routing-codecs.ts";
 import { canonicalGraph, decodeGraph3, encodeGraph3 } from "./graph3.ts";
 import { layerChains, topoInput, type TopoChain } from "./topology.ts";
 

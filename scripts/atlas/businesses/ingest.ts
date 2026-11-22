@@ -8,8 +8,11 @@
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readAbiDisc, type AbiReport } from "./abi.ts";
 import {
+  ABI_DISCS,
   LISTING_YEARS,
+  PD_COVERED_MIN,
   PHONEBOOKS_ROOT,
   SOURCE_FILES,
   emptyCounts,
@@ -22,7 +25,12 @@ import { SpillWriter } from "./spill.ts";
 
 export interface IngestReport {
   year: number;
-  files: { path: string; counts: ReadCounts; ms: number }[];
+  files: {
+    path: string;
+    counts: ReadCounts;
+    ms: number;
+    abi?: AbiReport & { skippedCoveredStates: number };
+  }[];
 }
 
 export async function ingestYear(
@@ -46,6 +54,36 @@ export async function ingestYear(
     opts.log?.(
       `${src.path}: ${String(counts.rows)} rows, ${String(counts.business)} business, ` +
         `${String(counts.residential)} residential (dropped), ${String(counts.malformed)} malformed, ${String(ms)} ms`,
+    );
+  }
+  // The binary discs: a state the text dumps already cover keeps them alone.
+  const textStates = new Map<string, number>();
+  for (const f of report.files) {
+    for (const [st, n] of Object.entries(f.counts.byState))
+      textStates.set(st, (textStates.get(st) ?? 0) + n);
+  }
+  for (const disc of ABI_DISCS.filter((d) => d.year === year)) {
+    const t0 = performance.now();
+    const counts = emptyCounts();
+    let skipped = 0;
+    const abi = await readAbiDisc(disc, root, counts, (l) => {
+      if ((textStates.get(l.st) ?? 0) >= PD_COVERED_MIN) {
+        skipped++;
+        return;
+      }
+      if (!opts.states || opts.states.has(l.st)) spill.add(l);
+    });
+    const ms = Math.round(performance.now() - t0);
+    report.files.push({
+      path: disc.iso,
+      counts,
+      ms,
+      abi: { ...abi, skippedCoveredStates: skipped },
+    });
+    opts.log?.(
+      `${disc.iso}: ${String(abi.records)} records (index ${String(abi.indexKeys)} pages), ` +
+        `${String(counts.business)} business, ${String(counts.malformed)} malformed ${JSON.stringify(abi.malformed)}, ` +
+        `${String(skipped)} left to the text dumps' states, ${String(ms)} ms`,
     );
   }
   await spill.close();

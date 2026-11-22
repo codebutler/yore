@@ -17,6 +17,8 @@
 //           B, listed MM/YY, edition label, 4 empty. No SIC.
 //   pd97    PhoneDisc 1997 2nd ed. and 1998 (`_B.txt`), tab-separated, 8
 //           columns: name, street, city, ST, zip(+4), phone, B, SIC
+//   abi98, abi99 (binary)  ABI Yellow Pages USA 1998 and 1999 discs, read
+//           straight off their ISOs by abi.ts
 //   sp2000  Select Phone 2000 businesses, quoted CSV with a header row, 27
 //           columns (the export's Fields file): …, Business Indicator (16),
 //           Latitude (17), Longitude (18), Geographic Precision (19), …
@@ -26,7 +28,7 @@
 export type ListingFormat = "pd95" | "procd96" | "pd97" | "sp2000";
 
 /** The listing years (the discs' editions). */
-export const LISTING_YEARS = [1995, 1996, 1997, 1998, 2000] as const;
+export const LISTING_YEARS = [1995, 1996, 1997, 1998, 1999, 2000] as const;
 export type ListingYear = (typeof LISTING_YEARS)[number];
 
 /** One business listing as its disc gives it. */
@@ -330,5 +332,30 @@ export const SOURCE_FILES: readonly SourceFile[] = [
     year: 2000,
   },
 ];
+
+/**
+ * The binary discs, read by abi.ts. Yellow Pages USA 1998 (AY32738B) fills
+ * 1998 only in the states the PhoneDisc 1998 export does not cover
+ * (`PD_COVERED_MIN`), so a state has one 1998 source; Yellow Pages USA 1999
+ * (YPPAN98) is the whole of 1999. The year is the edition's, as for
+ * PhoneDisc 9801 (compiled in 1997, sold as 1998).
+ */
+export const ABI_DISCS = [
+  {
+    year: 1998,
+    iso: "Sources/Yellow Pages USA - 1998 (AY32738B).cdr",
+    layout: "abi98",
+    dbd: "AYP98.dbd",
+  },
+  {
+    year: 1999,
+    iso: "Sources/Yellow Pages USA - 1999 (YPPAN98).cdr",
+    layout: "abi99",
+    dbd: "AYP98.dbd",
+  },
+] as const;
+
+/** A state a year's text dumps list at least this many businesses in is theirs alone. */
+export const PD_COVERED_MIN = 1000;
 
 export const PHONEBOOKS_ROOT = "/Volumes/mediaz/Data/Phonebooks";

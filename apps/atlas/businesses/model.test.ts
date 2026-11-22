@@ -18,7 +18,7 @@ const row = (over: Partial<BusinessRow>): BusinessRow => ({
   zip: "06457",
   phone: "8605550100",
   sic: "581208",
-  years: 0b11111,
+  years: 0b101111,
   lon: -7265000,
   lat: 4155000,
   prec: 0,
@@ -43,7 +43,7 @@ const tiles = new Map([
     [
       row({}),
       // Gone after 1996, then back in 2000.
-      row({ name: "Quarry Hardware", sic: "525104", years: 0b10011, lon: -7264900 }),
+      row({ name: "Quarry Hardware", sic: "525104", years: 0b100011, lon: -7264900 }),
       row({
         name: "Shad Service Station",
         sic: "554101",
@@ -113,17 +113,17 @@ describe("cards", () => {
     expect(nearestBusiness(tiles, meta, -72.5, 41.55, 1995)).toBeNull();
   });
   test("the facts", () => {
-    const c = cardOfBusiness(row({ years: 0b10011, sic: "525104", since: "06/1991" }), meta);
+    const c = cardOfBusiness(row({ years: 0b100011, sic: "525104", since: "06/1991" }), meta);
     expect(c).toMatchObject({
       heading: "Hardware Stores",
       phone: "(860) 555-0100",
       listed: "Listed 1995–1996, 2000",
       placed: "Placed by address on the 1992 street map",
       since: "Listed since 06/1991",
-      gap: "",
+      gap: "1999 has no listings for CT",
     });
     const ca = cardOfBusiness(row({ st: "CA", prec: 2, src: 3 }), meta);
-    expect(ca.gap).toBe("1998 has no listings for CA");
+    expect(ca.gap).toBe("1998, 1999 have no listings for CA");
     expect(ca.placed).toBe("Placed by Select Phone 2000, at the ZIP code's centre");
     expect(formatPhone("")).toBe("");
   });

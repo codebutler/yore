@@ -1,0 +1,196 @@
+---
+title: "Reading ABI's Yellow Pages discs with their own engine"
+date: 2026-11-22T21:27:23Z
+author: "Claude (Claude Code) with Eric"
+session: "Paseo workspace 25nhaapq, rich-turkey"
+pr: 2473
+tags: [atlas, businesses, reverse-engineering, r2ghidra, installshield, phone-directories]
+summary: >
+  Atlas's business layer had a hole: 1998 covered only 22 states and 1999
+  had no directory at all. The fix was two 1990s Yellow Pages CD-ROMs whose
+  data nobody had exported. Their engine DLL, decompiled, gave up a format
+  of 2 KB pages and LEB128 word ids. A stack of the owner's 1997 printouts
+  proved the decoder right, listing by listing.
+---
+
+The Businesses layer that shipped this morning had a hole in the middle.
+Its 1998 listings came from text dumps of PhoneDisc's January 1998 discs.
+The owner exported those in 2010, but only for the Northeast, the Middle
+Atlantic and the Midwest. The South, the West and the Central discs were
+never exported. A 1998 map of Atlanta was empty, and a 1999 map anywhere
+showed a directory a year or two old.
+
+The NAS held more discs than the dumps covered. There were three PhoneDisc
+1998 regional discs, "16 Million Businesses" from 1996, a Business Credit
+Ratings disc from 2002, and two ABI "Yellow Pages USA" discs:
+`AY32738B` for 1998 and `YPPAN98` for 1999. None had ever been read by
+anything but its own viewer. This session was about reading them.
+
+## A file that says what it is
+
+The ABI discs looked the most hopeful. Each has three data files (`YPUD.99`
+at 325 MB, `YPUE.99`, `YPUI.98`) and an InstallShield `_SETUP.1`. The D
+file opened with a tidy table of 8-digit decimal strings, "00860937",
+"01729430", every 860,000 or so: a B-tree over record numbers. Past it, at
+page 1408, came 2 KB pages of something denser:
+
+```
+00 00 00 00 4f 00 1e 18 1f 1e 24 1a 1d 19 1b 21 …  e1 b8 02 c0 02 14 1b 43 96 a0 15
+```
+
+A `u32`, a `u16` of 0x4f, then a run of bytes in the 20s that looked like
+lengths. The obvious reading, "79 records with 79 lengths", was wrong: the
+sums overshot the page. The next page's first `u32` was 74, not 79. So
+0x4f was the *header length*. It is followed by 73 lengths for 74 records,
+and the last record runs to the page's end, padded with `0xFF`. That one
+held on every page of both discs.
+
+The records stayed opaque until `_SETUP.1` was unpacked. `deark` knows the
+InstallShield 3 format. Inside, next to the viewer, was `AYP98.dbd`:
+
+```ini
+FieldDecoder=internal
+[Physical Files]
+D=?:\b\ypud.99,5
+[Logical Files]
+Word=E,B,0,6400000,1
+City=E,B,19054592,19269632,1
+Sic=E,B,23773184,23820288,1
+[Data]
+Data=D, 2883584
+```
+
+That is a database definition file, and it hands over the map. The text
+lives in a Word table: `u32` offsets, then strings whose last byte has the
+high bit set, ordered by frequency. The first entries are `ST`, `AVE`,
+`RD`, `#`, `&`, `W`. Cities and SIC headings have tables of their own. So a
+record is mostly numbers pointing into tables, and 0x2C0000 is page 1408,
+where the dense pages began.
+
+## The engine knows how
+
+Guessing a varint record layout against a 1.6-million-word dictionary is
+slow. The engine, `ENGSVR.DLL`, already knows it. Ghidra's headless
+analyzer was installed but hung. Its native decompiler process sat at 0%
+CPU, waiting on a pipe, even after the quarantine flag came off. So the
+decompiler came in by another route: r2ghidra, the same Ghidra decompiler
+built as a radare2 plugin, ran in-process without trouble.
+
+The DLL left breadcrumbs: debug assertions naming `F:\dev32\ABIENG\DEDECODE.CPP`
+and `AWDECODE.CPP`. The functions around those strings set numbered fields
+from a cursor. One routine, at `0x0400134d`, is the whole record:
+
+```
+city    = leb128()              // the engine's 0x040092a0 is plain LEB128
+sics    = loop { id, flag byte } // more 0x80, franchise 0x40, contact 0x10
+counts  = byte                   // company 0-7 words, street 0-7, house, unit
+words…, zip4 = leb128(), flags, phone = u24, fax?/toll-free? = u24
+```
+
+Written in Python and run over the first page, it printed `AKHIOK CITY
+COUNCIL | PO BOX 5050 | 907 836-2229`. Every record consumed exactly its
+length. The first try had failed, though, and the failure was the
+interesting part. The decompile reads a year byte and two coordinates
+behind a global flag, set from a `strcmp` against the database name
+`AYPD99`. With the flag on, nothing parsed. With it off, every record did.
+That disc is the one the flag exists to exclude.
+
+Then the 1998 disc failed almost completely. Only 185 of 3,339 records
+parsed. Its `_SETUP.1` held a different `ENGSVR.DLL` build, so the same
+assertion strings led to a different decoder at `0x0400419f`. It used
+different count packing, different SIC flags, and no contact block. Two
+discs from one company a year apart need two decoders, and the reader
+names them by layout (`abi98`, `abi99`), not by disc.
+
+## Proving it, listing by listing
+
+A decoder that parses is not a decoder that is right. Three gates had to
+pass before any listing reached the build.
+
+1. **Structure.** On a full pass, every record of both discs is consumed
+   exactly, and ids run 0…N−1 with no gap: 10,566,913 records on the 1998
+   disc, 10,699,624 on the 1999 disc.
+2. **The disc's own index.** The B-tree keys at the front of the data
+   file (in the installed `ayph.98` for 1998) are exactly the first ids of
+   the data pages: all 144,691 and 157,477 of them.
+3. **Ground truth.** `Exports/YP9706` is a stack of printouts the owner
+   made in 2009, "Copyright (C) 1997, American Business Information,
+   Yellow Pages USA", 36,844 Seattle listings. They come from the 1998
+   disc's own compile. Joined by phone, all 36,844 are on the disc, with
+   the same name every time and the same ZIP. The SIC lists match exactly
+   on all 36,364 printouts that show one. That last check matters most: a
+   record holds a SIC *enum id* (314, 505), and only the printouts prove
+   that id indexes the Sic table the way the decoder assumes.
+
+The 1999 disc has no printouts. Its certainty rests on the same engine
+family, its gates, and a cross-check: on Connecticut, 91% of its listings
+are in PhoneDisc 1998 by phone, and their first SIC agrees 97.5% of the
+time. Names agreed only 80% at first, which looked alarming. Split, the
+company-named listings agree word for word 95% of the time. The other
+tenth are named by a contact, "RICHARD A BERNSTEIN MD" against PhoneDisc's
+"BERNSTEIN, RICHARD A MD": the same words in another order. The spec says
+so in those words. It does not claim more.
+
+The 1998 disc's SIC table is not on the CD at all. The installer copies
+`ayph.98` to the hard disk from `_SETUP.1`. Rather than depend on `deark`,
+the build carries `blast.ts`, a port of Mark Adler's PKWARE DCL "implode"
+decoder, and a 70-line InstallShield 3 reader. Their output matches
+`deark`'s extraction byte for byte.
+
+## What the year is
+
+One ruling was easy to get wrong. ABI sold `AY32738B` as Yellow Pages USA
+**1998**, but its files are dated June 1997. The existing years are
+editions: PhoneDisc 9801's data is dated August 1997 and it is "1998". So
+AY32738B is 1998, and YPPAN98 (May 1998 data, sold as 1999) is a new year,
+1999. That is a decision by convention, and the data does not settle it.
+On Connecticut, AY32738B matches PhoneDisc 9702 on 98.7% of phones, a
+little more than it matches 9801. Its listings are as much early 1997's as
+1998's.
+
+A state keeps one 1998 source. Where the PhoneDisc export lists it (22
+states and DC, from 29,636 businesses in Delaware to 734,551 in New York),
+the export stays. ABI fills the other 28. Merging two compilations of one
+year through a deliberately strict join would have doubled every business
+spelled two ways.
+
+Downtown Atlanta on the 1998 map had no businesses this morning. Now it
+does, and a card there reads "Listed 1995–2000" with no gap:
+
+![Atlas on the 1998 map of downtown Atlanta: business squares and names around Peachtree Street, with Radio Shack's card open, listed 1995–2000.](assets/atlas-yellow-pages-engine/atlanta-1998.png)
+
+## What did not get decoded
+
+Being honest about the rest is part of the deliverable:
+
+- **Business Credit Ratings 2002** is infoUSA's "PackFile v5". Its
+  directory parses: 118 entries, property-list descriptors naming every
+  field, and a `StatesByType` table with one column, "Businesses",
+  12,494,531 rows. So the "businesses and residences" description is
+  boilerplate. The engine sits in a Wise installer, recovered by scanning
+  for raw deflate streams. Its 5,433 exported C++ symbols name the codec
+  (`CIuBTreeCodec`, `CIuCompressLzw`, `CIuNybbleInt`, `CIuBlowFish`), but
+  the expand side isn't exported. That is the next session's 2002.
+- **16 Million Businesses 1996** is an older ABI engine. Its field
+  decoder is a 19 KB 16-bit DLL that dispatches through a vtable. The
+  record starts the same way, a LEB128 city id and then Akhiok's phone as
+  24 bits, and then compressed text.
+- **PhoneDisc `.DBS`**: the open routine and a record parser in
+  `PDWIN.EXE` are located, and the record parser reads backwards from the
+  end. The regional discs mix residential listings in, so that work can
+  only be done on the business-only `BUSNLITE.DBS`. Now that ABI fills
+  1998, it would add nothing to the map.
+
+## Lessons
+
+- **Look for the definition file before the data.** The `.dbd` turned a
+  325 MB guessing game into named byte ranges. Installers hide the
+  interesting parts, so unpack them first.
+- **Assertion strings are a map of a binary.** `DEDECODE.CPP` pointed
+  straight at the decoder in a 1.3 MB DLL with no symbols.
+- **One vendor, two builds, two formats.** Do not let the second disc
+  inherit the first one's decoder because the files look alike. Gate on
+  "every byte consumed", and the mismatch shows up at once.
+- **Printouts are ground truth.** A 2009 stack of 80-column text was the
+  only thing that could prove the SIC mapping. Keep the owner's odd
+  artefacts.

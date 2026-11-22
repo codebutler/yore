@@ -1,0 +1,223 @@
+# Atlas Businesses: the phone-directory discs behind the text dumps
+
+Status: survey and reader decisions for filling the Businesses layer's
+missing years and regions from the original CD-ROMs on the owner's NAS
+(`/Volumes/mediaz/Data/Phonebooks/Sources`). It follows
+`2026-11-22-atlas-businesses-design.md`, whose binding rulings hold here:
+business listings only; residential rows are never written anywhere; a
+business at a home address is kept; licences do not matter; no logins.
+Numbers marked *measured* come from runs on 2026-11-22.
+
+## What ships
+
+Two discs are decoded with certainty and added to the build:
+
+| Disc | Edition | Data compiled | Records | Kept | Adds |
+|---|---|---|---:|---:|---|
+| Yellow Pages USA 1998 (`AY32738B`) | 1998 | June 1997 | 10,566,913 | 10,566,912 | 1998 in the 28 states the PhoneDisc 1998 export lacks (5,463,926 listings) |
+| Yellow Pages USA 1999 (`YPPAN98`) | 1999 | May 1998 | 10,699,624 | 10,699,622 | a new listing year, every state and DC |
+
+So 1998 now covers every state, and 1999 has a directory of its own
+instead of falling back to 1998 or 1997.
+
+### Ruling: the year is the edition's
+
+The existing years are editions: PhoneDisc `9801` is "1998" though its
+`NERDISC.DBS` is dated August 1997, and PhoneDisc `9702` is 1997. ABI sold
+`AY32738B` as Yellow Pages USA **1998** (its data files are dated June 1997,
+the same vintage as PhoneDisc 9801) and `YPPAN98` as Yellow Pages USA
+**1999** (May 1998). So `AY32738B` is 1998 and `YPPAN98` is 1999. This is
+a decision by convention (the existing years, and the discs' own titles),
+not something the data proves: on Connecticut AY32738B agrees with
+PhoneDisc 9702 on 98.7% of phones and with 9801 on 95.0%, so its listings
+are as much early 1997's as 1998's.
+
+### Ruling: one 1998 source per state
+
+PhoneDisc 1998's text export covers 22 states and DC; Yellow Pages USA
+1998 covers all 51. Joining two compilations of one year duplicates the
+businesses whose two spellings differ (the join is strict by design), so a
+state keeps one 1998 source: the export where it lists at least
+`PD_COVERED_MIN` (1,000) businesses, ABI elsewhere. *Measured:* the export
+lists 29,636 (DE) to 734,551 (NY) in its 23, and 1 (a stray Alabama row)
+anywhere else.
+
+## The ABI engine (Yellow Pages USA 1998 and 1999)
+
+Both discs carry `B/<x>D`, `<x>E` and `<x>I` data files and an
+InstallShield 3 `_SETUP.1`. Inside `_SETUP.1` are the viewer (`AYP.exe`),
+the engine (`ENGSVR.DLL`) and a **database definition file**, `AYP98.dbd`,
+an INI file naming the physical files, the byte ranges of the logical files
+and the indexes. The 1998 disc also installs `ayph.98` (its H file: the
+data index and the SIC table) from `_SETUP.1`. `blast.ts` (PKWARE DCL
+implode, after blast.c) and `installshield.ts` read them; both are checked
+byte for byte against `deark`'s extraction.
+
+The record decoder was read out of `ENGSVR.DLL` with radare2's r2ghidra
+decompiler. Its source-file assertions (`AWDECODE.CPP`, `DEDECODE.CPP`)
+point at the routines: the 1999 build's record decoder is at
+`0x0400134d`, the 1998 build's at `0x0400419f`. The format:
+
+- **Logical files** (Word, City, Sic): a `u32` offset table, then strings
+  whose last byte has its high bit set. The Word table is ordered by
+  frequency (`ST`, `AVE`, `RD`, `#`, `&`, `W`, …).
+- **City entries** are per place and ZIP: 1998 `ST AC(3) county(3)
+  PLACE~ZIP coordinates`; 1999 `ST AC(3) county(3) ZIP lat(9) lon(9)
+  county name(17) place(30) [MSA]`. A record's area code comes from here.
+- **Data pages** are 2,048 bytes: `u32` id of the first record, `u16`
+  header length h, then h − 6 record lengths; the last record runs to the
+  page's end, padded with `0xFF`. Ids run 0, 1, 2, … over all pages.
+- **Integers** are LEB128 (the engine's `0x040092a0`); text is LEB128
+  word ids; a phone is a 24-bit integer (seven digits).
+- **1998 records:** two counter bytes (unused), city id, a byte of word
+  counts (company 0–7, street 0–7, house 0–1, unit 0–1), the word lists,
+  phone, fax, then SIC entries (SIC id; a LEB128 flag word with "more" in
+  0x80 and "franchise codes follow" in 0x100; franchise bytes).
+- **1999 records:** city id; SIC entries (SIC id; a flag byte: more 0x80,
+  franchise 0x40, contact block 0x10); a byte of word counts; a contact
+  byte when flagged; the company, street, house and unit words; the
+  contact's last and first names; ZIP+4; a flag byte; phone; fax and
+  toll-free numbers when flagged. The engine reads a year byte and two
+  coordinates for any database whose name is not `AYPD99`; on this disc no
+  record has them (every record is consumed exactly without).
+- A 1999 listing with no company words is named by its contact, as the
+  engine itself names it ("first last"): a professional listed under a
+  person's name. Otherwise the contact is never read out, and neither is a
+  gender code.
+
+`abi.ts` implements exactly this and refuses a disc that fails its gates.
+
+### Certainty
+
+- **Structure** (*measured*, full pass): every record of both discs is
+  consumed exactly by its length byte, the last record of a page is
+  followed only by `0xFF` padding, and ids are contiguous: 10,566,913
+  records on 144,691 pages (1998), 10,699,624 on 157,477 pages (1999).
+- **The disc's own index:** the data index's keys (8-digit record numbers,
+  in D for 1999 and H for 1998) are exactly the first ids of the data
+  pages, all 144,691 and 157,477 of them.
+- **Malformed:** on the 1999 disc 2 records decode with bytes left over
+  (both are SIC 10857 with franchise codes, then a street for a name); on
+  the 1998 disc 1 record decodes exactly but has no name. All three are
+  counted, by reason, and dropped.
+- **AY32738B against `Exports/YP9706`** (the owner's printouts of
+  Yellow Pages USA, "Copyright (C) 1997, American Business Information",
+  Seattle): all 36,844 printed listings are on the disc by phone, with the
+  same name (100%), ZIP (100%) and address (36,836; the other 8 are
+  printouts cut at 30 columns). The SIC list matches exactly on all 36,364
+  printouts that show one (480 lost their SIC lines to page breaks). This
+  is the check that the SIC enum id indexes the Sic table, and that a
+  6-digit code is its first six characters.
+- **YPPAN98** has no same-year dump. Its engine build is the one the 1998
+  disc was proved with, apart from the record layout, and its gates pass.
+  Phone-joined to the text dumps on Connecticut (*measured*): 91.0% of its
+  141,971 listings are in PhoneDisc 1998, with name 80.0%, ZIP 97.8%,
+  street 92.3% and first SIC 97.5% equal; 86.9% are in Select Phone 2000
+  (name 76.9%, ZIP 95.4%, SIC 94.6%). Split by kind (*measured*):
+  the 119,690 company-named listings have the same name, word for word, as
+  PhoneDisc 1998 for 95.2% of those found; the 22,281 named by their contact
+  read "RICHARD A BERNSTEIN MD" where PhoneDisc reads "BERNSTEIN, RICHARD A
+  MD", so they match as sets of words (90.2%), not in order. The ZIP+4 is
+  PhoneDisc's for 92.7% of company-named and 88.1% of contact-named
+  listings that have one there.
+- AY32738B on Connecticut, for comparison: in PhoneDisc 1997 98.7%
+  (name 90.6%, ZIP 99.2%, SIC 99.2%), PhoneDisc 1998 95.0%, Select Phone
+  2000 80.3%.
+
+## Sources not decoded
+
+Each is left out; this says why and how far the work got.
+
+| Source | Edition | What it would add | How far |
+|---|---|---|---|
+| "16 Million Businesses" (`16MBUS96`, `B/PHONE*.96`) | 1996 | SIC headings for 1996 (Pro CD has none); 11,367,936 records including Canada | Format identified, decoder not finished |
+| Business Credit Ratings USA 2002 (`BrUsv21`, `BrUsV21.iu`) | 2002 | a new year: 12,494,531 businesses (the disc's own StatesByType count) | Container decoded, record codec not |
+| PhoneDisc 1998 SE, WR, CN (`SERDISC/WRDISC/CRDISC.DBS`) | 1998 | nothing now: ABI 1998 fills these states | Not decoded |
+| PhoneDisc `BUSNLITE.DBS` (1997 businesses) | 1997 | the development target for the `.DBS` format (business-only, and its export is ground truth) | Not decoded |
+| Healthcare (`HMYP786B`) | 1997 | a business subset of 1997 | Another ABI layout; not decoded |
+| `FAX97` | 1997 | a business subset (fax numbers) of 1997 | Not decoded |
+| Select Phone 2000 ISO | 2000 | possibly businesses the export lacks | Not opened beyond its file list |
+
+**16 Million Businesses 1996** is an earlier ABI engine (`ABPB.DBD`,
+"American Business Phone Book, 11/95 update", inside `SETUP.Z`):
+`FieldDecoder=abpbfld.dll`, a 19 KB 16-bit Windows DLL whose `DECODE`
+export dispatches through a C++ vtable. `PHONED.96` starts with a table of
+11,367,936 `u32` record offsets (the "Display" logical file, 0 to
+45,471,744), then the records: a LEB128 city id, the phone as 24 bits
+(Akhiok City Council's `0x7f98f5` = 836-2229, as on the 1999 disc), then
+compressed text. The `.dbd` lists Canadian provinces and a Canada SIC
+index, so the disc mixes in Canada. Next step: disassemble `DECODE`'s
+target in 16-bit mode (r2 `-b 16`; Ghidra's headless analyzer hung on
+this host) or run `ABPBENG.EXE` under a Win16-capable emulator, and check
+against the 1996 Pro CD dump by phone.
+
+**Business Credit Ratings USA 2002** is infoUSA's CD-USA engine
+("infoUSA Inc PackFile v5"). The pack's directory (at 0x808: kind, name,
+CRC, offset, size, …) is decoded: 118 entries including `SourceDescriptor`
+property lists (the field list: AcPhone, Address, CreditRatingCode, …,
+SicCode, YearsInDb, Zip), `Count` tables and B-trees (`Name Data`,
+313 MB; `Name Index`; `Address`, `Phone`, `Zip4` data, index and pointers).
+`StatesByType` has one column, "Businesses": 12,494,531 records, so the
+disc's "businesses and residences" description is boilerplate. The record
+data is compressed (entropy 7.8 bits a byte). The engine is
+`ENGINER.dll`/`DATAR.dll` inside a Wise installer (`Setup.exe`, raw
+deflate streams, extracted by scanning). Their 5,433 exported C++ symbols
+name the codec (`CIuBTreeCodec`, `CIuBTreeTokenizer`, `CIuCompressLzw`,
+`CIuNybbleInt`, and `CIuBlowFish` for encryption), but the expand side
+(`CIuBTreeExpand`) is not exported. Next step: r2ghidra on
+`ENGINER.dll` from `CIuBTree::GetBTreeExpand`, or run `CDUSA.EXE`
+under the wine-assembly runner and trace its reads of the Name Data. The
+same engine family is likely behind the Select Phone 2000 ISO.
+
+**PhoneDisc `.DBS`** files begin with a title ("PhoneDisc Business Name &
+Business Type Index", "PhoneDisc PowerFinder South 1998 Edition 1"), then
+a name index whose keys are high-bit lowercase text, then compressed data
+(entropy 7.96) from about 0x90000. The viewer is `PDWIN.EXE` (32-bit, with
+"Export Listings", which is how the owner's 1997 and 1998 dumps were
+made); its engine is inside it (`FILES001.Z` holds only system files).
+r2ghidra shows the open routine (the one that reads a 14,000-byte header
+and checks the version byte at 0x36 against 0x1a): a header flag at 0x37
+(0x40 on `BUSNLITE.DBS`) picks the record decoders (0x427805 and
+0x428d41, else 0x4285db and 0x428f21), and tables are loaded from the
+offsets at 0x3a, 0x42 and 0x5e. 0x427805 parses a record from its end
+backwards, looks names and cities up in those tables, and spells the state
+from a 2-letter table indexed by a record byte. That is as far as it got:
+it adds nothing to the map now that Yellow Pages USA fills 1998's other
+states. The regional 1998 discs mix residential and business listings, so
+any work on the format must be done on `BUSNLITE.DBS` (business-only, with
+`PhoneDisc 1997 Businesses.txt` as its export) and must locate the
+business flag before a regional record is looked at.
+
+### The viewers as oracles (wine-assembly's runner)
+
+Both remaining Win32 viewers were run headless under the wine-assembly
+fork's Node runner (`node test/run.js`, fork `main` of 2026-11-22, no
+emulator changes):
+
+- **`PDWIN.EXE`** (PhoneDisc 1997 businesses), with `--vfs-include` for
+  `MUSTREAD.2UZ`, `PHDUPDATE` and `PD.EXE` beside it, boots, reads its
+  licence file and stops at its License Agreement dialog, drawn correctly
+  (a `--png` of the screen). Driving it past the dialog to a search and
+  its "Export Listings" (the route the owner's own dumps took) is the
+  next step: an export from `BUSNLITE.DBS` can be compared with
+  `PhoneDisc 1997 Businesses.txt` row for row.
+- **`CDUSA.EXE`** (Business Credit Ratings 2002) needs its ten app-local
+  DLLs passed with `--dll-seed` (the runner loads only registry-listed
+  DLLs by itself). With them it loads all twelve modules, runs MFC's
+  start-up and its own, and then refuses at its system-file check: after
+  `GetFileVersionInfo` on the system DLLs it requires (comctl32 4.72,
+  Roboex32 8.0) it shows "You will need to run the System Update Utility
+  on the installation disk." Getting past that needs those system files
+  in the guest's VFS, not an app patch.
+
+**Healthcare (`HMYP786B`)** has an ABI `.dbd` (`HMD.DBD`, Word, City and
+Sic tables like the 1998 disc) but its engine is inside `HMD.EXE`, and
+neither ENGSVR record layout decodes it (*measured*: 6,318 of 20,001
+records with the 1998 layout).
+
+## Out of scope
+
+`CAN97` (Canada), the residential "Homes" discs, and the Microsoft Streets
+& Trips / MapPoint discs (not used at all). `9DIGIT` (ZIP+4), `STREETS`
+(1996 street map) and `CENS786B` (census viewer) are not directories.
+`Data/` on the NAS holds only `GIS`, `Phonebooks` and `Visible Human`.

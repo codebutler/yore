@@ -267,16 +267,16 @@ Summits, lakes and the other natural features show on every map.
 ## Businesses
 
 Install **Businesses** under **Overlays** in Layers. It is one disc of the
-business listings in five phone directories on CD-ROM: PhoneDisc (September
-1995, 1997 and January 1998), Pro CD's Business Phone (1996) and Select Phone
-(2000). Residential listings are not on it.
+business listings in the phone directories on CD-ROM: PhoneDisc (September
+1995, 1997 and January 1998), Pro CD's Business Phone (1996), ABI's Yellow
+Pages USA (1998 and 1999) and Select Phone (2000). Residential listings are
+not on it.
 
 - **On a year's map** each business shows as a small square coloured by its
   kind (restaurants red, groceries green, auto and gas amber…), once the map
   is a few dozen blocks wide; its name shows a little closer in. A map shows
   the newest directory at or before its year, up to three years older, so
-  1999 shows 1998's listings (1997's where the 1998 discs had none) and 2003
-  still shows 2000's. Before 1995 and after 2003 there are none, and a
+  2003 still shows 2000's. Before 1995 and after 2003 there are none, and a
   modern map (Built-in or Detailed) shows none.
 - **Over time** a business appears in the year it was first listed and
   disappears when it was not listed again: move the year, or press Play, to
@@ -293,15 +293,15 @@ business listings in five phone directories on CD-ROM: PhoneDisc (September
 
 How it was placed: Select Phone 2000 came with its own coordinates, which
 are used as they are. The older listings were placed on the TIGER street
-maps of the nearest years (1995 on 1992's then 1999's; 1996, 1997 and
-1998 on 1999's then 2000's or 1992's): by the house number along the
+maps of the nearest years (1995 on 1992's then 1999's; 1996 to 1999 on
+1999's then 2000's or 1992's): by the house number along the
 street when a range holds it, else at the middle of the street in that ZIP
 code or town, else at the ZIP code's centre. The card says which. A listing
 with no street (a post office box) is at its ZIP code's centre.
 
-The 1998 directories cover only the Northeast, the Middle Atlantic states
-and the Midwest; a card says so when a year had no listings for the
-business's state. The 1996 directory has no business headings: a 1996-only
+1998's listings are PhoneDisc's in the Northeast, the Middle Atlantic
+states and the Midwest, and Yellow Pages USA's elsewhere. A card says so
+when a year had no listings for the business's state. The 1996 directory has no business headings: a 1996-only
 listing has none, unless another year gave the business one.
 
 ## Itinerary

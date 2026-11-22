@@ -133,6 +133,37 @@ export const DIME_1980: EditionSpec = Object.freeze({
     "The 1980 city maps have no road classes, so Atlas cannot tell a freeway overpass from a crossing. No directions on this map.",
 });
 
+/**
+ * An NHPN edition (1995, 1997, 1998, 2004): the FHWA National Highway
+ * Planning Network of a year no TIGER/Line copy survives for — the major
+ * roads, no streets or addresses. `routable` is the topology measurement's
+ * verdict (scripts/atlas/nhpn/measurements.json; catalog.test.ts holds the
+ * two together). The note is the year's missing-TIGER reason.
+ */
+const nhpn = (
+  year: number,
+  version: string,
+  released: string,
+  routable: boolean,
+  note: string,
+): EditionSpec =>
+  Object.freeze({
+    id: `atlas-${String(year)}`,
+    year,
+    label: `${String(year)} Edition`,
+    kind: "nhpn",
+    source: `National Highway Planning Network ${version}`,
+    publisher: "FHWA",
+    released,
+    datum: "NAD83",
+    routable,
+    addresses: false,
+    detail: "major",
+    coverage: "Every state",
+    note,
+    noDirections: null,
+  });
+
 /** The note on every edition from 2022: Connecticut's counties are its planning regions. */
 export const CT_PLANNING_REGIONS =
   "In Connecticut, Find lists the nine planning regions, which took the place of its eight counties in 2022.";
@@ -141,6 +172,27 @@ export const CT_PLANNING_REGIONS =
 export const EDITIONS: readonly EditionSpec[] = Object.freeze([
   DIME_1980,
   tigerRt(1992, "TIGER/Line 1992", "NAD27", "Hawaii is drawn as filed and may sit a little off."),
+  nhpn(
+    1995,
+    "2.02",
+    "Issued 1996",
+    true,
+    "No copy of the 1995 TIGER/Line edition can be downloaded today, so this year shows the national major roads.",
+  ),
+  nhpn(
+    1997,
+    "2.1",
+    "Issued 1997",
+    true,
+    "The only 1997 TIGER/Line copy online was corrected by a third party, so this year shows the national major roads.",
+  ),
+  nhpn(
+    1998,
+    "2.2",
+    "Issued 1999",
+    true,
+    "No copy of the 1998 TIGER/Line edition can be downloaded today, so this year shows the national major roads.",
+  ),
   // `released` is each release's documentation, verbatim
   // (scripts/atlas/tiger/dictionaries/<year>.json `source.released`).
   // 1999's Nebraska 31137–31185 survive nowhere (scripts/atlas/tiger/
@@ -155,6 +207,13 @@ export const EDITIONS: readonly EditionSpec[] = Object.freeze([
   tigerRt(2000, "TIGER/Line 2000", "NAD83", null),
   tigerRt(2002, "TIGER/Line 2002", "NAD83", null, "Issued January 2003"),
   tigerRt(2003, "TIGER/Line 2003", "NAD83", null, "Issued March 2004"),
+  nhpn(
+    2004,
+    "2004.06",
+    "Issued 2005",
+    true,
+    "Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this year shows the national major roads.",
+  ),
   tigerRt(2005, "TIGER/Line 2005 Second Edition", "NAD83", null, "Issued May 2006"),
   tigerRt(2006, "TIGER/Line 2006 Second Edition", "NAD83", null),
   // The TIGER/Line Shapefile years, one edition each (scripts/atlas/tiger/shp-years.ts).
@@ -175,19 +234,6 @@ export const MISSING_EDITIONS: readonly MissingEdition[] = Object.freeze(
         "The first TIGER/Line files. A complete copy survives only in a research archive that needs an account; Atlas does not use logins.",
     },
     { year: 1994, label: "1994", reason: "No copy of the 1994 edition can be downloaded today." },
-    { year: 1995, label: "1995", reason: "No copy of the 1995 edition can be downloaded today." },
-    {
-      year: 1997,
-      label: "1997",
-      reason:
-        "The only copy online was re-packaged and corrected by a third party, so it is not the map the Census Bureau published.",
-    },
-    { year: 1998, label: "1998", reason: "No copy of the 1998 edition can be downloaded today." },
-    {
-      year: 2004,
-      label: "2004 (both editions)",
-      reason: "Both 2004 editions survive only in a research archive that needs an account.",
-    },
     {
       year: 2005,
       label: "2005 First Edition",
@@ -209,15 +255,15 @@ export interface RoadRow {
   readonly builtin?: true;
 }
 
+/** A road row's source in a word or two: "TIGER/Line", "NHPN". */
+function rowSource(e: EditionSpec): string {
+  return e.kind === "nhpn" ? "NHPN" : e.kind === "dime" ? "GBF/DIME" : "TIGER/Line";
+}
+
 /** The Layers panel's road rows (data-source.ts's LAYER_SOURCES takes them). */
 export const ROAD_ROWS: readonly RoadRow[] = Object.freeze([
   ...BASE_MAPS,
-  ...[...EDITIONS].reverse().map(
-    (e): RoadRow =>
-      Object.freeze({
-        id: e.id,
-        label: e.label,
-        sub: e.kind === "dime" ? "GBF/DIME" : "TIGER/Line",
-      }),
-  ),
+  ...[...EDITIONS]
+    .reverse()
+    .map((e): RoadRow => Object.freeze({ id: e.id, label: e.label, sub: rowSource(e) })),
 ]);

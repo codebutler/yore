@@ -159,6 +159,23 @@ Walkways, stairways, alleys, private and parking-lot roads, trails, winter
 trails and the Census Bureau's internal roads (S1500, S1710–S1750, S1780,
 S1810, S1820, S1830) are drawn but never routed. These editions have no ferry crossings.
 
+On the **1995, 1997, 1998 and 2004 editions** (NHPN major roads; the line
+reads "1995 map: major roads only, no one-way or turn data; times are
+estimates.") they come from each road's access control and functional
+class:
+
+| NHPN road | Speed (est.) |
+|---|---|
+| Full access control (or, where that is not filed, an Interstate) | 60 mph |
+| Other principal arterial, or an Interstate or US route | 50 mph |
+| Minor arterial or collector, or a state route | 40 mph |
+| Other road | 25 mph |
+| Ferry (1995–1998) | 10 mph |
+
+The 2004 network files no access control, so its freeways are its
+Interstates and its "other freeways and expressways", and it marks no
+ferries. Roads still being built in that year's network are left out.
+
 A ferry crossing is a step of its own ("Take the Glastonbury-Rocky Hill
 Ferry toward Marlborough"). **Avoid ferries** skips the crossings the Census
 filed as ferries (A65). Some
@@ -517,6 +534,21 @@ Beyond the built-in map you can install edition discs from the card in
   (TIGER/Line): a throwback to the annual road-atlas CD-ROMs, built from
   that year's US Census road data. The 2005 and 2006 Editions are the
   Census Bureau's Second Editions of those years. From 2007 the Census Bureau published TIGER/Line as shapefiles; these editions class roads by MTFCC and carry no ferry routes.
+- **1995, 1997, 1998 and 2004 Editions** (NHPN): the years no Census
+  street map survives for. Each is the Federal Highway Administration's
+  National Highway Planning Network of that year: the Interstates, US
+  routes and other major roads of every state, with no local streets and no
+  street addresses. So on the timeline the streets drop away in those years
+  and come back after them; that is what survives. Directions work on them,
+  on the major roads only. The network has no ramps: its roads meet at its
+  interchanges, so Atlas joins every road where two meet (checked against
+  the Census ramps of 1999 in Connecticut and Wyoming). Find lists the
+  built-in towns on these editions.
+
+  - **1995.** No copy of the 1995 TIGER/Line edition can be downloaded today, so this year shows the national major roads.
+  - **1997.** The only 1997 TIGER/Line copy online was corrected by a third party, so this year shows the national major roads.
+  - **1998.** No copy of the 1998 TIGER/Line edition can be downloaded today, so this year shows the national major roads.
+  - **2004.** Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this year shows the national major roads.
 
 An edition whose disc is not published yet shows a hollow tick on the
 timeline and reads **Not published yet** on its card; until it is, its
@@ -555,14 +587,6 @@ be had:
 **1990.** The first TIGER/Line files. A complete copy survives only in a research archive that needs an account; Atlas does not use logins.
 
 **1994.** No copy of the 1994 edition can be downloaded today.
-
-**1995.** No copy of the 1995 edition can be downloaded today.
-
-**1997.** The only copy online was re-packaged and corrected by a third party, so it is not the map the Census Bureau published.
-
-**1998.** No copy of the 1998 edition can be downloaded today.
-
-**2004 (both editions).** Both 2004 editions survive only in a research archive that needs an account.
 
 **2005 First Edition.** The 2005 First Edition survives only in a research archive that needs an account.
 

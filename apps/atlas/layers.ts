@@ -6,7 +6,7 @@
 
 import { effect, signal, type Signal } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
-import { isTigerEdition } from "./editions.ts";
+import { hasStreetFiles } from "./editions.ts";
 import type { HistoryLayer } from "./history/format.ts";
 import type { PoiKind } from "./places/format.ts";
 
@@ -229,9 +229,9 @@ export function townRankLimit(scale: number): number {
 }
 
 /** The disc editions whose meta is asked whether it carries routing data:
- *  Detailed and the three TIGER editions. */
+ *  Detailed and the editions with street files (TIGER, NHPN, DIME). */
 export function asksDirections(edition: string): boolean {
-  return edition === "atlas-data" || isTigerEdition(edition);
+  return edition === "atlas-data" || hasStreetFiles(edition);
 }
 
 /** Whether a disc's meta.json says it carries routing data: `routing`, an

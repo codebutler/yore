@@ -5,7 +5,25 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-22T17:21:35Z</updated>
+  <updated>2026-11-22T21:27:23Z</updated>
+  <entry>
+    <title>Reading ABI&#39;s Yellow Pages discs with their own engine</title>
+    <id>2026-11-22-atlas-yellow-pages-engine</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-22-atlas-yellow-pages-engine.md"/>
+    <published>2026-11-22T21:27:23Z</published>
+    <updated>2026-11-22T21:27:23Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="businesses"/>
+    <category term="reverse-engineering"/>
+    <category term="r2ghidra"/>
+    <category term="installshield"/>
+    <category term="phone-directories"/>
+    <summary>Atlas&#39;s business layer had a hole: 1998 covered only 22 states and 1999 had no directory at all. The fix was two 1990s Yellow Pages CD-ROMs whose data nobody had exported. Their engine DLL, decompiled, gave up a format of 2 KB pages and LEB128 word ids. A stack of the owner&#39;s 1997 printouts proved the decoder right, listing by listing.</summary>
+    <link rel="related" href="2473" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-22-atlas-yellow-pages-engine.md"/>
+  </entry>
   <entry>
     <title>What was here: 52 million phone-book listings on Atlas&#39;s year maps</title>
     <id>2026-11-22-atlas-what-was-here</id>

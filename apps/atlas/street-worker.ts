@@ -60,7 +60,7 @@ export const RUN_GAP_TILES = 8;
 
 export interface StreetFiles {
   streets: Blob;
-  /** Null on a disc with no routing (the 1980 DIME disc): nothing draws below the store's zooms. */
+  /** Null on a disc with no lines.bin: nothing draws below the store's zooms. */
   lines: Blob | null;
   places: Blob;
   classes: StreetClass[];

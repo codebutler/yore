@@ -39,10 +39,11 @@ import {
   type Locality,
 } from "../../../apps/atlas/tiger/format.ts";
 import type { TopoChain } from "../../../apps/atlas/tiger/topology.ts";
-import { DIME_CODE } from "../../../apps/atlas/tiger/classes.ts";
+import { DIME_CODE, drawClass, isDimeCode } from "../../../apps/atlas/tiger/classes.ts";
+import { stitchOverview, type OverviewSegment } from "./dime-overview.ts";
 import { AddressShard3Builder, type AddressPosting } from "../../../apps/atlas/tiger/address3.ts";
 import { encodeGraph3 } from "../../../apps/atlas/tiger/graph3.ts";
-import { encodeLines } from "../../../apps/atlas/tiger/lines.ts";
+import { encodeLines, encodeLineSet } from "../../../apps/atlas/tiger/lines.ts";
 import { STREET_Q, streetCm } from "../../../apps/atlas/tiger/street-length.ts";
 import {
   BUCKET_TILES,
@@ -426,6 +427,8 @@ export class TigerDiscBuild {
   readonly #zips: Record<string, string> = {};
   readonly #countyFips: string[] = [];
   readonly #landmarks: Landmark[] = [];
+  /** A DIME build's major streets, for its overview lines (dime-overview.ts). */
+  readonly #overview: OverviewSegment[] = [];
   #bbox: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   readonly totals: StatTotals = {
     chains: 0,
@@ -453,9 +456,9 @@ export class TigerDiscBuild {
    * chain of the other. `dpMeters`: the street pass's Douglas–Peucker
    * tolerance (default `STREET_DP_METERS`), the lever that keeps a large
    * year on a CD. `codes: "dime"` is the 1980 GBF/DIME build: every chain
-   * carries the code `DIME` (dime-assemble.ts) and the disc has no routing
-   * (no graph, no lines, no highway rows; `buildStreets` writes the streets,
-   * places and address shards only).
+   * carries a DIME draw code (dime-assemble.ts) and the disc has no routing
+   * (no graph and no highway rows; `buildStreets` writes the streets,
+   * places, address shards and lines.bin of its major streets).
    */
   constructor(
     o: {
@@ -536,13 +539,28 @@ export class TigerDiscBuild {
     const mtfcc = this.#codes === "mtfcc";
     const dime = this.#codes === "dime";
     for (const c of a.chains)
-      if (dime ? c.cfcc !== DIME_CODE : c.cfcc === DIME_CODE || MTFCC_CODE.test(c.cfcc) !== mtfcc)
+      if (dime ? !isDimeCode(c.cfcc) : isDimeCode(c.cfcc) || MTFCC_CODE.test(c.cfcc) !== mtfcc)
         throw new Error(
           `county ${fips}: TLID ${String(c.tlid)} has code ${c.cfcc}, not ${dime ? DIME_CODE : mtfcc ? "an MTFCC" : "a CFCC"} (the build's codes)`,
         );
     const p = this.clock.time("county pass (bucket filing)", () =>
       countyPass(a, state, county, this.#o),
     );
+    // A DIME build's major streets, for its overview lines.
+    if (dime)
+      for (const c of a.chains) {
+        const cls = drawClass(null, c.cfcc);
+        if (cls === "L" || cls === "O") continue;
+        const f = c.primary;
+        this.#overview.push({
+          // Unnamed: a line of its own.
+          key: f
+            ? `${state}|${c.cfcc}|${f.dirp}|${f.name}|${f.type}|${f.dirs}`
+            : `#${String(c.tlid)}`,
+          cls,
+          pts: c.pts,
+        });
+      }
     // The RT7 point landmarks, for places.json.gz.
     for (const l of a.landmarks)
       if (l.name && l.lon !== undefined && l.lat !== undefined)
@@ -701,10 +719,25 @@ export class TigerDiscBuild {
         writeFileSync(join(disc, "places.json.gz"), places);
         const highways = gzip(utf8.encode("[]"));
         writeFileSync(join(disc, "find", "highways.json.gz"), highways);
+        // The overview (z4–z9): the major streets stitched into lines.
+        const overview = this.clock.time("lines encode", () => stitchOverview(this.#overview));
+        mkdirSync(join(disc, "routing"), { recursive: true });
+        const linesBin = this.clock.time("lines encode", () =>
+          encodeLineSet(
+            overview.length,
+            (e) => atIndex(overview, e).cls,
+            (e) => atIndex(overview, e).pts,
+            deflateRaw9,
+          ),
+        );
+        writeFileSync(join(disc, "routing", "lines.bin"), linesBin);
+        log(
+          `overview: ${String(this.#overview.length)} major streets in ${String(overview.length)} lines`,
+        );
         return {
           stats: null,
           graph: 0,
-          lines: 0,
+          lines: linesBin.length,
           places: places.length,
           highways: highways.length,
           highwayRows: 0,
@@ -849,7 +882,7 @@ export function discMeta(o: {
   codes?: "mtfcc" | "dime";
   /**
    * False for a disc with no routing (the 1980 DIME disc): no top-level
-   * `routing`, and no `graph` or `lines` paths.
+   * `routing` and no `graph` path (its lines.bin is the overview alone).
    */
   routing?: boolean;
 }): Record<string, unknown> {
@@ -868,7 +901,8 @@ export function discMeta(o: {
       bucketDeg: (BUCKET_TILES * STREET_TILE_MICRO) / 1e6,
       q: STREET_Q,
       streets: DISC_PATHS.streets,
-      ...(routing ? { graph: DISC_PATHS.graph, lines: DISC_PATHS.lines } : {}),
+      ...(routing ? { graph: DISC_PATHS.graph } : {}),
+      lines: DISC_PATHS.lines,
       places: DISC_PATHS.places,
       highways: DISC_PATHS.highways,
       address: DISC_PATHS.address,

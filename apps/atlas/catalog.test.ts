@@ -256,10 +256,10 @@ describe("the edition catalog", () => {
       title: "Atlas USA 1980",
       isoName: "atlas-1980.iso",
       channel: true,
-      url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1980/1.iso",
+      url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1980/2.iso",
       bytes: 0,
       sha256: "0".repeat(64),
-      version: 1,
+      version: 2,
       volumeName: "Atlas Data 1980",
     });
     expect(ROAD_ROWS.at(-1)).toEqual({ id: "atlas-1980", label: "1980 Edition", sub: "GBF/DIME" });

@@ -13,7 +13,8 @@ import type { StreetClass } from "./tiger/streets.ts";
  * code ("09"). A street-format disc routes on streets.bin (its class table
  * in `classes`) and graph.bin v3; lines.bin is unused by routing until the
  * progressive route preview lands. A disc with no routing (the 1980 DIME
- * disc) has neither graph nor lines, and is read for Find and addresses only.
+ * disc) has no graph (its lines.bin, when present, is its major streets'
+ * overview), and is read for Find and addresses only.
  */
 export interface TigerFiles {
   format: "street";

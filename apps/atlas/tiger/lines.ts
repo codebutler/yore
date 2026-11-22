@@ -91,8 +91,33 @@ export function encodeLines(
   line: (edge: number) => [number, number][],
   deflate: Deflate,
 ): Uint8Array {
+  return encodeLineSet(
+    g.edgeA.length,
+    (e) => {
+      const road = g.roads[atIndex(g.edgeRoad, e)];
+      if (!road)
+        throw new Error(
+          `${LINES_FILE}: edge ${String(e)} names road ${String(g.edgeRoad[e])} of ${String(g.roads.length)}`,
+        );
+      return drawClass(road.cls, "");
+    },
+    line,
+    deflate,
+  );
+}
+
+/**
+ * lines.bin from any `m` lines, each with its draw class: the graph's edges
+ * (`encodeLines`), or a disc with no graph's major streets (the 1980 DIME
+ * disc's overview, scripts/atlas/tiger/disc.ts). Line e is "edge" e.
+ */
+export function encodeLineSet(
+  m: number,
+  cls: (edge: number) => LineClass,
+  line: (edge: number) => [number, number][],
+  deflate: Deflate,
+): Uint8Array {
   const F = LINES_FILE;
-  const m = g.edgeA.length;
   // Each edge's record goes straight into its cell's writer: only the
   // encoded bytes are held, never every edge's full line.
   interface Cell {
@@ -140,12 +165,7 @@ export function encodeLines(
     };
     grow(w, s);
     grow(ea, n);
-    const road = g.roads[atIndex(g.edgeRoad, e)];
-    if (!road)
-      throw new Error(
-        `${F}: edge ${String(e)} names road ${String(g.edgeRoad[e])} of ${String(g.roads.length)}`,
-      );
-    c.w.u8(CLASSES.indexOf(drawClass(road.cls, "")));
+    c.w.u8(CLASSES.indexOf(cls(e)));
     for (const { meters, q } of LINE_LEVELS) {
       const lp = levelPoints(pts, meters, q);
       c.w.uvarint(lp.length);

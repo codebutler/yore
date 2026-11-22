@@ -26,6 +26,8 @@ import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { openStreetSource, type StreetSource } from "./street-source.ts";
 import { openHistorySource, type HistorySource } from "./history-source.ts";
 import { openPlacesSource, type PlacesSource } from "./places-source.ts";
+import { openBusinessesSource, type BusinessesSource } from "./businesses-source.ts";
+import { parseBusinessesMeta } from "./businesses/format.ts";
 import { discIdentityOf, pickOverlay } from "./overlay-merge.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
@@ -143,6 +145,14 @@ export const LAYER_SOURCES: LayerSource[] = [
     region: "United States",
     provides: ["places"],
   },
+  {
+    id: "atlas-businesses",
+    overlay: true,
+    label: "Businesses",
+    sub: "Phone directories, 1995–2000",
+    region: "United States",
+    provides: ["businesses"],
+  },
 ];
 export const ROAD_SOURCES = LAYER_SOURCES.filter((s): s is RoadSource => s.group === "roads");
 export const OVERLAY_SOURCES = LAYER_SOURCES.filter((s): s is OverlaySource => s.overlay === true);
@@ -244,7 +254,7 @@ interface OverlayRecord {
   provides: string[];
   /** The disc it was opened on (overlay-merge.ts `discIdentityOf`): a later load reuses `src` only for this disc. */
   disc: string;
-  src: TiledSource | HistorySource | PlacesSource;
+  src: TiledSource | HistorySource | PlacesSource | BusinessesSource;
 }
 
 // The shape every backing (disc/base/tiled) resolves to — see the file header
@@ -393,7 +403,9 @@ async function overlayIdentity(id: string): Promise<string | null> {
 // as a PlacesSource with its own, any other as a streaming TiledSource.
 // `localStorage["yore.atlas.historyDebug"]="1"` logs the history source's
 // views, cell decodes, year filter passes and respawns (`[atlas-history]`).
-async function openOverlaySource(id: string): Promise<TiledSource | HistorySource | PlacesSource> {
+async function openOverlaySource(
+  id: string,
+): Promise<TiledSource | HistorySource | PlacesSource | BusinessesSource> {
   const base = await ensureDisc(id);
   const meta = mapMetadata(await readShard(base, "/meta.json"));
   if (meta.format === "history") {
@@ -421,6 +433,12 @@ async function openOverlaySource(id: string): Promise<TiledSource | HistorySourc
     ]);
     // `localStorage["yore.atlas.placesDebug"]="1"` logs the worker's requests (`[atlas-places]`).
     return openPlacesSource({ features, elevation }, storage.getBool("yore.atlas.placesDebug"));
+  }
+  if (meta.format === "businesses") {
+    const b = parseBusinessesMeta(meta.businesses);
+    const tiles = await readBlob(`${base}/${b.tiles.replace(/^\/+/, "")}`);
+    // `localStorage["yore.atlas.businessesDebug"]="1"` logs the worker's requests (`[atlas-businesses]`).
+    return openBusinessesSource(tiles, b, storage.getBool("yore.atlas.businessesDebug"));
   }
   const blob = await readBlob(`${base}${tilePath(meta.tiles, "/terrain.pmtiles")}`);
   return openTiledSource(blob);

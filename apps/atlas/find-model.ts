@@ -25,6 +25,7 @@ export interface FindRow {
 export const GROUP_TITLES: Readonly<Record<HitKind, string>> = {
   cities: "Cities",
   places: "Places",
+  businesses: "Businesses",
   highways: "Highways",
   former: "Former places",
   addresses: "Addresses",
@@ -122,8 +123,8 @@ export const ALONG_CHOICES: readonly { value: string; label: string }[] = [
 ];
 
 /**
- * A result narrowed to the route (spec ruling 11): Cities and Former places
- * keep only hits within `miles` of the route, in route order, each detail
+ * A result narrowed to the route (spec ruling 11): Cities, Former places and
+ * Businesses keep only hits within `miles` of the route, in route order, each detail
  * led by its mile; the Places group comes filtered and ordered from the
  * worker (its count is `placesTotal`); highways, pins, coordinates and
  * addresses are left as they are. Then `limit` rows are shared out in group
@@ -142,7 +143,7 @@ export function alongResult(
   for (const g of result.groups) {
     let items = g.items;
     let count = items.length;
-    if (g.kind === "cities" || g.kind === "former") {
+    if (g.kind === "cities" || g.kind === "former" || g.kind === "businesses") {
       const placed: { hit: Hit; mile: number; off: number }[] = [];
       for (const h of items) {
         const at = along.locate(h.lon, h.lat, miles);

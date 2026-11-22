@@ -46,6 +46,8 @@ export interface LayerValues {
   airports: boolean;
   campgrounds: boolean;
   historic: boolean;
+  /** The Businesses disc's listings (Layers › Businesses). */
+  businesses: boolean;
 }
 
 export type LayerVisibility = { [K in keyof LayerValues]: Signal<LayerValues[K]> };
@@ -78,6 +80,7 @@ export const DEFAULT_LAYERS: Readonly<LayerValues> = Object.freeze({
   airports: true,
   campgrounds: true,
   historic: true,
+  businesses: true,
 });
 
 const SWITCHES = [
@@ -100,6 +103,7 @@ const SWITCHES = [
   "airports",
   "campgrounds",
   "historic",
+  "businesses",
 ] as const;
 
 const isCityLabels = (v: unknown): v is CityLabels => v === "major" || v === "all" || v === "off";
@@ -147,6 +151,7 @@ export function createLayerVisibility(store?: LayerStore): LayerVisibility {
     airports: signal(v.airports),
     campgrounds: signal(v.campgrounds),
     historic: signal(v.historic),
+    businesses: signal(v.businesses),
   };
 }
 
@@ -174,6 +179,7 @@ export function layerValues(layers: LayerVisibility): LayerValues {
     airports: layers.airports.get(),
     campgrounds: layers.campgrounds.get(),
     historic: layers.historic.get(),
+    businesses: layers.businesses.get(),
   };
 }
 

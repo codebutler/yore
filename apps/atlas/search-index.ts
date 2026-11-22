@@ -63,6 +63,7 @@ export interface SearchSource {
 export type HitKind =
   | "cities"
   | "places"
+  | "businesses"
   | "highways"
   | "former"
   | "addresses"
@@ -519,7 +520,8 @@ export const FIND_LIMIT = 50;
  * places come from the routing worker (`searchFormer`, asked with the same
  * `limit`): `former` is its answer for this query, or null while there is
  * none (no history disc, or the answer has not come). `places` is the
- * Places disc's answer (places-worker.ts), listed after the cities, or null.
+ * Places disc's answer (places-worker.ts), listed after the cities, or null;
+ * `businesses` the Businesses disc's (businesses-worker.ts), after the places.
  */
 export function search(
   index: SearchIndex,
@@ -527,6 +529,7 @@ export function search(
   limit = FIND_LIMIT,
   former: FormerAnswer | null = null,
   places: FormerAnswer | null = null,
+  businesses: FormerAnswer | null = null,
 ): SearchResult {
   const q = query.trim();
   if (!q) return { groups: [], total: 0 };
@@ -554,6 +557,7 @@ export function search(
     })),
   );
   if (places) add("places", places.hits, places.total);
+  if (businesses) add("businesses", businesses.hits, businesses.total);
   add(
     "highways",
     rank(q, index.highways, (h) => h.label).map(({ item: h, marks }) => ({

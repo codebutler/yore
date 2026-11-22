@@ -557,6 +557,22 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Places",
   },
+  // Atlas's "what was here" overlay (docs/superpowers/specs/
+  // 2026-11-22-atlas-businesses-design.md): business listings from the
+  // 1995–2000 phone-directory discs, placed on the TIGER street discs, built
+  // by scripts/atlas/build-businesses-disc.ts. Never routable.
+  // Channel package — bytes/sha256 zeroed until the first publish.
+  "atlas-businesses": {
+    pkgId: "atlas-businesses",
+    title: "Atlas Businesses",
+    isoName: "atlas-businesses.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-businesses/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Businesses",
+  },
   // Optional companion to "omnia": the EB1911 plate scans (#291). Image-heavy,
   // so it's a separate disc the user opts into (the Omnia manifest lists it as
   // an optional component); the base reference disc stays lean without it.

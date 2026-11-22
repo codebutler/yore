@@ -1,0 +1,65 @@
+{
+  "bytes": 524288,
+  "sha256": "744e5c91701279d0cf1d901f580e3d4665ea812027280dab278363ff7b3854ee",
+  "tilesBytes": 5816,
+  "tiles": 7,
+  "entries": 123,
+  "bytesPerEntry": 47.3,
+  "states": [
+    "CT"
+  ],
+  "coverage": {
+    "CT": [
+      1995,
+      1996,
+      1997,
+      1998,
+      2000
+    ]
+  },
+  "perYear": {
+    "1995": {
+      "listings": 75,
+      "interpolated": 75,
+      "street": 0,
+      "zip": 0,
+      "unmatched": 0
+    },
+    "1996": {
+      "listings": 75,
+      "interpolated": 75,
+      "street": 0,
+      "zip": 0,
+      "unmatched": 0
+    },
+    "1997": {
+      "listings": 63,
+      "interpolated": 60,
+      "street": 1,
+      "zip": 2,
+      "unmatched": 0
+    },
+    "1998": {
+      "listings": 75,
+      "interpolated": 75,
+      "street": 0,
+      "zip": 0,
+      "unmatched": 0
+    },
+    "2000": {
+      "listings": 75,
+      "interpolated": 75,
+      "street": 0,
+      "zip": 0,
+      "unmatched": 0
+    }
+  },
+  "entriesPerYear": {
+    "1995": 75,
+    "1996": 75,
+    "1997": 63,
+    "1998": 75,
+    "2000": 75
+  },
+  "unplacedEntries": 0
+}

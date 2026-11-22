@@ -38,6 +38,7 @@ export const manifest = {
     { id: "atlas-hydro", optional: true },
     { id: "atlas-history", optional: true },
     { id: "atlas-places", optional: true },
+    { id: "atlas-businesses", optional: true },
     // One optional disc per catalog edition (catalog.ts).
     ...EDITIONS.map((e) => ({ id: e.id, optional: true as const })),
   ],

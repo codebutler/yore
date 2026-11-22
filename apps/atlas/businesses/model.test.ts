@@ -1,0 +1,130 @@
+import { describe, expect, test } from "bun:test";
+import type { BusinessRow, BusinessesMeta } from "./format.ts";
+import {
+  cardOfBusiness,
+  categoryOfQuery,
+  formatPhone,
+  marksInBox,
+  nearestBusiness,
+  searchBusinesses,
+  tilesInBox,
+} from "./model.ts";
+
+const row = (over: Partial<BusinessRow>): BusinessRow => ({
+  name: "Elm Diner",
+  street: "12 Main St",
+  city: "Middletown",
+  st: "CT",
+  zip: "06457",
+  phone: "8605550100",
+  sic: "581208",
+  years: 0b11111,
+  lon: -7265000,
+  lat: 4155000,
+  prec: 0,
+  src: 0,
+  spc: -1,
+  since: "",
+  ...over,
+});
+
+const meta: BusinessesMeta = {
+  tiles: "businesses/tiles.bin",
+  states: ["CT", "CA"],
+  coverage: { CT: [1995, 1996, 1997, 1998, 2000], CA: [1995, 1996, 1997, 2000] },
+  headings6: { "581208": "Restaurants" },
+  headings4: { "5541": "Gasoline Service Stations", "5251": "Hardware Stores" },
+  count: 3,
+};
+
+const tiles = new Map([
+  [
+    0,
+    [
+      row({}),
+      // Gone after 1996, then back in 2000.
+      row({ name: "Quarry Hardware", sic: "525104", years: 0b10011, lon: -7264900 }),
+      row({
+        name: "Shad Service Station",
+        sic: "554101",
+        years: 0b00100,
+        lon: -7266000,
+        prec: 2,
+        src: 1,
+      }),
+    ],
+  ],
+]);
+
+describe("which businesses a year shows", () => {
+  const box = [-72.7, 41.5, -72.6, 41.6];
+  test("each year its own listings", () => {
+    const names = (y: number | null) => marksInBox(tiles, box, y, meta).map((m) => m[3]);
+    expect(names(1995)).toEqual(["Elm Diner", "Quarry Hardware"]);
+    expect(names(1997)).toEqual(["Elm Diner", "Shad Service Station"]);
+    expect(names(1999)).toEqual(["Elm Diner"]);
+    expect(names(2001)).toEqual(["Elm Diner", "Quarry Hardware"]);
+    expect(names(null)).toEqual([]);
+  });
+  test("tiles meeting a box", () => {
+    expect(
+      tilesInBox(
+        [{ level: 0, tx: -364, ty: 207, count: 1, offset: 0, length: 1 }],
+        [-72.7, 41.5, -72.6, 41.6],
+      ),
+    ).toEqual([0]);
+    expect(
+      tilesInBox(
+        [{ level: 0, tx: 0, ty: 0, count: 1, offset: 0, length: 1 }],
+        [-72.7, 41.5, -72.6, 41.6],
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("Find", () => {
+  const at = { center: [-72.65, 41.55] as [number, number], limit: 10 };
+  test("by name words, nearest first", () => {
+    const a = searchBusinesses(tiles, meta, { query: "quar hard", year: 1995, ...at });
+    expect(a.hits.map((h) => h.label)).toEqual(["Quarry Hardware"]);
+    expect(a.hits[0]?.detail).toBe("Hardware Stores · Middletown, CT");
+  });
+  test("a category lists the category; a modern map searches every year", () => {
+    expect(categoryOfQuery("gas station")).not.toBeNull();
+    const a = searchBusinesses(tiles, meta, { query: "gas station", year: null, ...at });
+    expect(a.hits.map((h) => h.label)).toEqual(["Shad Service Station"]);
+    expect(a.hits[0]?.detail).toContain("1997");
+    expect(searchBusinesses(tiles, meta, { query: "gas station", year: 1995, ...at }).total).toBe(
+      0,
+    );
+  });
+  test("by SIC heading", () => {
+    expect(
+      searchBusinesses(tiles, meta, { query: "restaurants", year: 1995, ...at }).hits[0]?.label,
+    ).toBe("Elm Diner");
+  });
+});
+
+describe("cards", () => {
+  test("What's Here? finds the business at the point a year shows", () => {
+    expect(nearestBusiness(tiles, meta, -72.6491, 41.55, 1995)).toEqual({ tile: 0, row: 1 });
+    // Not listed in 1997: the diner next door is what's there.
+    expect(nearestBusiness(tiles, meta, -72.6494, 41.55, 1997)).toEqual({ tile: 0, row: 0 });
+    expect(nearestBusiness(tiles, meta, -72.5, 41.55, 1995)).toBeNull();
+  });
+  test("the facts", () => {
+    const c = cardOfBusiness(row({ years: 0b10011, sic: "525104", since: "06/1991" }), meta);
+    expect(c).toMatchObject({
+      heading: "Hardware Stores",
+      phone: "(860) 555-0100",
+      listed: "Listed 1995–1996, 2000",
+      placed: "Placed by address on the 1992 street map",
+      since: "Listed since 06/1991",
+      gap: "",
+    });
+    const ca = cardOfBusiness(row({ st: "CA", prec: 2, src: 3 }), meta);
+    expect(ca.gap).toBe("1998 has no listings for CA");
+    expect(ca.placed).toBe("Placed at the ZIP code's centre (Select Phone 2000's own point)");
+    expect(formatPhone("")).toBe("");
+  });
+});

@@ -9,7 +9,7 @@
 //   other features (1-4), and codes the codebook does not list, are counted
 //   by code and left out, as TIGER's non-road CFCCs are.
 // - Each street is one straight chain, From node → To node (DIME files no
-//   shape points), code `DIME`, no routing class (DIME files no road
+//   shape points), a `DIME` draw code (`dimeDrawCode`), no routing class (DIME files no road
 //   class, so a freeway overpass cannot be told from a crossing), and
 //   `addressed`: drawn, named and address-searchable, never routed. Its id
 //   is the record identification number (`DimeRecord.rin`).
@@ -37,6 +37,7 @@
 
 import { STATE_FIPS } from "../../../apps/atlas/states.ts";
 import { DIME_CODE } from "../../../apps/atlas/tiger/classes.ts";
+import { parseRoute } from "../../../apps/atlas/tiger/names.ts";
 import type { Feature } from "../../../apps/atlas/tiger/names.ts";
 import type { AssembledCounty, CountyStats, SideRange, TigerChain } from "./county.ts";
 import { localityPoint } from "./county.ts";
@@ -158,7 +159,7 @@ export function assembleDime(file: DimeFile, dataset: DimeDataset, fileCode: str
     side(r.right, "R", r.zipR);
     const chain: TigerChain = {
       tlid: r.rin,
-      cfcc: DIME_CODE,
+      cfcc: dimeDrawCode(r, state),
       cls: null,
       primary: feature(r, types, quirk),
       alts: [],
@@ -180,7 +181,7 @@ export function assembleDime(file: DimeFile, dataset: DimeDataset, fileCode: str
     const stats = emptyStats();
     stats.chains = chains.length;
     stats.roads = chains.length;
-    stats.byCfcc[DIME_CODE] = chains.length;
+    for (const c of chains) stats.byCfcc[c.cfcc] = (stats.byCfcc[c.cfcc] ?? 0) + 1;
     stats.skippedRanges = chains.reduce((n, c) => n + c.skippedRanges, 0);
     const [lon, lat] = localityPoint(chains);
     groups.push({
@@ -207,6 +208,35 @@ export function assembleDime(file: DimeFile, dataset: DimeDataset, fileCode: str
     });
   }
   return { groups, quirks, streets, byCode };
+}
+
+/** Street types (Appendix A abbreviations) that name a limited-access road. */
+const LIMITED_ACCESS = new Set(["FRWY", "EXWY", "TPKE", "MTWY", "THWY"]);
+/** Street types that name a highway. */
+const HIGHWAY = new Set(["HWY", "PKWY", "SKWY", "TFWY"]);
+/** Street types that name an arterial. */
+const ARTERIAL = new Set(["BLVD", "PKE"]);
+
+/**
+ * How a street draws (apps/atlas/tiger/classes.ts `DIME_DRAW_CODES`), from
+ * the two things DIME files that say how big a road is: a numbered route in
+ * its name and its street type. "DIME-P" (from z4) an Interstate or a
+ * limited-access type (FRWY, EXWY, TPKE, MTWY, THWY); "DIME-S" (from z6) a
+ * US route or a highway type (HWY, PKWY, SKWY, TFWY); "DIME-A" (from z8) a
+ * state route or an arterial type (BLVD, PKE); "DIME" every other street.
+ * A ramp (RAMP) is a street, and "I 20 N SERVICE RD" is no route (its type
+ * says road). These set drawing only: the disc never routes.
+ */
+export function dimeDrawCode(r: DimeRecord, state: string): string {
+  if (r.type === "RAMP") return DIME_CODE;
+  const route = parseRoute(
+    { dirp: r.dirp, name: r.name, type: r.type, dirs: r.dirs },
+    { sc: state === "45" },
+  );
+  if (route?.kind === "I" || LIMITED_ACCESS.has(r.type)) return "DIME-P";
+  if (route?.kind === "US" || HIGHWAY.has(r.type)) return "DIME-S";
+  if (route?.kind === "S" || ARTERIAL.has(r.type)) return "DIME-A";
+  return DIME_CODE;
 }
 
 /** A street's name as a Feature, its type spelled out (Appendix A); null when unnamed. */

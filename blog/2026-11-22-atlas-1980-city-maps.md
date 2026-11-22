@@ -154,3 +154,34 @@ one segment, each with its own ranges.
 - **When a format couples two properties, split them; don't fake one.** A
   fake road class would have passed every test and quietly put 1980 streets
   into a routing graph.
+
+## Addendum: the map above street level
+
+The first disc drew nothing below zoom 10. Street discs draw their overview
+(zooms 4–9) from `lines.bin`, which holds the routing graph's edges, and the
+1980 disc has no graph. So the 1980 map was blank at state zoom, and a
+visitor had no way to see where the 323 cities were without searching.
+
+The fix builds `lines.bin` from DIME's own major streets. It never borrows
+another year's roads. DIME has no road class, but it does file two signals
+of a road's size, and both are used:
+
+- the numbered route in the name (`I 20`, `US HWY 83`, `STATE HWY 320`);
+- the Appendix A street type (`FRWY`, `EXWY`, `TPKE`, `HWY`, `PKWY`, `BLVD`).
+
+Interstates and limited-access types draw from z4, US routes and highway
+types from z6, and state routes and boulevards from z8. Ramps and service
+roads stay streets ("I 20 N SERVICE RD" is a road, whatever its name says).
+The same draw codes reach the street store, so a freeway stays wide past
+zoom 10 instead of shrinking to a local street.
+
+Each DIME record is one block, so 317,200 major-street segments would have
+drawn as specks. The segments of each street are stitched end to end
+wherever exactly two of them meet; a junction or a gap ends the line. That
+gives 41,604 lines and an 823 KB `lines.bin`, and the disc goes from 72 to
+73 MB (registry version 2).
+
+![The 1980 Edition at zoom 6: each city's major streets, from Milwaukee to New York, with nothing between them.](assets/atlas-1980-city-maps/overview-z6.png)
+
+At country zoom the 1980 map now reads as what it is: islands of city
+streets with empty country between them.

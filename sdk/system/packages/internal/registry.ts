@@ -198,10 +198,11 @@ const PACKAGES: Record<string, PackageEntry> = {
     title: "Atlas USA 1980",
     isoName: "atlas-1980.iso",
     channel: true,
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1980/1.iso",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1980/2.iso",
     bytes: 0,
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
-    version: 1,
+    // 2: overview lines (lines.bin) from the disc's own major streets, z4–z9.
+    version: 2,
     volumeName: "Atlas Data 1980",
   },
   "atlas-1992": {

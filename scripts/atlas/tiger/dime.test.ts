@@ -14,20 +14,23 @@ import { haversineMeters } from "../../../apps/atlas/network.ts";
 import { tigerMeta } from "../../../apps/atlas/editions.ts";
 import { tigerFilesOf } from "../../../apps/atlas/tiger-files.ts";
 import { openAddressShard } from "../../../apps/atlas/tiger/address3.ts";
-import { drawClass } from "../../../apps/atlas/tiger/classes.ts";
+import { drawClass, isDimeCode } from "../../../apps/atlas/tiger/classes.ts";
 import type { AddressShard } from "../../../apps/atlas/tiger/format.ts";
 import { openTigerSource, type TigerSource } from "../../../apps/atlas/tiger/plan.ts";
 import type { JsonValue } from "../../../sdk/std/json-value.ts";
 import { BUCKET_DEG } from "./buckets.ts";
 import { TigerDiscBuild, discMeta } from "./disc.ts";
 import { nad27ToNad83, oldHawaiianToNad83 } from "./datum.ts";
-import { DIME_CODE, assembleDime, dimeNodeToNad83 } from "./dime-assemble.ts";
+import { DIME_CODE, assembleDime, dimeDrawCode, dimeNodeToNad83 } from "./dime-assemble.ts";
+import { stitchOverview } from "./dime-overview.ts";
+import { openLines, type LinesReader } from "../../../apps/atlas/tiger/lines.ts";
 import {
   checkDigit,
   DIME_LINE,
   DimeFormatError,
   dimeDictionary,
   readDimeFile,
+  type DimeRecord,
 } from "./dime-reader.ts";
 import { parseDimeManifest } from "./dime-source.ts";
 import { TILE_DEG } from "../../../apps/atlas/tiger/format.ts";
@@ -274,12 +277,85 @@ describe("the assembly", () => {
   });
 });
 
+describe("the overview's draw codes and stitching", () => {
+  const rec = (name: string, type: string, dirp = ""): DimeRecord => {
+    const r = readDimeFile(clip, "0040", "clip").records[0];
+    if (!r) throw new Error("no record");
+    return { ...r, dirp, name, type, dirs: "" };
+  };
+
+  test("from a street's route and type, as DIME files them", () => {
+    expect(dimeDrawCode(rec("I 20", ""), "48")).toBe("DIME-P");
+    expect(dimeDrawCode(rec("CROSSTOWN", "FRWY"), "48")).toBe("DIME-P");
+    expect(dimeDrawCode(rec("US HWY 83", ""), "48")).toBe("DIME-S");
+    expect(dimeDrawCode(rec("MERRITT", "PKWY"), "09")).toBe("DIME-S");
+    expect(dimeDrawCode(rec("STATE HWY 320", ""), "48")).toBe("DIME-A");
+    expect(dimeDrawCode(rec("SUNSET", "BLVD"), "06")).toBe("DIME-A");
+    expect(dimeDrawCode(rec("I 20 N SERVICE", "RD"), "48")).toBe(DIME_CODE);
+    expect(dimeDrawCode(rec("I 20", "RAMP"), "48")).toBe(DIME_CODE);
+    expect(dimeDrawCode(rec("17TH", "ST", "S"), "48")).toBe(DIME_CODE);
+    expect(["DIME-P", "DIME-S", "DIME-A", DIME_CODE].map((c) => drawClass(null, c))).toEqual([
+      "P",
+      "S",
+      "A",
+      "L",
+    ]);
+  });
+
+  test("a street's blocks join where exactly two meet; a junction or another key ends a line", () => {
+    const seg = (key: string, a: [number, number], b: [number, number]) => ({
+      key,
+      cls: "S" as const,
+      pts: [a, b],
+    });
+    const lines = stitchOverview([
+      seg("k", [0, 0], [10, 0]),
+      seg("k", [20, 0], [10, 0]), // filed backwards
+      seg("k", [20, 0], [30, 0]),
+      seg("j", [30, 0], [40, 0]), // another street
+      seg("k", [50, 0], [60, 0]), // a gap
+      seg("t", [0, 0], [0, 10]),
+      seg("t", [0, 10], [0, 20]),
+      seg("t", [0, 10], [10, 10]), // three meet at (0, 10)
+    ]);
+    expect(lines.map((l) => l.pts)).toEqual([
+      [
+        [0, 0],
+        [10, 0],
+        [20, 0],
+        [30, 0],
+      ],
+      [
+        [30, 0],
+        [40, 0],
+      ],
+      [
+        [50, 0],
+        [60, 0],
+      ],
+      [
+        [0, 0],
+        [0, 10],
+      ],
+      [
+        [0, 10],
+        [0, 20],
+      ],
+      [
+        [0, 10],
+        [10, 10],
+      ],
+    ]);
+  });
+});
+
 describe("the disc the clip builds", () => {
   let work = "";
   let src: TigerSource;
   let shards: (st: string) => Promise<AddressShard>;
   let parts: Record<string, number> = {};
   let counts: Record<string, unknown> = {};
+  let lines: LinesReader;
 
   beforeAll(async () => {
     work = mkdtempSync(join(tmpdir(), "dime-test-"));
@@ -326,11 +402,17 @@ describe("the disc the clip builds", () => {
       if (!p) readers.set(st, (p = openAddressShard(blob, (id) => src.homeTile(id))));
       return p;
     };
-    // No routing files on the disc.
-    expect(() => statSync(join(disc, "routing"))).toThrow();
+    // No routing: no graph, only the overview lines.
+    expect(() => statSync(join(disc, "routing/graph.bin"))).toThrow();
     expect((meta as { routing?: number }).routing).toBeUndefined();
-    expect(t).toMatchObject({ format: "street", year: 1980, graph: null, lines: null });
-    expect(r.classes).toEqual([[DIME_CODE, null]]);
+    expect(t).toMatchObject({
+      format: "street",
+      year: 1980,
+      graph: null,
+      lines: "/routing/lines.bin",
+    });
+    expect(r.classes.every(([code, cls]) => cls === null && isDimeCode(code))).toBe(true);
+    lines = await openLines(files.lines ?? new Blob());
   });
   afterAll(() => {
     rmSync(work, { recursive: true, force: true });
@@ -347,6 +429,23 @@ describe("the disc the clip builds", () => {
       drawnOnlyChains: pin.counts.drawnOnlyChains,
       addressEntries: pin.counts.addressEntries,
     });
+  });
+
+  test("the overview draws the major streets from z4, never a plain one", async () => {
+    const box: [number, number, number, number] = [-99800000, 32400000, -99650000, 32500000];
+    const all = await lines.inBox(box, 1, ["P", "S", "A", "L", "O"]);
+    const by = Object.fromEntries(all.map((b) => [b.cls, b.starts.length - 1]));
+    // Central Abilene has US 83/277 and state routes, no Interstate (I-20 runs north of the clip).
+    expect(Object.keys(by).sort()).toEqual(["A", "S"]);
+    // Stitched: far fewer lines than the clip's major street segments.
+    const dataset = manifest[0];
+    if (!dataset) throw new Error("no dataset");
+    const chains =
+      assembleDime(readDimeFile(clip, "0040", "clip"), dataset, "0040").groups[0]?.assembled
+        .chains ?? [];
+    const majors = chains.filter((c) => c.cfcc !== DIME_CODE).length;
+    expect(majors).toBeGreaterThan(0);
+    expect((by.P ?? 0) + (by.S ?? 0) + (by.A ?? 0)).toBeLessThan(majors / 3);
   });
 
   test("opens with an empty graph and Find's town", () => {

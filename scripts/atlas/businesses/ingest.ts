@@ -8,7 +8,7 @@
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readAbiDisc } from "./abi.ts";
+import { readAbiDisc, type AbiReport } from "./abi.ts";
 import {
   ABI_DISCS,
   LISTING_YEARS,
@@ -29,7 +29,7 @@ export interface IngestReport {
     path: string;
     counts: ReadCounts;
     ms: number;
-    abi?: { records: number; indexKeys: number; dataPages: number; skippedCoveredStates: number };
+    abi?: AbiReport & { skippedCoveredStates: number };
   }[];
 }
 
@@ -82,7 +82,7 @@ export async function ingestYear(
     });
     opts.log?.(
       `${disc.iso}: ${String(abi.records)} records (index ${String(abi.indexKeys)} pages), ` +
-        `${String(counts.business)} business, ${String(counts.malformed)} malformed, ` +
+        `${String(counts.business)} business, ${String(counts.malformed)} malformed ${JSON.stringify(abi.malformed)}, ` +
         `${String(skipped)} left to the text dumps' states, ${String(ms)} ms`,
     );
   }

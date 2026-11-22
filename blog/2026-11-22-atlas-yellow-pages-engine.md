@@ -124,7 +124,11 @@ pass before any listing reached the build.
 The 1999 disc has no printouts. Its certainty rests on the same engine
 family, its gates, and a cross-check: on Connecticut, 91% of its listings
 are in PhoneDisc 1998 by phone, and their first SIC agrees 97.5% of the
-time. The spec says so in those words. It does not claim more.
+time. Names agreed only 80% at first, which looked alarming. Split, the
+company-named listings agree word for word 95% of the time. The other
+tenth are named by a contact, "RICHARD A BERNSTEIN MD" against PhoneDisc's
+"BERNSTEIN, RICHARD A MD": the same words in another order. The spec says
+so in those words. It does not claim more.
 
 The 1998 disc's SIC table is not on the CD at all. The installer copies
 `ayph.98` to the hard disk from `_SETUP.1`. Rather than depend on `deark`,
@@ -138,14 +142,21 @@ One ruling was easy to get wrong. ABI sold `AY32738B` as Yellow Pages USA
 **1998**, but its files are dated June 1997. The existing years are
 editions: PhoneDisc 9801's data is dated August 1997 and it is "1998". So
 AY32738B is 1998, and YPPAN98 (May 1998 data, sold as 1999) is a new year,
-1999. The data agrees with the label. On Connecticut, AY32738B matches
-PhoneDisc 9702 on 98.7% of phones, slightly more than it matches 9801.
+1999. That is a decision by convention, and the data does not settle it.
+On Connecticut, AY32738B matches PhoneDisc 9702 on 98.7% of phones, a
+little more than it matches 9801. Its listings are as much early 1997's as
+1998's.
 
 A state keeps one 1998 source. Where the PhoneDisc export lists it (22
 states and DC, from 29,636 businesses in Delaware to 734,551 in New York),
 the export stays. ABI fills the other 28. Merging two compilations of one
 year through a deliberately strict join would have doubled every business
 spelled two ways.
+
+Downtown Atlanta on the 1998 map had no businesses this morning. Now it
+does, and a card there reads "Listed 1995–2000" with no gap:
+
+![Atlas on the 1998 map of downtown Atlanta: business squares and names around Peachtree Street, with Radio Shack's card open, listed 1995–2000.](assets/atlas-yellow-pages-engine/atlanta-1998.png)
 
 ## What did not get decoded
 

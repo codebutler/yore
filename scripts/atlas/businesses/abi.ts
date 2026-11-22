@@ -342,6 +342,8 @@ export interface AbiReport {
   records: number;
   indexKeys: number;
   dataPages: number;
+  /** Malformed records by what failed: the record's bytes, its city, a word, a SIC, or an empty name. */
+  malformed: Record<"decode" | "city" | "word" | "sic" | "name", number>;
 }
 
 /**
@@ -409,6 +411,7 @@ export async function readAbiDisc(
   };
   let records = 0;
   let pages = 0;
+  const bad: AbiReport["malformed"] = { decode: 0, city: 0, word: 0, sic: 0, name: 0 };
   for (const [id, bytes, last] of dataRecords(data, dbd.data.start)) {
     if (last) pages++;
     records = id + 1;
@@ -418,6 +421,7 @@ export async function readAbiDisc(
       r = decodeRecord(disc.layout, bytes, last);
     } catch {
       counts.malformed++;
+      bad.decode++;
       continue;
     }
     const cityText = cities.get(r.city);
@@ -439,15 +443,17 @@ export async function readAbiDisc(
       if (e === null || !/^\d{6}/.test(e)) sicOk = false;
       else codes.push(e.slice(0, 6));
     }
-    if (
-      !place ||
-      name === null ||
-      !name ||
-      street === null ||
-      house === null ||
-      unit === null ||
-      !sicOk
-    ) {
+    const why = !place
+      ? "city"
+      : name === null || street === null || house === null || unit === null
+        ? "word"
+        : !sicOk
+          ? "sic"
+          : !name
+            ? "name"
+            : null;
+    if (why || !place || name === null || street === null || house === null || unit === null) {
+      bad[why ?? "word"]++;
       counts.malformed++;
       continue;
     }
@@ -467,5 +473,5 @@ export async function readAbiDisc(
       since: "",
     });
   }
-  return { records, indexKeys: keys.size, dataPages: pages };
+  return { records, indexKeys: keys.size, dataPages: pages, malformed: bad };
 }

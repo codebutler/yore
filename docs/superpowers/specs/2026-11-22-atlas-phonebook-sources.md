@@ -26,11 +26,11 @@ The existing years are editions: PhoneDisc `9801` is "1998" though its
 `NERDISC.DBS` is dated August 1997, and PhoneDisc `9702` is 1997. ABI sold
 `AY32738B` as Yellow Pages USA **1998** (its data files are dated June 1997,
 the same vintage as PhoneDisc 9801) and `YPPAN98` as Yellow Pages USA
-**1999** (May 1998). So `AY32738B` is 1998 and `YPPAN98` is 1999.
-Evidence that the edition, not the file date, is the right axis: on
-Connecticut, AY32738B's listings agree with PhoneDisc 9702's on 98.7% of
-phones, and with PhoneDisc 9801's on 95.0% (*measured*, below); both are
-ABI compilations of the same period.
+**1999** (May 1998). So `AY32738B` is 1998 and `YPPAN98` is 1999. This is
+a decision by convention (the existing years, and the discs' own titles),
+not something the data proves: on Connecticut AY32738B agrees with
+PhoneDisc 9702 on 98.7% of phones and with 9801 on 95.0%, so its listings
+are as much early 1997's as 1998's.
 
 ### Ruling: one 1998 source per state
 
@@ -96,9 +96,10 @@ point at the routines: the 1999 build's record decoder is at
 - **The disc's own index:** the data index's keys (8-digit record numbers,
   in D for 1999 and H for 1998) are exactly the first ids of the data
   pages, all 144,691 and 157,477 of them.
-- **Malformed:** 1 record on the 1998 disc and 2 on the 1999 disc decode to
-  bytes left over (both 1999 ones are SIC 10857 with franchise codes, then
-  a street for a name); they are counted and dropped.
+- **Malformed:** on the 1999 disc 2 records decode with bytes left over
+  (both are SIC 10857 with franchise codes, then a street for a name); on
+  the 1998 disc 1 record decodes exactly but has no name. All three are
+  counted, by reason, and dropped.
 - **AY32738B against `Exports/YP9706`** (the owner's printouts of
   Yellow Pages USA, "Copyright (C) 1997, American Business Information",
   Seattle): all 36,844 printed listings are on the disc by phone, with the
@@ -112,8 +113,13 @@ point at the routines: the 1999 build's record decoder is at
   Phone-joined to the text dumps on Connecticut (*measured*): 91.0% of its
   141,971 listings are in PhoneDisc 1998, with name 80.0%, ZIP 97.8%,
   street 92.3% and first SIC 97.5% equal; 86.9% are in Select Phone 2000
-  (name 76.9%, ZIP 95.4%, SIC 94.6%). Names differ mostly by length and
-  abbreviation between compilations.
+  (name 76.9%, ZIP 95.4%, SIC 94.6%). Split by kind (*measured*):
+  the 119,690 company-named listings have the same name, word for word, as
+  PhoneDisc 1998 for 95.2% of those found; the 22,281 named by their contact
+  read "RICHARD A BERNSTEIN MD" where PhoneDisc reads "BERNSTEIN, RICHARD A
+  MD", so they match as sets of words (90.2%), not in order. The ZIP+4 is
+  PhoneDisc's for 92.7% of company-named and 88.1% of contact-named
+  listings that have one there.
 - AY32738B on Connecticut, for comparison: in PhoneDisc 1997 98.7%
   (name 90.6%, ZIP 99.2%, SIC 99.2%), PhoneDisc 1998 95.0%, Select Phone
   2000 80.3%.
@@ -181,6 +187,28 @@ states. The regional 1998 discs mix residential and business listings, so
 any work on the format must be done on `BUSNLITE.DBS` (business-only, with
 `PhoneDisc 1997 Businesses.txt` as its export) and must locate the
 business flag before a regional record is looked at.
+
+### The viewers as oracles (wine-assembly's runner)
+
+Both remaining Win32 viewers were run headless under the wine-assembly
+fork's Node runner (`node test/run.js`, fork `main` of 2026-11-22, no
+emulator changes):
+
+- **`PDWIN.EXE`** (PhoneDisc 1997 businesses), with `--vfs-include` for
+  `MUSTREAD.2UZ`, `PHDUPDATE` and `PD.EXE` beside it, boots, reads its
+  licence file and stops at its License Agreement dialog, drawn correctly
+  (a `--png` of the screen). Driving it past the dialog to a search and
+  its "Export Listings" (the route the owner's own dumps took) is the
+  next step: an export from `BUSNLITE.DBS` can be compared with
+  `PhoneDisc 1997 Businesses.txt` row for row.
+- **`CDUSA.EXE`** (Business Credit Ratings 2002) needs its ten app-local
+  DLLs passed with `--dll-seed` (the runner loads only registry-listed
+  DLLs by itself). With them it loads all twelve modules, runs MFC's
+  start-up and its own, and then refuses at its system-file check: after
+  `GetFileVersionInfo` on the system DLLs it requires (comctl32 4.72,
+  Roboex32 8.0) it shows "You will need to run the System Update Utility
+  on the installation disk." Getting past that needs those system files
+  in the guest's VFS, not an app patch.
 
 **Healthcare (`HMYP786B`)** has an ABI `.dbd` (`HMD.DBD`, Word, City and
 Sic tables like the 1998 disc) but its engine is inside `HMD.EXE`, and

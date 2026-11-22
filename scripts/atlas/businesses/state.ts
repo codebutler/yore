@@ -109,6 +109,9 @@ function houseNumber(street: string): string {
   return /^\s*(\d+)/.exec(street)?.[1] ?? "";
 }
 
+/** How many of a key's entries a listing is compared with, newest first. */
+const JOIN_SCAN = 64;
+
 /** Words that say nothing about which business it is. */
 const STOP = new Set(
   "THE AND INC CO CORP CORPORATION LLC LTD OF CTR CENTER SVC SVCS SERVICE SERVICES ASSOC ASSOCIATES CO INTL INTERNATIONAL COMPANY GROUP DR DDS MD PC PA".split(
@@ -205,7 +208,11 @@ export async function buildState(
       const tokens = nameTokens(l.name);
       let at: number | undefined;
       for (const [kind, k] of keys) {
-        for (const ix of byKey.get(k) ?? []) {
+        const list = byKey.get(k) ?? [];
+        // A tower's address is thousands of businesses: the newest
+        // JOIN_SCAN are the ones a listing can still be (spec ruling 6).
+        for (let j = list.length - 1; j >= Math.max(0, list.length - JOIN_SCAN); j--) {
+          const ix = list[j] ?? -1;
           const e = entries[ix];
           if (e && sameBusiness(kind, tokens, e.tokens)) {
             at = ix;
@@ -251,7 +258,8 @@ export async function buildState(
       for (const [, k] of keys) {
         const list = byKey.get(k);
         if (!list) byKey.set(k, [at]);
-        else if (!list.includes(at)) list.push(at);
+        else if (list[list.length - 1] !== at && !list.slice(-JOIN_SCAN).includes(at))
+          list.push(at);
       }
     }
     log?.(

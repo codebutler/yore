@@ -3,7 +3,7 @@
 // reads them, so the page never parses 600k features or inflates a grid
 // cell. places-source.ts is its client.
 //
-// Protocol, request { id, type, … } → response { id, result } | { id, error }:
+// Protocol, request { id, req: { type, … } } → response { id, result } | { id, error }:
 //   open    { features: Blob, elevation: Blob } → { count }
 //   route   { line: [lon, lat][] | null } → null (the route Find and the
 //           profile measure against; null forgets it)
@@ -178,8 +178,8 @@ async function answer(m: PlacesRequest): Promise<unknown> {
 }
 
 scope.onmessage = (e) => {
-  const { id, ...m } = e.data as { id: number } & PlacesRequest;
-  answer(m as PlacesRequest).then(
+  const { id, req } = e.data as { id: number; req: PlacesRequest };
+  answer(req).then(
     (result) => {
       scope.postMessage({ id, result });
     },

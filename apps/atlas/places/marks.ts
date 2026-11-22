@@ -19,7 +19,7 @@ export const POI_MARKS: Readonly<Record<PoiKind, { ink: Color; label: string }>>
 };
 
 /** A mark's half size, px. */
-export const POI_R = 4;
+export const POI_R = 3.5;
 
 /** Draws a kind's mark centred on (x, y), on a 1.5 px halo of the label plate. */
 export function drawPoiMark(p: Painter, kind: PoiKind, x: number, y: number): void {

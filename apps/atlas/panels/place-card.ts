@@ -150,7 +150,6 @@ export function buildPlaceCard(deps: PlaceCardDeps): {
     .bindText(computed(() => (lines.get()?.facts ?? []).join("\n")));
   const omnia = new Button("Open in Omnia")
     .look("ghost")
-    .icon("book-open")
     .bindVisible(computed(() => (lines.get()?.omnia.length ?? 0) > 0))
     .onClick(() => {
       const titles = untrack(() => lines.get()?.omnia ?? []);

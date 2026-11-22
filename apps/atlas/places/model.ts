@@ -252,8 +252,9 @@ function subsequence(text: string, q: string): boolean {
 /** One POI the map draws: lon, lat, its POI_KINDS index, its name. */
 export type Poi = [number, number, number, string];
 
-/** The most POIs one view draws (a denser view keeps the first, by cell). */
-export const POI_LIMIT = 1500;
+/** The most POIs one view draws: a denser view keeps an even sample of them
+ *  (every k-th in the grid's order), so the whole view thins alike. */
+export const POI_LIMIT = 700;
 
 /** The POIs of `kinds` inside box [west, south, east, north] shown on `year`'s map. */
 export function poisInBox(
@@ -276,9 +277,10 @@ export function poisInBox(
         const lat = atIndex(t.lat, i);
         if (lon < w || lon > e || lat < s || lat > n) continue;
         out.push([lon, lat, POI_KINDS.indexOf(poi), atIndex(t.name, i)]);
-        if (out.length >= limit) return out;
       }
-  return out;
+  if (out.length <= limit) return out;
+  const k = Math.ceil(out.length / limit);
+  return out.filter((_, i) => i % k === 0);
 }
 
 // ── cards ──────────────────────────────────────────────────────────────

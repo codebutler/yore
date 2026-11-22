@@ -20,7 +20,7 @@ import type { PoiKind } from "./places/format.ts";
 import type { PlacesRequest } from "./places-worker.ts";
 
 /** POIs draw once the view is at most this many degrees wide. */
-export const POI_MAX_SPAN = 3;
+export const POI_MAX_SPAN = 2.5;
 /** The POI box snaps outward to this many degrees. */
 const POI_SNAP = 0.25;
 
@@ -105,6 +105,8 @@ export class PlacesSource implements PlacesClient {
     { resolve: (v: unknown) => void; reject: (e: Error) => void }
   >();
   #failures = 0;
+  /** A worker died since the last open: the next one is given the route again. */
+  #lost = false;
   #stopped = false;
   #disposed = false;
   #kinds: PoiKind[] = [];
@@ -152,8 +154,9 @@ export class PlacesSource implements PlacesClient {
       elevation: this.#files.elevation,
       debug: this.#debug,
     }).then(async (v) => {
-      // A worker respawned with a route still set gets it back first.
-      if (this.#route) await this.#post({ type: "route", line: this.#route });
+      // A respawned worker gets back the route its predecessor held.
+      if (this.#lost && this.#route) await this.#post({ type: "route", line: this.#route });
+      this.#lost = false;
       return v;
     });
     return this.#opened;
@@ -164,6 +167,7 @@ export class PlacesSource implements PlacesClient {
     this.#worker?.terminate();
     this.#worker = null;
     this.#opened = null;
+    this.#lost = true;
     for (const p of this.#pending.values()) p.reject(new Error("atlas: the places worker failed"));
     this.#pending.clear();
     if (++this.#failures > MAX_RESPAWNS) {
@@ -179,7 +183,9 @@ export class PlacesSource implements PlacesClient {
     const id = this.#next++;
     return new Promise((resolve, reject) => {
       this.#pending.set(id, { resolve, reject });
-      w.postMessage({ id, ...m });
+      // The request rides under `req`: a card's own `id` (a Find hit's) must
+      // not overwrite the message's.
+      w.postMessage({ id, req: m });
     });
   }
 

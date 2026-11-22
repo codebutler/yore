@@ -151,6 +151,10 @@ describe("POIs", () => {
     const old = poisInBox(ix, box, new Set(["parks", "airports", "historic"]), 1990);
     expect(old.map((p) => p[3])).toEqual(["Gillette Castle"]);
     expect(poisInBox(ix, box, new Set(), null)).toEqual([]);
+    // Over the limit: an even sample, every k-th.
+    expect(
+      poisInBox(ix, box, new Set(["parks", "airports", "historic", "restAreas"]), null, 2),
+    ).toHaveLength(2);
   });
 });
 

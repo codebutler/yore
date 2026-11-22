@@ -428,7 +428,7 @@ export interface CalloutView {
 }
 
 /** POI labels show once the view is at most this many degrees wide. */
-const POI_LABEL_SPAN = 0.6;
+const POI_LABEL_SPAN = 0.45;
 
 export function mountAtlasEngine(
   host: Box,
@@ -1043,12 +1043,13 @@ export function mountAtlasEngine(
       steps.push({ op: "line", lines: [linePoints(sel.path)], ink: "highlight", width: 1.6 });
     // Points of interest (the Places disc), labelled after the towns and
     // former places once the view is narrow; not at all with City labels Off.
+    // Their marks go under the labels, so a name's plate is never crossed.
     const pois = composePois(d);
+    if (pois.step) steps.push(pois.step);
     // Former places are labelled as towns are: not at all with City labels Off.
     if (layers.cityLabels !== "off") drawCities(d, [...history.labels, ...pois.labels]);
     // Former places' dots follow the cities.
     steps.push(...history.dots);
-    if (pois.step) steps.push(pois.step);
     if (layers.pins)
       steps.push({
         op: "pins",

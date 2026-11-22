@@ -1,7 +1,7 @@
 // match-store.ts — what the route worker reads another year's chains
 // through for Compare and Play's Changes (design 2026-11-22-atlas-time,
-// ruling 12): an edition's routable chains by tile, with no graph. A street
-// disc opens its streets.bin store; a pmtiles disc its local.bin. Opening one
+// ruling 12): an edition's routable chains by tile, with no graph: its
+// streets.bin store. Opening one
 // costs a directory read, not a graph decode, so it never competes with the
 // one routing graph the worker keeps.
 //
@@ -17,16 +17,14 @@ import {
   type RouteChanges,
 } from "./route-changes.ts";
 import type { RouteRun } from "./route-runs.ts";
-import { tileReader, uniqueChains, type TileChain, type TileReader } from "./tiger/format.ts";
+import { uniqueChains, type TileChain, type TileReader } from "./tiger/format.ts";
 import { streetTileReader } from "./tiger/street-routing.ts";
 import { openStreetStore } from "./tiger/streets.ts";
 import type { TigerFiles } from "./tiger-files.ts";
 
 /** An edition's routable chains by tile (no graph). */
 export async function openMatchReader(files: TigerFiles): Promise<TileReader> {
-  if (files.format === "street")
-    return streetTileReader(await openStreetStore(files.streets, files.classes));
-  return tileReader(files.local);
+  return streetTileReader(await openStreetStore(files.streets, files.classes));
 }
 
 /** The chains of `reader` in `tiles`, each once. */

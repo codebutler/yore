@@ -11,6 +11,20 @@ export type EditionKind = "tiger-rt" | "tiger-shp" | "dime" | "nhpn";
 /** What an edition draws: every street, or the major roads only. */
 export type EditionDetail = "streets" | "major";
 
+/**
+ * How an edition's lines were surveyed: the original TIGER lines, the years
+ * the Census Bureau re-surveyed county after county (the MAF/TIGER Accuracy
+ * Improvement Project), or the realigned lines every edition from 2009
+ * carries. The road matcher's tolerance is keyed by it (road-match.ts
+ * `SURVEY_RULES`; design 2026-11-22-atlas-time ruling 4).
+ */
+export type Survey = "original" | "resurveyed" | "realigned";
+
+/** An edition's survey by its year (the one place a year becomes this fact). */
+export function surveyOf(year: number): Survey {
+  return year >= 2009 ? "realigned" : year >= 2002 ? "resurveyed" : "original";
+}
+
 /** One road map edition, as its card and the timeline describe it. */
 export interface EditionSpec {
   /** "atlas-<year>": the edition id and its disc package id. */
@@ -30,6 +44,8 @@ export interface EditionSpec {
   readonly routable: boolean;
   readonly addresses: boolean;
   readonly detail: EditionDetail;
+  /** How its lines were surveyed (Compare's tolerance). */
+  readonly survey: Survey;
   /** "Every county". */
   readonly coverage: string;
   /** The card's one catalog note line. */
@@ -84,6 +100,7 @@ const tigerRt = (
     routable: true,
     addresses: true,
     detail: "streets",
+    survey: surveyOf(year),
     coverage: "Every county",
     note,
     noDirections: null,
@@ -103,6 +120,7 @@ export const tigerShp = (year: number, released: string | null, note: string | n
     routable: true,
     addresses: true,
     detail: "streets",
+    survey: surveyOf(year),
     coverage: "Every county",
     note,
     noDirections: null,

@@ -83,6 +83,8 @@ const KINDS: Record<HitKind, AtlasPlace["kind"]> = {
   // Never listed to a script this round (spec ruling 13): placesFor passes
   // no Places answer. A Places hit would read as the nearest kind, a city.
   places: "city",
+  // Likewise the Businesses group (the businesses design's no-Wren ruling).
+  businesses: "city",
   highways: "highway",
   former: "former",
   addresses: "address",

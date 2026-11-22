@@ -45,8 +45,10 @@ import { alongRoute } from "../places/along-route.ts";
 import { routeLine } from "../route-hit.ts";
 import { lonLatOfWorld } from "../store.ts";
 import type { PlacesClient } from "../places-source.ts";
+import type { BusinessesClient } from "../businesses-source.ts";
 
-const HINT = "Type a city, a highway, a place (a summit, an airport), an address, or lat, lon.";
+const HINT =
+  "Type a city, a highway, a place (a summit, an airport), a business, an address, or lat, lon.";
 
 export function buildFindPanel(ctx: AtlasContext): Widget {
   const query = ctx.findQuery;
@@ -130,6 +132,46 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     return f && f.ask === placesAsk.get() ? f.answer : null;
   });
 
+  // The Businesses worker's answer: businesses near the map's centre (on a
+  // year's map, those listed in the year it shows), asked as Places is.
+  const bizAsk = computed(() => ({
+    query: query.get().trim(),
+    client: ctx.businesses.get(),
+    year: ctx.historyYear.get(),
+  }));
+  const bizFound = signal<{
+    ask: ReturnType<typeof bizAsk.get>;
+    answer: FormerAnswer | null;
+  } | null>(null);
+  effect(() => {
+    const ask = bizAsk.get();
+    const client: BusinessesClient | null = ask.client;
+    if (ask.query.length < 2 || !client) return;
+    untrack(() => {
+      const v = ctx.engine.currentView();
+      client
+        .search({
+          query: ask.query,
+          limit: FIND_LIMIT,
+          center: lonLatOfWorld(v.cx, v.cy),
+          year: ask.year,
+        })
+        .then(
+          (a) => {
+            bizFound.set({ ask, answer: a });
+          },
+          (err: unknown) => {
+            console.warn("atlas: the Businesses search failed", err);
+            bizFound.set({ ask, answer: null });
+          },
+        );
+    });
+  });
+  const bizAnswer = computed((): FormerAnswer | null => {
+    const f = bizFound.get();
+    return f && f.ask === bizAsk.get() ? f.answer : null;
+  });
+
   // null while the index has not arrived and there is something to look for.
   const result = computed(() => {
     const q = query.get().trim();
@@ -139,18 +181,22 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     const along = route.get();
     const miles = alongMiles.get();
     const places = placesAnswer.get();
+    const biz = bizAnswer.get();
     if (along && miles > 0)
       return {
         loading: false,
         found: alongResult(
-          search(idx, q, 1000, formerAnswer.get(), places),
+          search(idx, q, 1000, formerAnswer.get(), places, biz),
           along,
           miles,
           FIND_LIMIT,
           places?.total ?? 0,
         ),
       };
-    return { loading: false, found: search(idx, q, FIND_LIMIT, formerAnswer.get(), places) };
+    return {
+      loading: false,
+      found: search(idx, q, FIND_LIMIT, formerAnswer.get(), places, biz),
+    };
   });
   // The worker's answer for the query and edition it was asked about; a
   // stale one (the query or the edition moved on) is not shown.

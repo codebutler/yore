@@ -77,6 +77,7 @@ import { buildFindPanel } from "./panels/find.ts";
 import { buildPlaceCard } from "./panels/place-card.ts";
 import type { CalloutView } from "./map-canvas.ts";
 import type { PlacesClient } from "./places-source.ts";
+import type { BusinessesClient } from "./businesses-source.ts";
 import { routeLine } from "./route-hit.ts";
 import { createVoice } from "../../sdk/system/speech.ts";
 import { createReader } from "./speak.ts";
@@ -223,6 +224,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   const historyPlaces = signal<Blob | null>(null);
   /** The Places disc's client while its overlay is attached, else null. */
   const places = signal<PlacesClient | null>(null);
+  /** The Businesses disc's client while its overlay is attached, else null. */
+  const businesses = signal<BusinessesClient | null>(null);
   /** The open callout, where the place card shows it. */
   const callout = signal<CalloutView | null>(null);
   const engine = mountAtlasEngine(stage, state, window, {
@@ -237,6 +240,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     },
     onPlaces: (client) => {
       places.set(client);
+    },
+    onBusinesses: (client) => {
+      businesses.set(client);
     },
     onCallout: (c) => {
       callout.set(c);
@@ -804,6 +810,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   const placeCard = buildPlaceCard({
     callout,
     places,
+    businesses,
     year: historyYear,
     close: () => {
       engine.closeCallout();
@@ -839,6 +846,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     ensureIndex,
     historyPlaces,
     places,
+    businesses,
     historyYear,
     edition: state.edition,
     mapChoice,

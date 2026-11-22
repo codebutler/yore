@@ -93,6 +93,8 @@ import type { HistoryLayer } from "./history/format.ts";
 import type { PlacesClient } from "./places-source.ts";
 import { POI_KINDS, type PoiKind } from "./places/format.ts";
 import type { Poi } from "./places/model.ts";
+import type { BusinessesClient } from "./businesses-source.ts";
+import type { BizMark } from "./businesses/model.ts";
 import { scaleBar, type ViewPlace } from "./views.ts";
 
 /** How far past the edges (a fraction of the size, each way) a build reaches,
@@ -194,6 +196,12 @@ interface OverlaySrc {
   setPois?(kinds: ReadonlySet<PoiKind>, year: number | null): void;
   /** The Places disc's queries, for the view (places-source.ts). */
   readonly places?: PlacesClient;
+  /** The Businesses disc's marks for the view (businesses-source.ts). */
+  readonly bizMarks?: readonly BizMark[];
+  /** Whether the Businesses switch is on and the map's year (businesses-source.ts). */
+  setBusinesses?(on: boolean, year: number | null): void;
+  /** The Businesses disc's queries, for the view (businesses-source.ts). */
+  readonly businesses?: BusinessesClient;
 }
 interface OverlayRec {
   id: string;
@@ -411,6 +419,9 @@ export interface EngineOptions {
   /** The Places disc's client when its overlay is attached, null when it is
    *  not: Find, the place card and the ribbon's profile ask it. */
   onPlaces?: (places: PlacesClient | null) => void;
+  /** The Businesses disc's client when its overlay is attached, null when it
+   *  is not: Find and the place card ask it. */
+  onBusinesses?: (businesses: BusinessesClient | null) => void;
   /** The callout as the view's place card shows it, at each draw (null once
    *  closed). Given, the map draws only the ring on the point. */
   onCallout?: (callout: CalloutView | null) => void;
@@ -429,6 +440,8 @@ export interface CalloutView {
 
 /** POI labels show once the view is at most this many degrees wide. */
 const POI_LABEL_SPAN = 0.45;
+/** Business names show once the view is at most this many degrees wide. */
+const BIZ_LABEL_SPAN = 0.025;
 
 export function mountAtlasEngine(
   host: Box,
@@ -633,7 +646,10 @@ export function mountAtlasEngine(
   /** The POI switches and the map's year, for the Places source. */
   function syncPois(): void {
     const kinds = poiKindsOn(layers);
-    for (const o of data?.overlays ?? []) o.src.setPois?.(kinds, historyYear);
+    for (const o of data?.overlays ?? []) {
+      o.src.setPois?.(kinds, historyYear);
+      o.src.setBusinesses?.(layers.businesses, historyYear);
+    }
   }
   /** Tells Find which former places exist: the attached history overlay's, or none. */
   let historyPlacesSent: Blob | null = null;
@@ -653,10 +669,19 @@ export function mountAtlasEngine(
     const next = isDisposed()
       ? null
       : ((data?.overlays ?? []).find((o) => o.src.places !== undefined)?.src.places ?? null);
-    if (next === placesSent) return;
-    placesSent = next;
-    options.onPlaces?.(next);
+    if (next !== placesSent) {
+      placesSent = next;
+      options.onPlaces?.(next);
+    }
+    const biz = isDisposed()
+      ? null
+      : ((data?.overlays ?? []).find((o) => o.src.businesses !== undefined)?.src.businesses ??
+        null);
+    if (biz === businessesSent) return;
+    businessesSent = biz;
+    options.onBusinesses?.(biz);
   }
+  let businessesSent: BusinessesClient | null = null;
   const hasHistory = (d: AtlasData | null): boolean =>
     (d?.overlays ?? []).some((o) => o.src.history !== undefined);
 
@@ -1046,8 +1071,13 @@ export function mountAtlasEngine(
     // Their marks go under the labels, so a name's plate is never crossed.
     const pois = composePois(d);
     if (pois.step) steps.push(pois.step);
+    // Businesses (the Businesses disc) under the labels too, named only
+    // when the view is a few blocks wide.
+    const biz = composeBusinesses(d);
+    if (biz.step) steps.push(biz.step);
     // Former places are labelled as towns are: not at all with City labels Off.
-    if (layers.cityLabels !== "off") drawCities(d, [...history.labels, ...pois.labels]);
+    if (layers.cityLabels !== "off")
+      drawCities(d, [...history.labels, ...pois.labels, ...biz.labels]);
     // Former places' dots follow the cities.
     steps.push(...history.dots);
     if (layers.pins)
@@ -1216,6 +1246,30 @@ export function mountAtlasEngine(
       if (named) labels.push({ x: x + 4, y, name });
     }
     return { step: marks.length ? { op: "pois", pois: marks } : null, labels };
+  }
+
+  /** The Businesses disc's marks for this draw, and their names once the view is narrow. */
+  function composeBusinesses(d: AtlasData): {
+    step: MapStep | null;
+    labels: { x: number; y: number; name: string }[];
+  } {
+    // A printed map carries none, as with points of interest.
+    const src = printing
+      ? undefined
+      : (d.overlays ?? []).find((o) => o.src.bizMarks !== undefined)?.src;
+    const list = layers.businesses ? (src?.bizMarks ?? []) : [];
+    if (!list.length) return { step: null, labels: [] };
+    const { width: W, height: H } = size;
+    const named = unproject(W, 0)[0] - unproject(0, 0)[0] <= BIZ_LABEL_SPAN;
+    const marks: [number, number, number][] = [];
+    const labels: { x: number; y: number; name: string }[] = [];
+    for (const [lon, lat, cat, name] of list) {
+      const [x, y] = project(lon, lat);
+      if (x < -10 || x > W + 10 || y < -10 || y > H + 10) continue;
+      marks.push([x, y, cat]);
+      if (named) labels.push({ x: x + 3, y, name });
+    }
+    return { step: marks.length ? { op: "biz", marks } : null, labels };
   }
 
   /** The history disc's half of this draw (history-frame.ts). */

@@ -497,7 +497,7 @@ function readCoreList(bytes: Uint8Array): string[] {
 /** A block's postings for `core`, as entries before ordering. */
 function decodeBlock(
   inflated: Uint8Array,
-  core: string,
+  core: string | null,
   first: string,
   d: Dictionaries,
   homeTile: (chainId: number) => [number, number],
@@ -584,7 +584,7 @@ function decodeBlock(
           if (z === undefined || !p)
             throw new Error(`${what}: zip or place id outside the dictionary`);
           prevFrom = from;
-          if (text !== core) continue;
+          if (core !== null && text !== core) continue;
           out.push({
             core: text,
             dirp: v[0],
@@ -685,6 +685,18 @@ async function readV3(
       const keyed = out.map((e) => ({ e, j: JSON.stringify(entryJson(e)) }));
       keyed.sort((a, b) => cmp(a.j, b.j));
       return keyed.map((k) => k.e);
+    },
+    async scan(fn) {
+      // Every block once, every core in it (a whole-shard pass costs one
+      // inflate per block, where a lookup per core inflated each block once
+      // per core it holds).
+      for (let i = 0; i < blockCount; i++) {
+        const what = `${WHAT}: block ${String(i)}`;
+        const packed = await readRange(blob, atIndex(offsets, i), atIndex(lengths, i), what);
+        const inflated = await inflateNamed(packed, what);
+        for (const e of decodeBlock(inflated, null, atIndex(firsts, i), dicts, homeTile, what))
+          fn(e);
+      }
     },
   };
 }

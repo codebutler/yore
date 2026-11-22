@@ -139,9 +139,12 @@ NHPN disc drew on the first try. What did not work was every place that asked
 "is this a TIGER edition?" to decide where to route. For an NHPN year that
 check said no, and the router fell back to the built-in Natural Earth
 highways, which would have drawn modern roads under 1997. That is the one
-thing the spec forbids outright. Those sites now ask whether the edition is a
-*disc road edition* (TIGER or NHPN), and an edition the catalog marks
-non-routable plans nothing at all. Addresses stay TIGER-only.
+thing the spec forbids outright. While this was in review, the 1980 city
+maps landed with a better seam for exactly this: an edition "has street
+files" (TIGER, DIME, and now NHPN), and an edition the catalog marks
+non-routable plans nothing at all. Rebasing onto it deleted my own helper:
+the routing sites now ask whether the edition has street files.
+Addresses stay with the editions that file them.
 
 On the timeline the four hatches became ticks, and each year's missing-TIGER
 reason moved onto its card as the note. National discs are 13 to 15 MB: a
@@ -160,5 +163,6 @@ archive.
   bend the router. Store the layering on the disc, so the app has no special
   case to carry.
 - **Grep for the predicate, not the feature.** "Is this TIGER?" stood in for
-  "does this disc route on its own roads?" in six places. Only the second
-  question was right for a new kind of edition.
+  "does this disc route on its own roads?" in several places. Only the second
+  question was right for a new kind of edition, and when a parallel branch
+  had already named it, the right move was to adopt its name, not keep mine.

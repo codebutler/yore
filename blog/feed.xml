@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-22T14:51:17Z</updated>
+  <updated>2026-11-22T14:56:15Z</updated>
+  <entry>
+    <title>Atlas learns what is there</title>
+    <id>2026-11-22-atlas-learns-what-is-there</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-22-atlas-learns-what-is-there.md"/>
+    <published>2026-11-22T14:56:15Z</published>
+    <updated>2026-11-22T14:56:15Z</updated>
+    <category term="atlas"/>
+    <category term="places"/>
+    <category term="gnis"/>
+    <category term="national-register"/>
+    <category term="elevation"/>
+    <category term="workers"/>
+    <summary>Atlas now knows what it is looking at. A new 17.8 MB Places disc gives it 539,000 named features from GNIS, 94,000 National Register sites, 2010 census populations and a one-minute elevation grid. With it come place cards with an Open in Omnia button, a Places group in Find with a motor club&#39;s &quot;along route&quot; filter, points of interest on the map, and an elevation profile running down the strip ribbon.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-22-atlas-learns-what-is-there.md"/>
+  </entry>
   <entry>
     <title>Atlas&#39;s 1980 city maps, and the files that came before TIGER</title>
     <id>2026-11-22-atlas-1980-city-maps</id>

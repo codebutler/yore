@@ -18,6 +18,9 @@
 // Pure and headless: it runs in the route worker and in bun tests.
 
 import type { Survey } from "./catalog.ts";
+import { refOf } from "./itinerary.ts";
+import type { RouteKind } from "./network.ts";
+import { roadLabel } from "./shields.ts";
 import { atIndex } from "./must.ts";
 import type { TigerClass } from "./tiger/classes.ts";
 
@@ -42,7 +45,6 @@ export interface MatchRules {
   /** A covered or uncovered run of samples shorter than this is noise (smoothed), metres. */
   gapMeters: number;
 }
-
 
 /** The default tolerances (spec "Comparing years": 30 m along 80%). */
 export const MATCH_RULES: MatchRules = {
@@ -138,7 +140,12 @@ export function sampleLine(pts: readonly (readonly [number, number])[], step: nu
     const h = heading(dx, dy);
     while (next <= along + len) {
       const t = (next - along) / len;
-      last = { lon: a[0] + (b[0] - a[0]) * t, lat: a[1] + (b[1] - a[1]) * t, along: next, heading: h };
+      last = {
+        lon: a[0] + (b[0] - a[0]) * t,
+        lat: a[1] + (b[1] - a[1]) * t,
+        along: next,
+        heading: h,
+      };
       out.push(last);
       next += step;
     }
@@ -325,14 +332,23 @@ export interface RunRoad {
   identity?: string;
 }
 
-/** A chain of the other edition with the name it is shown by (a `TileChain`'s `road`). */
+/** A chain of an edition with the names it is shown by (a `TileChain`'s `road`). */
 export interface NamedChain extends MatchChain {
-  road: { name: string; alt?: string };
+  road: { name: string; alt?: string; lvl?: RouteKind };
 }
 
-/** How a Changes row names a road: its name, and its route when it is shown beside one. */
-export function shownName(road: { name: string; alt?: string }): string {
-  return road.alt && road.alt !== road.name ? `${road.name} (${road.alt})` : road.name;
+/**
+ * How a Changes row names a road, as a sign prints it: "SR 9", "I-95",
+ * "Chester Bowles Hwy (SR 9)", "Main St"; "" for an unnamed road.
+ */
+export function shownName(road: { name: string; alt?: string; lvl?: RouteKind }): string {
+  const ref = refOf({
+    name: road.name,
+    ...(road.alt ? { alt: road.alt } : {}),
+    lvl: road.lvl ?? "O",
+  });
+  const sign = roadLabel(ref);
+  return ref.number && road.name && road.name !== ref.number ? `${road.name} (${sign})` : sign;
 }
 
 const isRoute = (id: string): boolean => !id.startsWith("N:");
@@ -347,16 +363,28 @@ export function nameKey(identity: string): string {
   return identity.replace(/\bNO \d+\b/g, "").replace(/\s+/g, "");
 }
 
-/** One sample's status: what the covering chain says about the run's road. */
-export function sampleStatus(run: RunRoad, chain: NamedChain | null): StretchStatus {
+/**
+ * One sample's status: what the covering chain says about the run's road.
+ * `own` is every identity the run's own edition files the road under there
+ * (its covering chain's), when known: a road filed under CT 17 and CT 66 in
+ * one year and CT 66 in the other kept a route, so it is not renumbered.
+ */
+export function sampleStatus(
+  run: RunRoad,
+  chain: NamedChain | null,
+  own?: readonly string[],
+): StretchStatus {
   if (!chain) return { kind: "missing" };
   const id = run.identity;
   const ids = chain.identities;
-  if (id && ids.length > 0 && !ids.some((x) => nameKey(x) === nameKey(id))) {
-    const routeThere = ids.find(isRoute);
-    if (isRoute(id) || routeThere !== undefined)
-      return { kind: "renumbered", to: shownName(chain.road) };
-    return { kind: "renamed", to: shownName(chain.road) };
+  const mine = own && own.length > 0 ? own : id ? [id] : [];
+  if (mine.length > 0 && ids.length > 0) {
+    const theirs = new Set(ids.map(nameKey));
+    if (!mine.some((x) => theirs.has(nameKey(x)))) {
+      if (mine.some(isRoute) || ids.some(isRoute))
+        return { kind: "renumbered", to: shownName(chain.road) };
+      return { kind: "renamed", to: shownName(chain.road) };
+    }
   }
   // Only a road that became, or stopped being, limited-access: A2/A3/A4
   // drift between releases is coding (1,103 of 7,782 shared TLIDs changed
@@ -386,6 +414,7 @@ export function runStretches(
   index: ChainIndex,
   rules: MatchRules,
   chains: readonly NamedChain[],
+  own?: { index: ChainIndex; chains: readonly NamedChain[] },
 ): StatusStretch[] {
   const { samples, covers } = coverLine(run.pts, index, rules);
   if (samples.length === 0) return [];
@@ -393,10 +422,15 @@ export function runStretches(
   for (let i = 0; i < samples.length; i++) {
     const s = atIndex(samples, i);
     const c = atIndex(covers, i);
-    const status = sampleStatus(run, c ? atIndex(chains, c.chain) : null);
+    // The run's own edition's chain here: the run lies on it, so 15 m finds it.
+    const mine = own && c ? own.index.nearest(s.lon, s.lat, s.heading, 15, rules.bearingDeg) : null;
+    const status = sampleStatus(
+      run,
+      c ? atIndex(chains, c.chain) : null,
+      mine && own ? atIndex(own.chains, mine.chain).identities : undefined,
+    );
     const from = i === 0 ? 0 : (atIndex(samples, i - 1).along + s.along) / 2;
-    const to =
-      i === samples.length - 1 ? s.along : (s.along + atIndex(samples, i + 1).along) / 2;
+    const to = i === samples.length - 1 ? s.along : (s.along + atIndex(samples, i + 1).along) / 2;
     const last = raw[raw.length - 1];
     if (last && statusKey(last.status) === statusKey(status)) last.to = to;
     else raw.push({ from, to, status });
@@ -411,7 +445,11 @@ export function smooth(list: StatusStretch[], gap: number): StatusStretch[] {
     let k = -1;
     for (let i = 0; i < out.length; i++) {
       const s = atIndex(out, i);
-      if (s.to - s.from < gap && out.length > 1 && (k < 0 || s.to - s.from < atIndex(out, k).to - atIndex(out, k).from))
+      if (
+        s.to - s.from < gap &&
+        out.length > 1 &&
+        (k < 0 || s.to - s.from < atIndex(out, k).to - atIndex(out, k).from)
+      )
         k = i;
     }
     if (k < 0) break;

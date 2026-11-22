@@ -32,7 +32,9 @@ export type MapInk =
   | "steamboat"
   | "historyCounty"
   | "interstateHistory"
-  | "formerPlace";
+  | "formerPlace"
+  /** Compare's other year's route (and Play's year before), dashed. */
+  | "compare";
 
 /** A stop flag's colour: the start, a stop between, the end. */
 export type FlagTone = "start" | "mid" | "end";

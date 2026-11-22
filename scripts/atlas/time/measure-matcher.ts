@@ -90,7 +90,8 @@ export function clipTo(y: YearChains, ref: YearChains, padMicro = 0): YearChains
     }
   const inside = (c: YearChains["chains"][number]) =>
     c.pts.every(
-      ([x, yy]) => x >= x0 + padMicro && x <= x1 - padMicro && yy >= y0 + padMicro && yy <= y1 - padMicro,
+      ([x, yy]) =>
+        x >= x0 + padMicro && x <= x1 - padMicro && yy >= y0 + padMicro && yy <= y1 - padMicro,
     );
   return { label: `${y.label} (clip)`, chains: y.chains.filter(inside) };
 }
@@ -124,7 +125,11 @@ function percentile(sorted: number[], p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? NaN;
 }
 
-export function measurePair(A: YearChains, B: YearChains, rules: MatchRules = MATCH_RULES): PairReport {
+export function measurePair(
+  A: YearChains,
+  B: YearChains,
+  rules: MatchRules = MATCH_RULES,
+): PairReport {
   const index = new ChainIndex(B.chains);
   const byTlid = new Map<number, number[]>();
   B.chains.forEach((c, i) => {
@@ -167,7 +172,9 @@ export function measurePair(A: YearChains, B: YearChains, rules: MatchRules = MA
         if (m.chain !== null && B.chains[m.chain]?.tlid === c.tlid) r.sharedPaired++;
         bump(r.sharedStatus, status?.kind ?? "none");
       } else if (r.examples.missedShared.length < 8)
-        r.examples.missedShared.push(`${c.road.name || "(unnamed)"} ${c.cls} share ${m.share.toFixed(2)}`);
+        r.examples.missedShared.push(
+          `${c.road.name || "(unnamed)"} ${c.cls} share ${m.share.toFixed(2)}`,
+        );
     } else {
       r.unshared++;
       bump(r.unsharedStatus, status?.kind ?? "missing");
@@ -189,7 +196,9 @@ const pct = (n: number, d: number) => (d ? `${((100 * n) / d).toFixed(1)}%` : "�
 
 export function printReport(r: PairReport): void {
   console.log(`\n${r.a} → ${r.b}   (${String(r.rules.meters)} m, ${String(r.rules.share)} share)`);
-  console.log(`  chains ≥20 m: ${String(r.chains)}; TLID shared: ${String(r.shared)}; not shared: ${String(r.unshared)}`);
+  console.log(
+    `  chains ≥20 m: ${String(r.chains)}; TLID shared: ${String(r.shared)}; not shared: ${String(r.unshared)}`,
+  );
   console.log(
     `  recall (shared matched): ${String(r.sharedMatched)}/${String(r.shared)} = ${pct(r.sharedMatched, r.shared)}; paired to own TLID: ${pct(r.sharedPaired, r.sharedMatched)}`,
   );
@@ -199,7 +208,8 @@ export function printReport(r: PairReport): void {
   console.log(
     `  own-TLID distance (per chain, 80th pct of samples) p50 ${o.p50.toFixed(1)} p80 ${o.p80.toFixed(1)} p95 ${o.p95.toFixed(1)} p99 ${o.p99.toFixed(1)} m`,
   );
-  if (r.examples.missedShared.length) console.log(`  missed: ${r.examples.missedShared.join("; ")}`);
+  if (r.examples.missedShared.length)
+    console.log(`  missed: ${r.examples.missedShared.join("; ")}`);
   if (r.examples.renamedUnshared.length)
     console.log(`  renamed (unshared): ${r.examples.renamedUnshared.join("; ")}`);
 }
@@ -249,6 +259,7 @@ if (import.meta.main) {
       continue;
     }
     for (const meters of [15, 20, 30, 40, 60])
-      for (const share of [0.6, 0.8]) printReport(measurePair(a, b, { ...MATCH_RULES, meters, share }));
+      for (const share of [0.6, 0.8])
+        printReport(measurePair(a, b, { ...MATCH_RULES, meters, share }));
   }
 }

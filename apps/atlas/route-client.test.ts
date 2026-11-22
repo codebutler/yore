@@ -187,6 +187,39 @@ describe("route client", () => {
     expect(await s).toBeNull();
   });
 
+  test("changes waits for both years' roads, and a newer one supersedes it", async () => {
+    const w = new FakeWorker();
+    const asked: string[] = [];
+    const c = createRouteClient(
+      () => w,
+      false,
+      (edition) => {
+        asked.push(edition);
+        return Promise.resolve(null);
+      },
+    );
+    const side = (edition: string, year: number) => ({
+      edition,
+      year,
+      survey: "original" as const,
+      runs: [],
+    });
+    const first = c.changes({ shown: side("atlas-2000", 2000), other: side("atlas-1992", 1992) });
+    const second = c.changes({ shown: side("atlas-2000", 2000), other: side("atlas-1999", 1999) });
+    expect(isSuperseded(requiredFixtureValue(await first, "first"))).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked.sort()).toEqual(["atlas-1992", "atlas-1999", "atlas-2000"]);
+    const sent = w.sent.filter((m) => m.type === "changes");
+    expect(sent.length).toBe(1);
+    w.reply(requiredFixtureValue(sent[0], "sent").id, {
+      shownYear: 2000,
+      otherYear: 1999,
+      rows: [],
+      note: null,
+    });
+    expect(await second).toMatchObject({ otherYear: 1999 });
+  });
+
   test("an error reply rejects only that request", async () => {
     const w = new FakeWorker();
     const c = createRouteClient(() => w);

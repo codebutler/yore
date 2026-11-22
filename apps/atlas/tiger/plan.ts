@@ -35,6 +35,7 @@ import {
 } from "../route-plan.ts";
 import type { RouteOptions } from "../router.ts";
 import type { SearchTown } from "../search-index.ts";
+import { routeRuns, type RouteRun } from "../route-runs.ts";
 import { STATE_FIPS } from "../states.ts";
 import type { ResolvedStop } from "../trip.ts";
 import type { AddressQuery } from "./address.ts";
@@ -350,6 +351,7 @@ export async function planTiger(
       if (s.graph && !lines.has(s.edge)) lines.set(s.edge, await src.line(s.edge));
 
   let itinerary = EMPTY_ITINERARY;
+  let runs: RouteRun[] = [];
   if (legs.length) {
     const m = materialize(
       src.graph,
@@ -366,6 +368,7 @@ export async function planTiger(
       stateSource: "roads",
     };
     itinerary = buildItinerary(m.net, m.legs, stops.slice(0, legs.length + 1), ctx, m.snaps);
+    runs = routeRuns(m.net, m.legs, m.snaps);
   }
   if (opts.trace) {
     const t = opts.trace;
@@ -386,6 +389,7 @@ export async function planTiger(
         }
       : { itinerary, failedLeg, editionUsed, ...(failure ? { failure } : {}) };
   if (approximateLegs.length) out.approximateLegs = approximateLegs;
+  if (runs.length) out.runs = runs;
   return out;
 }
 

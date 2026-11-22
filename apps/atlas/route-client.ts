@@ -24,6 +24,7 @@ import type { TigerFiles } from "./tiger-files.ts";
 import {
   NO_AVOID,
   type AvoidOptions,
+  type ChangesRequest,
   type PlanRequest,
   type PlanResult,
   type Superseded,
@@ -32,8 +33,9 @@ import type { AddressAnswer } from "./address-answer.ts";
 import { NO_ROADS } from "./catalog.ts";
 import { hasStreetFiles } from "./editions.ts";
 import type { FormerAnswer, SearchIndex } from "./search-index.ts";
+import type { RouteChanges } from "./route-changes.ts";
 
-export type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
+export type { ChangesRequest, PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
 
 /** The slice of Worker the client uses. */
 export interface WorkerLike {
@@ -74,6 +76,11 @@ export interface RouteClient {
    *  worker. Resolves Superseded when a newer query in the same `lane`
    *  (default "find") was sent first. */
   address(edition: string, query: string, lane?: string): Promise<AddressAnswer | Superseded>;
+  /** What changed between two years' routes (Compare, Play): matched in the
+   *  worker against each year's chains, once both editions' data is there.
+   *  Resolves Superseded when a newer request in the same `lane` (default
+   *  "changes") was sent first. */
+  changes(req: ChangesRequest, lane?: string): Promise<RouteChanges | Superseded>;
   /** Drops `lane`'s plan and address query (a script's, whose program
    *  ended): each answers Superseded now, and the worker skips the plan if
    *  it has not run it yet. */
@@ -289,6 +296,16 @@ export function createRouteClient(
         // Only an edition with street files has addresses (the TIGER years and
         // the 1980 city maps): Detailed's roads are not read for one.
         hasStreetFiles(on) ? roadsFor(on) : null,
+      );
+    },
+    changes(req, lane = "changes") {
+      supersede(`changes:${lane}`);
+      const shown = roadsFor(req.shown.edition);
+      const other = roadsFor(req.other.edition);
+      return send<RouteChanges | Superseded>(
+        { type: "changes", req, lane },
+        `changes:${lane}`,
+        Promise.all([shown, other]).then(() => undefined),
       );
     },
     former(query, limit, lane = "find") {

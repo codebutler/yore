@@ -92,7 +92,15 @@ so each open choice is settled here as a ruling with its reason.
     the Compare choice, or empties.
 14. **Selecting a Changes row** highlights its stretch on the map (white
     core, as a step) and fits the map to it on double-click.
-15. **Not in this project:** the ribbon's fades of changed stretches (Atlas
+15. **Short gaps across surveys are the survey.** Across surveys, a
+    stretch that matches nothing but has the same road matched on both sides
+    is read as matched when it is shorter than 650 m. A Reclassified row
+    needs 400 m. A Different way whose two sides run on one road (two
+    carriageways, another ramp) is dropped. On Middletown → New Haven,
+    1992 against 2020, I-91 came back "missing" in four pieces of 0.1–0.4 mi.
+    Each was flanked by I-91 matched, and the 1992 route was missing at the
+    same places. Those rows were the re-survey, not the road.
+16. **Not in this project:** the ribbon's fades of changed stretches (Atlas
     design § Time project). The ribbon keeps drawing the shown route only.
     Compare on the Natural Earth editions has no counterpart. They are not
     years.
@@ -110,7 +118,8 @@ matches whose best covering chain carries that TLID.
 
 | Pair (A → B) | Chains ≥ 20 m | TLID shared | Recall | Pairing |
 |---|---:|---:|---:|---:|
-| 1992 → 2000 | 11,861 | — | see log | — |
+| 1992 → 2000 | 11,861 | 7,997 | 99.9% | 99.9% |
+| 2000 → 1992 | 12,718 | 7,996 | 99.9% | 99.9% |
 | 1992 → 2006 | 11,861 | 7,782 | 99.9% | 99.9% |
 | 2006 → 1992 | 12,637 | 7,782 | 99.9% | 99.9% |
 | 2002 → 2003 | 12,633 | 12,610 | 100.0% | 100.0% |
@@ -138,6 +147,23 @@ matches whose best covering chain carries that TLID.
   discs inside a Middlesex box (no TLIDs there, only coverage). 1992 → 2006
   covered 86.4% at 30 m, and the fixture's 88.5%. 2006 → 2010 covered 71.8%
   at 30 m and 89.0% at 60 m. 2010 → 2020 covered 93.6% at 30 m.
+
+### On real trips
+
+`scripts/atlas/time/compare-route.ts` routes one trip on two street discs
+and prints the rows. It uses the committed CT 1992 disc and CT 2006 and 2020
+discs built with `build-tiger-edition.mjs --states 09 --source uchicago`.
+Planning takes about 250 ms per year. Matching takes 90–130 ms, in the worker.
+
+- **Middletown → Old Saybrook, 2006 against 1992:** 3 rows. CT 9 is
+  limited-access on the 2006 map and not on the 1992 one (22 mi). 1992
+  files it A2/A3, although the freeway predates 1992: rule 8's honesty
+  matters here. Washington St is filed under CT 66 in 1992 and CT 17 in
+  2006.
+- **Middletown → New Haven, 2020 against 1992:** 7 rows. They include a
+  Different way (2.2 mi by I-91 against 1.4 mi by E Main St), I-691 filed
+  as CT 66 in 1992, and I-91 north of New Haven, 0.4 mi, not on the 1992
+  map.
 
 ## Help
 

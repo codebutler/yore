@@ -354,6 +354,11 @@ export interface AtlasEngine {
   setPlan(plan: PlanResult | null): void;
   /** Overdraws this itinerary step's stretch of the route (null: none). */
   setSelectedStep(step: number | null): void;
+  /** Paints another year's route faint and dashed under the route (Compare,
+   *  Play's year before; null clears it). */
+  setOtherPlan(plan: PlanResult | null): void;
+  /** Overdraws a Changes row's stretch, lon/lat degrees (null: none). */
+  setChangeHighlight(path: [number, number][] | null): void;
   /** Runs when the pointer, not dragging, rests within 6 px of a driving
    *  step's line that is not the selected one. */
   onHoverStep(fn: (step: number) => void): void;
@@ -524,6 +529,10 @@ export function mountAtlasEngine(
   // The plan's stop flags (none at overnight restarts).
   let markers: StopMarker[] = [];
   let routePath: RoutePath | null = null;
+  /** Compare's other year (or Play's year before), drawn dashed under the route. */
+  let otherPath: [number, number][] | null = null;
+  /** A Changes row's stretch, overdrawn. */
+  let changePath: [number, number][] | null = null;
   // The plan's steps, their boxes for the hover hit-test, and the selection.
   let planSteps: PlanResult["itinerary"]["steps"] = [];
   let planBoxes: StepBox[] = [];
@@ -1055,6 +1064,13 @@ export function mountAtlasEngine(
     // Interstates by year: above the roads.
     steps.push(...history.over);
 
+    // Compare's other year: faint and dashed, under the route (design
+    // 2026-11-22-atlas-time), so where the two part shows at a glance.
+    if (otherPath && otherPath.length > 1 && layers.route) {
+      const line = [linePoints(otherPath)];
+      steps.push({ op: "line", lines: line, ink: "plate", width: 5 });
+      steps.push({ op: "line", lines: line, ink: "compare", width: 2.6, dash: [7, 5] });
+    }
     if (routePath && layers.route) {
       const line = [linePoints(routePath.coords)];
       steps.push({ op: "line", lines: line, ink: "casing", width: 5.6 });
@@ -1066,6 +1082,10 @@ export function mountAtlasEngine(
       routePath && layers.route && selectedStep !== null ? planSteps[selectedStep] : undefined;
     if (sel && sel.path.length > 1)
       steps.push({ op: "line", lines: [linePoints(sel.path)], ink: "highlight", width: 1.6 });
+    if (changePath && changePath.length > 1 && layers.route) {
+      steps.push({ op: "line", lines: [linePoints(changePath)], ink: "casing", width: 7 });
+      steps.push({ op: "line", lines: [linePoints(changePath)], ink: "highlight", width: 3 });
+    }
     // Points of interest (the Places disc), labelled after the towns and
     // former places once the view is narrow; not at all with City labels Off.
     // Their marks go under the labels, so a name's plate is never crossed.
@@ -1353,6 +1373,15 @@ export function mountAtlasEngine(
       routePath = { coords: routeLine(steps) };
       markers = stopMarkers(must(plan, "plan").itinerary);
     }
+    draw("route");
+  }
+  function setOtherPlan(plan: PlanResult | null): void {
+    const steps = plan?.itinerary.steps ?? [];
+    otherPath = steps.length ? routeLine(steps) : null;
+    draw("route");
+  }
+  function setChangeHighlight(path: [number, number][] | null): void {
+    changePath = path && path.length > 1 ? path : null;
     draw("route");
   }
   function setSelectedStep(step: number | null): void {
@@ -2459,6 +2488,8 @@ export function mountAtlasEngine(
     goTo,
     setPlan,
     setSelectedStep,
+    setOtherPlan,
+    setChangeHighlight,
     onHoverStep: (fn) => {
       hoverStep = fn;
     },

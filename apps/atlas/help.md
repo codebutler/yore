@@ -109,6 +109,35 @@ geocoding" are left out.
 The **⋯** menu has **Trip Settings…** (departure time, miles per gallon, fuel
 price, driving hours per day), **Read Directions Aloud** and **Clear Route**.
 
+### Compare with another year
+
+On a year's map, with a second year of the same kind installed, **Compare
+with** (under Route) routes the same trip on that year's map too. The
+summary gains a row for it, with the difference; its route is drawn dashed
+in red under this one; and the Itinerary lists the **Changes** along the
+trip. Comparing changes nothing in the trip, and is not saved with it.
+
+Atlas finds the same road in two years by where it lies, not by its name,
+so a renamed street is still the same street. Each change is one of:
+
+- **Not on the 1992 map** / **Gone from the 2006 map**: a stretch one map
+  has and the other does not. A map can lack a road that was there (the
+  Census Bureau added roads it had missed, and corrected others away), so
+  these say what each map holds, not when a road was built.
+- **Renamed** or **Renumbered**: the same road under another name or route
+  number. Spellings of one name ("Schoolhouse Road", "School House Rd") are
+  not a change.
+- **Reclassified**: the same road became, or stopped being, a limited-access
+  highway. Smaller changes of class between releases are coding, and are left
+  out.
+- **Different way**: the two routes part with nothing changed in the data,
+  with each way's miles and minutes.
+
+From 2002 to 2008 the Census Bureau re-surveyed its maps county by county,
+so the same road can lie tens of metres apart between years. Comparing
+across that re-survey allows 60 m rather than 30 m, says so above the list,
+and a few rows may be the survey rather than the road.
+
 ### What directions cannot know
 
 The line under the route options says what the roads behind the route
@@ -323,6 +352,12 @@ point at the route on the map to pick its row.
 
 **Read Directions Aloud** (Directions ⋯) speaks each step in turn, picking
 its row as it goes; choose it again to stop.
+
+While comparing years, or while **Play** steps through the years in Layers,
+a **Changes** list sits under the table: what changed along the trip since
+(or by) the other year. Pick a row to light its stretch on the map; a
+double-click zooms to it. Under Play, each year is compared with the one
+before it, and that year's route is the dashed one.
 
 ## The map's right-click menu
 

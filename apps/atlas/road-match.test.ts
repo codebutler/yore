@@ -102,11 +102,21 @@ describe("sampleStatus (rulings 6, 7)", () => {
     expect(sampleStatus(run("N:SCHOOLHOUSE RD"), later).kind).toBe("same");
   });
   test("a route change is Renumbered, named with its route", () => {
-    const later = chain(ew(100), "West St", ["S372"], "A3", "CT 372");
+    const later: NamedChain = {
+      pts: ew(100),
+      cls: "A3",
+      identities: ["S372"],
+      road: { name: "West St", alt: "372", lvl: "S" },
+    };
     expect(sampleStatus(run("N:WEST ST"), later)).toEqual({
       kind: "renumbered",
-      to: "West St (CT 372)",
+      to: "West St (SR 372)",
     });
+  });
+  test("a route kept under a concurrency is not renumbered", () => {
+    const later = chain(ew(100), "Washington St", ["S66"], "A3");
+    expect(sampleStatus(run("S17", "A3"), later, ["S17", "S66"]).kind).toBe("same");
+    expect(sampleStatus(run("S17", "A3"), later, ["S17"]).kind).toBe("renumbered");
   });
   test("an unnamed stretch is never renamed", () => {
     expect(sampleStatus(run(undefined), chain(ew(100), "Elm St", ["N:ELM ST"])).kind).toBe("same");
@@ -139,7 +149,10 @@ describe("runStretches", () => {
     expect(out[0]?.to).toBeLessThan(500 + MATCH_RULES.meters + 10);
   });
   test("a short gap is folded into its neighbours", () => {
-    const old = [chain(ew(450), "Main St", ["N:MAIN ST"]), chain(ew(500, 0, 500), "Main St", ["N:MAIN ST"])];
+    const old = [
+      chain(ew(450), "Main St", ["N:MAIN ST"]),
+      chain(ew(500, 0, 500), "Main St", ["N:MAIN ST"]),
+    ];
     const out = runStretches(
       { pts: ew(1000), cls: "A4", identity: "N:MAIN ST" },
       new ChainIndex(old),

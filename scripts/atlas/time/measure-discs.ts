@@ -8,6 +8,7 @@
 //   bun scripts/atlas/time/measure-discs.ts <a.iso> <b.iso> [west south east north]
 
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 import { gunzipSync } from "node:zlib";
 import {
   ChainIndex,
@@ -29,13 +30,17 @@ export async function discChains(path: string, box: Box): Promise<TileChain[]> {
   const meta = JSON.parse(gunzipSync(file("/meta.json")).toString()) as {
     tiger: { streets: string; classes: StreetClass[] };
   };
-  const store = await openStreetStore(new Blob([file(meta.tiger.streets).slice()]), meta.tiger.classes);
+  const store = await openStreetStore(
+    new Blob([file(meta.tiger.streets).slice()]),
+    meta.tiger.classes,
+  );
   const reader = streetTileReader(store, Infinity, Infinity);
   const [w, s, e, n] = box.map((v) => Math.round(v * 1e6)) as Box;
   const [tx0, ty0] = tileOfMicro(w, s);
   const [tx1, ty1] = tileOfMicro(e, n);
   const lists: TileChain[][] = [];
-  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) lists.push(await reader.tile(tx, ty));
+  for (let ty = ty0; ty <= ty1; ty++)
+    for (let tx = tx0; tx <= tx1; tx++) lists.push(await reader.tile(tx, ty));
   return uniqueChains(lists).filter((c) =>
     c.pts.every(([x, y]) => x >= w && x <= e && y >= s && y <= n),
   );
@@ -56,13 +61,13 @@ if (import.meta.main) {
       if (lineMeters(c.pts) < 20) continue;
       n++;
       const m = matchChain(c, index, rules);
-      const run = { ...c, ...(c.road.identity !== undefined ? { identity: c.road.identity } : {}) };
+      const run = { ...c, identity: c.road.identity };
       const k = m.same && m.chain !== null ? sampleStatus(run, B[m.chain] ?? null).kind : "missing";
       st[k] = (st[k] ?? 0) + 1;
     }
     const missing = st.missing ?? 0;
     console.log(
-      `${a.split("/").pop()} → ${b.split("/").pop()} ${String(meters)} m: ${String(n)} chains, covered ${(100 * (1 - missing / n)).toFixed(1)}% ${JSON.stringify(st)}`,
+      `${basename(a)} → ${basename(b)} ${String(meters)} m: ${String(n)} chains, covered ${(100 * (1 - missing / n)).toFixed(1)}% ${JSON.stringify(st)}`,
     );
   }
 }

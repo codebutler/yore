@@ -224,9 +224,7 @@ export function createRouteClient(
               ? "none"
               : data.kind === "ne"
                 ? `${String(data.roads.size)} B`
-                : data.files.format === "street"
-                  ? `TIGER ${String(data.files.year)}, streets.bin ${String(data.files.streets.size)} B`
-                  : `TIGER ${String(data.files.year)}, local.bin ${String(data.files.local.size)} B`,
+                : `TIGER ${String(data.files.year)}, streets.bin ${String(data.files.streets.size)} B`,
             `${(performance.now() - t0).toFixed(0)} ms`,
           );
           if (worker === w)

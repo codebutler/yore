@@ -194,8 +194,8 @@ export function asksDirections(edition: string): boolean {
 }
 
 /** Whether a disc's meta.json says it carries routing data: `routing`, an
- *  integer version from 1 (`format` is the drawing format, "pmtiles" or
- *  "street", and says nothing about routing). */
+ *  integer version from 1 (`format` is the disc's layout, "street" for a
+ *  TIGER edition, and says nothing about routing). */
 export function hasDirectionsData(meta: JsonValue | null | undefined): boolean {
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return false;
   const v = (meta as { readonly [key: string]: JsonValue })["routing"];

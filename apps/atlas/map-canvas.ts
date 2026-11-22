@@ -25,6 +25,7 @@ import {
   loadActive,
   loadEdition,
   loadInstalledEdition,
+  RetiredDiscError,
   editionCurrent,
   currentEditions,
   ROAD_SOURCES,
@@ -737,9 +738,9 @@ export function mountAtlasEngine(
     const span = perf.begin(trigger);
     if (state.scale.get() !== view.scale) state.scale.set(view.scale);
 
-    // Tiled editions (PMTiles): refresh the visible-tile set for this view —
-    // collects loaded tiles into data.tiled.roads/.cities and lazy-loads the
-    // rest (which trigger a redraw as they arrive).
+    // Streamed editions (the street store): refresh the visible-tile set for
+    // this view — collects loaded tiles into data.tiled.roads/.cities and
+    // lazy-loads the rest (which trigger a redraw as they arrive).
     if (d.tiled) d.tiled.refresh(W, H, unproject, MARGIN);
     // Streamed overlays (terrain, hydro, future datasets): refresh each for
     // this view. `provider(layer)` picks the FINEST overlay (overlays are in
@@ -1970,7 +1971,11 @@ export function mountAtlasEngine(
       if (loaded.kind === "failed") {
         console.warn("atlas: edition load failed", loaded.error);
         if (loaded.fallback) adoptShown(loaded.fallback);
-        state.message.set("Could not load that edition.");
+        state.message.set(
+          loaded.error instanceof RetiredDiscError
+            ? "That edition's disc is out of date. Update it in Layers."
+            : "Could not load that edition.",
+        );
         return false;
       }
       const ds = loaded.data;

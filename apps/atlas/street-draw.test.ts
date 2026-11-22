@@ -37,9 +37,7 @@ function batchTiles(
 const ISO = new URL("../../test-fixtures/atlas-1992-ct-street.iso", import.meta.url);
 
 async function ct() {
-  const files = await tigerFilesFromIso(new Uint8Array(readFileSync(ISO)));
-  if (files.format !== "street") throw new Error("the fixture is not a street disc");
-  return files;
+  return tigerFilesFromIso(new Uint8Array(readFileSync(ISO)));
 }
 
 /** The store's densest tile (most chains). */

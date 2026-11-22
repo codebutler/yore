@@ -148,9 +148,8 @@ function newIssues(): MergeIssues {
 }
 
 /**
- * Routable copies merge exactly as `runBuckets` merges them; drawn-only ones
- * merge among themselves, and a TLID some county filed as routable is
- * routable (the legacy build's routing set is kept whole).
+ * Routable copies merge by TLID (`mergeCopies`); drawn-only ones merge among
+ * themselves, and a TLID some county filed as routable is routable.
  */
 function load(src: BucketSource, k: string, issues: MergeIssues): Loaded {
   const records = src.read(k);

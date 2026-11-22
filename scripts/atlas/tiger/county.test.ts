@@ -14,7 +14,7 @@ import {
   type SideGeo,
   type TigerChain,
 } from "./county.ts";
-import { addressEntries, countyPass } from "./buckets.ts";
+import { addressEntries } from "./buckets.ts";
 import { nad27ToNad83 } from "./datum.ts";
 import { dictionary } from "./dictionaries.ts";
 import { ctFiles, ctRecords } from "./fixture.ts";
@@ -820,10 +820,10 @@ describe("assembleCounty over Middlesex County, CT", () => {
     const out = assembleCounty(f, 2002, "09", "007");
     expect(out.stats.quirks).toEqual({ "RT7 row with a blank FILE (+0/+0 point dropped)": 1 });
     expect(out.landmarks.length).toBe(county(2002).landmarks.length + 1);
-    const pass = countyPass(out, "09", "007", { bucketDeg: 0.1, tileDeg: 0.05 });
-    const plain = countyPass(county(2002), "09", "007", { bucketDeg: 0.1, tileDeg: 0.05 });
-    expect(pass.places).toBe(plain.places);
-    expect(pass.places).not.toContain("[0,0]");
+    // places.json.gz takes only landmarks with a point (disc.ts `addAssembled`).
+    const placed = (ls: typeof out.landmarks) =>
+      ls.filter((l) => l.name && l.lon !== undefined && l.lat !== undefined);
+    expect(placed(out.landmarks)).toEqual(placed(county(2002).landmarks));
   });
 
   test("dangling links throw", () => {

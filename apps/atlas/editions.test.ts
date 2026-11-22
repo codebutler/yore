@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import {
+  isRetiredDisc,
   isRoadEdition,
   isTigerEdition,
+  RetiredDiscError,
   ROAD_EDITIONS,
   tigerEditionYear,
   tigerMeta,
@@ -28,37 +30,6 @@ describe("TIGER edition ids", () => {
 });
 
 describe("tigerMeta", () => {
-  const tiger = (over: Record<string, JsonValue> = {}): JsonValue => ({
-    routing: 1,
-    tiger: {
-      year: 2006,
-      tileDeg: TILE_DEG,
-      graph: "/routing/graph.bin",
-      graphGeom: "/routing/graph-geom.bin",
-      local: "/routing/local.bin",
-      places: "/find/places.json.gz",
-      highways: "/find/highways.json.gz",
-      address: "/address/{ss}.bin",
-      states: ["09", "44"],
-      ...over,
-    },
-  });
-
-  test("reads a disc built at this Atlas's tile size", () => {
-    expect(tigerMeta(tiger())).toMatchObject({ year: 2006, states: ["09", "44"] });
-  });
-  test("a disc with no tiger member is not a TIGER disc", () => {
-    expect(tigerMeta({ routing: 1 })).toBeNull();
-    expect(tigerMeta(null)).toBeNull();
-  });
-  test("a disc cut at another tile size fails loudly", () => {
-    expect(() => tigerMeta(tiger({ tileDeg: 0.1 }))).toThrow(/tiles are 0.1°.*0.05°/);
-  });
-  test("today's disc says pmtiles, or says nothing", () => {
-    expect(tigerMeta({ format: "pmtiles", ...(tiger() as object) })?.format).toBe("pmtiles");
-    expect(tigerMeta(tiger())?.format).toBe("pmtiles");
-  });
-
   const street = (over: Record<string, JsonValue> = {}): JsonValue => ({
     format: "street",
     routing: 1,
@@ -80,6 +51,35 @@ describe("tigerMeta", () => {
       ],
       ...over,
     },
+  });
+
+  /** A disc in the retired pmtiles layout's tiger member. */
+  const pmtiles = (top: Record<string, JsonValue> = {}): JsonValue => ({
+    ...top,
+    routing: 1,
+    tiger: {
+      year: 2006,
+      tileDeg: TILE_DEG,
+      graph: "/routing/graph.bin",
+      graphGeom: "/routing/graph-geom.bin",
+      local: "/routing/local.bin",
+      places: "/find/places.json.gz",
+      highways: "/find/highways.json.gz",
+      address: "/address/{ss}.bin",
+      states: ["09", "44"],
+    },
+  });
+
+  test("a disc with no tiger member is not a TIGER disc", () => {
+    expect(tigerMeta({ routing: 1 })).toBeNull();
+    expect(tigerMeta(null)).toBeNull();
+  });
+  test("a disc cut at another tile size fails loudly", () => {
+    expect(() => tigerMeta(street({ tileDeg: 0.1 }))).toThrow(/tiles are 0.1°.*0.05°/);
+  });
+  test("a pmtiles disc, or one that says no format, is retired", () => {
+    expect(() => tigerMeta(pmtiles({ format: "pmtiles" }))).toThrow(RetiredDiscError);
+    expect(() => tigerMeta(pmtiles())).toThrow(RetiredDiscError);
   });
 
   test("reads a street disc: its files and class table", () => {
@@ -117,9 +117,25 @@ describe("tigerMeta", () => {
   });
 
   test("a disc that does not say its tile size fails loudly", () => {
-    const meta = tiger() as { tiger: Record<string, JsonValue> };
+    const meta = street() as { tiger: Record<string, JsonValue> };
     delete meta.tiger["tileDeg"];
     expect(() => tigerMeta(meta as JsonValue)).toThrow(/tiles are undefined°/);
+  });
+});
+
+describe("isRetiredDisc", () => {
+  test("a TIGER edition whose meta says pmtiles, or no format, is retired", () => {
+    expect(isRetiredDisc("atlas-1992", { format: "pmtiles", routing: 1 })).toBe(true);
+    // Built before `format`, with or without a tiger member.
+    expect(isRetiredDisc("atlas-2000", { routing: 1, tiger: { year: 2000 } })).toBe(true);
+    expect(isRetiredDisc("atlas-2006", { tiles: "/roads.pmtiles" })).toBe(true);
+    expect(isRetiredDisc("atlas-2006", null)).toBe(true);
+  });
+  test("a street TIGER disc, and any disc that is not TIGER, is not", () => {
+    expect(isRetiredDisc("atlas-1992", { format: "street", routing: 1 })).toBe(false);
+    expect(isRetiredDisc("atlas-data", { routing: 1 })).toBe(false);
+    expect(isRetiredDisc("atlas-terrain", { format: "pmtiles" })).toBe(false);
+    expect(isRetiredDisc("atlas-history", { format: "history" })).toBe(false);
   });
 });
 

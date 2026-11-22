@@ -254,7 +254,7 @@ export type Poi = [number, number, number, string];
 
 /** The most POIs one view draws: a denser view keeps an even sample of them
  *  (every k-th in the grid's order), so the whole view thins alike. */
-export const POI_LIMIT = 700;
+export const POI_LIMIT = 2000;
 
 /** The POIs of `kinds` inside box [west, south, east, north] shown on `year`'s map. */
 export function poisInBox(

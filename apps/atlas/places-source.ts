@@ -4,8 +4,9 @@
 // place card and the ribbon's profile (map-canvas.ts `onPlaces`).
 //
 // As an overlay it keeps `pois`, the points of interest of the screen's box:
-// `refresh` asks for the screen box snapped outward to POI_SNAP degrees once
-// the view is narrower than POI_MAX_SPAN, with the switches and year
+// `refresh` asks for the screen box grown by half a screen on each side and
+// snapped outward to POI_SNAP degrees once the view is narrower than
+// POI_MAX_SPAN (a pan inside that box asks nothing), with the switches and year
 // `setPois` last gave; an answer older than the last asked is dropped.
 //
 // A worker that dies or reports an error is terminated and respawned (the
@@ -116,6 +117,9 @@ export class PlacesSource implements PlacesClient {
    *  against the route the page set in the same turn. */
   #routeDone: Promise<unknown> = Promise.resolve();
   #asked = "";
+  #searchSeq = 0;
+  /** The box the last POI answer was asked for, and what it was asked with. */
+  #askedBox: { box: [number, number, number, number]; with: string } | null = null;
   #poiSeq = 0;
   #last: { W: number; H: number; unproject: Unproject } | null = null;
 
@@ -196,9 +200,13 @@ export class PlacesSource implements PlacesClient {
   }
 
   async search(s: Omit<PlaceSearch, "along">): Promise<PlaceAnswer> {
+    const seq = ++this.#searchSeq;
     // A route set in this same turn (another effect of the same change) goes first.
     await Promise.resolve();
     await this.#routeDone.catch(() => undefined);
+    // A newer search asked meanwhile: this one is never posted (a full scan
+    // per keystroke would queue in the worker). Its asker drops it as stale.
+    if (seq !== this.#searchSeq) return { hits: [], total: 0, category: null };
     return this.#ask<PlaceAnswer>({ type: "search", search: s });
   }
   async setRoute(line: [number, number][] | null): Promise<void> {
@@ -244,17 +252,41 @@ export class PlacesSource implements PlacesClient {
       }
       return;
     }
+    const screen: [number, number, number, number] = [
+      Math.min(w0, e0),
+      Math.min(s0, n0),
+      Math.max(w0, e0),
+      Math.max(s0, n0),
+    ];
+    const asking = `${this.#kinds.join(",")}|${String(this.#year)}`;
+    // A pan inside the box last asked for asks nothing: that answer covers
+    // the screen, so the map shifts instead of rebuilding.
+    const had = this.#askedBox;
+    if (
+      had &&
+      this.#asked !== "" &&
+      had.with === asking &&
+      had.box[0] <= screen[0] &&
+      had.box[1] <= screen[1] &&
+      had.box[2] >= screen[2] &&
+      had.box[3] >= screen[3]
+    )
+      return;
+    // Half a screen past each edge, snapped outward.
     const snap = (v: number, up: boolean) =>
       (up ? Math.ceil(v / POI_SNAP) : Math.floor(v / POI_SNAP)) * POI_SNAP;
+    const gx = (screen[2] - screen[0]) / 2;
+    const gy = (screen[3] - screen[1]) / 2;
     const box: [number, number, number, number] = [
-      snap(Math.min(w0, e0), false),
-      snap(Math.min(s0, n0), false),
-      snap(Math.max(w0, e0), true),
-      snap(Math.max(s0, n0), true),
+      snap(screen[0] - gx, false),
+      snap(screen[1] - gy, false),
+      snap(screen[2] + gx, true),
+      snap(screen[3] + gy, true),
     ];
-    const key = `${box.join(",")}|${this.#kinds.join(",")}|${String(this.#year)}`;
+    const key = `${box.join(",")}|${asking}`;
     if (key === this.#asked) return;
     this.#asked = key;
+    this.#askedBox = { box, with: asking };
     const seq = ++this.#poiSeq;
     this.#ask<Poi[]>({ type: "pois", box, kinds: this.#kinds, year: this.#year }).then(
       (pois) => {

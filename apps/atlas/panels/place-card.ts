@@ -18,6 +18,8 @@ import { STATE_ABBR } from "../states.ts";
 
 /** The card's width, px. */
 const CARD_W = 250;
+/** About how tall a full card is, px (for flipping it above the point). */
+const CARD_H = 150;
 const FT_PER_M = 3.28084;
 
 const STATE_NAME = new Map(Object.entries(STATE_ABBR).map(([name, abbr]) => [abbr, name]));
@@ -93,13 +95,13 @@ function lookup(c: CalloutView, year: number | null) {
   return null;
 }
 
-/** The card, and how view.ts tells it the stage's width (to flip it left at the right edge). */
+/** The card, and how view.ts tells it the stage's size (to flip it at the right and bottom edges). */
 export function buildPlaceCard(deps: PlaceCardDeps): {
   card: Widget;
-  setStageWidth(w: number): void;
+  setStageSize(width: number, height: number): void;
 } {
   const answer = signal<{ target: CalloutView["target"]; answer: CardAnswer | null } | null>(null);
-  const stageW = signal(0);
+  const stage = signal({ width: 0, height: 0 });
   let ticket = 0;
   // A new target asks the worker once; a pan (same target) only moves the card.
   let asked: CalloutView["target"] | null = null;
@@ -184,16 +186,19 @@ export function buildPlaceCard(deps: PlaceCardDeps): {
   card.own(
     effect(() => {
       const c = deps.callout.get();
-      const w = stageW.get();
+      const { width: w, height: h } = stage.get();
       if (!c) return;
       const right = c.x + 16 + CARD_W > w - 4 && c.x - 16 - CARD_W >= 4;
-      card.move(right ? c.x - 16 - CARD_W : c.x + 16, Math.max(4, c.y - 40));
+      // Above the point near the bottom edge (the card is about CARD_H tall).
+      const low = h > 0 && c.y - 40 + CARD_H > h - 4;
+      const top = low ? c.y - CARD_H - 12 : c.y - 40;
+      card.move(right ? c.x - 16 - CARD_W : c.x + 16, Math.max(4, top));
     }),
   );
   return {
     card,
-    setStageWidth: (w) => {
-      stageW.set(w);
+    setStageSize: (width, height) => {
+      stage.set({ width, height });
     },
   };
 }

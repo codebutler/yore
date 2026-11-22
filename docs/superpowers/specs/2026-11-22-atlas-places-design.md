@@ -34,6 +34,9 @@ the history disc's former places do.
    2021-08-25 `Archive/MainDomestic/AllStates.zip` carries `ELEV_IN_M` and
    every class, and is the same vintage as the history disc's former places.
    One source gives every feature its county, state and elevation.
+   Like the National Register, it is kept to the 50 states, DC and Puerto
+   Rico; the territories' files (Guam, American Samoa…) are counted and
+   dropped.
 
 2. **GNIS classes stand in for the NPS, FAA and USDOT sources.** The design
    named NPS boundaries, FAA airports and the USDOT transportation atlas.
@@ -149,10 +152,19 @@ the history disc's former places do.
 ```
 
 Measured (2026-11-22, macOS, M1 Pro): the national build reads 2,287,557
-GNIS rows and keeps 544,978 GNIS features (duplicates across state files
-dropped) and 94,096 National Register sites, writes 1,517 elevation
-cells, and is 18.7 MB on disc (features 11.1 MB, elevation 7.1 MB) in
-16 s at a 1.4 GB peak. The Connecticut fixture is 655 KB.
+GNIS rows and keeps 539,406 GNIS features (duplicates across state files and
+5,607 territory rows dropped) and 94,096 National Register sites, writes
+1,396 elevation cells, and is 17.8 MB on disc (features 11.0 MB, elevation
+6.4 MB) in 18 s at a 1.3 GB peak. In the worker it opens in about 0.9 s
+(103 MB of heap); a two-letter search takes about 110 ms, a category or
+along-route search 1–165 ms, and a dense metro's POIs 8 ms (bun, headless).
+In the browser (DOM renderer, headless Chromium, M1 Pro, dpr 1, national
+disc, New York at zoom 12): the overlay attaches in 0.2 s, the first search
+(which opens the worker) answers in 0.5 s, a card in 2 ms; 50 pans with
+Places on take p50 0.1 ms and p95 3.6 ms of main thread (one rebuild when
+the POI box changed) against p95 0.1 ms with it off. Printed maps carry no
+POIs (the loaded ones are the window's view's).
+The Connecticut fixture is 655 KB.
 
 `features.json.gz` is one JSON object of parallel columns, sorted by class,
 then state, then name: `classes`, `states`, `counties` (string tables),

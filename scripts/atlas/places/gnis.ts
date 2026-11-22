@@ -12,6 +12,10 @@
 // Pure and headless.
 
 import { CLASS_BY_NAME, type PlaceRow } from "../../../apps/atlas/places/format.ts";
+import { STATE_ABBR } from "../../../apps/atlas/states.ts";
+
+/** The states the disc covers: the 50, DC and Puerto Rico (as NRHP). */
+const COVERED = new Set(Object.values(STATE_ABBR));
 
 export const GNIS_2021_HEADER = [
   "FEATURE_ID",
@@ -63,6 +67,8 @@ export interface GnisRead {
   /** A feature on a state line is listed in each state's file: its second
    *  row (the same FEATURE_ID) is dropped and counted. */
   duplicate: number;
+  /** Rows of a territory (Guam, American Samoa…) outside the 50 states, DC and PR. */
+  otherState: number;
   seen: Set<number>;
 }
 
@@ -89,6 +95,10 @@ export function readGnisFile(
     const name = f[1] ?? "";
     const cls = placeClass(f[2] ?? "", name);
     if (!cls || (states && !states.has(f[3] ?? ""))) continue;
+    if (!COVERED.has(f[3] ?? "")) {
+      into.otherState++;
+      continue;
+    }
     const lat = Number(f[9]);
     const lon = Number(f[10]);
     if (
@@ -129,5 +139,5 @@ export function readGnisFile(
 }
 
 export function emptyGnisRead(): GnisRead {
-  return { rows: [], read: 0, noCoords: 0, kept: {}, duplicate: 0, seen: new Set() };
+  return { rows: [], read: 0, noCoords: 0, kept: {}, duplicate: 0, otherState: 0, seen: new Set() };
 }

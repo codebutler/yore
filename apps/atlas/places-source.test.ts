@@ -67,8 +67,22 @@ describe("PlacesSource", () => {
     src.refresh(100, 100, (x, y) => [-72 + x / 100, 41 + y / 100]);
     await new Promise((r) => setTimeout(r, 0));
     expect(src.pois).toEqual([[-72, 41, 0, "Park"]]);
+    // A small pan stays inside the box asked (half a screen past each edge): nothing is asked.
+    const asked = f.asked.length;
+    src.refresh(100, 100, (x, y) => [-71.8 + x / 100, 41 + y / 100]);
+    expect(f.asked.length).toBe(asked);
     src.refresh(100, 100, (x, y) => [-80 + x / 10, 41 + y / 10]);
     expect(src.pois).toEqual([]);
     expect(loads).toBe(2);
+  });
+
+  test("a search superseded before it is posted is never posted", async () => {
+    const f = echo();
+    const src = new PlacesSource(files, f.spawn);
+    const first = src.search({ query: "m", limit: 5, center: [0, 0], year: null });
+    const second = src.search({ query: "mo", limit: 5, center: [0, 0], year: null });
+    expect((await first).total).toBe(0);
+    await second;
+    expect(f.asked.filter((m) => m.req.type === "search")).toHaveLength(1);
   });
 });

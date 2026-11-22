@@ -810,8 +810,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     },
   });
   stage.child(placeCard.card);
-  stage.onResize(({ id, width }) => {
-    if (id === stage.id) placeCard.setStageWidth(width);
+  stage.onResize(({ id, width, height }) => {
+    if (id === stage.id) placeCard.setStageSize(width, height);
   });
   // The Places worker measures Find's Along route filter and the ribbon's
   // profile against the plan's line (null forgets it).

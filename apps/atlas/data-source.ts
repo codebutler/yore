@@ -133,7 +133,7 @@ export const LAYER_SOURCES: LayerSource[] = [
     id: "atlas-places",
     overlay: true,
     label: "Places",
-    sub: "GNIS · Census · National Register · ETOPO1",
+    sub: "GNIS · Census · NRHP · ETOPO1",
     region: "United States",
     provides: ["places"],
   },

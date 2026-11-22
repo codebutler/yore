@@ -74,6 +74,15 @@ describe("gnis 2021", () => {
       new Set(["RI"]),
     );
     expect(ri.rows).toHaveLength(0);
+    const gu = emptyGnisRead();
+    readGnisFile(
+      [HEAD, line(10, "Mount Lamlam", "Summit", "13.3", "144.7").replace("|CT|", "|GU|")].join(
+        "\n",
+      ),
+      "GU",
+      gu,
+    );
+    expect([gu.rows.length, gu.otherState]).toEqual([0, 1]);
   });
 
   test("a changed header or a short row fails", () => {

@@ -1079,6 +1079,7 @@ export function mountAtlasEngine(
   /** A draw of the whole route for paper (see AtlasEngine.printFrame). */
   function printFrame(width: number, height: number): MapFrame {
     if (!data) return { seq: 1, steps: [] };
+    printing = true;
     const saved = {
       size: { ...size },
       view: { ...view },
@@ -1136,8 +1137,11 @@ export function mountAtlasEngine(
       selectedStep = saved.selectedStep;
       callout = saved.callout;
       openPath = saved.openPath;
+      printing = false;
     }
   }
+  /** True while printFrame composes: points of interest are left off paper. */
+  let printing = false;
 
   function drawRings(
     rings: [number, number, ...number[]][][],
@@ -1191,7 +1195,10 @@ export function mountAtlasEngine(
     step: MapStep | null;
     labels: { x: number; y: number; name: string }[];
   } {
-    const src = (d.overlays ?? []).find((o) => o.src.pois !== undefined)?.src;
+    // A printed map carries none: the loaded ones are the window's view's.
+    const src = printing
+      ? undefined
+      : (d.overlays ?? []).find((o) => o.src.pois !== undefined)?.src;
     const list = src?.pois ?? [];
     if (!list.length) return { step: null, labels: [] };
     const { width: W, height: H } = size;

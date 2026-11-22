@@ -19,7 +19,7 @@
 #      pointer's.
 # Publishing is OFF by default: a dispatch builds and reports only.
 #
-# Small: a national build is ~16 s, ~1.4 GB peak RSS and ~19 MB on disc
+# Small: a national build is ~18 s, ~1.3 GB peak RSS and ~18 MB on disc
 # (measured locally, 2026-11-22); the 322 MB ETOPO1 fetch dominates. It
 # still runs on the heavy pool so it never holds a PR-check slot.
 #
@@ -57,11 +57,11 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
 
-      # xorriso packs the ISO; curl fetches the sources.
+      # xorriso packs the ISO; curl fetches the sources; unzip reads them.
       - name: Install xorriso
         run: |
           sudo apt-get update
-          sudo apt-get install -y xorriso curl
+          sudo apt-get install -y xorriso curl unzip
 
       - name: Resolve channel version
         if: inputs.publish

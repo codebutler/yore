@@ -194,6 +194,7 @@ export async function buildPlacesDisc(opts) {
     gnisRead: gnis.read,
     gnisNoCoords: gnis.noCoords,
     gnisDuplicate: gnis.duplicate,
+    gnisOtherState: gnis.otherState,
     kept: { ...gnis.kept, "Historic site": nrhp.rows.length },
     population: pop,
     nrhp: {

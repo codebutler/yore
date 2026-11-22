@@ -4,8 +4,8 @@ date: 2026-11-22T14:56:15Z
 session: "Paseo workspace 25nhaapq, rich-turkey"
 tags: [atlas, places, gnis, national-register, elevation, workers]
 summary: >
-  Atlas now knows what it is looking at. A new 18.7 MB Places disc gives it
-  545,000 named features from GNIS, 94,000 National Register sites, 2010
+  Atlas now knows what it is looking at. A new 17.8 MB Places disc gives it
+  539,000 named features from GNIS, 94,000 National Register sites, 2010
   census populations and a one-minute elevation grid. With it come place
   cards with an Open in Omnia button, a Places group in Find with a motor
   club's "along route" filter, points of interest on the map, and an
@@ -108,13 +108,13 @@ the same SRTM and NED sources. It is the right size for a grade trace.
 
 The builder never inflates the whole raster. It streams it through
 `unzip -p` into an `EtopoWindow`, which keeps only the rows and columns of
-the 1° cells that hold at least one feature (1,517 of them). The output is
+the 1° cells that hold at least one feature (1,396 of them). The output is
 61 × 61 samples per cell, edges shared, each cell deflated on its own. The
 test runs the window over a synthetic 5 × 5 grid fed in chunks of 1, 3, 7
 and 50 bytes, since chunk boundaries are where a stream reader goes wrong.
 
-The whole national build takes 16 seconds at a 1.4 GB peak. The disc is
-18.7 MB: 11.1 MB of columnar features and 7.1 MB of elevation.
+The whole national build takes 18 seconds at a 1.3 GB peak. The disc is
+17.8 MB: 11.0 MB of columnar features and 6.4 MB of elevation.
 
 ## The card that wouldn't load
 

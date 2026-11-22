@@ -2,6 +2,7 @@
 title: "What was here: 52 million phone-book listings on Atlas's year maps"
 date: 2026-11-22T17:21:35Z
 session: "Paseo workspace 25nhaapq, rich-turkey"
+pr: 2472
 tags: [atlas, businesses, geocoding, tiger, phone-directories, workers, privacy]
 summary: >
   Five phone directories on CD-ROM from 1995 to 2000, 143.6 million rows,

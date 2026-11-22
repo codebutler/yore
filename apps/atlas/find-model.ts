@@ -9,6 +9,7 @@
 
 import { addressNote, type AddressAnswer } from "./address-answer.ts";
 import { atIndex } from "./must.ts";
+import type { AlongRoute } from "./places/along-route.ts";
 import type { Hit, HitKind, SearchResult } from "./search-index.ts";
 
 export interface FindRow {
@@ -23,6 +24,7 @@ export interface FindRow {
 
 export const GROUP_TITLES: Readonly<Record<HitKind, string>> = {
   cities: "Cities",
+  places: "Places",
   highways: "Highways",
   former: "Former places",
   addresses: "Addresses",
@@ -108,4 +110,55 @@ export function goToTarget(rows: readonly FindRow[], selected: string | null): H
 export function countLine(total: number): string {
   if (total === 0) return "No matches";
   return `${String(total)} ${total === 1 ? "match" : "matches"} · Enter goes to the first`;
+}
+
+/** Find's Along route choices (spec ruling 11): miles, 0 for Anywhere. */
+export const ALONG_CHOICES: readonly { value: string; label: string }[] = [
+  { value: "0", label: "Anywhere" },
+  { value: "1", label: "Along route, within 1 mi" },
+  { value: "5", label: "Along route, within 5 mi" },
+  { value: "10", label: "Along route, within 10 mi" },
+  { value: "25", label: "Along route, within 25 mi" },
+];
+
+/**
+ * A result narrowed to the route (spec ruling 11): Cities and Former places
+ * keep only hits within `miles` of the route, in route order, each detail
+ * led by its mile; the Places group comes filtered and ordered from the
+ * worker (its count is `placesTotal`); highways, pins, coordinates and
+ * addresses are left as they are. Then `limit` rows are shared out in group
+ * order again.
+ */
+export function alongResult(
+  result: SearchResult,
+  along: AlongRoute,
+  miles: number,
+  limit: number,
+  placesTotal = 0,
+): SearchResult {
+  let total = 0;
+  let room = limit;
+  const groups: SearchResult["groups"] = [];
+  for (const g of result.groups) {
+    let items = g.items;
+    let count = items.length;
+    if (g.kind === "cities" || g.kind === "former") {
+      const placed: { hit: Hit; mile: number; off: number }[] = [];
+      for (const h of items) {
+        const at = along.locate(h.lon, h.lat, miles);
+        if (at) placed.push({ hit: h, mile: at.miles, off: at.off });
+      }
+      placed.sort((a, b) => a.mile - b.mile);
+      items = placed.map(({ hit, mile, off }) => ({
+        ...hit,
+        detail: `mile ${String(Math.round(mile))} · ${off < 0.1 ? "on route" : `${off.toFixed(1)} mi off`} · ${hit.detail}`,
+      }));
+      count = items.length;
+    } else if (g.kind === "places") count = Math.max(placesTotal, items.length);
+    total += count;
+    const take = items.slice(0, Math.max(0, room));
+    room -= take.length;
+    if (take.length) groups.push({ kind: g.kind, items: take });
+  }
+  return { groups, total };
 }

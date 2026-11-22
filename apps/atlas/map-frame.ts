@@ -100,6 +100,9 @@ export type MapStep =
       readonly ink: MapInk;
       readonly radius: number;
     }
+  /** Points of interest (the Places disc): x, y, and the kind's index in
+   *  places/format.ts POI_KINDS, drawn with places/marks.ts. */
+  | { readonly op: "pois"; readonly pois: [number, number, number][] }
   /** Text on a label plate: x, y is the text's left end and middle. */
   | { readonly op: "tags"; readonly tags: [number, number, string][] }
   /** The trip's annotations: lines in the note ink, highlighter strokes
@@ -115,8 +118,9 @@ export type MapStep =
   /** The scale bar and north arrow on a plate in the lower-left corner: a
    *  bar `px` pixels long labelled `label`. */
   | { readonly op: "scale"; readonly px: number; readonly label: string }
-  /** A place's callout: a box near (x, y) with a title and a detail line,
-   *  and a ring on the point. */
+  /** A place's callout: a ring on the point, and a box near it with a title
+   *  and a detail line unless both are empty (the view's place card shows
+   *  them instead). */
   | {
       readonly op: "callout";
       readonly x: number;

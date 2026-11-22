@@ -8,6 +8,7 @@ import { effect, signal, type Signal } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { isTigerEdition } from "./editions.ts";
 import type { HistoryLayer } from "./history/format.ts";
+import type { PoiKind } from "./places/format.ts";
 
 /** How many city labels the map shows: the 97 major cities, those and the
  *  towns, or none. */
@@ -39,6 +40,12 @@ export interface LayerValues {
   historicCounties: boolean;
   formerPlaces: boolean;
   interstatesByYear: boolean;
+  /** The Places disc's points of interest (Layers › Points of interest). */
+  parks: boolean;
+  restAreas: boolean;
+  airports: boolean;
+  campgrounds: boolean;
+  historic: boolean;
 }
 
 export type LayerVisibility = { [K in keyof LayerValues]: Signal<LayerValues[K]> };
@@ -66,6 +73,11 @@ export const DEFAULT_LAYERS: Readonly<LayerValues> = Object.freeze({
   historicCounties: true,
   formerPlaces: true,
   interstatesByYear: true,
+  parks: true,
+  restAreas: true,
+  airports: true,
+  campgrounds: true,
+  historic: true,
 });
 
 const SWITCHES = [
@@ -83,6 +95,11 @@ const SWITCHES = [
   "historicCounties",
   "formerPlaces",
   "interstatesByYear",
+  "parks",
+  "restAreas",
+  "airports",
+  "campgrounds",
+  "historic",
 ] as const;
 
 const isCityLabels = (v: unknown): v is CityLabels => v === "major" || v === "all" || v === "off";
@@ -125,6 +142,11 @@ export function createLayerVisibility(store?: LayerStore): LayerVisibility {
     historicCounties: signal(v.historicCounties),
     formerPlaces: signal(v.formerPlaces),
     interstatesByYear: signal(v.interstatesByYear),
+    parks: signal(v.parks),
+    restAreas: signal(v.restAreas),
+    airports: signal(v.airports),
+    campgrounds: signal(v.campgrounds),
+    historic: signal(v.historic),
   };
 }
 
@@ -147,6 +169,11 @@ export function layerValues(layers: LayerVisibility): LayerValues {
     historicCounties: layers.historicCounties.get(),
     formerPlaces: layers.formerPlaces.get(),
     interstatesByYear: layers.interstatesByYear.get(),
+    parks: layers.parks.get(),
+    restAreas: layers.restAreas.get(),
+    airports: layers.airports.get(),
+    campgrounds: layers.campgrounds.get(),
+    historic: layers.historic.get(),
   };
 }
 
@@ -159,6 +186,14 @@ export function historyLayersOn(v: LayerValues): Set<HistoryLayer | "places"> {
   if (v.historicCounties) on.add("county");
   if (v.interstatesByYear) on.add("interstate");
   if (v.formerPlaces) on.add("places");
+  return on;
+}
+
+/** The points of interest the switches turn on (the keys are POI kinds). */
+export function poiKindsOn(v: LayerValues): Set<PoiKind> {
+  const on = new Set<PoiKind>();
+  for (const k of ["parks", "restAreas", "airports", "campgrounds", "historic"] as const)
+    if (v[k]) on.add(k);
   return on;
 }
 

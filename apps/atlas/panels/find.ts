@@ -7,7 +7,12 @@
 // row saying why there is none, joins the list when the answer lands. While
 // the history overlay shows, every query is also sent there for the former
 // places (RouteClient.former): their group joins the list, after the
-// highways, when the answer lands.
+// highways, when the answer lands. While the Places disc is attached, every
+// query also goes to its worker (PlacesClient.search): summits, lakes,
+// parks, airports, campgrounds, rest areas, historic sites — or a whole
+// category ("rest areas") — listed after the cities. With a route, the
+// Along route choice narrows Cities, Places and Former places to the route,
+// in route order (find-model.ts alongResult; spec ruling 11).
 
 import { must } from "../must.ts";
 import {
@@ -15,6 +20,7 @@ import {
   Button,
   ListView,
   SearchField,
+  Select,
   Text,
   type DockTree,
   type Widget,
@@ -23,6 +29,8 @@ import { computed, effect, signal, untrack } from "../../../sdk/std/signal.ts";
 import type { AtlasContext } from "../context.ts";
 import { addressNote, type AddressAnswer } from "../address-answer.ts";
 import {
+  ALONG_CHOICES,
+  alongResult,
   countLine,
   findRows,
   findTotal,
@@ -33,8 +41,12 @@ import {
 import { isSuperseded } from "../route-client.ts";
 import { FIND_LIMIT, search, type FormerAnswer, type Hit } from "../search-index.ts";
 import { looksLikeAddress } from "../tiger/address.ts";
+import { alongRoute } from "../places/along-route.ts";
+import { routeLine } from "../route-hit.ts";
+import { lonLatOfWorld } from "../store.ts";
+import type { PlacesClient } from "../places-source.ts";
 
-const HINT = "Type a city, a highway, an address, or lat, lon.";
+const HINT = "Type a city, a highway, a place (a summit, an airport), an address, or lat, lon.";
 
 export function buildFindPanel(ctx: AtlasContext): Widget {
   const query = ctx.findQuery;
@@ -66,13 +78,79 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
       : null;
   });
 
+  // Along route: the route's line on the page (Cities and Former places are
+  // narrowed here; the Places worker narrows its own group).
+  const alongChoice = signal("0");
+  const route = computed(() => {
+    const steps = ctx.plan.get()?.itinerary.steps ?? [];
+    return steps.length ? alongRoute(routeLine(steps)) : null;
+  });
+  const alongMiles = computed(() => (route.get() ? Number(alongChoice.get()) : 0));
+
+  // The Places worker's answer for the query, filter and year it was asked
+  // about; a stale one is not shown, and a failed one shows none.
+  const placesAsk = computed(() => ({
+    query: query.get().trim(),
+    client: ctx.places.get(),
+    miles: alongMiles.get(),
+    year: ctx.historyYear.get(),
+    route: route.get(),
+  }));
+  const placesFound = signal<{
+    ask: ReturnType<typeof placesAsk.get>;
+    answer: FormerAnswer | null;
+  } | null>(null);
+  effect(() => {
+    const ask = placesAsk.get();
+    const client: PlacesClient | null = ask.client;
+    if (!ask.query || !client) return;
+    untrack(() => {
+      const v = ctx.engine.currentView();
+      client
+        .search({
+          query: ask.query,
+          limit: FIND_LIMIT,
+          center: lonLatOfWorld(v.cx, v.cy),
+          year: ask.year,
+          alongMiles: ask.miles || null,
+        })
+        .then(
+          (a) => {
+            placesFound.set({ ask, answer: a });
+          },
+          (err: unknown) => {
+            console.warn("atlas: the Places search failed", err);
+            placesFound.set({ ask, answer: null });
+          },
+        );
+    });
+  });
+  const placesAnswer = computed((): FormerAnswer | null => {
+    const f = placesFound.get();
+    return f && f.ask === placesAsk.get() ? f.answer : null;
+  });
+
   // null while the index has not arrived and there is something to look for.
   const result = computed(() => {
     const q = query.get().trim();
     const idx = ctx.index.get();
     if (!q) return { loading: false, found: null };
     if (!idx) return { loading: true, found: null };
-    return { loading: false, found: search(idx, q, FIND_LIMIT, formerAnswer.get()) };
+    const along = route.get();
+    const miles = alongMiles.get();
+    const places = placesAnswer.get();
+    if (along && miles > 0)
+      return {
+        loading: false,
+        found: alongResult(
+          search(idx, q, 1000, formerAnswer.get(), places),
+          along,
+          miles,
+          FIND_LIMIT,
+          places?.total ?? 0,
+        ),
+      };
+    return { loading: false, found: search(idx, q, FIND_LIMIT, formerAnswer.get(), places) };
   });
   // The worker's answer for the query and edition it was asked about; a
   // stale one (the query or the edition moved on) is not shown.
@@ -214,6 +292,14 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
       if (hit) goTo(hit);
     });
 
+  const alongSelect = new Select(ALONG_CHOICES.map((c) => ({ ...c })))
+    .ariaLabel("Along route")
+    .bindValue(alongChoice)
+    .onChange((v) => {
+      alongChoice.set(v);
+    })
+    .bindVisible(computed(() => route.get() !== null));
+
   const goButton = new Button("Go To")
     .bindEnabled(computed(() => rows.get().some((r) => !r.header)))
     .onClick(() => {
@@ -245,6 +331,7 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     .minH(0)
     .children([
       field,
+      alongSelect,
       new Text().opacity(0.7).size(13).bindText(countText),
       list,
       new Box().flexRow().justify("end").child(goButton),

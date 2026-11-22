@@ -5,7 +5,25 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-22T14:56:15Z</updated>
+  <updated>2026-11-22T17:21:35Z</updated>
+  <entry>
+    <title>What was here: 52 million phone-book listings on Atlas&#39;s year maps</title>
+    <id>2026-11-22-atlas-what-was-here</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-22-atlas-what-was-here.md"/>
+    <published>2026-11-22T17:21:35Z</published>
+    <updated>2026-11-22T17:21:35Z</updated>
+    <category term="atlas"/>
+    <category term="businesses"/>
+    <category term="geocoding"/>
+    <category term="tiger"/>
+    <category term="phone-directories"/>
+    <category term="workers"/>
+    <category term="privacy"/>
+    <summary>Five phone directories on CD-ROM from 1995 to 2000, 143.6 million rows, nearly two in three of them people. Atlas keeps only the businesses, puts each one on the TIGER street map of the nearest year with the same address code Find uses, and joins a business&#39;s years into one entry. The result is a Businesses disc: on a 1997 map, Main Street has its 1997 shops, and moving the year makes them open and close.</summary>
+    <link rel="related" href="2472" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-22-atlas-what-was-here.md"/>
+  </entry>
   <entry>
     <title>Atlas learns what is there</title>
     <id>2026-11-22-atlas-learns-what-is-there</id>

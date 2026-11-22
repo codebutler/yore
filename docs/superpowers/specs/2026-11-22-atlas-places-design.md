@@ -51,8 +51,11 @@ the history disc's former places do.
    ending in `Rest Area`, `Rest Stop` or `Roadside Rest` is a rest area. The
    rule is stated in Help; no other Locale is a POI.
 
-4. **Historic sites are the National Register points**, read from the NPS
-   `cultural_resources/nrhp_locations` MapServer layer 0 (74,636 points), paged
+4. **Historic sites are the National Register's points and polygons**, read
+   from the NPS `cultural_resources/nrhp_locations` MapServer: layer 0
+   (74,636 points) and layer 1 (22,905 properties mapped as polygons —
+   districts and large sites — fetched simplified to 0.01° and placed at
+   their box's centre; a property mapped both ways keeps its point), paged
    2,000 at a time with `resultOffset`, sequentially, with a generic
    User-Agent (the host has no robots.txt). That service is the only route:
    IRMA's file downloads are robots-disallowed. It counts as easily
@@ -113,7 +116,7 @@ the history disc's former places do.
 
 11. **Along route** is a `Select` under Find's field, shown only while a
     route exists: Anywhere (default), or within 1, 5, 10 or 25 mi. It
-    filters the Places group and the Cities group to points within that
+    filters the Places, Cities and Former places groups to points within that
     distance of the route's line, sorts them by route mile and adds "mile
     N" to each detail. A category query with the filter on ("rest area",
     within 5 mi) is the motor-club use. Highways and pins are not filtered
@@ -144,6 +147,12 @@ the history disc's former places do.
 /places/features.json.gz   columnar features (below)
 /places/elevation.bin      "ATE1" grid tiles
 ```
+
+Measured (2026-11-22, macOS, M1 Pro): the national build reads 2,287,557
+GNIS rows and keeps 544,978 GNIS features (duplicates across state files
+dropped) and 94,096 National Register sites, writes 1,517 elevation
+cells, and is 18.7 MB on disc (features 11.1 MB, elevation 7.1 MB) in
+16 s at a 1.4 GB peak. The Connecticut fixture is 655 KB.
 
 `features.json.gz` is one JSON object of parallel columns, sorted by class,
 then state, then name: `classes`, `states`, `counties` (string tables),

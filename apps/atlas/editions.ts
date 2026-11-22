@@ -73,6 +73,7 @@ export interface StreetTigerMeta {
   streets: string;
   /** Null on a disc with no routing (no top-level `routing`: the 1980 DIME disc). */
   graph: string | null;
+  /** The overview lines; null only on a disc with no routing that has none. */
   lines: string | null;
   places: string;
   highways: string;
@@ -116,7 +117,8 @@ const ROUTING_CLASSES: ReadonlySet<string> = new Set(Object.keys(TIGER_MPH));
  * an Error on a malformed member, on an unknown format, and on a disc whose
  * `tileDeg`, bucket or q is not this Atlas's. A street disc with no
  * top-level `routing` (the 1980 DIME disc: streets, places and addresses,
- * never routed) names no graph or lines; one with `routing` must name both.
+ * never routed) names no graph and may name lines (its overview); one with
+ * `routing` must name both.
  */
 export function tigerMeta(meta: JsonValue): TigerMeta | null {
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return null;
@@ -165,7 +167,8 @@ export function tigerMeta(meta: JsonValue): TigerMeta | null {
     year,
     streets: str("streets"),
     graph: routing ? str("graph") : null,
-    lines: routing ? str("lines") : null,
+    // A disc with no routing may still carry overview lines (1980's, from its major streets).
+    lines: routing || m["lines"] !== undefined ? str("lines") : null,
     places: str("places"),
     highways: str("highways"),
     address: str("address"),

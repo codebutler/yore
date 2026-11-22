@@ -31,13 +31,13 @@
       }
     ]
   },
-  "bytes": 458752,
-  "sha256": "0214e0bb1aaae9f8e0f266e79a7f1c3f32034d2a42af578ef717a5a09f27eecc",
+  "bytes": 524288,
+  "sha256": "324a7e47314e0beb4b4d3351114895a8e658afc0f01bb6cacd20ed9991346416",
   "parts": {
-    "streets": 4969,
+    "streets": 5040,
     "streetsNames": 1909,
     "graph": 0,
-    "lines": 0,
+    "lines": 213,
     "address": 6011,
     "places": 167,
     "highways": 22
@@ -50,7 +50,9 @@
     },
     "areas": 1,
     "byCode": {
-      "DIME": 1235
+      "DIME": 1183,
+      "DIME-A": 50,
+      "DIME-S": 2
     },
     "byNonStreetCode": {
       "1": 24,

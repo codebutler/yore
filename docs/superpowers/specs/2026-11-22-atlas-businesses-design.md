@@ -126,8 +126,10 @@ All four come from one new overlay disc, **`atlas-businesses`**
    demand into an LRU (bounded by rows), and answers the map's marks, Find
    and cards. The page never parses a listing. Marks are asked for once the
    view is at most 0.16° wide (about zoom 13), for the screen grown by half
-   a screen and snapped to 0.02°, and at most 4,000 per view, nearest the
-   centre. Debug: `localStorage["yore.atlas.businessesDebug"]="1"` →
+   a screen and snapped to 0.02°, and at most 4,000 per view: past that
+   (a downtown) they are thinned evenly over a 64 × 64 grid of the box, so
+   the screen keeps its texture, and listed nearest the centre first for the
+   label placer. Debug: `localStorage["yore.atlas.businessesDebug"]="1"` →
    `[atlas-businesses]`.
 
 9. **Find searches near the map.** With tens of millions of names there is
@@ -196,7 +198,19 @@ places at address level, our geocode lies a median 138 m (90th percentile
 738 m) from Select Phone's point when ours is interpolated, 305 m at the
 street's middle and 2.5 km at a ZIP centroid.
 
-National: see the plan's results table.
+National (every listing; 2000 is Select Phone's own codes):
+
+| Year | Listings | Interpolated | Street | ZIP | Unmatched |
+|---|---:|---:|---:|---:|---:|
+| 1995 | 9,985,001 | 71.2% | 6.9% | 21.2% | 0.6% |
+| 1996 | 15,117,574 | 63.5% | 6.4% | 26.0% | 4.2% |
+| 1997 | 10,793,113 | 78.1% | 7.1% | 14.2% | 0.6% |
+| 1998 | 5,172,625 | 77.2% | 7.3% | 14.8% | 0.7% |
+| 2000 | 11,308,696 | 87.0% | 3.6% | 9.5% | 0.0% |
+
+The disc: 22,928,846 entries, 628,883,456 bytes (600 MiB), 27.4 bytes an
+entry. 1996 places worst: Pro CD's addresses are the least standard of the
+five (and it lists the most rows).
 
 ## Testing
 

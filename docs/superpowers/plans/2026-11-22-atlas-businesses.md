@@ -61,10 +61,29 @@ pure halves live in `apps/atlas/businesses/` and are bun-tested.
 
 ## Results
 
-Filled in from the national build (2026-11-22, M1 Pro, shared host).
+National build, 2026-11-22 (M1 Pro, a shared host at load ~20–30): ingest
+about 3 minutes per year in parallel; geocoding 227 (year, state) processes,
+8 at a time, about 27 minutes; joins 6 at a time, about 20 minutes; the disc
+3 minutes.
 
-| Year | Business listings read | Interpolated | Street | ZIP | Unmatched |
+| Year | Business listings | Interpolated | Street | ZIP | Unmatched |
 |---|---:|---:|---:|---:|---:|
-| (filled by the national run) | | | | | |
+| 1995 | 9,985,001 | 71.2% | 6.9% | 21.2% | 0.6% (62,720) |
+| 1996 | 15,117,574 | 63.5% | 6.4% | 26.0% | 4.2% (628,607) |
+| 1997 | 10,793,113 | 78.1% | 7.1% | 14.2% | 0.6% (69,350) |
+| 1998 | 5,172,625 | 77.2% | 7.3% | 14.8% | 0.7% (38,461) |
+| 2000 (Select Phone's own) | 11,308,696 | 87.0% (code 3) | 3.6% (1, 2) | 9.5% (0) | 58 |
 
-Disc: (filled by the national run).
+Entries after joining years: 22,928,846 placed (540,278 entries with no
+placeable listing are counted and left off). Per year on the disc: 1995
+9.54 M, 1996 11.94 M, 1997 10.31 M, 1998 4.94 M, 2000 10.45 M.
+
+Disc: `atlas-businesses.iso`, 628,883,456 bytes (600 MiB), sha256
+`a7004338d741278e1981a3fbab90d5cb3fe750d8fd399fdc758fa36e7225f3a4`, 31,440
+tiles, 27.4 bytes per entry. One disc against five: on New York the combined
+tiles are 38.1 MB and five per-year discs would be 96.2 MB (2.5×); on
+Connecticut 8.2 MB against 19.8 MB (2.4×).
+
+In the browser (DOM, headless Chromium, the national disc, midtown
+Manhattan, 1997): a name search ("pizza", 435 matches) answers in 150 ms,
+a category ("restaurants", 6,824) in 57 ms, What's Here?'s card in 6 ms.

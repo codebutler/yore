@@ -128,3 +128,26 @@ describe("cards", () => {
     expect(formatPhone("")).toBe("");
   });
 });
+
+describe("thinning", () => {
+  test("over the limit, marks are kept across the whole box", () => {
+    const many = new Map([
+      [
+        0,
+        Array.from({ length: 2000 }, (_, i) =>
+          row({
+            name: `B${String(i)}`,
+            lon: -7270000 + (i % 50) * 200,
+            lat: 4150000 + Math.floor(i / 50) * 250,
+          }),
+        ),
+      ],
+    ]);
+    const box = [-72.7, 41.5, -72.6, 41.6];
+    const m = marksInBox(many, box, 1995, meta, 400);
+    expect(m).toHaveLength(400);
+    const lons = m.map((x) => x[0]);
+    expect(Math.min(...lons)).toBeLessThan(-72.69);
+    expect(Math.max(...lons)).toBeGreaterThan(-72.61);
+  });
+});

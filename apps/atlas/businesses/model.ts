@@ -57,7 +57,7 @@ export function parseBizId(id: string): { tile: number; row: number } | null {
 /** A loaded tile's rows, by directory index. */
 export type LoadedTiles = ReadonlyMap<number, readonly BusinessRow[]>;
 
-/** The marks a map of `year` shows in a box, nearest the box's centre first when over the limit. */
+/** The marks a map of `year` shows in a box, thinned evenly over it when over the limit. */
 export function marksInBox(
   tiles: LoadedTiles,
   box: readonly number[],
@@ -66,22 +66,51 @@ export function marksInBox(
   limit = MARK_LIMIT,
 ): BizMark[] {
   const [w = 0, s = 0, e = 0, n = 0] = box;
-  const out: { m: BizMark; d: number }[] = [];
-  const cx = (w + e) / 2;
-  const cy = (s + n) / 2;
+  const out: BizMark[] = [];
   for (const rows of tiles.values())
     for (const r of rows) {
       const lon = r.lon / 1e5;
       const lat = r.lat / 1e5;
       if (lon < w || lon > e || lat < s || lat > n || !shownAt(r, year, meta)) continue;
-      out.push({
-        m: [lon, lat, categoryOfSic(r.sic), r.name],
-        d: (lon - cx) ** 2 + (lat - cy) ** 2,
-      });
+      out.push([lon, lat, categoryOfSic(r.sic), r.name]);
     }
-  if (out.length > limit) out.sort((a, b) => a.d - b.d);
-  return out.slice(0, limit).map((x) => x.m);
+  if (out.length <= limit) return out;
+  // Too many to draw (a downtown): thin them evenly over the box — a grid
+  // of THIN_CELLS a side, one mark from each cell in turn — so the whole
+  // screen keeps its texture rather than one dense patch.
+  const cells = new Map<number, BizMark[]>();
+  const cw = (e - w) / THIN_CELLS || 1;
+  const ch = (n - s) / THIN_CELLS || 1;
+  for (const m of out) {
+    const k =
+      Math.min(THIN_CELLS - 1, Math.floor((m[1] - s) / ch)) * THIN_CELLS +
+      Math.min(THIN_CELLS - 1, Math.floor((m[0] - w) / cw));
+    const c = cells.get(k);
+    if (c) c.push(m);
+    else cells.set(k, [m]);
+  }
+  const lists = [...cells.entries()].sort((x, y) => x[0] - y[0]).map(([, c]) => c);
+  const kept: BizMark[] = [];
+  for (let round = 0; kept.length < limit; round++) {
+    let any = false;
+    for (const c of lists) {
+      const m = c[round];
+      if (!m) continue;
+      any = true;
+      kept.push(m);
+      if (kept.length >= limit) break;
+    }
+    if (!any) break;
+  }
+  // Nearest the middle first: the label placer names the first it can fit.
+  const cx = (w + e) / 2;
+  const cy = (s + n) / 2;
+  const d = (m: BizMark) => (m[0] - cx) ** 2 + (m[1] - cy) ** 2;
+  return kept.sort((x, y) => d(x) - d(y));
 }
+
+/** The thinning grid's cells a side. */
+const THIN_CELLS = 64;
 
 /** A query's words, folded. */
 function words(q: string): string[] {

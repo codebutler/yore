@@ -63,6 +63,7 @@ import {
 import { STREET_DP_METERS } from "./quantize.ts";
 import type { RecordType, Vintage } from "./reader.ts";
 import { isShpYear, type ShpYear } from "./shp-years.ts";
+import { isNhpnYear, type NhpnYear } from "../nhpn/sources.ts";
 import {
   deflateRaw9,
   runStreetBuckets,
@@ -72,7 +73,7 @@ import {
 import { StreetsWriter } from "./streets-writer.ts";
 
 /** A disc's edition year: a fixed-width record release or a TIGER/Line shapefile year. */
-export type EditionYear = Vintage | ShpYear;
+export type EditionYear = Vintage | ShpYear | NhpnYear;
 /** A disc's year: a TIGER edition's, or 1980 (the GBF/DIME city maps, `codes: "dime"`). */
 export type DiscYear = EditionYear | 1980;
 
@@ -414,6 +415,7 @@ export class TigerDiscBuild {
   readonly #codes: "cfcc" | "mtfcc" | "dime";
   readonly #routing: boolean;
   readonly #dpMeters: number;
+  readonly #junctions: "layered" | "noded";
   readonly #work: string;
   readonly #keepStages: boolean;
   /** What each bucket file was given (`fileBuckets` checks it back). */
@@ -467,12 +469,15 @@ export class TigerDiscBuild {
       keepStages?: boolean;
       codes?: "cfcc" | "mtfcc" | "dime";
       dpMeters?: number;
+      /** street-pass.ts `StreetPassOptions.junctions` (a street build only). */
+      junctions?: "layered" | "noded";
     } & BucketOptions,
   ) {
     this.#year = o.year;
     this.#codes = o.codes ?? "cfcc";
     this.#routing = this.#codes !== "dime";
     this.#dpMeters = o.dpMeters ?? STREET_DP_METERS;
+    this.#junctions = o.junctions ?? "layered";
     this.#work = o.work;
     this.#keepStages = o.keepStages ?? false;
     this.#o = { bucketDeg: o.bucketDeg, tileDeg: o.tileDeg };
@@ -515,9 +520,9 @@ export class TigerDiscBuild {
       throw new Error(
         "addCounty reads TIGER record files; 1980 is a DIME build (use addAssembled)",
       );
-    if (isShpYear(year))
+    if (isShpYear(year) || isNhpnYear(year))
       throw new Error(
-        `addCounty reads record files; TIGER/Line ${String(year)} is a shapefile year (use addAssembled)`,
+        `addCounty reads record files; ${String(year)} is not a record year (use addAssembled)`,
       );
     const fips = state + county;
     if (this.#countyFips.includes(fips)) throw new Error(`county ${fips} added twice`);
@@ -657,7 +662,7 @@ export class TigerDiscBuild {
     const pass = this.clock.time("street passes (merge + layer + home tiles)", () =>
       runStreetBuckets(
         fileBuckets(join(this.#work, "buckets"), this.#buckets),
-        { ...this.#o, classes, dpMeters: this.#dpMeters },
+        { ...this.#o, classes, dpMeters: this.#dpMeters, junctions: this.#junctions },
         {
           tile: (index, tx, ty, block, chains, reachE, reachN) => {
             writer.tile(index, tx, ty, block, chains, reachE, reachN);

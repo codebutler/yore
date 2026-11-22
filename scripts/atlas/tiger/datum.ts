@@ -17,15 +17,17 @@ import { inflateSync } from "node:zlib";
 import type { EditionYear } from "./disc.ts";
 import { FAMILY } from "./layouts.ts";
 import { isShpYear } from "./shp-years.ts";
+import { isNhpnYear } from "../nhpn/sources.ts";
 
 /**
  * 1992 (family F92) is filed in NAD27; every later release in NAD83, every
- * TIGER/Line shapefile year (2007–2025) included. A shapefile county whose
+ * TIGER/Line shapefile year (2007–2025) and NHPN year (filed WGS84, read
+ * as NAD83) included. A shapefile county whose
  * .prj names another datum is converted by what its .prj says, not by its
  * year (county-shp.ts, `oldHawaiianToNad83`).
  */
 export function datumFor(year: EditionYear): "NAD27" | "NAD83" {
-  if (isShpYear(year)) return "NAD83";
+  if (isShpYear(year) || isNhpnYear(year)) return "NAD83";
   return FAMILY[year] === "F92" ? "NAD27" : "NAD83";
 }
 

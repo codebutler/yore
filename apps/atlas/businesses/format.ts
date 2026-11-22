@@ -367,25 +367,36 @@ export function decodeTile(c: TileColumns, states: readonly string[]): BusinessR
 export function encodeTiles(
   tiles: readonly { level: number; tx: number; ty: number; count: number; block: Uint8Array }[],
 ): Uint8Array {
+  const head = encodeTileDirectory(tiles.map((t) => ({ ...t, length: t.block.length })));
+  const out = new Uint8Array(head.length + tiles.reduce((n, t) => n + t.block.length, 0));
+  out.set(head, 0);
+  let data = head.length;
+  for (const t of tiles) {
+    out.set(t.block, data);
+    data += t.block.length;
+  }
+  return out;
+}
+
+/** The tile file's header and directory alone (its blocks follow, in this order). */
+export function encodeTileDirectory(
+  tiles: readonly { level: number; tx: number; ty: number; count: number; length: number }[],
+): Uint8Array {
   const dirBytes = tiles.length * DIR_ENTRY;
-  const total = HEADER + dirBytes + tiles.reduce((n, t) => n + t.block.length, 0);
-  const out = new Uint8Array(total);
+  const out = new Uint8Array(HEADER + dirBytes);
   const v = new DataView(out.buffer);
   for (let i = 0; i < 4; i++) out[i] = TILES_MAGIC.charCodeAt(i);
   v.setUint32(4, TILES_VERSION, true);
   v.setUint32(8, tiles.length, true);
   v.setUint32(12, dirBytes, true);
   let at = HEADER;
-  let data = HEADER + dirBytes;
   for (const t of tiles) {
     v.setUint8(at, t.level);
     v.setInt32(at + 1, t.tx, true);
     v.setInt32(at + 5, t.ty, true);
     v.setUint32(at + 9, t.count, true);
-    v.setUint32(at + 13, t.block.length, true);
+    v.setUint32(at + 13, t.length, true);
     at += DIR_ENTRY;
-    out.set(t.block, data);
-    data += t.block.length;
   }
   return out;
 }

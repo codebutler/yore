@@ -21,13 +21,19 @@
 
 import { createHash } from "node:crypto";
 import {
+  appendFileSync,
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { join } from "node:path";
 import { deflateRawSync, gunzipSync, gzipSync } from "node:zlib";
@@ -37,7 +43,7 @@ import {
   MAX_LEVEL,
   TILE_TARGET,
   encodeTile,
-  encodeTiles,
+  encodeTileDirectory,
   tileSide,
   type BusinessRow,
   type BusinessYear,
@@ -47,6 +53,40 @@ import { buildIsoFromDir } from "../lib/iso-builder.ts";
 import type { EntryRow, StateCounts } from "./businesses/state.ts";
 
 export const VOLUME_LABEL = "Atlas Businesses";
+/** Level-0 cells per side of a build bucket (2°). */
+const SUPER_CELLS = 10;
+
+/** Appends a file's bytes to another, in chunks. */
+function appendBlocks(to: string, from: string): void {
+  const fd = openSync(from, "r");
+  const buf = Buffer.alloc(1 << 22);
+  try {
+    for (;;) {
+      const n = readSync(fd, buf, 0, buf.length, null);
+      if (n <= 0) break;
+      appendFileSync(to, buf.subarray(0, n));
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** A file's sha256, read in chunks. */
+function sha256OfFile(path: string): string {
+  const h = createHash("sha256");
+  const fd = openSync(path, "r");
+  const buf = Buffer.alloc(1 << 22);
+  try {
+    for (;;) {
+      const n = readSync(fd, buf, 0, buf.length, null);
+      if (n <= 0) break;
+      h.update(buf.subarray(0, n));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return h.digest("hex");
+}
 export const TILES_FILE = "businesses/tiles.bin";
 
 const HEADINGS = JSON.parse(
@@ -136,14 +176,24 @@ export function buildBusinessesDisc(opts: {
   )
     .slice()
     .sort();
-  // Level-0 cells → rows. A national run holds every entry's row once here.
-  const cells = new Map<string, BusinessRow[]>();
+  // Pass 1: every entry, by 2° super-cell, into bucket files (a national run
+  // never holds every row at once).
   const coverage: Record<string, BusinessYear[]> = {};
   const perYear: BuildReport["perYear"] = {};
   const entriesPerYear: Record<string, number> = {};
   let unplacedEntries = 0;
   let entries = 0;
   const side = BASE_DEG * 1e5;
+  const superSide = side * SUPER_CELLS;
+  const buckets = `${opts.out}.buckets`;
+  rmSync(buckets, { recursive: true, force: true });
+  mkdirSync(buckets, { recursive: true });
+  const pending = new Map<string, string[]>();
+  const flush = (k: string) => {
+    const lines = pending.get(k);
+    if (lines?.length) appendFileSync(join(buckets, `${k}.tsv`), `${lines.join("\n")}\n`);
+    pending.set(k, []);
+  };
   for (const st of states) {
     const counts = JSON.parse(readFileSync(join(outDir, `${st}.json`), "utf8")) as StateCounts;
     coverage[st] = BUSINESS_YEARS.filter((y) => (counts.years[String(y)]?.listings ?? 0) > 0);
@@ -159,39 +209,70 @@ export function buildBusinessesDisc(opts: {
     const text = gunzipSync(readFileSync(join(outDir, `${st}.jsonl.gz`))).toString("utf8");
     for (const line of text.split("\n")) {
       if (!line) continue;
-      const row = rowOf(st, JSON.parse(line) as EntryRow);
+      const r = JSON.parse(line) as EntryRow;
       entries++;
       for (const [i, y] of BUSINESS_YEARS.entries())
-        if ((row.years >> i) & 1) entriesPerYear[String(y)] = (entriesPerYear[String(y)] ?? 0) + 1;
-      const k = `${String(Math.floor(row.lon / side))},${String(Math.floor(row.lat / side))}`;
-      let list = cells.get(k);
-      if (!list) cells.set(k, (list = []));
+        if ((r[6] >> i) & 1) entriesPerYear[String(y)] = (entriesPerYear[String(y)] ?? 0) + 1;
+      const k = `${String(Math.floor(r[7] / superSide))}_${String(Math.floor(r[8] / superSide))}`;
+      let list = pending.get(k);
+      if (!list) pending.set(k, (list = []));
+      list.push(`${st}\t${line}`);
+      if (list.length >= 20_000) flush(k);
+    }
+  }
+  for (const k of pending.keys()) flush(k);
+  pending.clear();
+
+  // Pass 2: super-cell by super-cell (south to north, west to east), each
+  // cut into level-0 cells and tiles; blocks go to a data file in order.
+  const supers = readdirSync(buckets)
+    .map((f) => f.replace(/\.tsv$/, ""))
+    .sort((a, b) => {
+      const [ax = 0, ay = 0] = a.split("_").map(Number);
+      const [bx = 0, by = 0] = b.split("_").map(Number);
+      return ay - by || ax - bx;
+    });
+  const dataPath = join(buckets, "blocks.bin");
+  const dir: { level: number; tx: number; ty: number; count: number; length: number }[] = [];
+  const out = openSync(dataPath, "w");
+  let tilesBytes = 0;
+  for (const k of supers) {
+    const cells = new Map<string, BusinessRow[]>();
+    for (const line of readFileSync(join(buckets, `${k}.tsv`), "utf8").split("\n")) {
+      if (!line) continue;
+      const tab = line.indexOf("\t");
+      const row = rowOf(line.slice(0, tab), JSON.parse(line.slice(tab + 1)) as EntryRow);
+      const ck = `${String(Math.floor(row.lon / side))},${String(Math.floor(row.lat / side))}`;
+      let list = cells.get(ck);
+      if (!list) cells.set(ck, (list = []));
       list.push(row);
     }
-  }
-  const tiles: { level: number; tx: number; ty: number; count: number; block: Uint8Array }[] = [];
-  const keys = [...cells.keys()].sort((a, b) => {
-    const [ax = 0, ay = 0] = a.split(",").map(Number);
-    const [bx = 0, by = 0] = b.split(",").map(Number);
-    return ay - by || ax - bx;
-  });
-  for (const k of keys) {
-    const [tx = 0, ty = 0] = k.split(",").map(Number);
-    const rows = cells.get(k) ?? [];
-    cells.delete(k);
-    for (const t of cutTiles(rows, 0, tx, ty)) {
-      t.rows.sort(cmpRow);
-      const json = JSON.stringify(encodeTile(t.rows, states));
-      tiles.push({
-        level: t.level,
-        tx: t.tx,
-        ty: t.ty,
-        count: t.rows.length,
-        block: new Uint8Array(deflateRawSync(json, { level: 9 })),
-      });
+    rmSync(join(buckets, `${k}.tsv`));
+    const keys = [...cells.keys()].sort((a, b) => {
+      const [ax = 0, ay = 0] = a.split(",").map(Number);
+      const [bx = 0, by = 0] = b.split(",").map(Number);
+      return ay - by || ax - bx;
+    });
+    for (const ck of keys) {
+      const [tx = 0, ty = 0] = ck.split(",").map(Number);
+      for (const t of cutTiles(cells.get(ck) ?? [], 0, tx, ty)) {
+        t.rows.sort(cmpRow);
+        const block = deflateRawSync(JSON.stringify(encodeTile(t.rows, states)), { level: 9 });
+        writeSync(out, block);
+        tilesBytes += block.length;
+        dir.push({
+          level: t.level,
+          tx: t.tx,
+          ty: t.ty,
+          count: t.rows.length,
+          length: block.length,
+        });
+      }
     }
   }
-  const tileBytes = encodeTiles(tiles);
+  closeSync(out);
+  const head = encodeTileDirectory(dir);
+  tilesBytes += head.length;
   const meta: { format: "businesses"; businesses: BusinessesMeta } = {
     format: "businesses",
     businesses: {
@@ -207,7 +288,9 @@ export function buildBusinessesDisc(opts: {
   rmSync(stage, { recursive: true, force: true });
   mkdirSync(join(stage, "businesses"), { recursive: true });
   writeFileSync(join(stage, "meta.json"), gzipSync(JSON.stringify(meta), { level: 9 }));
-  writeFileSync(join(stage, TILES_FILE), tileBytes);
+  writeFileSync(join(stage, TILES_FILE), head);
+  appendBlocks(join(stage, TILES_FILE), dataPath);
+  rmSync(buckets, { recursive: true, force: true });
   buildIsoFromDir({
     volumeLabel: VOLUME_LABEL,
     dir: stage,
@@ -217,14 +300,13 @@ export function buildBusinessesDisc(opts: {
   });
   rmSync(stage, { recursive: true, force: true });
   renameSync(`${opts.out}.tmp`, opts.out);
-  const iso = readFileSync(opts.out);
   const report: BuildReport = {
-    bytes: iso.length,
-    sha256: createHash("sha256").update(iso).digest("hex"),
-    tilesBytes: tileBytes.length,
-    tiles: tiles.length,
+    bytes: statSync(opts.out).size,
+    sha256: sha256OfFile(opts.out),
+    tilesBytes,
+    tiles: dir.length,
     entries,
-    bytesPerEntry: Number((tileBytes.length / Math.max(1, entries)).toFixed(1)),
+    bytesPerEntry: Number((tilesBytes / Math.max(1, entries)).toFixed(1)),
     states,
     coverage,
     perYear,

@@ -75,7 +75,7 @@ Between the 2007 and 2009 files, the same TLID moved 17 m at the median and
 115 m at the 95th percentile. That was the MAF/TIGER Accuracy Improvement
 Project, the Census Bureau re-surveying its lines county by county. The
 plan had expected the realignment in 2002–2006. In Middlesex County it
-arrived in 2008. Every other pair moved under 4 m at the 99th percentile.
+fell between the 2007 and 2009 files. Every other pair moved under 4 m at the 99th percentile.
 
 The national discs confirmed it without TLIDs. In a box around Middletown,
 the 2010 disc covered 71.8% of the 2006 disc's chains at 30 m and 89.0% at
@@ -120,9 +120,9 @@ Reclassified: Chester Bowles Hwy (SR 9): limited-access on the 2006 map,
               not on the 1992 map · 20 mi
 ```
 
-CT 9 down the river was a freeway long before 1992. The 1992 file just
-doesn't code it as one. The draft wording had been "limited-access by
-2006", which states a construction date the data cannot support. That is
+Did CT 9 become a freeway between 1992 and 2006, or did the coding change?
+The files cannot say. The draft wording had been "limited-access by 2006",
+which states a construction date the data cannot support. That is
 the reason for the most deliberate ruling in the design: rows say **"Not on
 the 1992 map"** and **"Gone from the 2006 map"**, not the design's "Not built
 yet" and "Removed". TIGER added roads that had always been there and
@@ -159,9 +159,14 @@ It runs the same on the DOM and Skia renderers.
 ## What it doesn't do yet
 
 The ribbon does not fade changed stretches; the Atlas design asked for that
-and it is left for later. Across the 2002–2008 re-survey, recall at chain
+and it is left for later. Across a re-survey, recall at chain
 level is about 93%, so some rows will still be the survey. The note says so
 rather than hiding it.
+
+Changes stop at 150 miles. Middletown to Washington, DC on the national
+1992 and 2006 discs took 3.8 s in the worker and about 220 MB of decoded
+tiles, and listed 131 rows. That is too slow for Play's beat and too long
+to read. Longer trips still compare totals and draw both routes.
 
 ## Lessons
 

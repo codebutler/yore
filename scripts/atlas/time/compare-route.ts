@@ -51,7 +51,9 @@ const c = await changesBetween(
   { year: S.files.year, survey: S.survey, runs: S.res.runs ?? [], reader: S.reader },
   { year: O.files.year, survey: O.survey, runs: O.res.runs ?? [], reader: O.reader },
 );
-console.log(`changes in ${(performance.now() - t0).toFixed(0)} ms`);
+console.log(
+  `changes in ${(performance.now() - t0).toFixed(0)} ms, ${String(c.rows.length)} rows, rss ${(process.memoryUsage().rss / 1e6).toFixed(0)} MB`,
+);
 if (c.note) console.log(`note: ${c.note}`);
 for (const r of c.rows)
   console.log(`  ${(r.at / 1609.344).toFixed(1).padStart(5)} mi  ${r.title}: ${r.detail}`);

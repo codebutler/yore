@@ -41,7 +41,8 @@ so each open choice is settled here as a ruling with its reason.
    covered along 80% of the chain, is what the measurement scores.
 4. **The tolerance is a table keyed by survey, not by year.** The catalog
    gains `survey`: `original` (1992–2000), `resurveyed` (2002–2008, the
-   years the Census Bureau re-surveyed county after county), and `realigned`
+   years in which the Census Bureau may have re-surveyed a county; a ruling
+   for the table, not a measurement), and `realigned`
    (2009 on). Two editions of one survey other than `resurveyed` match within
    30 m. Every other pair matches within 60 m (`SURVEY_RULES`). The 60 m
    figure comes from § Measured.
@@ -156,9 +157,9 @@ discs built with `build-tiger-edition.mjs --states 09 --source uchicago`.
 Planning takes about 250 ms per year. Matching takes 90–130 ms, in the worker.
 
 - **Middletown → Old Saybrook, 2006 against 1992:** 3 rows. CT 9 is
-  limited-access on the 2006 map and not on the 1992 one (22 mi). 1992
-  files it A2/A3, although the freeway predates 1992: rule 8's honesty
-  matters here. Washington St is filed under CT 66 in 1992 and CT 17 in
+  limited-access on the 2006 map and not on the 1992 one (22 mi). The
+  files cannot say whether the road or its coding changed, which is why
+  the row names the maps and not a construction date (ruling 8). Washington St is filed under CT 66 in 1992 and CT 17 in
   2006.
 - **Middletown → New Haven, 2020 against 1992:** 7 rows. They include a
   Different way (2.2 mi by I-91 against 1.4 mi by E Main St), I-691 filed

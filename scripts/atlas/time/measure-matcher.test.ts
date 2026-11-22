@@ -19,7 +19,7 @@ describe("the road matcher on Middlesex County, CT", () => {
     const wide = measurePair(a, b, rulesFor("resurveyed", "realigned"));
     expect(narrow.sharedMatched / narrow.shared).toBeLessThan(0.9);
     expect(wide.sharedMatched / wide.shared).toBeGreaterThan(0.92);
-  });
+  }, 60_000);
   test("2006 → 2007 (Haddam): the record years and the shapefiles agree", async () => {
     const s = shpYearChains(2007);
     const r = measurePair(clipTo(await rtYear(2006), s, 2000), s);

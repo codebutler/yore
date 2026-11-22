@@ -1138,12 +1138,17 @@ export function mountAtlasEngine(
       selectedStep,
       callout,
       openPath,
+      otherPath,
+      changePath,
     };
     try {
       size.width = width;
       size.height = height;
       margin = 0;
       selectedStep = null;
+      // Compare's other year and a picked Changes row are views, not the trip's.
+      otherPath = null;
+      changePath = null;
       callout = null;
       // A path still being measured is a preview, not the trip's.
       openPath = null;
@@ -1188,6 +1193,8 @@ export function mountAtlasEngine(
       callout = saved.callout;
       openPath = saved.openPath;
       printing = false;
+      otherPath = saved.otherPath;
+      changePath = saved.changePath;
     }
   }
   /** True while printFrame composes: points of interest are left off paper. */

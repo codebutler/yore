@@ -133,8 +133,10 @@ so a renamed street is still the same street. Each change is one of:
 - **Different way**: the two routes part with nothing changed in the data,
   with each way's miles and minutes.
 
-From 2002 to 2008 the Census Bureau re-surveyed its maps county by county,
-so the same road can lie tens of metres apart between years. Comparing
+In the 2000s the Census Bureau re-surveyed its maps county by county, so
+the same road can lie tens of metres apart between years (in Middlesex
+County, CT, between the 2007 and 2009 maps). Atlas treats the 2002–2008
+editions as possibly re-surveyed. Comparing
 across that re-survey allows 60 m rather than 30 m, says so above the list,
 and a few rows may be the survey rather than the road.
 

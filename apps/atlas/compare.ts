@@ -29,6 +29,17 @@ import type { RouteChanges } from "./route-changes.ts";
 import type { RouteClient } from "./route-client.ts";
 import type { ChangesSide, PlanRequest, PlanResult } from "./route-plan.ts";
 
+/**
+ * The longest trip whose Changes are listed. Middletown, CT → Washington,
+ * DC (337 mi) on the national 1992 and 2006 discs took 3.8 s in the worker
+ * and about 220 MB of decoded tiles, and gave 131 rows; Middletown → New
+ * Haven (27 mi) takes about 100 ms. The worker answers one request at a
+ * time, so a long compare would hold up Play's next plan. Longer trips still
+ * compare their totals and their routes.
+ */
+export const CHANGES_MAX_MILES = 150;
+const CHANGES_MAX_METERS = CHANGES_MAX_MILES * 1609.344;
+
 /** The editions Compare with offers (ruling 11): installed, current and
  *  routable ones of the shown detail, the shown one left out, ascending. */
 export function compareChoices(current: Playable, detail: EditionDetail, shown: string): string[] {
@@ -109,18 +120,28 @@ export function createComparison(deps: ComparisonDeps): Comparison {
     const a = sideOf(shown);
     const b = sideOf(otherPlan);
     if (!a || !b) return;
+    if (Math.max(shown.itinerary.meters, otherPlan.itinerary.meters) > CHANGES_MAX_METERS) {
+      problem.set(`Changes are listed for trips up to ${String(CHANGES_MAX_MILES)} mi.`);
+      return;
+    }
     const res = await deps.client.changes({ shown: a, other: b });
     if (gen !== generation || "superseded" in res) return;
     log("changes", a.year, b.year, res.rows.length);
     changes.set(res);
   };
 
+  /** The plan the effect last saw: under Play only a new route is a step. */
+  let seen: PlanResult | null = null;
   const off = effect(() => {
     const plan = deps.plan.get();
     const playing = deps.playing.get();
-    const want = choice.get();
-    const r = deps.request.get();
+    // Under Play the stops are looked up again on each year, so the request
+    // changes after its route lands: Play follows the routes alone.
+    const want = playing ? null : choice.get();
+    const r = playing ? { kind: "playing" } : deps.request.get();
     untrack(() => {
+      if (playing && plan === seen) return;
+      seen = plan;
       const gen = ++generation;
       const previous = last;
       if (sideOf(plan)) last = plan;
@@ -228,14 +249,15 @@ export function compareLine(
 ): ReadSignal<string> {
   return computed(() => {
     const p = c.problem.get();
-    if (p) return p;
     const o = c.other.get();
     const s = plan.get();
     if (c.busy.get() && !o) return "Routing the other year…";
-    if (!o || !s) return "";
+    if (!o || !s) return p ?? "";
     const year = editionById(o.editionUsed)?.year ?? 0;
     const miles = (o.itinerary.meters / 1609.344).toFixed(1);
     const mins = Math.round(o.itinerary.seconds / 60);
+    if (p)
+      return `${String(year)} map: ${miles} mi · ${String(mins)} min (${differenceText(s, o)}). ${p}`;
     return `${String(year)} map: ${miles} mi · ${String(mins)} min (${differenceText(s, o)})`;
   });
 }

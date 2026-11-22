@@ -22,7 +22,7 @@ const row = (over: Partial<BusinessRow>): BusinessRow => ({
   zip: "06457",
   phone: "8605550100",
   sic: "581208",
-  years: 0b11111,
+  years: 0b101111,
   lon: -7265000,
   lat: 4155000,
   prec: 0,
@@ -51,8 +51,9 @@ describe("shownYear", () => {
 
 describe("yearsLabel", () => {
   test("consecutive editions joined", () => {
-    expect(yearsLabel(0b11111)).toBe("1995–2000");
-    expect(yearsLabel(0b11101)).toBe("1995, 1997–2000");
+    expect(yearsLabel(0b111111)).toBe("1995–2000");
+    expect(yearsLabel(0b101111)).toBe("1995–1998, 2000");
+    expect(yearsLabel(0b111101)).toBe("1995, 1997–2000");
     expect(yearsLabel(0b00001)).toBe("1995");
   });
 });
@@ -103,7 +104,7 @@ describe("tiles", () => {
       parseBusinessesMeta({
         tiles: "t",
         states: ["CT"],
-        coverage: { CT: [1995, 1999] },
+        coverage: { CT: [1995, 2001] },
         headings6: {},
         headings4: {},
       }).coverage.CT,

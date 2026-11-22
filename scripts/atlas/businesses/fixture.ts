@@ -52,7 +52,7 @@ const KIND: readonly [string, string][] = [
   ["Insurance Agency", "641112"],
 ];
 /** Which years each business is listed in (a bit per LISTING_YEARS entry): opened, closed, gone and back. */
-const SPANS = [0b11111, 0b00111, 0b11000, 0b11110, 0b00001, 0b11011, 0b01111, 0b10000];
+const SPANS = [0b111111, 0b000111, 0b111000, 0b111110, 0b000001, 0b111011, 0b001111, 0b100000];
 
 /** A small deterministic generator (an LCG), so the fixture is the same every build. */
 function rng(seed: number): () => number {

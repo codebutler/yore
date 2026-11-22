@@ -328,12 +328,13 @@ export function parseCity(
 }
 
 function findFile(root: IsoNode, path: string): IsoNode | null {
-  let node: IsoNode | undefined = root;
+  let node: IsoNode = root;
   for (const part of path.split("/").filter(Boolean)) {
-    node = node?.children?.find((c) => c.name.toLowerCase() === part.toLowerCase());
-    if (!node) return null;
+    const next = node.children?.find((c) => c.name.toLowerCase() === part.toLowerCase());
+    if (!next) return null;
+    node = next;
   }
-  return node ?? null;
+  return node;
 }
 
 /** What one disc's read saw, beyond the shared counts. */

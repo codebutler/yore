@@ -98,13 +98,15 @@ describe("string tables", () => {
     const offs: number[] = [];
     for (const s of strs) {
       offs.push(body.length);
-      const b = [...s].map((c) => c.charCodeAt(0));
+      const b = Array.from({ length: s.length }, (_, k) => s.charCodeAt(k));
       b[b.length - 1] = (b[b.length - 1] ?? 0) | 0x80;
       body.push(...b);
     }
     const base = 32;
     const buf = new Uint8Array(base + body.length).fill(0xff);
-    offs.forEach((o, i) => new DataView(buf.buffer).setUint32(4 * i, o, true));
+    offs.forEach((o, i) => {
+      new DataView(buf.buffer).setUint32(4 * i, o, true);
+    });
     buf.set(body, base);
     const t = new StringTable(buf, 0, base);
     expect(t.size).toBe(3);

@@ -3,6 +3,7 @@ title: "Reading ABI's Yellow Pages discs with their own engine"
 date: 2026-11-22T21:27:23Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, rich-turkey"
+pr: 2473
 tags: [atlas, businesses, reverse-engineering, r2ghidra, installshield, phone-directories]
 summary: >
   Atlas's business layer had a hole: 1998 covered only 22 states and 1999

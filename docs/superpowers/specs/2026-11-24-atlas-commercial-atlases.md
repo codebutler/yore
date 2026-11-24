@@ -93,7 +93,7 @@ Every `.mad` opens with a stream directory.
 metadata came from `advancedsearch.php` and `/metadata/<id>/files`, with a
 generic User-Agent. Nothing was bulk-downloaded.
 
-"Data present" means the item's original files include the disc image(s).
+"Data present" means the item's original files include the disc image(s): every identifier written out in full below had its `/metadata/<id>/files` list fetched. Rows whose identifier is shortened with `…` were not fetched one by one; their "yes" comes from the search result's title and size. **Coverage comes from the titles**, not from opening the discs.
 For multi-disc products that means the run/map disc, not just setup.
 
 ### 2.1 Microsoft (the same `.mad` family as the NAS)
@@ -209,6 +209,16 @@ Reaching 1995–1997 still means checking that older engine (`mapobj01.dll`,
 | 9 | CityDisc NL 1996 / ROUTE 66 Streets Benelux 1997 (Archive) | Netherlands / Benelux streets | 1996–97 | not checked | A pre-2000 Dutch street map, checkable against NWB. A third format. |
 | 10 | Rand McNally StreetFinder 1996/97 (Archive) | USA streets | 1995–96 | not checked (Rand McNally/Etak era) | Fills 1995–96 as an independent source. Another format. |
 
+**Cross-check with the CD-ROM catalogue** (PR #2488, `docs/superpowers/specs/atlas-cdrom-catalogue/`, open at the time of writing). It lists about 445 products, about 195 of them with an open Internet Archive image. Its top obtainable picks for Europe are:
+- Garmin MapSource European City Select 2001;
+- MapPoint 2001/2002 Europe;
+- CityDisc Nederland 1996;
+- Route 66 Europe 2000;
+- Blaupunkt Tele Atlas Benelux 2001;
+- TomTom Citymaps 3.0.
+
+MapPoint 2001/2002 is rank 7 here; CityDisc and the Benelux discs are rank 9. Garmin and TomTom are further formats, outside this survey. The Archive item `streets-usa-1996.-7z` is ABI's Business America STREETS disc, already decoded and rejected (`2026-11-24-atlas-nas-maps.md`), and is left out.
+
 US Streets & Trips 2007–2009 add nothing Atlas lacks: TIGER covers 2006–2008.
 They remain useful as format variants. The AutoRoute series is the natural
 extension after rank 6. Those discs carry Europe from 2000 to 2007 in one
@@ -261,7 +271,8 @@ and no fork change was made.
 - The 136,893 geometry blocks are contiguous from the codebook's end (81,601) to the stream's size (401,162,291 bytes).
 - **Every one of the 136,893 geometry blocks decodes, and its bit stream ends inside its own last word.** That gives 28,031,396 parts and 363,482,529 vertices, 12,251,217 of them "Street" parts. Interleaved and planar coordinate sections and object run codes 0x100–0x107 all occur; 0x103 never does.
 - For each of the five languages (0809, 0407, 040a, 040c, 0410), all 41,062 `GeoObjGrid` blocks decode exactly, each to 3,300,984 named objects. All 1,944–2,191 `Find Grid` blocks decode exactly, to 3.98–4.49 M rows each.
-- The object join is exact: a geometry's `(object, sub)` is row `sub` of the object cell `object`. In central Amsterdam that gives "Centraal Station", "Huis Met de Hoofden" and "Ouderkerk aan de Amstel"; an anonymous street gives "{RESERVED}Anonymous Road – …".
+- **Every coordinate is cell-local (0..1023): none of the 363,482,529 is outside**, 45,678,533 of them in planar sections. This is the check that sees coordinate values; the exact-end check cannot tell interleaved from planar or a wrong delta rule, since both consume the same bits.
+- **The object join holds for every part.** A geometry's `(object, sub)` is row `sub` of the object cell `object`. All 41,062 object cells the geometry references exist, and every referenced `sub` is below the cell's row count, in all five languages. In central Amsterdam that gives "Centraal Station", "Huis Met de Hoofden" and "Ouderkerk aan de Amstel".
 
 **The same reader, unchanged, on the US** (Streets & Trips 2009, `USA01.08.23.37`, read straight off the NAS):
 - 401 types, 29 tables.
@@ -269,26 +280,33 @@ and no fork change was made.
 - The blocks are contiguous to the stream's 385,853,858 bytes.
 - 86,437 object blocks give 3,134,324 named objects.
 - 2,101 Find blocks give 4,302,841 rows.
+- No coordinate is outside 0..1023, and every referenced object row exists.
 
 **Projection, inside the format** (`edges.ts`):
 - Road parts clipped at a cell edge must meet their neighbour.
 - With the engine's 1023 divisor, 86.1% of 5,455 edge endpoints around Amsterdam meet a neighbour's to 1e-9°. With 1024, 0% do. The rest are the box's own border cells and roads that really end there.
 - Across the 0° seam (plane 0 against mirrored plane 2, London), 539 of 552 endpoints meet.
+- **Planar cells.** The Amsterdam and London boxes hold none, so a box near Cannes (6.85–7.10 E, 43.55–43.75 N) was checked: 7 of its 12 cells are planar. There, 850 of 1,146 edge endpoints (74.2%) meet. Read as interleaved instead, only 130 of 575 do.
 
 **Projection, against open data** (`nwb-check.ts`, NWB road sections from PDOK's WFS in EPSG:4326, so no RD conversion of ours is involved):
 
-| Box | NWB vertices | to MapPoint roads: median | p90 | mean offset (E, N) |
-|---|---|---|---|---|
-| Amsterdam 4.86–4.94 E, 52.35–52.39 N | 5,052 | 2.9 m | 9.2 m | −0.6 m, 0.0 m |
-| Utrecht 5.08–5.14 E, 52.07–52.11 N | 5,727 | 3.1 m | 11.8 m | −0.8 m, −0.2 m |
+The WFS silently caps a large box at about 1,000 sections; `startIndex` paging returns the same set. So every box below is 0.01° × 0.005°, small enough to come back whole (254–370 sections). Distances are to the nearest segment of the other set:
 
-- The mean offset is under a metre in both boxes, and there is no west–east trend (4.2 m against 3.6 m mean distance). So the datum is WGS84-compatible and the projection is right.
+| Box (E, N) | NWB sections | MapPoint → NWB: median, p90, ≤15 m | NWB → MapPoint: median, p90 | mean offset (E, N) |
+|---|---|---|---|---|
+| Amsterdam 4.890–4.900, 52.370–52.375 | 365 | 1.9 m, 5.3 m, 99.5% | 2.6 m, 10.0 m | −0.7 m, −0.1 m |
+| Amsterdam 4.880–4.890, 52.360–52.365 | 254 | 1.6 m, 3.9 m, 96.8% | 3.0 m, 12.6 m | −0.4 m, −0.3 m |
+| Amsterdam 4.910–4.920, 52.355–52.360 | 291 | 1.9 m, 5.1 m, 98.4% | 2.8 m, 7.3 m | −0.1 m, −0.8 m |
+| Utrecht 5.110–5.120, 52.090–52.095 | 370 | 2.4 m, 10.3 m, 94.9% | 3.3 m, 9.6 m | 0.1 m, −0.3 m |
+| Utrecht 5.120–5.130, 52.080–52.085 | 336 | 1.9 m, 4.6 m, 99.0% | 3.0 m, 11.0 m | −0.4 m, 0.1 m |
+
+- **The mean offset is under a metre in every box, and there is no west–east trend.** So the datum is WGS84-compatible and the projection is right.
 - The stored resolution at level 9 is 90°/1024/1023 ≈ 8.6e-5° (about 9.5 m of latitude), and the error is within that.
-- The reverse direction (MapPoint vertices to NWB) is not meaningful here. PDOK's WFS returned only 985 municipal sections for central Amsterdam, a fraction of its streets.
+- NWB → MapPoint's p90 is higher than the other direction because NWB (2025) has paths and streets that a 2005 map does not.
 
 ### 5.3 Where it stopped: street names
 
-- Streets' geometry points at reserved anonymous objects, so `GeoObjGrid` names places, POIs and areas but not streets.
+- In an Amsterdam box (4.6–5.2 E, 52.2–52.5 N), **every one of the 49,671 road parts points at a reserved object** ("{RESERVED}Anonymous Road – …"), across all 21 road types. That covers 37,502 "Street", 1,949 "Arterial", 315 "Motorway" and 92 "Highway" parts, and every ramp, tunnel and one-way variant. Not one is named. `GeoObjGrid` names places, POIs and areas, but not roads.
 - The street names exist per country:
   - `GeoStreetBodyGrid<geoid>` (read by `0x601334b5`) is a front-coded name dictionary: keep-prefix in section 9, new-character counts in section 10, characters in section 11, and u32 ids in sections 2–5.
   - `GeoStreetNPGrid<geoid>` (read by `0x60134390`) is numeric.
@@ -297,7 +315,9 @@ and no fork change was made.
 - Matching names to segments by proximity would be a guess, so it was not done.
 - A street disc without names would be the only draw-only, unsearchable edition in Atlas. Under the brief's certainty rule, **no disc was built, and no catalog, registry or manifest row was added**.
 
-`GeoTag` (13 descriptors) is not the Find reader's format either: none of its blocks decode with that reader, so its own reader is still to be found.
+**Two more open leads.**
+- **`GeoTag`** has 13 descriptors with mode 2 on descriptor 11, and none of its blocks decode with the Find reader. The other 13-descriptor readers in the call table, `0x60125400` (with `0x60125350` before it) and `0x60191360`, read descriptors 2–0xc and are the next to try.
+- **`Find Grid`'s framing is certain** (every block exact), but its field meanings are not. Its rows look like front-coded fragments (" 8PB", "-le-Vieux", "Bank [10 Hart Street}"), and their character set is not established; HD has a `G1G2 to Unicode` stream.
 
 ### 5.4 Next steps, in order
 

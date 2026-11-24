@@ -60,11 +60,13 @@ const key = (lon: number, lat: number) => `${lon.toFixed(9)},${lat.toFixed(9)}`;
 const ends = new Map<string, Set<number>>(); // endpoint → cells it occurs in
 const edgeEnds: Array<{ k: string; cell: number }> = [];
 let parts = 0;
+let planarCells = 0;
 for (const cell of cells) {
   const blk = lookup.cells.get(cell);
   if (!blk) continue;
   const place = placeCell(levels, cell);
   const g = readGeometryCell(cb, types, rd(gs.offset + blk.offset, blk.size));
+  if (g.planar) planarCells++;
   for (const p of g.parts) {
     if (!types[p.type]?.flag || p.xy.length < 4) continue;
     if (!/Street|Arterial|Highway|Motorway|Limited|Ramp|Track/.test(types[p.type]?.name ?? ""))
@@ -98,5 +100,5 @@ for (const e of edgeEnds) {
 if (seam)
   console.log(`on the 0° seam: ${String(seam)} endpoints, ${String(seamMet)} meet across it`);
 console.log(
-  `level ${String(level.level)}: ${String(cells.size)} cells, ${String(parts)} road parts, ${String(edgeEnds.length)} endpoints on a cell edge, ${String(met)} meet a part in a neighbouring cell exactly (${((100 * met) / Math.max(1, edgeEnds.length)).toFixed(2)}%)`,
+  `level ${String(level.level)}: ${String(cells.size)} cells (${String(planarCells)} with planar coordinates), ${String(parts)} road parts, ${String(edgeEnds.length)} endpoints on a cell edge, ${String(met)} meet a part in a neighbouring cell exactly (${((100 * met) / Math.max(1, edgeEnds.length)).toFixed(2)}%)`,
 );

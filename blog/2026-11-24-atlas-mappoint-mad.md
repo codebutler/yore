@@ -10,7 +10,7 @@ summary: >
   A survey of every street-atlas CD the owner holds and the Internet Archive
   lists found that one Microsoft format runs from 1996 to 2009. Decompiling
   MapPoint 2006's engine gave up the whole geometry codec: all 136,893 blocks
-  of Europe decode to the last bit, within three metres of the Dutch road
+  of Europe decode to the last bit, within a few metres of the Dutch road
   register. Street names are stored elsewhere, and the link to them wasn't
   found, so no disc was built.
 ---
@@ -139,9 +139,12 @@ planes 1 and 2 come out mirrored. The data agreed:
 - **The 0° seam.** At the line between plane 0 and mirrored plane 2, through
   London, 539 of 552 endpoints meet across it.
 - **Against NWB.** The Dutch national road register, served in WGS84 by
-  PDOK, puts the decoded streets 2.9 m (median) from its own in Amsterdam
-  and 3.1 m in Utrecht, with a mean offset under a metre. The data's own
-  quantum is about 9.5 m.
+  PDOK, puts the decoded streets a median 1.6–2.4 m from its own in five
+  small boxes in Amsterdam and Utrecht. Between 95% and 99.5% of them are
+  within 15 m, and the mean offset is under a metre. The data's own quantum
+  is about 9.5 m. My first run used big boxes and got a 115 m median in one
+  direction. It turned out PDOK silently caps a box at about 1,000 sections,
+  and paging returns the same thousand.
 
 The same reader, unchanged, then opened Streets & Trips 2009 straight from
 the NAS: 581,060 of 581,060 blocks.
@@ -178,4 +181,9 @@ spec that lists the next steps in order.
   would have taken hours. Asking which stream was a multiple of the record
   size took seconds.
 - **Run the negative control.** "86% of edge endpoints meet" means little on
-  its own. "86% with 1023, 0% with 1024" settles it.
+  its own. "86% with 1023, 0% with 1024" settles it. The same goes for the
+  planar coordinate layout: near Cannes, reading planar cells as interleaved
+  drops the matches from 850 to 130.
+- **An exact bit count doesn't check values.** Two coordinate layouts that
+  read the same number of bits both "end exactly". A range check on every
+  decoded coordinate is what catches the wrong one.

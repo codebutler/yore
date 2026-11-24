@@ -82,6 +82,12 @@ let parts = 0;
 let vertices = 0;
 const runCodes = new Set<number>();
 const typeParts = new Map<number, number>();
+// Every coordinate must be cell-local (0..1023): this is what catches a wrong
+// interleaved/planar choice or delta rule, which consume the same bits.
+let outOfRange = 0;
+let planarVertices = 0;
+// (object cell → largest row referenced), checked against GeoObjGrid below.
+const refs = new Map<number, number>();
 const t0 = performance.now();
 for (const b of lookup.blocks) {
   try {
@@ -97,7 +103,12 @@ for (const b of lookup.blocks) {
     parts += c.parts.length;
     vertices += c.vertices;
     for (const r of c.runCodes) runCodes.add(r);
-    for (const p of c.parts) typeParts.set(p.type, (typeParts.get(p.type) ?? 0) + 1);
+    if (c.planar) planarVertices += c.vertices;
+    for (const p of c.parts) {
+      typeParts.set(p.type, (typeParts.get(p.type) ?? 0) + 1);
+      for (const v of p.xy) if (v < 0 || v > 1023) outOfRange++;
+      refs.set(p.object, Math.max(refs.get(p.object) ?? -1, p.sub));
+    }
   } catch (e) {
     fail++;
     if (fail <= 5) console.error(`block @${String(b.offset)}+${String(b.size)}: ${String(e)}`);
@@ -106,6 +117,10 @@ for (const b of lookup.blocks) {
 console.log(
   `decoded ${String(lookup.blocks.length - fail)}/${String(lookup.blocks.length)} blocks in ${((performance.now() - t0) / 1000).toFixed(1)} s; ${String(parts)} parts, ${String(vertices)} vertices; planar coordinate sections: ${String(planar)}`,
 );
+console.log(
+  `coordinates outside 0..1023: ${String(outOfRange)} (vertices in planar sections: ${String(planarVertices)})`,
+);
+if (outOfRange) fail++;
 console.log(
   `object-run escape codes seen: ${[...runCodes]
     .sort((a, b) => a - b)
@@ -129,14 +144,27 @@ for (const lcid of cdDir.streams
   const ol = readLookup(part(hdDir, hd, `GeoObjLookup${lcid}`));
   const ocb = readCodebook(ob);
   let rows = 0;
+  const rowCount = new Map<object, number>();
   for (const b of ol.blocks) {
     try {
-      rows += readObjectCell(ocb, ob.subarray(b.offset, b.offset + b.size)).length;
+      const n = readObjectCell(ocb, ob.subarray(b.offset, b.offset + b.size)).length;
+      rowCount.set(b, n);
+      rows += n;
     } catch (e) {
       fail++;
       console.error(`GeoObjGrid${lcid} @${String(b.offset)}: ${String(e)}`);
     }
   }
+  // Every geometry's (object, sub) must name an existing row.
+  let badRefs = 0;
+  for (const [cell, maxSub] of refs) {
+    const b = ol.cells.get(cell);
+    if (!b || maxSub >= (rowCount.get(b) ?? 0)) badRefs++;
+  }
+  console.log(
+    `${lcid}: ${String(refs.size)} object cells referenced by geometry, ${String(badRefs)} missing or too short`,
+  );
+  if (badRefs) fail++;
   const fg = stream(cdDir, `Find Grid${lcid}`);
   const fb = readRange(cdPath, fg.offset, fg.size);
   const fn = stream(cdDir, `Find Ndx${lcid}`);

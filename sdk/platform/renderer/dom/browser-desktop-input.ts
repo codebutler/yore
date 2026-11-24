@@ -98,6 +98,13 @@ export function createBrowserDesktopInput(document: Document) {
             deltaY: event.deltaY,
             unit: event.deltaMode === 1 ? "line" : event.deltaMode === 2 ? "page" : "pixel",
             lineStep: 16,
+            // Ctrl marks a Chromium/Firefox trackpad pinch: keep it.
+            modifiers: {
+              shift: event.shiftKey,
+              alt: event.altKey,
+              ctrl: event.ctrlKey,
+              meta: event.metaKey,
+            },
           }),
         );
       });

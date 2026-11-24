@@ -4753,6 +4753,7 @@ What a Widget's Wheel event carries.
 - `clientY` — `clientY as Num`. Where the pointer was, in pixels from the top of the window.
 - `bounds` — `bounds as Rect`. The widget's rectangle when it happened.
 - `modifiers` — `modifiers as EventModifiers`. The modifier keys held.
+- `pinch` — `pinch as Bool or Null`. True when the host knows this is a pinch (Safari's trackpad gesture): `deltaY` is then −100 × ln(the step's scale), so spreading the fingers gives a negative `deltaY`, as a wheel turned up does. Absent where the host cannot tell: a Chromium or Firefox pinch arrives as a wheel with `modifiers.ctrl` in pixels, in the same units, and cannot be told from Ctrl held over a smooth-scrolling mouse.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetResizeEvent (value, import "gui/toolkit")

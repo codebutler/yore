@@ -666,7 +666,7 @@ export async function createBrowserSkiaDesktop(
         listeners.push([target, type, listener as EventListener, options]);
       };
       const captures = new Set<number>();
-      const position = (event: MouseEvent) => {
+      const position = (event: { readonly clientX: number; readonly clientY: number }) => {
         const rect = canvas.getBoundingClientRect();
         return {
           x: ((event.clientX - rect.left) * canvas.clientWidth) / Math.max(1, rect.width),
@@ -770,6 +770,40 @@ export async function createBrowserSkiaDesktop(
         },
         { passive: false },
       );
+      // Safari's trackpad pinch: gesture events with a scale since the
+      // gesture began. Each becomes a wheel sample marked `pinch` whose
+      // deltaY is −100 × ln(this step's scale), the units of the ctrl-wheel
+      // Chromium and Firefox send for the same gesture. The page never zooms.
+      let pinchScale = 1;
+      for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
+        const options: AddEventListenerOptions = { passive: false };
+        const listener = (event: Event): void => {
+          event.preventDefault();
+          const scale: unknown = Reflect.get(event, "scale");
+          const clientX: unknown = Reflect.get(event, "clientX");
+          const clientY: unknown = Reflect.get(event, "clientY");
+          if (typeof scale !== "number" || typeof clientX !== "number") return;
+          if (typeof clientY !== "number" || !(scale > 0)) return;
+          if (type === "gesturestart") pinchScale = 1;
+          const step = scale / pinchScale;
+          pinchScale = scale;
+          input.wheel({
+            ...position({ clientX, clientY }),
+            deltaX: 0,
+            deltaY: type === "gesturechange" ? -100 * Math.log(step) : 0,
+            unit: "pixel",
+            modifiers: {
+              shift: Reflect.get(event, "shiftKey") === true,
+              alt: Reflect.get(event, "altKey") === true,
+              ctrl: Reflect.get(event, "ctrlKey") === true,
+              meta: Reflect.get(event, "metaKey") === true,
+            },
+            pinch: true,
+          });
+        };
+        canvas.addEventListener(type, listener, options);
+        listeners.push([canvas, type, listener, options]);
+      }
       const key = (event: KeyboardEvent) => {
         // Keys aimed at other page chrome (a crash screen) are not the desktop's.
         const target = event.target;

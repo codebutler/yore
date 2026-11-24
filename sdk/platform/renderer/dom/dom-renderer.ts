@@ -3683,6 +3683,37 @@ function pointerType(value: string): "mouse" | "touch" | "pen" | "unknown" {
   return value === "mouse" || value === "touch" || value === "pen" ? value : "unknown";
 }
 
+/** What a pinch reads off Safari's GestureEvent, which lib.dom does not
+ *  declare: the scale since the gesture began, where the pointer is, and the
+ *  modifier keys. Null for an event without them. */
+function gestureReading(event: Event): {
+  scale: number;
+  clientX: number;
+  clientY: number;
+  modifiers: { shift: boolean; alt: boolean; ctrl: boolean; meta: boolean };
+} | null {
+  const number = (key: string): number => {
+    const value: unknown = Reflect.get(event, key);
+    return typeof value === "number" && Number.isFinite(value) ? value : NaN;
+  };
+  const flag = (key: string): boolean => Reflect.get(event, key) === true;
+  const scale = number("scale");
+  const clientX = number("clientX");
+  const clientY = number("clientY");
+  if (![scale, clientX, clientY].every(Number.isFinite)) return null;
+  return {
+    scale,
+    clientX,
+    clientY,
+    modifiers: {
+      shift: flag("shiftKey"),
+      alt: flag("altKey"),
+      ctrl: flag("ctrlKey"),
+      meta: flag("metaKey"),
+    },
+  };
+}
+
 function modifiers(event: MouseEvent | KeyboardEvent): {
   shift: boolean;
   alt: boolean;
@@ -4609,6 +4640,38 @@ function installEventRouting(
       }),
     );
   });
+  // Safari reports a trackpad pinch as gesturestart/change/end with a scale
+  // since the gesture began, never as the ctrl-wheel Chromium and Firefox
+  // send. Each event becomes a wheel sample marked `pinch`, its `deltaY` in
+  // the ctrl-wheel's units (−100 × ln of this step's scale), so a widget
+  // reads one shape from every browser. A consumed sample prevents Safari's
+  // page zoom; one nobody handles leaves it alone.
+  let pinchScale = 1;
+  for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
+    listen(tree, root, type, (event) => {
+      const target = eventAttachment(tree, event);
+      const gesture = gestureReading(event);
+      if (!target || !gesture) return;
+      if (type === "gesturestart") pinchScale = 1;
+      const step = gesture.scale > 0 && pinchScale > 0 ? gesture.scale / pinchScale : 1;
+      if (gesture.scale > 0) pinchScale = gesture.scale;
+      respond(
+        event,
+        tree.events({
+          type: "wheel",
+          id: target.id,
+          deltaX: 0,
+          deltaY: type === "gesturechange" ? -100 * Math.log(step) : 0,
+          unit: "pixel",
+          clientX: gesture.clientX,
+          clientY: gesture.clientY,
+          bounds: rect(target.element),
+          modifiers: gesture.modifiers,
+          pinch: true,
+        }),
+      );
+    });
+  }
   const focus =
     (focused: boolean) =>
     (event: Event): void => {
@@ -6063,8 +6126,11 @@ export function domRemoteDesktopWheel(sample: DesktopWheelSample): boolean {
     clientY: sample.y,
     bounds: rect(target.element),
     modifiers: sample.modifiers ?? { shift: false, alt: false, ctrl: false, meta: false },
+    ...(sample.pinch ? { pinch: true } : {}),
   });
   if (response.type === "prevent-default" || response.type === "consume") return true;
+  // A pinch nobody handled scrolls nothing.
+  if (sample.pinch) return false;
   const scale =
     sample.unit === "line"
       ? (sample.lineStep ?? 16)

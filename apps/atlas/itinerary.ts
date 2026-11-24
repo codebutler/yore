@@ -634,7 +634,11 @@ const ROUTE_NUMBER = new RegExp(
 );
 
 export function roadRef(net: Network, road: number): RoadRef {
-  const r = atIndex(net.roads, road);
+  return refOf(atIndex(net.roads, road));
+}
+
+/** A road's RoadRef from its names and level (a NetRoad's, a TileChain's road). */
+export function refOf(r: { name: string; alt?: string; lvl: RouteKind }): RoadRef {
   // A TIGER variant route keeps its own number: "17 Alt", "1 Bus" (names.ts
   // routeLabel); South Carolina's secondary roads are "S-10-123".
   const numeric = (s: string | undefined) => (s && ROUTE_NUMBER.test(s) ? s : undefined);

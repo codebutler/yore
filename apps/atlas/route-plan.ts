@@ -12,6 +12,8 @@ import {
 } from "./itinerary.ts";
 import { STREET_FILE_EDITIONS, editionRoutes } from "./editions.ts";
 import type { Network } from "./network.ts";
+import type { Survey } from "./catalog.ts";
+import type { RouteRun } from "./route-runs.ts";
 import { route, snap, type PathResult, type RouteOptions } from "./router.ts";
 import type { ResolvedStop, TripSettings } from "./trip.ts";
 
@@ -45,6 +47,26 @@ export interface PlanResult {
    */
   approximateLegs?: number[];
   editionUsed: string;
+  /**
+   * The roads the route drives, one run per stretch of one road (TIGER
+   * editions; route-runs.ts): what Compare and Play match against another
+   * edition's chains. Absent on the Natural Earth editions.
+   */
+  runs?: RouteRun[];
+}
+
+/** One year of a Changes request: the plan's edition, year, survey and runs. */
+export interface ChangesSide {
+  edition: string;
+  year: number;
+  survey: Survey;
+  runs: RouteRun[];
+}
+
+/** Compare's (and Play's) question to the route worker: what changed between two years' routes. */
+export interface ChangesRequest {
+  shown: ChangesSide;
+  other: ChangesSide;
 }
 
 /** Answer for a request a newer one replaced. */

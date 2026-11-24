@@ -21,6 +21,7 @@ import type { TripPin } from "./trip-file.ts";
 import type { TripBinding } from "./trip-doc.ts";
 import type { ViewsModel } from "./views.ts";
 import type { Playback } from "./play.ts";
+import type { Comparison } from "./compare.ts";
 
 export interface AtlasContext {
   window: Window;
@@ -96,4 +97,10 @@ export interface AtlasContext {
   play: Playback;
   /** Why Play cannot start now ("Get directions first"…), or null. */
   playBlocked: ReadSignal<string | null>;
+  /** Compare with, and the Changes that follow Play (compare.ts): the other
+   *  year's route and what changed along the trip. A view, never written. */
+  comparison: Comparison;
+  /** The editions Compare with offers now (installed, routable, same detail,
+   *  not the one shown); empty off a year's map. */
+  compareOptions: ReadSignal<readonly string[]>;
 }

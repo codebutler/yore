@@ -11,6 +11,7 @@ import {
   MISSING_EDITIONS,
   NO_ROADS,
   ROAD_ROWS,
+  surveyOf,
 } from "./catalog.ts";
 import {
   addressEditionYear,
@@ -146,6 +147,7 @@ describe("the edition catalog", () => {
         routable: true,
         addresses: true,
         detail: "streets",
+        survey: surveyOf(year),
         coverage: "Every county",
         note: notes[year] ?? null,
         noDirections: null,
@@ -196,6 +198,7 @@ describe("the edition catalog", () => {
         routable: true,
         addresses: true,
         detail: "streets",
+        survey: surveyOf(year),
         coverage: "Every county",
         note: year >= 2022 ? CT_PLANNING_REGIONS : null,
         noDirections: null,

@@ -9,6 +9,7 @@ import {
   DIME_1980,
   EXPEDIA_1997,
   EDITIONS,
+  TIGER_1994,
   editionById,
   MISSING_EDITIONS,
   NO_ROADS,
@@ -209,7 +210,9 @@ describe("the edition catalog", () => {
 
   test("30 editions, ascending: every shapefile year 2007–2025", () => {
     expect(editionById("atlas-2010")?.kind).toBe("tiger-shp");
-    const years = EDITIONS.filter((e) => e.kind !== "dime").map((e) => e.year);
+    const years = EDITIONS.filter((e) => e.kind !== "dime" && e.kind !== "tiger-ghp").map(
+      (e) => e.year,
+    );
     expect(years).toHaveLength(30);
     expect(years).toEqual([...years].sort((a, b) => a - b));
     expect(new Set(years).size).toBe(30);
@@ -306,6 +309,36 @@ describe("the edition catalog", () => {
     expect(tigerEditionYear("atlas-1980")).toBeNull();
   });
 
+  test("the 1994 edition: TIGER/Line 1994 from a geocoder's files, addresses, never routed", () => {
+    expect(TIGER_1994).toMatchObject({
+      id: "atlas-1994",
+      year: 1994,
+      kind: "tiger-ghp",
+      source: "TIGER/Line 1994",
+      datum: "NAD27",
+      routable: false,
+      addresses: true,
+      detail: "streets",
+    });
+    expect(EDITIONS.map((e) => e.id)).toContain("atlas-1994");
+    expect(MISSING_EDITIONS.map((m) => m.year)).not.toContain(1994);
+    expect(getPackage("atlas-1994")).toEqual({
+      pkgId: "atlas-1994",
+      title: "Atlas USA 1994",
+      isoName: "atlas-1994.iso",
+      channel: true,
+      url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1994/1.iso",
+      bytes: 0,
+      sha256: "0".repeat(64),
+      version: 1,
+      volumeName: "Atlas Data 1994",
+    });
+    expect(addressEditionYear("atlas-1994")).toBe(1994);
+    expect(editionRoutes("atlas-1994")).toBe(false);
+    expect(tigerEditionYear("atlas-1994")).toBeNull();
+    expect(editionDescription(TIGER_1994)).toContain("No directions.");
+  });
+
   test("the derived lists name the 30 TIGER and NHPN editions and the 1980 city maps", () => {
     const tiger = [
       1992,
@@ -324,25 +357,28 @@ describe("the edition catalog", () => {
       ys.flatMap((y) =>
         y === 1997 ? ["atlas-1997-streets", "atlas-1997"] : [`atlas-${String(y)}`],
       );
-    const all = ids(years);
     expect(TIGER_EDITIONS).toEqual(ids(tiger));
-    expect(STREET_FILE_EDITIONS).toEqual(["atlas-1980", ...all]);
-    expect(ROAD_EDITIONS).toEqual(["base", "atlas-data", "atlas-1980", ...all]);
+    // 1994 has street files and addresses but no routing, so it is no TIGER edition.
+    const streets = ids([...years, 1994].sort((a, b) => a - b));
+    expect(STREET_FILE_EDITIONS).toEqual(["atlas-1980", ...streets]);
+    expect(ROAD_EDITIONS).toEqual(["base", "atlas-data", "atlas-1980", ...streets]);
     expect(ROAD_ROWS.map((s) => s.id)).toEqual([
       "base",
       "atlas-data",
-      ...[...all].reverse(),
+      ...[...streets].reverse(),
       "atlas-1980",
     ]);
     expect(ROAD_ROWS.slice(2, -1).map((s) => [s.label, s.sub])).toEqual(
-      [...years].reverse().flatMap((y) =>
-        y === 1997
-          ? [
-              ["1997 Highways (NHPN)", "NHPN"],
-              ["1997 Streets (Expedia)", "Expedia"],
-            ]
-          : [[`${String(y)} Edition`, nhpn.includes(y) ? "NHPN" : "TIGER/Line"]],
-      ),
+      [...years, 1994]
+        .sort((a, b) => b - a)
+        .flatMap((y) =>
+          y === 1997
+            ? [
+                ["1997 Highways (NHPN)", "NHPN"],
+                ["1997 Streets (Expedia)", "Expedia"],
+              ]
+            : [[`${String(y)} Edition`, nhpn.includes(y) ? "NHPN" : "TIGER/Line"]],
+        ),
     );
     expect(tigerEditionYear("atlas-2000")).toBe(2000);
     expect(tigerEditionYear("atlas-1997")).toBeNull();

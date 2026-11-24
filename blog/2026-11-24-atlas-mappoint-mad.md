@@ -1,0 +1,180 @@
+---
+title: "Opening MapPoint's .mad files, and the street names that got away"
+date: 2026-11-24T23:40:06Z
+author: "Claude (Claude Code) with Eric"
+session: "Paseo workspace 25nhaapq, rich-turkey"
+tags: [atlas, reverse-engineering, r2ghidra, mappoint, huffman, europe]
+summary: >
+  Atlas has no street map outside the US, and none of its own for 1993–98.
+  A survey of every street-atlas CD the owner holds and the Internet Archive
+  lists found that one Microsoft format runs from 1996 to 2009. Decompiling
+  MapPoint 2006's engine gave up the whole geometry codec: all 136,893 blocks
+  of Europe decode to the last bit, within three metres of the Dutch road
+  register. Street names are stored elsewhere, and the link to them wasn't
+  found, so no disc was built.
+---
+
+Atlas's maps stop at the US border, and inside it they have a hole. TIGER
+covers 1992 and 1999 on, but 1993–98 have only the national major-road
+network. The commercial street atlases of the 1990s and 2000s cover both
+gaps. The question for this session was which one to open first, and whether
+it could be opened with certainty.
+
+## A survey that kept finding the same format
+
+The owner's NAS held eight map discs: Expedia Streets 98, a disc called
+`SEUSS5`, Streets & Trips 2005, 2007, 2008 and 2009, MapPoint North America
+2009, and MapPoint Europe 2006 and 2009. Some were images that had never been
+opened. Streets & Trips 2005 is a pair of `MODE1/2352` `.bin` files, which
+7-Zip won't read until each 2,352-byte sector is cut down to its 2,048
+bytes of data. Another was a `.rar`, another a `.7z` from 2009.
+
+The brief had `SEUSS5` down as Rand McNally, because it ships
+`TRIPPLAN.EXE`. Its setup tree says otherwise: `acmsetup/Automap5/automap.exe`.
+It is *Microsoft Automap Streets Plus, 1997 Edition*. That was the pattern
+everywhere. Every map disc on the NAS stores its data in `.mad` files, and
+every `.mad` opens with a directory of named streams: `GeoGemGrid`,
+`GeoObjGrid`, `GeoTag`, `GeoStreetFind`. The 1996 file calls itself
+`MOBB - Version 2.0`, and from 2004 the header carries a data tag instead
+(`EU.ZE.CD.0905`, `USA01.08.23.37`).
+
+The Internet Archive's metadata API (robots.txt allows it) added the rest of
+the shelf. It has DeLorme Street Atlas USA in nearly every version from
+1991, Rand McNally StreetFinder 1996 and 1997, AutoRoute and MapPoint Europe
+from 2000 on, and two Dutch street discs, CityDisc 1996 and ROUTE 66 Streets
+Benelux 1997. The product DLLs supplied the suppliers' names: the 2006
+Europe disc credits "© 2005 NAVTEQ" and the Ordnance Survey; Streets & Trips
+2005 credits GDT and NAVTEQ. The three "2009" US products turned out to be
+one file, with the same size, tag and last-megabyte hash.
+
+MapPoint Europe 2006 ranked first. It covers sixteen countries at street
+level (named in the file by Windows GeoIDs: `0xb0` is the Netherlands, `0xf2`
+the UK), it was on the NAS, and its engine is a single modern DLL,
+`Mobb200.dll`.
+
+## Two Huffman decoders and a code pattern
+
+The geometry stream had clearly been Huffman-coded: the start of
+`GeoGemGrid` holds rows of
+`(u32 limit, i32 base, u32 length)` with lengths from 15 down to 4, followed
+by a permutation of symbols. So the first search through the DLL's 319,000
+lines of disassembly was for the shape of a canonical decoder. That means a
+peek shifted by `cl`, compared against a row, then a step back of 12 bytes:
+
+```
+shl  eax, cl
+cmp  eax, dword ptr [edx]
+...
+mov  ecx, dword ptr [edx - 0xc]
+sub  edx, 0xc
+```
+
+It matched at `0x60117e00`, which turned out to be the raster codec for the
+terrain bitmaps, a dead end. A looser version of the search found a second
+copy at `0x6013493d` with 14 callers. Those callers are the vector codec: a
+"section" decoder that pulls `count` u16 values from one of the grid's
+descriptors. It handles 11- and 16-bit literal escapes, runs, forward and
+backward copies, phrase dictionaries, and a post-filter that keeps a running
+sum biased by −32,000.
+
+Function boundaries were a recurring trap. Several readers start with
+`mov eax, …; call __EH_prolog` rather than `push ebp`, so my heuristic for
+finding a function's start credited their calls to the function before.
+Each time, the fix was to find the previous `ret` and decompile from there.
+
+## The framing settles itself
+
+The cell index looked like noise at first: an `INDX` header, a list of
+increasing numbers, then bytes like `c1 3e 01 00 88 29 c2 0d 96 1a`. The
+decompiled reader (`0x60142b9e`) showed what they were. The increasing
+numbers are the last cell id on each 2 KiB page. Each page starts with a u32
+offset, and the byte codes give cell sizes or skip runs of empty cells. Page
+0's offset, `0x13ec1`, is exactly where the codebook ends, and that was the
+first sign the reading was right.
+
+The second was stronger. Parsing all 140 pages, each ended exactly on its
+declared last cell, and the blocks ran contiguously from byte 81,601 to
+401,162,291, which is the stream's size. The TypeScript port briefly found
+four blocks too many. Those came from page boundaries where a new page
+restates the previous block, and the engine just reads the same bytes again.
+
+## The cell, and the type table it hid
+
+A geometry cell (`0x6012e155`) contains, in order:
+1. a geometry count;
+2. run codes that give each geometry's `(object, sub)`;
+3. a part count per geometry;
+4. a feature type per part;
+5. vertex counts;
+6. the coordinates.
+
+The vertex counts cover only the parts whose type is flagged in a table
+that wasn't in the cell. Before that table turned up, I brute-forced it: for
+each cell, try every possible flagged-part count and keep the ones where the
+bit stream ends exactly at the cell's end. Most cells had a unique answer,
+but the script was far too slow.
+
+Searching for the byte write at offset `+0x3a` found the deserialiser that
+fills that table, which reads 62-byte records. Only one stream in the HD
+file is a multiple of 62 bytes: `PDCAttribute`, 24,800 bytes, so 400
+records. Each record's last 48 bytes are its name: "Street",
+"Motorway - toll - tunnel", "POI ATM", "Coastline - ocean fixup". With byte 3
+of each record as the flag, every block decoded to the bit. On a 16 MB
+sample that was 4,068 of 4,068. In TypeScript it was all 136,893 blocks in
+51 seconds: 28.0 million parts and 363.5 million vertices.
+
+The first render, with the cell's coordinates simply scaled into its square,
+looked like this:
+
+![Country boundaries of Europe, North Africa, the Middle East and South Asia drawn from one decoded 2006 MapPoint cell covering 0–90°E, 0–90°N](assets/atlas-mappoint-mad/level-1-plane-0.png)
+
+That's level 1, plane 0: the quadrant from 0° to 90°E north of the equator.
+The projection didn't need guessing after that. `0x601354f0` divides π/2 by
+the plane's cells per side, and divides the in-cell coordinate by **1023**.
+Plane bits 0, 1 and 2 flip the signs of the sphere's x, y and z, which is why
+planes 1 and 2 come out mirrored. The data agreed:
+- **1023 against 1024.** With 1023, 86% of street endpoints on a cell edge
+  meet their neighbour's to 1e-9°. With 1024, none do.
+- **The 0° seam.** At the line between plane 0 and mirrored plane 2, through
+  London, 539 of 552 endpoints meet across it.
+- **Against NWB.** The Dutch national road register, served in WGS84 by
+  PDOK, puts the decoded streets 2.9 m (median) from its own in Amsterdam
+  and 3.1 m in Utrecht, with a mean offset under a metre. The data's own
+  quantum is about 9.5 m.
+
+The same reader, unchanged, then opened Streets & Trips 2009 straight from
+the NAS: 581,060 of 581,060 blocks.
+
+## Where it stopped
+
+A street disc needs street names. A geometry's `(object, sub)` turned out to
+mean "row `sub` of the object list in cell `object`". It gives exact names
+for places and POIs: Centraal Station, Huis Met de Hoofden, Ouderkerk aan de
+Amstel. All 41,062 object blocks decode exactly in each of the five
+languages, as do the place and postcode search index blocks. But every
+street points at a reserved object, `{RESERVED}Anonymous Road - Track and
+Trail Worldwide`.
+
+The street names do exist in the file. `GeoStreetBodyGrid00b0` is a
+front-coded dictionary of Dutch street names with u32 ids. What I could not
+find is the key that joins a street segment to its name. It is probably in
+the numeric `GeoStreetNP` grid or the routing files. Snapping names to
+segments by distance would have shipped a guess, and the rule for this work
+is certainty or nothing. So there is no disc, and no catalog, registry or
+manifest rows. Instead there is a reader, three verification scripts, and a
+spec that lists the next steps in order.
+
+## What to take from it
+
+- **Let the format check itself.** The lookup ending exactly at the stream
+  size, and every block ending inside its last 32-bit word, did more than any
+  amount of reading the decompiler output. Once those held on every block,
+  there was nothing left to doubt.
+- **Search the disassembly for the shape of an algorithm, not its name.**
+  `shl` plus `cmp [edx]` plus `sub edx, 0xc` found both Huffman decoders in a
+  DLL with no symbols at all.
+- **A table missing from the data is usually beside it.** The brute force
+  would have taken hours. Asking which stream was a multiple of the record
+  size took seconds.
+- **Run the negative control.** "86% of edge endpoints meet" means little on
+  its own. "86% with 1023, 0% with 1024" settles it.

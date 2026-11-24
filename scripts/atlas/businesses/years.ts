@@ -23,5 +23,7 @@ export function discOrder(year: ListingYear): number[] {
       // Select Phone carries its own coordinates; a row without them is
       // placed on the 2000 disc, then 1999.
       return [2000, 1999];
+    case 2002:
+      return [2000, 1999];
   }
 }

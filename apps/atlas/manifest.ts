@@ -17,7 +17,7 @@ const EXTRAS = [
   {
     id: "atlas-businesses",
     label: "Businesses",
-    description: "Business listings from the 1995–2000 phone directories, placed on the streets.",
+    description: "Business listings from the 1995–2002 phone directories, placed on the streets.",
   },
   {
     id: "atlas-history",

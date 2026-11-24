@@ -608,7 +608,7 @@ const PACKAGES: Record<string, PackageEntry> = {
   },
   // Atlas's "what was here" overlay (docs/superpowers/specs/
   // 2026-11-22-atlas-businesses-design.md): business listings from the
-  // 1995–2000 phone-directory discs, placed on the TIGER street discs, built
+  // 1995–2002 phone-directory discs, placed on the TIGER street discs, built
   // by scripts/atlas/build-businesses-disc.ts. Never routable.
   // Channel package — bytes/sha256 zeroed until the first publish.
   "atlas-businesses": {

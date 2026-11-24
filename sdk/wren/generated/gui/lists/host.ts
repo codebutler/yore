@@ -573,6 +573,11 @@ export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
           fire({ e: { value: p0 } });
         });
       },
+      Pick: (fire) => {
+        o.onPick((p0) => {
+          fire({ e: { value: p0 } });
+        });
+      },
       RowNeeded: (fire) => {
         o.onRowNeeded((p0) => {
           fire({ e: { index: p0.index, key: p0.key, row: wrapRepeaterRow.wrap(p0.row) } });

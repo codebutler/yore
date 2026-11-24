@@ -1009,6 +1009,11 @@ class Select is Widget {
   // key's text.
   onChange(fn as Fn(SelectChangeEvent))
 
+  // The user chose an item from the open list, even the one already shown
+  // (after `onChange` when it changed): for a choice that means "do it"
+  // again, such as installing what the list names.
+  onPick(fn as Fn(SelectPickEvent))
+
   // A row is needed: the closed list's face for the picked key, or a row of
   // the open list. Put its content in `e.row`; the row is the program's until
   // `onRowReleased` gives it back.
@@ -2051,6 +2056,17 @@ class ListViewItemDoubleClickEvent(of T as ListView) {
 class SelectChangeEvent(of T as Select) {
   // The user picked an item: an entry's value, or (rows by key) the picked
   // key's text.
+  value as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Select's Pick event carries.
+class SelectPickEvent(of T as Select) {
+  // The user chose an item from the open list, even the one already shown
+  // (after `onChange` when it changed): for a choice that means "do it"
+  // again, such as installing what the list names.
   value as String
 
   // The object the event happened to: the one whose handler or block it is.

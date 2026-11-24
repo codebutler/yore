@@ -2008,6 +2008,7 @@ A drop-down list: the user picks one of its items. In Wren it is filled from any
 - `bindSelectedItem(_)` (Wren) — `bindSelectedItem(source as Signal(of Any) or Computed(of Any) or (Fn() as Any))`. Follows a Signal, Computed or Fn with the picked item: the row holding it is picked (none when the list does not hold it).
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/lists.Select.onChange` — `onChange(fn as Fn(SelectChangeEvent))`. The user picked an item: an entry's value, or (rows by key) the picked key's text.
+- `onPick(_)` → `gui/lists.Select.onPick` — `onPick(fn as Fn(SelectPickEvent))`. The user chose an item from the open list, even the one already shown (after `onChange` when it changed): for a choice that means "do it" again, such as installing what the list names.
 - `onRowNeeded(_)` → `gui/lists.Select.onRowNeeded` — `onRowNeeded(fn as Fn(RepeaterRowRequest))`. A row is needed: the closed list's face for the picked key, or a row of the open list. Put its content in `e.row`; the row is the program's until `onRowReleased` gives it back.
 - `onRowReleased(_)` → `gui/lists.Select.onRowReleased` — `onRowReleased(fn as Fn(RepeaterRowRequest))`. A row the program filled is no longer shown: the program disposes it.
 - `onSelectionChange(_)` → `gui/lists.Select.onSelectionChange` — `onSelectionChange(fn as Fn(SelectSelectionChangeEvent))`. The user picked a row (or the picked row's key left): its index, or null.
@@ -2438,6 +2439,13 @@ What a ListView's ItemDoubleClick event carries.
 What a Select's Change event carries.
 
 - `value` — `value as String`. The user picked an item: an entry's value, or (rows by key) the picked key's text.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SelectPickEvent (value, import "gui/lists")
+
+What a Select's Pick event carries.
+
+- `value` — `value as String`. The user chose an item from the open list, even the one already shown (after `onChange` when it changed): for a choice that means "do it" again, such as installing what the list names.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## SelectSelectionChangeEvent (value, import "gui/lists")

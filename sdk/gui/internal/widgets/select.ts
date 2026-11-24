@@ -62,6 +62,7 @@ export class Select extends Widget {
   readonly #value = signal("");
   readonly #open = signal(false);
   readonly #changeHandlers: Array<(value: string) => void> = [];
+  readonly #pickHandlers: Array<(value: string) => void> = [];
   readonly #label: Text;
   readonly #caret: Icon;
   #handle: MenuHandle | null = null;
@@ -218,6 +219,16 @@ export class Select extends Widget {
    */
   onChange(handler: (value: string) => void): this {
     this.#changeHandlers.push(handler);
+    return this;
+  }
+
+  /**
+   * The user chose an item from the open list, even the one already shown
+   * (after `onChange` when it changed): for a choice that means "do it"
+   * again, such as installing what the list names.
+   */
+  onPick(handler: (value: string) => void): this {
+    this.#pickHandlers.push(handler);
     return this;
   }
 
@@ -590,6 +601,7 @@ export class Select extends Widget {
                 this.#popupStyle === "select" ? entry.value === this.#value.get() : undefined,
               action: () => {
                 this.#pick(entry.value);
+                for (const handler of this.#pickHandlers) handler(entry.value);
               },
             }
           : { header: entry.header },
@@ -713,11 +725,13 @@ export class Select extends Widget {
   #choose(key: RepeaterKey): void {
     this.#close();
     this.focus();
-    if (key === this.#picked.get()) return;
-    this.#picked.set(key);
-    this.#refreshFace();
-    this.#fireSelectionChange();
-    for (const handler of this.#changeHandlers) handler(String(key));
+    if (key !== this.#picked.get()) {
+      this.#picked.set(key);
+      this.#refreshFace();
+      this.#fireSelectionChange();
+      for (const handler of this.#changeHandlers) handler(String(key));
+    }
+    for (const handler of this.#pickHandlers) handler(String(key));
   }
 
   #pick(value: string): void {

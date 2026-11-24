@@ -5,7 +5,7 @@
 // the businesses worker and the page all import it).
 
 /** The listing years: the phone-directory discs' editions. */
-export const BUSINESS_YEARS = [1995, 1996, 1997, 1998, 1999, 2000] as const;
+export const BUSINESS_YEARS = [1995, 1996, 1997, 1998, 1999, 2000, 2002] as const;
 export type BusinessYear = (typeof BUSINESS_YEARS)[number];
 
 /** A map year shows a listing year at most this many years older (spec ruling 7). */

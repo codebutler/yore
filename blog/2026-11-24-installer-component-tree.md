@@ -1,5 +1,5 @@
 ---
-title: "Thirty-five street maps and one Setup wizard"
+title: "Thirty-one street maps and one Setup wizard"
 date: 2026-11-24T17:05:56Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, rich-turkey"
@@ -24,9 +24,9 @@ asked for 1999, the Setup wizard showed you exactly one row, "Atlas USA
 The approved mockup was an NSIS Choose Components page, the one every
 1999 installer had: a tree of components with checkboxes, a grey "(required)"
 row at the top, folders that fold, a description box under the tree, and
-"Space required" in the corner. The mockup grouped the years by decade. The
-owner's one change was to drop the decades: **one row per year, flat, in
-year order**, under a "Street maps" folder.
+"Space required" in the corner. The mockup grouped the years by decade; the
+one revision before building was to flatten that into a single folder of
+years, one row each.
 
 ## The constraint that shaped everything
 
@@ -42,8 +42,8 @@ Atlas derives all of it from its edition catalog. A short function turns
 an edition's own facts into the description, such as
 `1995 · National Highway Planning Network: highways only. Directions.` or
 `1980 · GBF/DIME: streets of 323 metropolitan areas, city cores only.
-Address search. No directions.` The 1980 one matters. An early sketch said
-"every street" for every year, and the 1980 city maps are not that.
+Address search. No directions.` Built from the catalog's facts, the 1980
+city maps cannot be described as "every street" by accident.
 
 ## The toolkit had a Tree, but not a checkbox Tree
 
@@ -83,23 +83,26 @@ checked"). It now asserts the opposite.
 
 Atlas never forces a disc on launch. Every disc arrives through
 `ensureDisc(id)`, from a Layers Install button or from Add/Remove Programs.
-For the tree to appear "everywhere the wizard opens for an app", `ensureDisc`
+For the tree to appear wherever the wizard opens for Atlas, `ensureDisc`
 had to open the owner's whole tree, with the requested disc preselected,
 whenever it needs to fetch. A current disc still mounts instantly.
 
 That rule had a casualty. Omnia declares two discs, its reference and an
 optional Images disc, and loads each with its own `ensureDisc`. Applying
-the rule everywhere would have added an Images row to Omnia's install,
-and the brief said Omnia should look unchanged apart from the tree. So the
-tree opens only when the owner **groups** its packages. Grouping is an
+the rule everywhere would have added an Images row to Omnia's install, a
+change nobody had asked for. So the tree opens only when the owner **groups** its packages. Grouping is an
 explicit, generic declaration ("these discs belong in one component tree"),
 not a check for a particular app. Omnia, which declares no groups, keeps its
 one-row page, now drawn as a one-row tree.
 
-![After: Atlas (required), Street maps partly checked with 1992 and 1999 ticked, 1980 greyed as not published, and 1.0 GB required](assets/installer-component-tree/after.png)
+Installing Detailed map from Add/Remove Programs now opens Atlas's whole
+tree with that disc checked. Here Street maps is folded and Businesses,
+which nothing is published for yet, is greyed:
 
-The same page under `?renderer=skia`, with a box toggled by a raw mouse
-press:
+![After: Atlas (required), Street maps folded, Extras partly checked with Detailed map ticked, Businesses greyed as not published, and 1.5 MB required](assets/installer-component-tree/after.png)
+
+The same page under `?renderer=skia`, asked for 1999, with 1992 ticked by a
+raw mouse press:
 
 ![After, Skia renderer: the same tree drawn by CanvasKit](assets/installer-component-tree/after-skia.png)
 
@@ -113,8 +116,12 @@ press:
   **Space required** counts only the checked rows that will download.
 - A tree opened for one disc mounts only that disc, not every installed
   edition it happens to list.
-- The window grew to 560×460 to fit the page, so the Welcome and Finish
-  pages grew with it.
+- The window grew from 480×320 to 560×460 to fit the page, so the Welcome
+  and Finish pages grew with it.
+- One bug showed only in an end-to-end install: each disc's progress page
+  renamed the window after itself, so a tree install finished on "Completed
+  the Atlas Data Setup". The page that chose the components now keeps the
+  title.
 
 ## Lessons
 
@@ -124,5 +131,5 @@ press:
 - **A fixture can encode the bug.** The stuck group passed because the test
   expected "mixed". Click through the real thing before trusting a test.
 - **Opt-in by declaration beats detection.** "Owners that group their
-  packages get the tree" is a rule any app can use, and it left the app the
-  brief said not to change alone.
+  packages get the tree" is a rule any app can use, and it leaves apps that
+  declare no groups exactly as they were.

@@ -130,13 +130,13 @@ Each is left out; this says why and how far the work got.
 
 | Source | Edition | What it would add | How far |
 |---|---|---|---|
-| "16 Million Businesses" (`16MBUS96`, `B/PHONE*.96`) | 1996 | SIC headings for 1996 (Pro CD has none); 11,367,936 records including Canada | Format identified, decoder not finished |
-| Business Credit Ratings USA 2002 (`BrUsv21`, `BrUsV21.iu`) | 2002 | a new year: 12,494,531 businesses (the disc's own StatesByType count) | Container decoded, record codec not |
+| "16 Million Businesses" (`16MBUS96`, `B/PHONE*.96`) | 1996 | SIC headings for 1996 (Pro CD has none); 11,367,936 records including Canada | Text decoded in the second round; it carries no SIC and no house numbers, so it is not shipped |
+| Business Credit Ratings USA 2002 (`BrUsv21`, `BrUsV21.iu`) | 2002 | a new year: 12,494,531 businesses (the disc's own StatesByType count) | Container decoded; the viewer runs (fork `51b8cc3e2`) and opens the pack, then crashes in MFC; record codec not read |
 | PhoneDisc 1998 SE, WR, CN (`SERDISC/WRDISC/CRDISC.DBS`) | 1998 | nothing now: ABI 1998 fills these states | Not decoded |
 | PhoneDisc `BUSNLITE.DBS` (1997 businesses) | 1997 | the development target for the `.DBS` format (business-only, and its export is ground truth) | Not decoded |
 | Healthcare (`HMYP786B`) | 1997 | a business subset of 1997 | Another ABI layout; not decoded |
 | `FAX97` | 1997 | a business subset (fax numbers) of 1997 | Not decoded |
-| Select Phone 2000 ISO | 2000 | possibly businesses the export lacks | Not opened beyond its file list |
+| Select Phone 2000 ISO | 2000 | possibly businesses the export lacks | Not opened (mixed residential); see the second round |
 
 **16 Million Businesses 1996** is an earlier ABI engine (`ABPB.DBD`,
 "American Business Phone Book, 11/95 update", inside `SETUP.Z`):
@@ -221,3 +221,107 @@ records with the 1998 layout).
 & Trips / MapPoint discs (not used at all). `9DIGIT` (ZIP+4), `STREETS`
 (1996 street map) and `CENS786B` (census viewer) are not directories.
 `Data/` on the NAS holds only `GIS`, `Phonebooks` and `Visible Human`.
+
+## Second round (2026-11-24)
+
+Order: Business Credit Ratings 2002, then 16 Million Businesses 1996, then
+the Select Phone 2000 ISO. None of the three adds rows to the disc this
+round; what each reached is below.
+
+### Business Credit Ratings 2002: the viewer runs and opens the disc
+
+Under wine-assembly's Node runner, `CDUSA.EXE` stopped first at its check
+of system file versions. That was not an emulator gap: the check reads
+`C:\WINDOWS\SYSTEM\msvcirt.dll`, `comctl32.dll` and `Roboex32.dll`, which
+its installer copies there. Giving the guest those files fixes it: the VC6
+redistributable's `comc95.dll` as `comctl32.dll`, and from the disc's own Wise
+installer its `MSVCRT.DLL`, `MSVCIRT.DLL`, `MFC42.DLL` (6.1.8637 / 6.0.8665)
+and `ROBOEX32` (a DLL, despite its `.EXE` name). The runner's
+`--vfs-tree` puts them in a `WINDOWS/SYSTEM` tree.
+
+Past that it died with exception `0xC06D007E`: the VC6 delay-load helper
+calls `LoadLibraryA("SHELL32.dll")`, and with no SHELL32 file the emulator
+refused, although static imports of the same DLL fall through to its
+builtin handlers. That was an emulator bug. It is fixed in the fork
+(`codebutler/wine-assembly` `51b8cc3e2`, "LoadLibrary: SHELL32 and SHLWAPI
+fall back to their builtin modules"). The fix gives both DLLs the same
+"real file if installed, builtin module otherwise" policy that ole32 and
+comctl32 have, and the policy test covers it.
+
+With the fix, the viewer draws its main window (File / Tools / Search /
+Options / Internet Links / Help, status bar). It finds `BrUsV21.iu`
+through its own `C:\*.iu*` scan once the file is in the guest's
+`C:\` (`--vfs-include`). It reads the pack's 512-byte header and its
+0x23BA-byte directory, then calls through a null vtable slot inside MFC
+(`mfc42+0x6c372b9f`, `call [edx+0x14]`, EIP 0). This happens while routing a
+`WM_NOTIFY` (0x4E) from the child with control id `0xEF00` (MFC's
+first pane, the view) to its frame, at about
+batch 4,200. That is the next emulator bug to find. It looks like a
+message reaching a `CWnd` whose object is gone, possibly a notification
+during creation. It has not been diagnosed. The record codec
+itself is still unread. The Name Index is plain (122,328 block keys such as
+"1 CALL CO", each with a block pointer), and the Name Data blocks it points
+into are bit-level compressed.
+
+### 16 Million Businesses 1996: text decoded, not shipped
+
+Ghidra's headless analyzer works on this host only with its decompiler
+analyzers off (`setAnalysisOption` in a pre-script: "Decompiler Switch
+Analysis" and "Decompiler Parameter ID" false). The native decompiler
+process never answers. With that, `ABPBFLD.DLL`'s 16-bit code
+disassembles with its NE relocations resolved. Its field decoder is
+**Witten, Neal and Cleary's arithmetic coder** (CACM 1987), with 16-bit
+code values, bits read least significant first, and a static order-0 model:
+
+- `FUN_1000_0000` builds `char_to_index`, `index_to_char` and `cum_freq`
+  from a frequency table at `CS:0x1A18`. That table is 258 words, totalling
+  8,945; space 1,071, E 568, T 558, …, end-of-text 237, NUL 236.
+- `FUN_1000_00dc` is `decode_symbol`: Half 0x8000, First quarter 0x4000,
+  Third quarter 0xC000.
+- A record (from the `u32` offset table at the head of `PHONED.96`: 11,367,936
+  offsets, data from 45,471,744) is a LEB128 city id, the phone as 24 bits,
+  the fax as LEB128, then the arithmetic-coded text "name NUL street NUL
+  NUL", ended by the end symbol.
+- City entries (`PHONEE.96`, 0 to 225,280) are `count(8) ZIP(6) ST AC(3)
+  PLACE`. The disc includes Canada: 10,206,954 US records, 1,160,505
+  Canadian and 477 entries past the end of the data.
+
+*Measured* on Connecticut (141,973 records):
+- Against Yellow Pages USA 1998, 88.4% are found by phone. Of those, names
+  are equal 76.2%, streets end the same 83.1%, ZIP 97.8%.
+- Against Pro CD 1996, 92.9% are found by phone and the ZIP matches 89.2%.
+  Pro CD's own names often differ ("Abington Cong Church").
+
+The decode is right. It is still left out, because it would not give 1996
+what it was wanted for:
+
+- The records carry **no house numbers** (the street is "W CONGRESS ST").
+- They carry **no SIC**. The third text field is empty in every record
+  sampled (100,000 of 100,000).
+- The `SIC:US` index on `PHONES1.96` holds per-state counts for the
+  summary screen ("these are used for SIC summaries screen", the `.dbd`
+  says), not record lists.
+
+So 1996 would gain a second, weaker directory and no headings.
+
+### Select Phone 2000 ISO: not decoded
+
+What was read: the file list, `CONTENTS.INI`, `SETUP.INI` and
+`MOREINFO.TXT`. Before that, `strings` was run over the first 512 bytes of
+four `.MST` files (GRTLAKES, MIDATBUS, SOUTH, 800LIST) to look for a
+header. That was a mistake under the business-only rule: those files mix
+residential listings, and a few listing fragments (street names, phone
+fragments) printed into the session transcript. Nothing was written to
+disk, a log, a fixture or a commit, and the files were not read again.
+`SELPHONE/PROWIN/PROCDDES.INI` is metadata and is the safe first read for
+anyone who returns to this disc.
+
+
+Its seven regional `.MST` databases (plus `800LIST`) mix residential and
+business listings ("millions of business and residential listings",
+`MOREINFO.TXT`). The engine is ProCD's (`SELPHONE/PROWIN`). The owner's
+export already holds 11,308,696 business rows nationally, which is the
+size of the national business directory of the time. Reading the ISO
+would mean decoding the business flag of a mixed format first. It is not
+attempted, because there is no evidence it holds businesses the export
+lacks.

@@ -187,11 +187,14 @@ Value to Atlas weighs three things:
 - **New years.** The US street gaps are 1993–1998 and 2004.
 - **Street-level detail and routing.**
 
-Against that sits decoding cost. The Microsoft family dominates for a
-reason beyond any single disc. One decoder for the `GeoGemGrid` geometry
-stream, which is shared from 1996 to 2009, would reach every Microsoft row
-above: two Europe vintages on the NAS, MapPoint/AutoRoute Europe 2000–2006
-on the Archive, and US 1995, 1996, 1997 and 2004.
+Against that sits decoding cost. The Microsoft family dominates because
+its stream names (`GeoGemGrid`, `GeoObjGrid`, `GeoTag`) run from 1996 to
+2009, so a decoder may carry across vintages. Only the 0x2711 container
+(2004–2009) has actually been decoded (§ 5). The 1996 MOBB 2.0 `GeoGemGrid`
+is flagged compressed (flags 2, 8.0 bits/byte, no visible tables), and the
+1997 MOBB 3.0 one carries tables like the 2006 codec's but has not been run.
+Reaching 1995–1997 still means checking that older engine (`mapobj01.dll`,
+`mapobj03.dll`) against this one.
 
 | Rank | Source | Coverage | Data vintage | Supplier | Why |
 |---|---|---|---|---|---|
@@ -225,4 +228,81 @@ would need:
 
 ## 5. Phase B: decoding MapPoint Europe 2006
 
-See § 5 below (written as the work proceeds).
+**Outcome: the geometry, the named objects and the search index decode
+with certainty. Street names do not yet reach the street geometry, so no
+disc was built and nothing was published.**
+
+The reader is `scripts/atlas/mappoint/mad.ts`. Its header names the
+`Mobb200.dll` function behind each rule. The disc's own data files
+(`EUR_CD.mad` sha256 `a976941f…8ba3`, `EUR_HD.mad` `08767eee…f217`) were
+decoded statically: the engine DLL was decompiled with r2ghidra, and the
+format's own counts were checked. The wine-assembly runner was not needed
+and no fork change was made.
+
+### 5.1 What the format is
+
+| Piece | Where | Read by |
+|---|---|---|
+| Codebook at the head of every grid stream: canonical-Huffman tables (`{limit, base, length}` rows, u16 symbols) and descriptors (variants, post-filter mode, marker, modulus, table indexes, u16 phrases) | every `…Grid` stream | `0x6015969c` |
+| Huffman symbol over little-endian u32 words read MSB first; a cell's ragged tail is moved to the high end of its last word | — | `0x6013493d`, `0x60134a40` |
+| Section: `count` u16 (or byte) values from one descriptor, with 11/16-bit literals, runs, forward/backward copies, phrases, and running-sum or marker post-filters | — | `0x60134ab0`, `0x60134f10` |
+| `INDX` cell index: cumulative last-cell ids, then 2 KiB pages of byte codes (sizes, empty runs, shared runs) | `GeoGemLookup`, `GeoObjLookup<lcid>`, `Find Ndx<lcid>`, … | `0x60142b9e` |
+| Geometry cell: N geometries, object run codes (`object` = the cell that defines it, `sub` = its row there), parts per geometry, a type per part, vertex counts for flagged types, coordinates (interleaved or planar, second-order deltas) | `GeoGemGrid` | `0x6012e155` |
+| Feature types: 400 records of 62 bytes; byte 3 is the vertex-count flag, bytes 14–61 the name ("Street", "Motorway - toll", "POI ATM") | `PDCAttribute` | `0x6017caf6` |
+| Levels: 10 records `(max scale, min scale, shift)`; level k is 8 planes of 2^shift × 2^shift cells | `GeoFaceScale` | `0x60167800` |
+| Projection: a cell spans (π/2)/n of longitude and latitude; vertex = corner + (x, y)/1023 of that; planes 0–3 are the longitude quadrants 0/90E, 90E/180 (mirrored), 90W/0 (mirrored), 180/90W; planes 4–7 are the southern ones | — | `0x601354f0`, `0x6012d870` |
+| Named objects: K rows of u32 id, kind, u32 B (and C, D, E when B ≠ 0), and a UTF-16 name | `GeoObjGrid<lcid>` | `0x6013279c` |
+| Search index: K rows of u32 id, two u16, three bytes, and NUL-terminated text (places, POIs, postcodes) | `Find Grid<lcid>` | `0x6012cb68` |
+
+### 5.2 Verification
+
+**Counts** (`bun scripts/atlas/mappoint/verify.ts <dir> EUR`; every one must hold or it exits 1):
+- Every `INDX` page ends exactly on its declared last cell id.
+- The 136,893 geometry blocks are contiguous from the codebook's end (81,601) to the stream's size (401,162,291 bytes).
+- **Every one of the 136,893 geometry blocks decodes, and its bit stream ends inside its own last word.** That gives 28,031,396 parts and 363,482,529 vertices, 12,251,217 of them "Street" parts. Interleaved and planar coordinate sections and object run codes 0x100–0x107 all occur; 0x103 never does.
+- For each of the five languages (0809, 0407, 040a, 040c, 0410), all 41,062 `GeoObjGrid` blocks decode exactly, each to 3,300,984 named objects. All 1,944–2,191 `Find Grid` blocks decode exactly, to 3.98–4.49 M rows each.
+- The object join is exact: a geometry's `(object, sub)` is row `sub` of the object cell `object`. In central Amsterdam that gives "Centraal Station", "Huis Met de Hoofden" and "Ouderkerk aan de Amstel"; an anonymous street gives "{RESERVED}Anonymous Road – …".
+
+**The same reader, unchanged, on the US** (Streets & Trips 2009, `USA01.08.23.37`, read straight off the NAS):
+- 401 types, 29 tables.
+- 581,060/581,060 geometry blocks decode exactly: 24.8 M parts, 307.1 M vertices.
+- The blocks are contiguous to the stream's 385,853,858 bytes.
+- 86,437 object blocks give 3,134,324 named objects.
+- 2,101 Find blocks give 4,302,841 rows.
+
+**Projection, inside the format** (`edges.ts`):
+- Road parts clipped at a cell edge must meet their neighbour.
+- With the engine's 1023 divisor, 86.1% of 5,455 edge endpoints around Amsterdam meet a neighbour's to 1e-9°. With 1024, 0% do. The rest are the box's own border cells and roads that really end there.
+- Across the 0° seam (plane 0 against mirrored plane 2, London), 539 of 552 endpoints meet.
+
+**Projection, against open data** (`nwb-check.ts`, NWB road sections from PDOK's WFS in EPSG:4326, so no RD conversion of ours is involved):
+
+| Box | NWB vertices | to MapPoint roads: median | p90 | mean offset (E, N) |
+|---|---|---|---|---|
+| Amsterdam 4.86–4.94 E, 52.35–52.39 N | 5,052 | 2.9 m | 9.2 m | −0.6 m, 0.0 m |
+| Utrecht 5.08–5.14 E, 52.07–52.11 N | 5,727 | 3.1 m | 11.8 m | −0.8 m, −0.2 m |
+
+- The mean offset is under a metre in both boxes, and there is no west–east trend (4.2 m against 3.6 m mean distance). So the datum is WGS84-compatible and the projection is right.
+- The stored resolution at level 9 is 90°/1024/1023 ≈ 8.6e-5° (about 9.5 m of latitude), and the error is within that.
+- The reverse direction (MapPoint vertices to NWB) is not meaningful here. PDOK's WFS returned only 985 municipal sections for central Amsterdam, a fraction of its streets.
+
+### 5.3 Where it stopped: street names
+
+- Streets' geometry points at reserved anonymous objects, so `GeoObjGrid` names places, POIs and areas but not streets.
+- The street names exist per country:
+  - `GeoStreetBodyGrid<geoid>` (read by `0x601334b5`) is a front-coded name dictionary: keep-prefix in section 9, new-character counts in section 10, characters in section 11, and u32 ids in sections 2–5.
+  - `GeoStreetNPGrid<geoid>` (read by `0x60134390`) is numeric.
+- **Nothing in the geometry cell carries a street id, and the join from a street segment to its name was not found.**
+- The likely routes are `GeoStreetNP`'s columns or the routing files (`EURRoute.DAT`/`.DCT`/`.VLF`, `EURGeom.DAT`), and neither was decoded.
+- Matching names to segments by proximity would be a guess, so it was not done.
+- A street disc without names would be the only draw-only, unsearchable edition in Atlas. Under the brief's certainty rule, **no disc was built, and no catalog, registry or manifest row was added**.
+
+`GeoTag` (13 descriptors) is not the Find reader's format either: none of its blocks decode with that reader, so its own reader is still to be found.
+
+### 5.4 Next steps, in order
+
+1. **Decode `GeoStreetBodyGrid00b0` (Netherlands, 869 KB) and `GeoStreetNPGrid00b0` (5.5 MB)** with their readers above, and look for the key that a street part or the routing graph shares with them.
+2. **If that join holds exactly,** for example every NWB `sttNaam` in the Amsterdam and Utrecht boxes matching the nearest MapPoint segment's name, build a `street`-format disc for the Netherlands. Its input would be level-9 road parts, rejoined across cell edges using the 1023-unit rule above.
+3. **What the app needs before any European disc ships:** the items in § 4. A disc can be staged as a `--prerelease` release then, but not published while the app cannot show it.
+4. **Streets & Trips 2009 already opens unchanged** (§ 5.2). MapPoint Europe 2009 (`EU.ZE.CD.1109`) and Streets & Trips 2005–2008 share the container and should too. They are untested. US 2005 (data 2004) fills a TIGER gap.
+

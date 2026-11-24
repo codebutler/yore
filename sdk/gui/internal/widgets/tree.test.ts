@@ -1355,3 +1355,55 @@ test("A windowed tree in a scrolling pane windows and pages by the pane, not its
   expect(realized().length).toBeLessThan(40);
   mounted.dispose();
 });
+
+// ── Row checkboxes (the Setup wizard's component tree) ────────────────────
+
+const checked: TreeNode[] = [
+  { id: "app", label: "App", check: "on", checkDisabled: true, detail: "2 MB" },
+  {
+    id: "g",
+    label: "Group",
+    check: "mixed",
+    children: [
+      { id: "g1", label: "One", check: "on", detail: "10 MB" },
+      { id: "g2", label: "Two", check: "off" },
+    ],
+  },
+];
+
+test("a row's checkbox asks for a change through onCheck; Space does too; a greyed one does not", () => {
+  const { tree, mounted, inputs, selects, row, press } = outline(checked);
+  const asked: string[] = [];
+  tree.onCheck((id, on) => asked.push(`${id}:${String(on)}`));
+  const box = (label: string) =>
+    requiredFixtureValue(
+      row(label).childNodes.find((c) => widgetKernel(c).state.semantics.role === "checkbox"),
+      "a checked row has a checkbox",
+    );
+  expect(widgetKernel(box("Group")).state.semantics.valueText).toBe("partly checked");
+  expect(widgetKernel(box("App")).state.semantics).toMatchObject({ checked: true, disabled: true });
+  // A partly checked row asks for on; the box's press never selects the row.
+  press(box("Group").id);
+  press(box("App").id);
+  expect(asked).toEqual(["g:true"]);
+  expect(selects).toEqual([]);
+  // The tree does not change the box itself.
+  expect(widgetKernel(box("Group")).state.semantics.valueText).toBe("partly checked");
+  inputs.observeFocus({ id: tree.id, focused: true });
+  inputs.key(key("ArrowDown"));
+  // The greyed App row keeps the key but asks for nothing.
+  expect(inputs.key(key(" ")).response).toEqual({ type: "consume" });
+  expect(asked).toEqual(["g:true"]);
+  inputs.key(key("ArrowDown"));
+  inputs.key(key(" "));
+  expect(asked).toEqual(["g:true", "g:true"]);
+  mounted.dispose();
+});
+
+test("Space is left to the window in a tree without checkboxes", () => {
+  const { tree, mounted, inputs } = outline(flat);
+  inputs.observeFocus({ id: tree.id, focused: true });
+  inputs.key(key("ArrowDown"));
+  expect(inputs.key(key(" ")).response).not.toEqual({ type: "consume" });
+  mounted.dispose();
+});

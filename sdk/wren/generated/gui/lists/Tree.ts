@@ -4,6 +4,7 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { TreeActivateEvent } from "./TreeActivateEvent.ts";
+import { TreeCheckEvent } from "./TreeCheckEvent.ts";
 import { TreeContext } from "./TreeContext.ts";
 import { TreeKey } from "./TreeKey.ts";
 import { TreeMoveEvent } from "./TreeMoveEvent.ts";
@@ -83,6 +84,9 @@ export const Tree = defineClass("Tree", {
                   ),
                 ),
               ),
+              check: t.optional(t.enum(["on", "off", "mixed"])),
+              checkDisabled: t.optional(t.bool),
+              detail: t.optional(t.string),
               renamable: t.optional(t.bool),
               fixed: t.optional(t.bool),
               holds: t.optional(t.bool),
@@ -171,6 +175,10 @@ export const Tree = defineClass("Tree", {
     Rename: event(
       { e: t.value(TreeRenameEvent) },
       "Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.",
+    ),
+    Check: event(
+      { e: t.value(TreeCheckEvent) },
+      "A row's checkbox was pressed, or Space on the selected row: `on` is the state it asks for (a partly checked row asks for on). The tree does not change the box; give it the new `check` through `nodes`.",
     ),
     RowToggle: event(
       { e: t.value(TreeRowToggleEvent) },

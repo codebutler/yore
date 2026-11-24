@@ -131,6 +131,9 @@ record TreeNode {
   children as List(of Map) or Null
   muted as Bool or Null
   toggles as List(of TreeNodeToggle) or Null
+  check as "on" or "off" or "mixed" or Null
+  checkDisabled as Bool or Null
+  detail as String or Null
   renamable as Bool or Null
   fixed as Bool or Null
   holds as Bool or Null
@@ -1148,6 +1151,11 @@ class Tree is Widget {
   // rejected name simply stays the old one.
   onRename(fn as Fn(TreeRenameEvent))
 
+  // A row's checkbox was pressed, or Space on the selected row: `on` is the
+  // state it asks for (a partly checked row asks for on). The tree does not
+  // change the box; give it the new `check` through `nodes`.
+  onCheck(fn as Fn(TreeCheckEvent))
+
   // A row toggle was pressed: `on` is the state it asks for.
   onRowToggle(fn as Fn(TreeRowToggleEvent))
 
@@ -2117,6 +2125,22 @@ class TreeRenameEvent(of T as Tree) {
   // the row shows the node's label until `nodes()` says otherwise, so a
   // rejected name simply stays the old one.
   name as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Tree's Check event carries.
+class TreeCheckEvent(of T as Tree) {
+  // A row's checkbox was pressed, or Space on the selected row: `on` is the
+  // state it asks for (a partly checked row asks for on). The tree does not
+  // change the box; give it the new `check` through `nodes`.
+  id as String
+
+  // A row's checkbox was pressed, or Space on the selected row: `on` is the
+  // state it asks for (a partly checked row asks for on). The tree does not
+  // change the box; give it the new `check` through `nodes`.
+  on as Bool
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

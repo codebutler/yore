@@ -683,6 +683,11 @@ export const membersTree = (o: M.Tree): ClassImpl<typeof D.Tree> => {
           fire({ e: { id: p0, name: p1 } });
         });
       },
+      Check: (fire) => {
+        o.onCheck((p0, p1) => {
+          fire({ e: { id: p0, on: p1 } });
+        });
+      },
       RowToggle: (fire) => {
         o.onRowToggle((p0, p1, p2) => {
           fire({ e: { id: p0, toggle: p1, on: p2 } });

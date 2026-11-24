@@ -11,7 +11,7 @@
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
-import { buildInstallerView, type ComponentSpec, type InstallerView } from "./view.ts";
+import { buildInstallerView, type ComponentsRequest, type InstallerView } from "./view.ts";
 
 interface BeginOpts {
   title: string;
@@ -28,8 +28,9 @@ export function create(context: AppFactoryContext) {
       singleton: true,
       noResize: true,
       noMaximize: true,
-      width: 480,
-      height: 320,
+      // NSIS Modern UI's proportions, with room for the component tree.
+      width: 560,
+      height: 460,
     },
     (window) => buildInstallerView(window),
     {
@@ -131,28 +132,25 @@ export function create(context: AppFactoryContext) {
         return "cancel";
       },
 
-      // NSIS-style "Choose Components" page. Required components are checked
-      // and locked; optional ones are user-toggleable. Resolves to the list
+      // NSIS-style "Choose Components" page: the components as a tree
+      // (components.ts). Required and installed components are checked and
+      // greyed; the rest toggle, singly or by group. Resolves to the list
       // of checked pkgIds (null on Cancel). Sets the welcome latch so the
       // per-component begin() calls go straight to the progress page.
-      async chooseComponents({
-        appTitle,
-        components,
-      }: {
-        appTitle: string;
-        components: ComponentSpec[];
-      }) {
+      async chooseComponents(request: ComponentsRequest & { appIcon?: string }) {
+        const { appTitle } = request;
         const view = await ensureView();
         pkgTitle = appTitle;
         view.retitle(`${appTitle} Setup`);
         view.showComponents(
           "Choose Components",
-          `Choose which features of ${appTitle} to install.`,
-          components,
+          `Choose which features of ${appTitle} you want to install.`,
+          request,
+          request.appIcon,
         );
         view.setFooter({
           back: { enabled: false },
-          next: { enabled: true },
+          next: { enabled: true, label: "Install" },
           cancel: { enabled: true },
         });
         const choice = await view.awaitClick({ next: "next", cancel: "cancel" });

@@ -2041,6 +2041,7 @@ A tree of rows: branches open and close, one row (or, with `multiSelect`, severa
 - `onKeys(_)` → `gui/lists.Tree.onKeys` — `onKeys(fn as Fn(TreeKey))`. Runs for each key pressed while the tree has focus, before its own navigation; `preventDefault()` takes the key.
 - `onActivate(_)` → `gui/lists.Tree.onActivate` — `onActivate(fn as Fn(TreeActivateEvent))`. A row was opened: a double-click, or Enter on the selected row (after the click Enter already stands for). Registering this takes the double-click from inline rename, which F2 and `beginRename` still start — a tree whose rows open something (a project explorer) wants the double-click for that.
 - `onRename(_)` → `gui/lists.Tree.onRename` — `onRename(fn as Fn(TreeRenameEvent))`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
+- `onCheck(_)` → `gui/lists.Tree.onCheck` — `onCheck(fn as Fn(TreeCheckEvent))`. A row's checkbox was pressed, or Space on the selected row: `on` is the state it asks for (a partly checked row asks for on). The tree does not change the box; give it the new `check` through `nodes`.
 - `onRowToggle(_)` → `gui/lists.Tree.onRowToggle` — `onRowToggle(fn as Fn(TreeRowToggleEvent))`. A row toggle was pressed: `on` is the state it asks for.
 - `onReorder(_)` → `gui/lists.Tree.onReorder` — `onReorder(fn as Fn(TreeReorder))`. A `sortable` drag landed: the rows, their new parent and place.
 
@@ -2474,6 +2475,14 @@ What a Tree's Rename event carries.
 
 - `id` — `id as String`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
 - `name` — `name as String`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TreeCheckEvent (value, import "gui/lists")
+
+What a Tree's Check event carries.
+
+- `id` — `id as String`. A row's checkbox was pressed, or Space on the selected row: `on` is the state it asks for (a partly checked row asks for on). The tree does not change the box; give it the new `check` through `nodes`.
+- `on` — `on as Bool`. A row's checkbox was pressed, or Space on the selected row: `on` is the state it asks for (a partly checked row asks for on). The tree does not change the box; give it the new `check` through `nodes`.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## TreeRowToggleEvent (value, import "gui/lists")

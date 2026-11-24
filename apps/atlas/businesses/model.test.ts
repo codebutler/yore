@@ -31,7 +31,7 @@ const row = (over: Partial<BusinessRow>): BusinessRow => ({
 const meta: BusinessesMeta = {
   tiles: "businesses/tiles.bin",
   states: ["CT", "CA"],
-  coverage: { CT: [1995, 1996, 1997, 1998, 2000], CA: [1995, 1996, 1997, 2000] },
+  coverage: { CT: [1995, 1996, 1997, 1998, 2000, 2002], CA: [1995, 1996, 1997, 2000, 2002] },
   headings6: { "581208": "Restaurants" },
   headings4: { "5541": "Gasoline Service Stations", "5251": "Hardware Stores" },
   count: 3,

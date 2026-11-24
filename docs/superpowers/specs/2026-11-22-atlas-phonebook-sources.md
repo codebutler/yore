@@ -10,15 +10,16 @@ Numbers marked *measured* come from runs on 2026-11-22.
 
 ## What ships
 
-Two discs are decoded with certainty and added to the build:
+Three discs are decoded with certainty and added to the build:
 
 | Disc | Edition | Data compiled | Records | Kept | Adds |
 |---|---|---|---:|---:|---|
 | Yellow Pages USA 1998 (`AY32738B`) | 1998 | June 1997 | 10,566,913 | 10,566,912 | 1998 in the 28 states the PhoneDisc 1998 export lacks (5,463,926 listings) |
 | Yellow Pages USA 1999 (`YPPAN98`) | 1999 | May 1998 | 10,699,624 | 10,699,622 | a new listing year, every state and DC |
+| Business Credit Ratings USA 2002 (`BrUsV21`) | 2002 | December 2001 | 12,494,531 | 12,494,531 | a new listing year, every state and DC (third round, below) |
 
-So 1998 now covers every state, and 1999 has a directory of its own
-instead of falling back to 1998 or 1997.
+So 1998 now covers every state, 1999 has a directory of its own
+instead of falling back to 1998 or 1997, and 2002 follows 2000.
 
 ### Ruling: the year is the edition's
 
@@ -131,7 +132,6 @@ Each is left out; this says why and how far the work got.
 | Source | Edition | What it would add | How far |
 |---|---|---|---|
 | "16 Million Businesses" (`16MBUS96`, `B/PHONE*.96`) | 1996 | SIC headings for 1996 (Pro CD has none); 11,367,936 records including Canada | Text decoded in the second round; it carries no SIC and no house numbers, so it is not shipped |
-| Business Credit Ratings USA 2002 (`BrUsv21`, `BrUsV21.iu`) | 2002 | a new year: 12,494,531 businesses (the disc's own StatesByType count) | Container decoded; the viewer runs (fork `51b8cc3e2`) and opens the pack, then crashes in MFC; record codec not read |
 | PhoneDisc 1998 SE, WR, CN (`SERDISC/WRDISC/CRDISC.DBS`) | 1998 | nothing now: ABI 1998 fills these states | Not decoded |
 | PhoneDisc `BUSNLITE.DBS` (1997 businesses) | 1997 | the development target for the `.DBS` format (business-only, and its export is ground truth) | Not decoded |
 | Healthcare (`HMYP786B`) | 1997 | a business subset of 1997 | Another ABI layout; not decoded |
@@ -151,23 +151,8 @@ target in 16-bit mode (r2 `-b 16`; Ghidra's headless analyzer hung on
 this host) or run `ABPBENG.EXE` under a Win16-capable emulator, and check
 against the 1996 Pro CD dump by phone.
 
-**Business Credit Ratings USA 2002** is infoUSA's CD-USA engine
-("infoUSA Inc PackFile v5"). The pack's directory (at 0x808: kind, name,
-CRC, offset, size, …) is decoded: 118 entries including `SourceDescriptor`
-property lists (the field list: AcPhone, Address, CreditRatingCode, …,
-SicCode, YearsInDb, Zip), `Count` tables and B-trees (`Name Data`,
-313 MB; `Name Index`; `Address`, `Phone`, `Zip4` data, index and pointers).
-`StatesByType` has one column, "Businesses": 12,494,531 records, so the
-disc's "businesses and residences" description is boilerplate. The record
-data is compressed (entropy 7.8 bits a byte). The engine is
-`ENGINER.dll`/`DATAR.dll` inside a Wise installer (`Setup.exe`, raw
-deflate streams, extracted by scanning). Their 5,433 exported C++ symbols
-name the codec (`CIuBTreeCodec`, `CIuBTreeTokenizer`, `CIuCompressLzw`,
-`CIuNybbleInt`, and `CIuBlowFish` for encryption), but the expand side
-(`CIuBTreeExpand`) is not exported. Next step: r2ghidra on
-`ENGINER.dll` from `CIuBTree::GetBTreeExpand`, or run `CDUSA.EXE`
-under the wine-assembly runner and trace its reads of the Name Data. The
-same engine family is likely behind the Select Phone 2000 ISO.
+**Business Credit Ratings USA 2002** was listed here after the first two
+rounds; the third round decoded it (below).
 
 **PhoneDisc `.DBS`** files begin with a title ("PhoneDisc Business Name &
 Business Type Index", "PhoneDisc PowerFinder South 1998 Edition 1"), then
@@ -356,3 +341,99 @@ size of the national business directory of the time. Reading the ISO
 would mean decoding the business flag of a mixed format first. It is not
 attempted, because there is no evidence it holds businesses the export
 lacks.
+
+## Third round (2026-11-24): Business Credit Ratings 2002 decoded
+
+The viewer was used as the oracle and the codec was then read out of the
+engine and written as a static reader, `scripts/atlas/businesses/brus.ts`,
+which adds the 2002 listing year.
+
+### The oracle
+
+`CDUSA.EXE` runs in the wine-assembly runner as in the second round, now
+past its start-up dialogs and into a search. Three emulator gaps stood in
+the way, each generic and each fixed in the fork (`codebutler/wine-assembly`
+`main`):
+
+- `9f3742d56` EDIT: a press on a multiline edit's own scrollbar scrolled
+  inside the control and never sent `WM_VSCROLL`, so a subclass (the
+  licence box that wants its text scrolled to the end before OK) never saw
+  it. Arrow, page and thumb presses now go through `WM_VSCROLL` to the
+  control's window procedure, and the edit handles `WM_VSCROLL`.
+- `f898a2e64` USER: `DrawStateA` was missing (the first call trapped). Text,
+  prefix text and icons are drawn; bitmaps and complex images return FALSE
+  and the disabled look is not drawn yet.
+- `0a2ef437c` `EnableScrollBar(SB_CTL, ESB_ENABLE_BOTH)` now enables the
+  scroll bar control window, as USER does; the result list's scroll bar was
+  created disabled and stayed so.
+
+Driven by `--control-stdin` (`--real-ticks`, so MFC's modal loops reach
+idle), the viewer accepts the acknowledgement and licence, skips
+registration, takes a company name and runs the search (`GO` is its
+command 32815). A `--trace-at` on `CIuRecordSpec::Set(const BYTE*, int)`
+(ENGINER `0x190af460`) with `--trace-at-mem` dumps, for every record the
+viewer shows, the engine's decoded fields (33 NUL-separated strings: name,
+ZIP+4, city, state, state FIPS and name, MSA, county, coordinates, median
+home value and income, the address parts and line, credit rating, SICs and
+headings, franchise, sales and employee codes, phone) and, from the
+`CIuNybbleBuffer` in EBP, the record's raw nybbles. 205 distinct records
+were captured, from searches chosen to reach every decoding branch (all
+but five of the eleven one-nybble common streets, which differ from the
+others only in their table index).
+
+### The format
+
+Read from `ENGINER.dll` and `DATAR.dll` with r2:
+
+- The Name B-tree's records are a key, the business name in the
+  `nsBusinessName` nybble codec, then one region read two ways: a bit
+  stream from its front (LSB first; the codec's `FixedBits` = 24 fixed
+  bits, then variable bit fields) and a nybble stream from its back. The
+  engine rejects a record unless the fixed bits are exactly 24 and
+  ceil(variable bits / 4) + backward nybbles fill the region exactly.
+- Field order, with this disc's codec settings (read from the live
+  `CIuBTreeCodec`): the ZIP index (16 bits) into the ZIP table, then an
+  optional city correction and an optional coordinate correction (signed
+  compressed integers, coordinates shifted by `LatLongPrecision` 3), the
+  ZIP+4 (15 bits); the address: a 2-bit selector picks one of 11 common
+  street names (a nybble), RR, HC, PO BOX, a literal street, a street-table
+  index (3 or 4 nybbles, 69,643 names, each with default directions and
+  suffix) or a numbered street (1 or 2 nybbles plus its ordinal), then the
+  house number, the unit, the suffix (from 29) and the directions; the two
+  no-solicitation bits; the credit rating nybble; the SICs (a compressed
+  count, then per SIC a 14-bit index into the SIC table, a franchise flag
+  with its codes, a 3-bit ad size and a years-in-database nybble); and the
+  phone: raw (9 nybbles), area code from the ZIP plus 7 digits (6), or one
+  of the ZIP's exchanges plus 4 digits (4 nybbles).
+- The geography tables are nybble-coded element lists (`Size` in the
+  property list is in nybbles): a ZIP is its code and 13 compressed values
+  (coordinates and their range, home value, income, MSA, area code,
+  county, city and state indexes, each + 1) and its exchanges; a city is
+  its state code and name ("MAAGAWAM"), a number and a range list; states
+  and area codes are a code, a name and a range list. The SIC table is
+  front-coded nybble records whose first string is the 6-digit code. The
+  address table is plain: the 29 suffixes, then the street names, each
+  after a byte of default directions and a byte of default suffix.
+- The string codecs' tables (characters and tokens of `nsBusinessName`,
+  `nsAlpha` and `nsNumeric`) are in `DATAR.dll`; the reader carries them
+  as `data/brus-codecs.json`.
+
+### Certainty
+
+- Every one of the 205 traced records decodes to the viewer's own name,
+  ZIP+4, city, state, address line, phone, SICs, latitude and longitude.
+- A full pass reads **12,494,531** records, the Name B-tree's `Records`.
+  Each Name Data block holds exactly the records its Name Index entry
+  says, every record passes the engine's two consumption checks, and every
+  table is consumed to its last nybble. No record is malformed.
+- Per state the counts equal the disc's own StatesByType table, all 51.
+- Phones (*measured*): of the 10,699,622 Yellow Pages USA 1999 listings
+  with a phone, 6,646,274 (62.1%) are in 2002 under the same state, with
+  the same ZIP for 93.2% of them and a shared name word for 85.0%. Of
+  Select Phone 2000's 11,308,696, 8,204,182 (72.5%) are, with the same ZIP
+  for 95.1% and a shared name word for 87.3%.
+
+The disc carries its own coordinates (an address-level point for 91.7% of
+records, the ZIP's centre for the rest), but 2002 is placed like the ABI
+years, on the nearest TIGER street discs (2000's, then 1999's).
+

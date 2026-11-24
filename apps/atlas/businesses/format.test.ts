@@ -55,6 +55,9 @@ describe("yearsLabel", () => {
     expect(yearsLabel(0b101111)).toBe("1995–1998, 2000");
     expect(yearsLabel(0b111101)).toBe("1995, 1997–2000");
     expect(yearsLabel(0b00001)).toBe("1995");
+    // There is no 2001 directory: 2000 and 2002 are not a run.
+    expect(yearsLabel(0b1110000)).toBe("1999–2000, 2002");
+    expect(yearsLabel(0b1000000)).toBe("2002");
   });
 });
 

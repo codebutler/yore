@@ -525,6 +525,14 @@ builds read the mirror:
 - **Static package** (`sample`, in-repo fixtures): bump `version` + `sha256` in
   `registry.js`, upload the new versioned object, ship the registry change.
 
+**A disc built outside CI** (its sources only on a local machine: the 1980
+DIME files, the phone-directory dumps) is published without local R2
+credentials: attach `<pkg>.iso` and its build report `<pkg>.iso.json` to a
+prerelease tagged `disc-<pkg>` (`gh release create disc-<pkg> --prerelease
+…`), then `gh workflow run publish-staged-disc.yml -f package=<pkg>`. The run
+checks the ISO against the report's `bytes` and `sha256`, uploads it as the
+next channel version and flips `latest.json`. Delete the release afterwards.
+
 ## Deploy gotchas (learned the hard way)
 
 - **`wrangler r2 object put` defaults to the LOCAL sim.** Always pass `--remote`.

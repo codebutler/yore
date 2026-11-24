@@ -175,6 +175,9 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   `--no-check-dest`). Manual only (`workflow_dispatch`, input `publish`
   default `false`), on the heavy pool, concurrency group
   `atlas-history-disc` (not shared with `atlas-vintage-disc`)
+- `publish-staged-disc.yml` — `node -e` verify + pointer steps (publishes a
+  disc built outside CI from a `disc-<pkg>` prerelease's `<pkg>.iso` +
+  `<pkg>.iso.json`, checked by length and sha256; rclone to R2)
 - `atlas-places-disc.yml` — `node -e` report + pointer steps (fetches GNIS
   2021, the 2010 gazetteer, ETOPO1 and the National Register's pages with
   `scripts/atlas/places/fetch.mjs`, builds with `build-places-disc.mjs

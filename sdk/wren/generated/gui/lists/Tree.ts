@@ -4,6 +4,7 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { TreeActivateEvent } from "./TreeActivateEvent.ts";
+import { TreeCheck } from "./TreeCheck.ts";
 import { TreeContext } from "./TreeContext.ts";
 import { TreeKey } from "./TreeKey.ts";
 import { TreeMoveEvent } from "./TreeMoveEvent.ts";
@@ -86,6 +87,9 @@ export const Tree = defineClass("Tree", {
               renamable: t.optional(t.bool),
               fixed: t.optional(t.bool),
               holds: t.optional(t.bool),
+              check: t.optional(t.enum(["on", "off", "mixed"])),
+              disabled: t.optional(t.bool),
+              tooltip: t.optional(t.string),
             },
             "TreeNode",
           ),
@@ -175,6 +179,10 @@ export const Tree = defineClass("Tree", {
     RowToggle: event(
       { e: t.value(TreeRowToggleEvent) },
       "A row toggle was pressed: `on` is the state it asks for.",
+    ),
+    Check: event(
+      { e: t.value(TreeCheck) },
+      "A row's check box was pressed (or Space with the row selected): `checked` is the state it asks for and `ids` the rows that means (a branch's leaves). Nothing changes until the program pushes new `nodes`.",
     ),
     Reorder: event(
       { e: t.value(TreeReorder) },

@@ -8,7 +8,7 @@ import type { RenderCommand, RenderSnapshot } from "../../../platform/renderer/t
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { effect, signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
-import { Tree, type TreeNode } from "./tree.ts";
+import { Tree, treeCheckState, type TreeNode } from "./tree.ts";
 import type { Input } from "./input.ts";
 
 const key = (value: string, kind: "down" | "up" = "down"): KeyInput => ({
@@ -1353,5 +1353,85 @@ test("A windowed tree in a scrolling pane windows and pages by the pane, not its
   expect(realized()).toContain("n00500");
   expect(realized()).not.toContain("n00000");
   expect(realized().length).toBeLessThan(40);
+  mounted.dispose();
+});
+
+// ── Check rows (Atlas's Layers, Setup's components) ───────────────────────
+
+const checkNodes: TreeNode[] = [
+  {
+    id: "roads",
+    label: "Roads",
+    check: "mixed",
+    children: [
+      { id: "hwy", label: "Highways", check: "on" },
+      { id: "ferry", label: "Ferries", check: "off" },
+      { id: "old", label: "Old roads", check: "off", disabled: true, tooltip: "Not on this map" },
+    ],
+  },
+  { id: "pins", label: "Pins", check: "on" },
+  { id: "plain", label: "Plain" },
+];
+
+test("treeCheckState counts enabled leaves at any depth", () => {
+  expect(treeCheckState(checkNodes[0]?.children ?? [])).toBe("mixed");
+  expect(treeCheckState([{ id: "a", label: "A", check: "on" }])).toBe("on");
+  expect(
+    treeCheckState([
+      { id: "a", label: "A", check: "off" },
+      { id: "b", label: "B", check: "on", disabled: true },
+    ]),
+  ).toBe("off");
+  expect(treeCheckState([{ id: "a", label: "A" }])).toBe("off");
+  expect(
+    treeCheckState([
+      { id: "g", label: "G", children: [{ id: "a", label: "A", check: "on" }] },
+      { id: "b", label: "B", check: "on" },
+    ]),
+  ).toBe("on");
+});
+
+test("a check press reports the leaves a branch sets; Space checks the selected row", () => {
+  const { tree, mounted, inputs, row, press, selects } = outline(checkNodes);
+  tree.expanded(["roads"]);
+  const checks: string[] = [];
+  tree.onCheck((c) => checks.push(`${c.id}:${String(c.checked)}:${c.ids.join(",")}`));
+  const box = (label: string) =>
+    requiredFixtureValue(
+      row(label).childNodes.find((c) => widgetKernel(c).state.semantics.role === "checkbox"),
+      "check box",
+    );
+  expect(widgetKernel(box("Roads")).state.semantics.description).toBe("Partly on");
+  expect(widgetKernel(box("Highways")).state.semantics.checked).toBe(true);
+  press(box("Roads").id);
+  // A mixed branch asks for on, and names its enabled leaves only.
+  expect(checks).toEqual(["roads:true:hwy,ferry"]);
+  // The press checks; it does not select.
+  expect(selects).toEqual([]);
+  press(box("Highways").id);
+  expect(checks.at(-1)).toBe("hwy:false:hwy");
+  // A disabled row's check is inert, and its row says why.
+  press(box("Old roads").id);
+  expect(checks).toHaveLength(2);
+  expect(widgetKernel(row("Old roads")).state.semantics.disabled).toBeUndefined();
+  // A row without a check shows none.
+  expect(widgetKernel(row("Plain")).state.semantics.label).toBe("Plain");
+  inputs.observeFocus({ id: tree.id, focused: true });
+  tree.value("pins");
+  expect(inputs.key(key(" ")).response).toEqual({ type: "consume" });
+  expect(checks.at(-1)).toBe("pins:false:pins");
+  tree.value("plain");
+  expect(inputs.key(key(" ")).response).not.toEqual({ type: "consume" });
+  mounted.dispose();
+});
+
+test("rows show their tooltip, and a tree without checks leaves Space alone", () => {
+  const { tree, mounted, inputs, row } = outline(checkNodes);
+  tree.expanded(["roads"]);
+  expect(widgetKernel(row("Old roads")).state.content.tooltip).toBe("Not on this map");
+  tree.nodes(flat);
+  inputs.observeFocus({ id: tree.id, focused: true });
+  tree.value("x");
+  expect(inputs.key(key(" ")).response).not.toEqual({ type: "consume" });
   mounted.dispose();
 });

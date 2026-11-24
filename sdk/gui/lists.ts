@@ -71,6 +71,9 @@ export { Select } from "./internal/widgets/select.ts";
 export {
   Tree,
   treeBranchIds,
+  treeCheckState,
+  type TreeCheck,
+  type TreeCheckState,
   type TreeContext,
   type TreeKey,
   type TreeNode,

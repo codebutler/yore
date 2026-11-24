@@ -56,6 +56,9 @@ export const Lists = defineService("Lists", {
               renamable: t.optional(t.bool),
               fixed: t.optional(t.bool),
               holds: t.optional(t.bool),
+              check: t.optional(t.enum(["on", "off", "mixed"])),
+              disabled: t.optional(t.bool),
+              tooltip: t.optional(t.string),
             },
             "TreeNode",
           ),
@@ -63,6 +66,56 @@ export const Lists = defineService("Lists", {
       },
       t.list(t.string),
       "The ids of every node with children, at any depth (for a tree opened all the way).",
+    ),
+    treeCheckState: method(
+      {
+        children: t.list(
+          t.record(
+            {
+              id: t.string,
+              label: t.string,
+              icon: t.optional(t.string),
+              glyph: t.optional(
+                t.record(
+                  {
+                    base: t.optional(t.string),
+                    inside: t.optional(t.string),
+                    overlay: t.optional(t.string),
+                    img: t.optional(t.string),
+                  },
+                  "TreeNodeGlyph",
+                ),
+              ),
+              count: t.optional(t.num),
+              children: t.optional(t.list(t.record())),
+              muted: t.optional(t.bool),
+              toggles: t.optional(
+                t.list(
+                  t.record(
+                    {
+                      id: t.string,
+                      icon: t.string,
+                      offIcon: t.optional(t.string),
+                      label: t.string,
+                      on: t.bool,
+                    },
+                    "TreeNodeToggle",
+                  ),
+                ),
+              ),
+              renamable: t.optional(t.bool),
+              fixed: t.optional(t.bool),
+              holds: t.optional(t.bool),
+              check: t.optional(t.enum(["on", "off", "mixed"])),
+              disabled: t.optional(t.bool),
+              tooltip: t.optional(t.string),
+            },
+            "TreeNode",
+          ),
+        ),
+      },
+      t.enum(["on", "off", "mixed"]),
+      'The state a branch shows over `children`: "on" when every enabled row with a check (at any depth, leaves only) is on, "off" when none is, else "mixed". A branch with no such rows is "off".',
     ),
   },
 });

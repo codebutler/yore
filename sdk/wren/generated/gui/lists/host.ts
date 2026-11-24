@@ -688,6 +688,11 @@ export const membersTree = (o: M.Tree): ClassImpl<typeof D.Tree> => {
           fire({ e: { id: p0, toggle: p1, on: p2 } });
         });
       },
+      Check: (fire) => {
+        o.onCheck((p0) => {
+          fire({ e: { id: p0.id, checked: p0.checked, ids: [...p0.ids] } });
+        });
+      },
       Reorder: (fire) => {
         o.onReorder((p0) => {
           fire({ e: { id: p0.id, ids: [...p0.ids], parent: nul(p0.parent), index: p0.index } });
@@ -899,6 +904,18 @@ export const bindings: readonly ServiceBinding[] = [
       );
       return [...r];
     },
+    treeCheckState: (a, _c) =>
+      M.treeCheckState(
+        a.children.map((x) =>
+          ((r) => ({
+            ...compact(r),
+            glyph: r.glyph == null ? undefined : ((r) => ({ ...compact(r) }))(r.glyph),
+            children: r.children == null ? undefined : r.children.map((x) => nested<S_TreeNode>(x)),
+            toggles:
+              r.toggles == null ? undefined : r.toggles.map((x) => ((r) => ({ ...compact(r) }))(x)),
+          }))(x),
+        ),
+      ),
   }),
   constructorsOf(D.ColumnBrowser, {
     new: (_a, _c) => wrapColumnBrowser.wrap(new M.ColumnBrowser()),

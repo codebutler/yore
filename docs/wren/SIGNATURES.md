@@ -1758,6 +1758,7 @@ Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… — the
 
 - `static AUTO_VIRTUAL_ROWS` (Wren) — `AUTO_VIRTUAL_ROWS = 400`. Above this many rows a list windows itself: only the rows near the view are built (below it every row is, laid out in flow).
 - `static treeBranchIds(_)` → `gui/lists.Lists.treeBranchIds` — `treeBranchIds(nodes as List(of TreeNode)) as List(of String)`. The ids of every node with children, at any depth (for a tree opened all the way).
+- `static treeCheckState(_)` → `gui/lists.Lists.treeCheckState` — `treeCheckState(children as List(of TreeNode)) as "on" or "off" or "mixed"`. The state a branch shows over `children`: "on" when every enabled row with a check (at any depth, leaves only) is on, "off" when none is, else "mixed". A branch with no such rows is "off".
 
 ## ColumnBrowser (class is Widget, import "gui/lists")
 
@@ -2042,6 +2043,7 @@ A tree of rows: branches open and close, one row (or, with `multiSelect`, severa
 - `onActivate(_)` → `gui/lists.Tree.onActivate` — `onActivate(fn as Fn(TreeActivateEvent))`. A row was opened: a double-click, or Enter on the selected row (after the click Enter already stands for). Registering this takes the double-click from inline rename, which F2 and `beginRename` still start — a tree whose rows open something (a project explorer) wants the double-click for that.
 - `onRename(_)` → `gui/lists.Tree.onRename` — `onRename(fn as Fn(TreeRenameEvent))`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
 - `onRowToggle(_)` → `gui/lists.Tree.onRowToggle` — `onRowToggle(fn as Fn(TreeRowToggleEvent))`. A row toggle was pressed: `on` is the state it asks for.
+- `onCheck(_)` → `gui/lists.Tree.onCheck` — `onCheck(fn as Fn(TreeCheck))`. A row's check box was pressed (or Space with the row selected): `checked` is the state it asks for and `ids` the rows that means (a branch's leaves). Nothing changes until the program pushes new `nodes`.
 - `onReorder(_)` → `gui/lists.Tree.onReorder` — `onReorder(fn as Fn(TreeReorder))`. A `sortable` drag landed: the rows, their new parent and place.
 
 ## Repeater (class is Widget, import "gui/lists")
@@ -2286,6 +2288,15 @@ A key pressed while the tree has focus, before its own navigation.
 - `key` — `key as String`. The key ("Delete", "F2", "a"…).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 - `preventDefault()` (Wren) — `preventDefault()`. Takes the key: the tree does not act on it.
+
+## TreeCheck (value, import "gui/lists")
+
+A check row was pressed (`onCheck`). `ids` is what the press means to set to `checked`: the row itself for a leaf, and for a branch every enabled row with a check under it that has no rows of its own.
+
+- `id` — `id as String`. The row whose check was pressed.
+- `checked` — `checked as Bool`. The state the press asks for: on, unless the row was on.
+- `ids` — `ids as List(of String)`. The rows to set: the row (a leaf), or the leaves under it (a branch).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## TreeReorder (value, import "gui/lists")
 

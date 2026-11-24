@@ -67,6 +67,12 @@ high bit set, ordered by frequency. The first entries are `ST`, `AVE`,
 record is mostly numbers pointing into tables, and 0x2C0000 is page 1408,
 where the dense pages began.
 
+The viewer next to it, `AYP.exe`, was never needed for the decode. Later,
+with its own DLLs from `_SETUP.1` (`ENGSVR.DLL` among them), it ran in
+wine-assembly's runner as far as its opening screen:
+
+![Yellow Pages USA 1999 Edition's opening screen in the wine-assembly runner: "Over 14 Million Yellow Page Listings!", what the database searches by, and a Continue button.](assets/atlas-yellow-pages-engine/yellow-pages-usa-1999-start.png)
+
 ## The engine knows how
 
 Guessing a varint record layout against a 1.6-million-word dictionary is
@@ -181,6 +187,11 @@ Being honest about the rest is part of the deliverable:
   only be done on the business-only `BUSNLITE.DBS`. Now that ABI fills
   1998, it would add nothing to the map.
 
+PhoneDisc's viewer does run in the wine-assembly runner, up to its licence
+agreement:
+
+![PhoneDisc's License Agreement dialog drawn by the wine-assembly runner, with "I accept the agreement" and "I don't accept the agreement" radio buttons and a disabled OK.](assets/atlas-yellow-pages-engine/phonedisc-licence.png)
+
 ## Lessons
 
 - **Look for the definition file before the data.** The `.dbd` turned a
@@ -273,11 +284,17 @@ about this program, so each of those went to the fork as a generic commit.
   (`f898a2e64`). Then came two advertising screens, a "Register Later",
   and the search form.
 
+![Business Credit Ratings USA's "Please Read..." acknowledgement in the runner: the text box, the field for typing YES, and OK, Cancel and Print.](assets/atlas-yellow-pages-engine/cdusa-acknowledgement.png)
+
+![The Business Credit Ratings USA 2.1 search form in the runner, maximized: a Company field holding SMITH, State, City, County and ZIP Code below it, and the GO button.](assets/atlas-yellow-pages-engine/cdusa-search.png)
+
 `GO` is an owner-drawn button, and clicking it did nothing. Posting its
 command id, 32815, ran the search: "Record 1 of 21595". A `--trace-at` on
 `CIuRecordSpec::Set` dumped the engine's output for each record, 33
 NUL-separated fields from name to phone. A second dump from the nybble
 buffer in EBP gave the raw record beside it.
+
+![The viewer's Matching Listings for SMITH, record 1 of 21,595: SMITH & ADAMSON, 5645 Waterbury Way #D201, Salt Lake City UT 84121, credit rating Satisfactory. This record was one of the first the trace captured.](assets/atlas-yellow-pages-engine/cdusa-matching-listings.png)
 
 To get more than one page of records, the result list had to scroll. Its
 scrollbar was created `WS_DISABLED`, and the app later called

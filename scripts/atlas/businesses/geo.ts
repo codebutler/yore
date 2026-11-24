@@ -3,7 +3,7 @@
 // ladder of spec ruling 4) and write one line per listing, in the spill's
 // order, under <work>/geo/<year>/<ST>.tsv.gz:
 //
-//   lon \t lat \t precision (0–2) \t source year \t Select Phone code (−1: ours) \t address kind
+//   lon \t lat \t precision (0–2) \t source year \t the disc's own code (−1: ours) \t address kind
 //
 // with lon empty when the listing could not be placed. Each (year, state) is
 // its own process, so a national run spreads over cores and every process
@@ -31,6 +31,21 @@ export function selectPhonePrecision(code: number): number {
   if (code === 3) return 0;
   if (code === 1 || code === 2) return 1;
   return 2;
+}
+
+/**
+ * Business Credit Ratings 2002's own points (brus.ts): every one is an
+ * address point (`BRUS_ADDRESS_POINT`, measured on Connecticut).
+ */
+export function creditRatingsPrecision(code: number): number {
+  return code === 1 ? 0 : 2;
+}
+
+/** How a year's own points are read: Select Phone 2000's codes, or Credit Ratings 2002's. */
+function ownPrecision(year: ListingYear, code: number): { prec: number; kind: string } {
+  return year === 2002
+    ? { prec: creditRatingsPrecision(code), kind: "creditRatings" }
+    : { prec: selectPhonePrecision(code), kind: "selectPhone" };
 }
 
 /** One listing's placement. */
@@ -92,13 +107,14 @@ export async function geocodeYear(
     const l = listings[i];
     if (!l) continue;
     if (l.lon !== undefined && l.lat !== undefined && l.prec !== undefined) {
+      const own = ownPrecision(year, l.prec);
       out[i] = {
         lon: l.lon,
         lat: l.lat,
-        prec: selectPhonePrecision(l.prec),
-        source: 2000,
+        prec: own.prec,
+        source: year,
         sp: l.prec,
-        kind: "selectPhone",
+        kind: own.kind,
       };
       continue;
     }

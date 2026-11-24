@@ -385,10 +385,24 @@ export interface BrusRecord {
   kind: "street" | "pobox" | "route" | "none";
   sics: string[];
   phone: string;
-  /** Degrees; west negative. */
+  /** Degrees; west negative. The record's own point, or its ZIP's centre. */
   lat: number;
   lon: number;
+  /**
+   * Whether the record carries its own point (a coordinate correction off
+   * its ZIP's centre). Measured on Connecticut, every such point is an
+   * address point: shared or not within its ZIP+4, it lies a median 120–132 m
+   * from our TIGER interpolation (Select Phone 2000's address points: 138 m),
+   * while an uncorrected record's ZIP centre lies a median 4.2 km away.
+   */
+  ownPoint: boolean;
 }
+
+/**
+ * The raw precision code a 2002 listing's own point carries in the spill
+ * (Listing.prec): the disc has one kind, the address point.
+ */
+export const BRUS_ADDRESS_POINT = 1;
 
 const LATLONG_SHIFT = 3; // the Name B-tree's LatLongPrecision
 
@@ -469,7 +483,8 @@ export function decodeRecord(
   }
   let lat = z.lat;
   let lon = z.lon;
-  if (F(1)) {
+  const ownPoint = F(1) === 1;
+  if (ownPoint) {
     const dlat = RI();
     const dlon = RI();
     tag("coords:corrected");
@@ -649,6 +664,7 @@ export function decodeRecord(
     phone: phone > 0 ? String(phone) : "",
     lat: lat / 1e5,
     lon: -lon / 1e5,
+    ownPoint,
   };
 }
 
@@ -914,6 +930,10 @@ export async function readBrusDisc(
       phone: phoneDigits(r.phone),
       sic: [...new Set(r.sics)],
       since: "",
+      // The disc's own point (an owner's ruling, as for Select Phone 2000).
+      // A record without one is only at its ZIP's centre: the street discs
+      // place it instead.
+      ...(r.ownPoint ? { lon: r.lon, lat: r.lat, prec: BRUS_ADDRESS_POINT } : {}),
     });
   }
   return { records, blocks: d.starts.length, malformed };

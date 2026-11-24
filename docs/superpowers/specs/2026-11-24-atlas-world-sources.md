@@ -249,12 +249,12 @@ GEODATA TOPO 250K 2006 (fetched by hand), and gROADS from the Wayback copy.
 | OS Meridian 2, Strategi, old Boundary-Line (UK) | Withdrawn: Meridian 2 in March 2017 and Strategi's last update January 2016 (removed from Data Hub December 2022). Old releases are only on Digimap (login). Wayback CDX for `opendatadownload/` shows page assets, not zips; the deeper CDX query timed out. |
 | OS Address-Point, OSCAR (old) | Commercial; no open copies found. |
 | CAMPOP time-dynamic rail 1807–1994, turnpikes 1695–1896, waterways 1600–1948, Ogilby roads 1675 | The project pages describe them but offer no download links. Only ReShare snapshots exist, mostly "safeguarded" (login). 1851 lines is open. |
-| StatCan Road Network File 2006 (archived), 2001 skeletal RNF | The catalogue pages are behind a Cloudflare JavaScript challenge for scripted clients. A browser may pass; unverified. |
+| StatCan Road Network File 2006 (archived), 2001 skeletal RNF | Behind a Cloudflare challenge. See "Canada and Mexico" below: 2005–2007 are on the manual list, and 2017 Wayback copies exist. |
 | Canadian Street Network Files 1991/1996 | Not found as open downloads; university portals (ODESI, Scholars GeoPortal) need a login. |
-| NRN historical editions | Only the current (2019) files are on the FTP. |
+| NRN historical editions | Only the current files are on the FTP; no edition before 2012 was found (see "Canada and Mexico"). |
 | GEODATA TOPO 250K Series 1/2, GEODATA TOPO 2.5M | Not found online. Global Map Australia (48006) returned 403. |
 | EuroGlobalMap older releases | The geopf.fr `EGM` resource holds only 2022-01-31. mapsforeurope.org is a JavaScript shell (not verified). |
-| INEGI (Mexico) Marco Geoestadístico 1995/2000/2005, Red de Carreteras 2000 | The site is a JavaScript app; a guessed product zip returned an HTML soft 404. Mexico is covered by Global Map (`gmmx10`) and VMap0 only. |
+| INEGI (Mexico) Marco Geoestadístico 1995/2000/2005, Red de Carreteras 2000 | Found through INEGI's product API: see "Canada and Mexico" below. |
 | DARMC (Roman Empire) | 403 to scripted requests. |
 | Euratlas | Paid shop. |
 | HGIS Germany | Host timed out. |
@@ -464,3 +464,187 @@ Sources ruled out for this region:
 | whgazetteer.org | none |
 | pleiades.stoa.org | `/names/`, `/features/`, `/browse_names` and others |
 | atlantides.org | none |
+
+## Canada and Mexico
+
+A follow-up survey with the same rules, probed on 2026-11-24. The first
+pass found little for these two countries; this one lists what each
+national agency actually published up to 2007. Every file that a person
+must fetch by hand (robots-forbidden, challenged or gated) is on the
+manual-download checklist,
+[`2026-11-24-atlas-manual-downloads.md`](2026-11-24-atlas-manual-downloads.md).
+That checklist is generated from `atlas-manual-downloads.json`, and
+`bun scripts/atlas/manual-downloads-check.ts` reports what is in place on the
+NAS.
+
+**How it was measured.**
+
+- Canada:
+  - the open.canada.ca CKAN API (`package_search`, `package_show`);
+  - the Wayback CDX index and `id_` HEADs for files and listings on hosts
+    that refuse scripts. Wayback sizes are exact only from a HEAD's
+    `Content-Length`; a CDX `length` is the WARC record and is quoted as
+    approximate.
+- Mexico:
+  - INEGI's own product API, which its JavaScript pages call:
+    `POST https://www.inegi.org.mx/app/api/productos/interna_v2/componente/mapas/lista/resultados/`
+    and `…/mapas/total/`, with a JSON body whose `busc` field is the search
+    text. It was found by driving the Topografía page once with
+    agent-browser;
+  - ranged GETs of INEGI zips (a HEAD returns an HTML page; a GET returns
+    the zip);
+  - three whole samples (Aguascalientes, 1.2–4.9 MB each) and one 1:50k
+    sheet (Guadalajara Oeste, 6.5 MB), opened to read their layers and DBF
+    fields.
+
+### Ranked table
+
+| # | Source | Class | Years ≤ 2007 | Detail (measured) | Format / datum | Size | Reachable |
+|---|---|---|---|---|---|---|---|
+| 1 | StatCan **Road Network File** (RNF) | street | 2005, 2006, 2007 (yearly to 2015 after) | every street; names, types, directions, address ranges per side; 2006 also as the Road Network and Geographic Attribute File, with each side's census areas | shapefile (ArcGIS), GML, MapInfo; NAD83 | 2005 242.5 MB, 2006 209.1 MB, 2007 204.3 MB (Canada, English) | **Cloudflare challenge** (403, `cf-mitigated: challenge`) on every `www12.statcan.gc.ca` page and file; 2017 Wayback copies exist (below) |
+| 2 | INEGI **Conjunto de datos vectoriales de información topográfica 1:50 000, serie II** | street-ish | 2,328 sheets, editions 1991–2007 (1995–2004 most); later editions to 2021 | `calle50_l`: every urban street as a centreline with a class (`CALLE DE PRIMER/SEGUNDO ORDEN`), **no names** (0 of 33,574 in Guadalajara Oeste); `carretera50_l`: road numbers, surface, lanes, federal/state; `camino`, rail, built-up areas, places, toponyms | shapefile per sheet, UTM, ITRF92 | ≈ 12 GB (≤ 2007) | direct (`/contenidos/productos/…`, allowed) |
+| 3 | StatCan **2001 Census RNF** and **Skeletal RNF** | street (RNF) / roads (SRNF) | 2001 | RNF per the reference guide (92F0157G): streets with names and address ranges. SRNF: selected streets with names, no ranges, four levels | ArcInfo `.e00`, MapInfo | not known | challenged page; no Wayback copy of the files |
+| 4 | INEGI **Cartografía censal urbana 2000**, **Cartografía geoestadística urbana 2004 / 2005** | street-ish (cities) | 2000, 2004 (32 states), 2005 | the 4,028 (2000) and 4,201 (2005) urban localities. Blocks (manzanas) and AGEB polygons with keys. Street names are **text labels**, not attributes: 2005 has a `t` layer of placed labels (6,872 in Aguascalientes city, e.g. `ANTONIO OROZCO`, with angle and size) and an unattributed line layer; 2000 has them only in per-locality DXF | shapefile (+DXF in 2000); NAD27 (2000), ITRF92 (2004–05) | 2000: 2,475 municipal zips, 1.7 GB; 2004: 520 MB; 2005: 2,453 zips, 1.9 GB | direct |
+| 5 | INEGI **Conjunto de datos vectoriales de información topográfica 1:250 000** | roads | 2004 (32 state files) | `carretera` (number, surface, lanes, jurisdiction), `calle` with **names** in big towns (102 in Aguascalientes, e.g. `AV. SAN LORENZO`), `camino`, rail, localities with population, toponyms | shapefile, LCC, ITRF92 | 479 MB | direct |
+| 6 | NRCan **National Topographic Data Base** (NTDB) 1:250k / 1:50k | roads (50k near street) | per-tile editions, 1980s–2000s | road classes, some names, rail, built-up areas | shapefile, NAD83 | 1,243 / 11,525 tiles; size unknown | **robots disallows `/pub`** on `ftp.maps.canada.ca` and `ftp.geogratis.gc.ca` |
+| 7 | NRCan **CanVec 1:50k archive 2013-05-15** | roads | tiles dated 1944–2013 | NTDB's successor, frozen; tile source dates carried | GML, shapefile | unknown | robots disallows `/pub` |
+| 8 | INEGI **serie topográfica 1:1 000 000** | roads | 2000 | `carretera` 8 MB, `vía férrea`, `localidad urbana`, toponyms (22 layers) | shapefile, ITRF92 | 101 MB | direct |
+| 9 | **Historical Canadian Railroads** (U of T / GEORIA, Borealis) | overlay | lines with dates of activity, 1836 on | rail lines, change points, transactions | shapefile | 1.0 MB | robots on `borealisdata.ca` allows only dataset pages: by hand |
+| 10 | INEGI **Marco Geoestadístico municipal** | overlay | 1995, 2000, 2005, 2007 | state, municipal and urban-locality boundaries (`mge`, `mgm`, `mgau`); no streets | shapefile | 35, 35, 63, 136 MB | direct |
+| 11 | **Global Map Mexico 1.0** (`gmmx10`) | roads | released 2003-07-12 | `roadl` 19,117 segments, class only (VMap attributes `rtt`, `med`, `rst`, `rsu`), rail, built-up areas with names | shapefile, WGS84 | ≈ 140 MB of files | GitHub |
+| 12 | StatCan census **street files 1991, 1996** | street (cities) | 1991, 1996 | not inspected | — | — | institution-only portals |
+
+Not period sources, recorded so they are not looked for again:
+
+- **NRN** (National Road Network, GeoBase): the earliest edition found is
+  what the 2018 release notes list: validity dates 2012–2017. Older
+  editions existed (Prince Edward Island is at edition 17), but the
+  2004–2007 GeoBase pages archived by the Wayback hold specifications, not
+  data, and no older NRN file is archived anywhere found.
+- **Atlas of Canada 1:1M**: published 2014 with 2017 metadata. Its roads
+  are a generalised modern layer. The 1985 1:7.5M "Canada" map is a raster
+  (JPG/PDF), as are the 4th–6th edition atlas plates (e.g. "Road Network,
+  2006", plate 6338).
+- **INEGI Red Nacional de Caminos**: 12 editions, 2014–2025 (152 MB in 2014,
+  910 MB GeoPackage in 2025). It starts in 2014.
+- **INEGI 1:50k serie I** (1970–1992): 2,119 sheets, PDF scans only. There
+  are no vectors.
+- **Global Map Canada**: only `gmca22` (v2.2, 2013) exists, distributed
+  from GeoGratis. There is no v1.
+
+### Canada: the details
+
+- **RNF file names:**
+  - Canada files are
+    `https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r<YY>a_e.zip`
+    (`a` ArcGIS shapefile, `g` GML, `m` MapInfo; `_f` French).
+  - Province files use the province code in place of `000`, e.g. `grnf035r05a_e.zip`
+    for Ontario 2005.
+  - The 2006 attribute file is `grgf000r06a_e.zip`.
+- **Catalogue:** open.canada.ca lists every edition, 2005 and 2007–2010 per
+  province and for Canada (`Road Network File - 2005 - Canada`,
+  `0bf53138-…`).
+- **Sizes:**
+  - CKAN gives 254,323,291 B for 2005. A HEAD of the Wayback copy returns
+    exactly that.
+  - 2006 is 219,260,850 B (`Last-Modified` 2006-09-28), the 2006 attribute
+    file 229,275,119 B, and 2007 214,246,348 B. These are HEADs of the 2017
+    Wayback copies.
+- **The challenge, and what the owner must decide:**
+  - Every StatCan URL, HTML included, returns the Cloudflare challenge to a
+    scripted client. It was not attempted.
+  - The Internet Archive captured the 2005–2011 RNF zips in July 2017, and
+    `web.archive.org` serves them to scripts with no challenge. Whether a
+    build may take the archived copies is a ruling for the owner, so the
+    checklist gives both URLs.
+- **RNF 2001:** the archived form page
+  (`index-2011-eng.cfm?year=01`) offers the 2001 Census Road Network File
+  and the Skeletal RNF, each as ArcInfo or MapInfo (form values
+  `rnf000r01a`, `srn000r01a`). No capture of the files exists, so their
+  names and sizes are unknown.
+- **Mirrors:** Laval's census portal (`ivt.bibl.ulaval.ca`) did not answer.
+  The Saskatchewan data library mirror (`datalib.usask.ca`) is a
+  maintenance page whose robots.txt disallows everything.
+- **NTDB and CanVec:**
+  - The tile counts come from the archived index KMLs
+    (`archive_BNDT_250k_index.kml`: 1,243 placemarks;
+    `archive_BNDT_index_50k.kml`: 11,525).
+  - Each tile's edition date is in its own metadata, which was not read.
+  - The live listing was not requested.
+- **Railways:** "Historical Canadian Railroads" (DOI 10.5683/SP2/UCCFVQ,
+  CC BY-NC-SA 4.0) has 8 files and none is restricted: `HR_rails_new.zip`
+  834,050 B, places, transactions, codes. One request was sent to
+  Borealis's `/api/datasets/` before its robots.txt (which allows only
+  dataset pages) was read. It should not be repeated.
+- **CCRI:** the 1911–1951 reconstructed census geography (CSD and CD
+  boundaries) is described on its University of Alberta page with no open
+  link.
+- **Licence:** all federal data above is OGL-Canada.
+
+### Mexico: the details
+
+- **Product URLs** follow
+  `https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/geografia/<path>/<UPC>_s.zip`:
+  - 1:50k: `imagen_cartografica/1_50_000/`, e.g. `702825628321_s.zip`,
+    Guadalajara Oeste 1995, 6,509,743 B;
+  - 1:250k: `topo_1-250/ent/2004/`;
+  - 1:1M: `TOPO_1_MILLON/`;
+  - Marco Geoestadístico: `marc_geo/702825292836` (1995), `…92843` (2000),
+    `…92850` (2005), `…92867` (2007);
+  - urban cartography: `censal/<Estado>/` (2000) and `cgu/SHP_2005/<Estado>/`.
+- **Listing:** the API returns each product's UPC, edition, datum and
+  per-format size. A build can list everything without scraping.
+- **Two gotchas:**
+  - the 2004 1:250k URLs come back from the API with backslashes, which
+    must be turned into slashes;
+  - a HEAD returns `text/html` 200, so check with a ranged GET.
+- **Datums:** serie II 1:50k is ITRF92 (época 1988.0), UTM per zone. The
+  2000 urban cartography is NAD27.
+- **robots.txt:** `www.inegi.org.mx` allows `/app` and
+  `/contenidos/productos`. Its only disallows are `/catalog/…` and
+  `/rnm/…` paths.
+- **Licence:** INEGI "Términos de Libre Uso de la Información", which allows
+  any use with attribution.
+- **What Mexico cannot have:** no source in the period has named,
+  addressed street centrelines. The best a period edition can do is:
+  - the 1:50k serie II centrelines (unnamed);
+  - the 2005 urban labels, placed over the same streets and joined by
+    position;
+  - 1:250k names where a town is big enough to carry them.
+
+  That is a "streets, with names drawn" edition, not a geocodable one.
+
+### Recommended plan
+
+1. **Canada 2005–2007 street editions** from the RNF, once the owner
+   either downloads the three national zips by hand (checklist items 1–3)
+   or rules the Wayback copies acceptable. The RNF is TIGER-shaped
+   (centrelines, names, address ranges per side), so it should fit
+   Atlas's street pipeline with a new reader. Add 2008–2011 later from the
+   same catalogue if the timeline wants them.
+2. **Mexico 1995–2007 street-drawing editions** from INEGI 1:50k serie II,
+   assembled from each sheet's latest edition up to the target year:
+   - names from the 2005 urban labels and the 2004 1:250k `calle` layer;
+   - roads, rail and places from the 1:250k 2004 set;
+   - boundaries from Marco Geoestadístico 1995/2000/2005.
+
+   All of it is directly downloadable, about 15 GB.
+3. **Canada before 2005:**
+   - the 2001 RNF if a person can fetch it;
+   - otherwise the NTDB 1:50k and 1:250k by tile edition (by hand);
+   - the Historical Canadian Railroads overlay for every year.
+4. Keep VMap0, and Global Map Mexico for 2003, as the small-scale
+   fallbacks the first phase already plans.
+
+### robots.txt additions (2026-11-24)
+
+| Host | `User-agent: *` rules | Effect |
+|---|---|---|
+| ftp.geogratis.gc.ca | `/pub` (same file as ftp.maps.canada.ca) | disallowed: by hand |
+| www12.statcan.gc.ca | `/gl/`, `/en/`, `/fr/`, `/cf/`, `/cl/` and others | `/census-recensement/` allowed, but Cloudflare-challenged |
+| www150.statcan.gc.ca | named crawlers, then `/c1996-r1996/`, `/census-recensement2006/` and others for `*` | challenged |
+| open.canada.ca | site-internal paths only, `Crawl-delay: 20` | CKAN API allowed |
+| www.inegi.org.mx | allows `/app`, `/contenidos/productos` …; disallows `/catalog/…`, `/rnm/…` | allowed |
+| borealisdata.ca | allowlist of dataset pages, then `Disallow: /` | files by hand |
+| mdl-data.library.utoronto.ca | `/files/` | item pages only |
+| datalib.usask.ca | `/` (standby server) | disallowed |

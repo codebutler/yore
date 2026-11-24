@@ -145,6 +145,8 @@ export const DIME_1980: EditionSpec = Object.freeze({
   routable: false,
   addresses: true,
   detail: "streets",
+  // Not routable, so never compared; its own survey, before TIGER's.
+  survey: "original",
   coverage: "323 metropolitan areas, city cores only",
   note: "Only the cores of 323 metropolitan areas were mapped in 1980; rural roads and small towns are missing. Addresses are found by ZIP code or by the area's name.",
   noDirections:
@@ -177,6 +179,9 @@ const nhpn = (
     routable,
     addresses: false,
     detail: "major",
+    // FHWA's own lines, never measured against each other: Compare between
+    // NHPN years takes the wider tolerance (road-match.ts SURVEY_RULES).
+    survey: "resurveyed",
     coverage: "Every state",
     note,
     noDirections: null,

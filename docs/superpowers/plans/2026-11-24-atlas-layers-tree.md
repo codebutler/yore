@@ -62,7 +62,9 @@ edition (`1999 TIGER/Line`, dim when not installed) and, under History, the
 decades 1790–1970 (years with no road map). The current year gets a row of its
 own when it is none of those. ◀/▶ step one year (clamped 1790–2025) without
 installing. Picking an edition that is not installed (or out of date) in the
-drop-down installs it, as the card's Install/Update did. The card's other
+drop-down installs it, as the card's Install/Update did — the shown one
+included, through the new generic `Select.onPick` (every pick from the open
+list; `onChange` stays a change). The card's other
 lines move to the status bar's edition text and the row's tooltip.
 
 Play becomes the window command **Play Years** (group Map, in the title

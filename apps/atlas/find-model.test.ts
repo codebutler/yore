@@ -185,3 +185,37 @@ test("alongResult narrows cities to the route, in route order, and keeps highway
   expect(r.total).toBe(2 + 7 + 1);
   expect(alongResult(result, route, 5, 1, 7).groups.map((g) => g.items.length)).toEqual([1]);
 });
+
+test("suggested streets join the Addresses group; a dimmed one is never the first, nor hides the note", () => {
+  const street = (id: string, dim: boolean) => ({
+    ...hit(id),
+    detail: "Clinton, CT 06413",
+    dim,
+    house: dim ? null : 199,
+    town: "Clinton",
+  });
+  const fits = findRows(result, { kind: "needLocality" }, [street("s1", false)]);
+  expect(fits.map((r) => r.id)).toEqual([
+    "hdr:addresses",
+    "s1",
+    "hdr:cities",
+    "a",
+    "b",
+    "hdr:highways",
+    "c",
+  ]);
+  expect(firstHit(fits)).toBe("s1");
+  // Not address-shaped: the streets come last.
+  expect(
+    findRows(result, null, [street("s1", false)], false)
+      .map((r) => r.id)
+      .at(-1),
+  ).toBe("s1");
+  // Every street dimmed: the address's own note stays, and Enter skips them.
+  const empty: SearchResult = { total: 0, groups: [] };
+  const dimmed = findRows(empty, { kind: "notFound", year: 1992 }, [street("s2", true)]);
+  expect(dimmed.map((r) => r.id)).toEqual([ADDRESS_NOTE_ID, "hdr:addresses", "s2"]);
+  expect(dimmed.find((r) => r.id === "s2")?.dim).toBe(true);
+  expect(firstHit(dimmed)).toBeNull();
+  expect(goToTarget(dimmed, null)).toBeNull();
+});

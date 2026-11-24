@@ -10,18 +10,20 @@
 // directional. Every match is one street in one town — its chains collapsed
 // — shown "199 Cow Hill Rd" · "Clinton, CT 06413".
 //
-// Ranking (`suggestStreets`): with a house number, streets whose ranges
-// can hold it (matchEntries's range-and-parity rule) before those that
-// cannot, which are kept but dimmed; then streets in the town or state typed
-// after the comma; then by distance from the map's centre. The states
+// Ranking (`suggestStreets`): streets in the town, state or ZIP typed after
+// the comma first; then, with a house number, streets whose ranges can hold
+// it (matchEntries's range-and-parity rule) before those that cannot; then
+// by distance from the map's centre. A street that cannot hold the number,
+// or lies outside the place typed, is kept but dimmed. The states
 // searched are, in order, the typed state, the states of the typed town,
 // and the states around the map's centre: each through a street index
 // (`StateStreets`) built from one pass over its address shard the first
 // time it is needed (California, the largest, ~280,000 streets in towns).
-// When those give fewer than the limit, the rest of the country is searched
-// without an index: a bounded number of matching street cores looked up
-// directly, nearest states first, in the shards already open and one more
-// each answer (the nearest few are opened ahead, `warmStreets`).
+// A typed town's states, and (when those give fewer than the limit) the rest
+// of the country, are searched without an index: matching street cores
+// looked up directly, nearest states first, within bounds; an answer that
+// stops at them says `more`, and the page asks again (the nearest few
+// states' shards are opened ahead, `warmStreets`).
 //
 // What the page shows is decided only by what it asked: an answer carries
 // its query, and the client supersedes an older request in the same lane.
@@ -67,16 +69,22 @@ export interface SuggestQuery {
   zip?: string;
 }
 
-/** One suggestion: a Find hit, `dim` when its ranges cannot hold the typed number. */
+/** One suggestion: a Find hit, `dim` when it is not what was typed (its
+ *  ranges cannot hold the number, or it lies outside the town, state or ZIP
+ *  named). */
 export interface StreetSuggestion extends Hit {
   dim: boolean;
   /** The house number the label carries (the typed one, when the street holds it), or null. */
   house: number | null;
+  /** The town shown, "" for a stretch in no town (then the detail is state and ZIP). */
+  town: string;
 }
 
 export type SuggestAnswer =
-  /** `query` is the text asked about, so a late answer is told apart. */
-  | { kind: "suggestions"; query: string; items: StreetSuggestion[] }
+  /** `query` is the text asked about, so a late answer is told apart;
+   *  `more`: the search stopped at its bounds with states left to read, and
+   *  asking again goes on from there. */
+  | { kind: "suggestions"; query: string; items: StreetSuggestion[]; more?: true }
   /** The edition has no addresses, or the text is not a street being typed. */
   | { kind: "none"; query: string };
 
@@ -412,6 +420,38 @@ export async function buildStateStreets(
   return out;
 }
 
+/** Street cores looked up recently, per shard (answers that go on where the
+ *  last stopped read them again). */
+const LOOKUP_CACHE = 64;
+const lookups = new WeakMap<AddressShard, Map<string, Promise<AddressEntry[]>>>();
+
+/** A core's entries from a shard, from the cache when looked up lately; `fresh` is told when not. */
+function lookupCached(
+  shard: AddressShard,
+  core: string,
+  fresh?: () => void,
+): Promise<AddressEntry[]> {
+  let m = lookups.get(shard);
+  if (!m) lookups.set(shard, (m = new Map<string, Promise<AddressEntry[]>>()));
+  const had = m.get(core);
+  if (had) {
+    m.delete(core);
+    m.set(core, had);
+    return had;
+  }
+  fresh?.();
+  const p = shard.lookup(core);
+  m.set(core, p);
+  const cache = m;
+  p.catch(() => cache.delete(core));
+  while (m.size > LOOKUP_CACHE) {
+    const oldest = m.keys().next().value;
+    if (oldest === undefined) break;
+    m.delete(oldest);
+  }
+  return p;
+}
+
 /** What the suggester reads: the disc, its shards, and indexes built on demand. */
 export interface SuggestSource {
   src: TigerSource;
@@ -442,10 +482,11 @@ interface Candidate {
   rest: boolean;
 }
 
-/** The order shown: streets that hold the typed number, then the typed
- *  town or state's, then the indexed states' before the rest, then nearest. */
+/** The order shown: the typed town or state's streets, then those that
+ *  hold the typed number, then the indexed states' before the rest, then
+ *  nearest. */
 function better(a: Candidate, b: Candidate): number {
-  return a.fit - b.fit || a.tier - b.tier || Number(a.rest) - Number(b.rest) || a.dist - b.dist;
+  return a.tier - b.tier || a.fit - b.fit || Number(a.rest) - Number(b.rest) || a.dist - b.dist;
 }
 
 /** Keeps the best `size` (a short sorted list: shortlists are 16). */
@@ -508,7 +549,8 @@ export function warmStreets(s: SuggestSource, center: { lon: number; lat: number
     });
 }
 
-/** The states a typed town names (a prefix of a town's name), nearest first. */
+/** The states a typed town names, nearest first: those with a town of that
+ *  name, else (a name being typed) the few nearest with one that begins so. */
 function townStates(src: TigerSource, town: string, near: Map<string, number>): string[] {
   const exact = new Set<string>();
   const begins = new Set<string>();
@@ -519,7 +561,9 @@ function townStates(src: TigerSource, town: string, near: Map<string, number>): 
   }
   const order = (s: Set<string>) =>
     [...s].sort((a, b) => (near.get(a) ?? Infinity) - (near.get(b) ?? Infinity));
-  return [...order(exact), ...order(begins)].slice(0, TOWN_NAMED_STATES);
+  // Every state with a town of that name (the map's centre says nothing of
+  // which Clinton is meant); a name only begun, the nearest few.
+  return exact.size ? order(exact) : order(begins).slice(0, TOWN_NAMED_STATES);
 }
 
 function inTypedPlace(q: SuggestQuery, state: string, townFolded: string, zip: string): boolean {
@@ -620,6 +664,7 @@ export async function suggestStreets(
   // matched in each shard's own list, the nearest states first, a few
   // looked up.
   const fromRest: Candidate[] = [];
+  let more = false;
   const unindexed = direct.filter((st) => !indexed.includes(st));
   // Room is counted in streets that hold the number: dimmed ones nearby
   // give way to ones that hold it further off.
@@ -631,24 +676,23 @@ export async function suggestStreets(
           .filter((st) => !indexed.includes(st) && !unindexed.includes(st))
           .sort((a, b) => (near.get(a) ?? Infinity) - (near.get(b) ?? Infinity))
       : [];
+    // Bounded twice: REST_LOOKUPS cores read afresh, and no shard opened
+    // for the first time (its core list read: tens of ms each in a
+    // browser) after REST_MS. An answer that stops early says `more`, and
+    // the page asks again: lookups and opened shards are kept, so each ask
+    // goes on from where the last stopped, nearest states first.
     let budget = REST_LOOKUPS;
     const t0 = performance.now();
-    let opened = false;
     for (const state of [...unindexed, ...others]) {
-      const town = unindexed.includes(state);
-      if (
-        budget <= 0 ||
-        (!town && holding + fromRest.filter((c) => c.fit === 0).length >= SHORTLIST)
-      )
+      const named = unindexed.includes(state);
+      if (!named && holding + fromRest.filter((c) => c.fit === 0).length >= SHORTLIST) break;
+      if (budget <= 0) {
+        more = true;
         break;
-      // Opening a state's shard the first time reads its core list (tens of
-      // ms each in a browser): one new state an answer, and none after
-      // REST_MS; the next keystroke goes on from there, so the rest of the
-      // country comes in a state at a time, nearest first.
-      if (!town && performance.now() - t0 > REST_MS) break;
-      if (!town && s.isOpen && !s.isOpen(state)) {
-        if (opened) continue;
-        opened = true;
+      }
+      if (s.isOpen && !s.isOpen(state) && performance.now() - t0 > REST_MS) {
+        more = true;
+        break;
       }
       const shard = await s.shard(state);
       const cores = shard.dictionaries ? shard.dictionaries().cores : shard.cores();
@@ -660,9 +704,11 @@ export async function suggestStreets(
       if (wanted.size === 0) continue;
       const name = townNamer(s.src, state);
       for (const core of wanted) {
-        budget--;
-        if (trace) trace.lookups++;
-        for (const e of await shard.lookup(core)) {
+        const entries = await lookupCached(shard, core, () => {
+          budget--;
+          if (trace) trace.lookups++;
+        });
+        for (const e of entries) {
           const v = [e.dirp, e.type, e.dirs] as const;
           if (!matchers.some((m) => variantFits(m, v) && matchesCore(m, core))) continue;
           const town = name(e.place, e.cousub);
@@ -679,7 +725,7 @@ export async function suggestStreets(
             fit: q.number === null || entryHolds(e, q.number) ? 0 : 1,
             tier: inTypedPlace(q, state, foldWord(town), e.zip) ? 0 : 1,
             dist: haversineMeters(center.lon, center.lat, lon, lat),
-            rest: !town,
+            rest: !named,
           };
           const had = fromRest.find((x) => same(x, c));
           if (had) {
@@ -694,7 +740,7 @@ export async function suggestStreets(
   for (const c of fromRest) keep(shortlist, c, SHORTLIST);
 
   const items = await settle(s, q, shortlist, limit, trace);
-  return { kind: "suggestions", query, items };
+  return more ? { kind: "suggestions", query, items, more } : { kind: "suggestions", query, items };
 }
 
 /** A hit's ZIP, from its detail ("Clinton, CT 06413"). */
@@ -736,12 +782,13 @@ async function settle(
     let p = lookups.get(k);
     if (!p) {
       if (trace) trace.lookups++;
-      p = s.shard(state).then((sh) => sh.lookup(core));
+      p = s.shard(state).then((sh) => lookupCached(sh, core));
       lookups.set(k, p);
     }
     return p;
   };
   const year = s.src.year;
+  const typedPlace = q.town !== undefined || q.state !== undefined || q.zip !== undefined;
   const settled: { c: Candidate; hit: StreetSuggestion }[] = [];
   for (const c of shortlist) {
     const name = townNamer(s.src, c.state);
@@ -789,8 +836,12 @@ async function settle(
       lon,
       lat,
       extent: [lon - 0.006, lat - 0.006, lon + 0.006, lat + 0.006],
-      dim: !fits,
+      // Dimmed: not what was typed (the number is not on it, or a town,
+      // state or ZIP was named and it lies elsewhere), so never the row
+      // Enter takes.
+      dim: !fits || (typedPlace && c.tier !== 0),
       house: fits ? q.number : null,
+      town: c.town,
     };
     settled.push({ c: { ...c, fit: fits ? 0 : 1 }, hit });
   }

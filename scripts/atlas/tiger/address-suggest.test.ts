@@ -6,9 +6,13 @@
 // The ISO is read through the `internal/` ISO parser, so this lives under
 // scripts/.
 
-import { beforeAll, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DISC_PATHS, TigerDiscBuild } from "./disc.ts";
+import { ctFiles } from "./fixture.ts";
+import type { TigerFiles } from "../../../apps/atlas/tiger-files.ts";
 import { tigerFilesFromIso } from "./iso-files.ts";
 import {
   buildStateStreets,
@@ -185,4 +189,56 @@ describe("street suggestions on the CT 1992 disc", () => {
     expect(trace.lookups).toBeGreaterThan(0);
     expect(trace.lookups).toBeLessThanOrEqual(12 + 16);
   });
+
+  test("an imputed range reads approx. after 2000, and the address search agrees", async () => {
+    // Middlesex County 2000 built into a disc tree (as address-search.test does).
+    const root = mkdtempSync(join(tmpdir(), "tiger-address-suggest-"));
+    afterAll(() => {
+      rmSync(root, { recursive: true, force: true });
+    });
+    const disc = join(root, "disc");
+    const b = new TigerDiscBuild({
+      year: 2000,
+      work: join(root, "work"),
+      bucketDeg: 0.1,
+      tileDeg: 0.05,
+    });
+    b.addCounty("09", "007", ctFiles(2000));
+    b.endCounties();
+    const { classes } = b.buildStreets(disc, ["09"]);
+    const blob = (path: string) => new Blob([readFileSync(join(disc, path))]);
+    const files: TigerFiles = {
+      format: "street",
+      year: 2000,
+      streets: blob(DISC_PATHS.streets),
+      graph: blob(DISC_PATHS.graph),
+      lines: blob(DISC_PATHS.lines),
+      places: blob(DISC_PATHS.places),
+      highways: blob(DISC_PATHS.highways),
+      address: { "09": blob(DISC_PATHS.address.replace("{ss}", "09")) },
+      classes,
+    };
+    const src2000 = await openTigerSource(files);
+    const shard = await openAddressShard(files.address["09"] as Blob, (id) => src2000.homeTile(id));
+    const shards2000 = (st: string) =>
+      st === "09" ? Promise.resolve(shard) : Promise.reject(new Error(st));
+    const s = source({
+      src: src2000,
+      shard: shards2000,
+      streets: (st) => shards2000(st).then((sh) => buildStateStreets(src2000, sh, st)),
+    });
+    let approx = 0;
+    for (const q of ["10 main", "100 main", "20 elm", "15 high", "50 river", "12 spring"]) {
+      for (const h of await suggest(q, CLINTON, s)) {
+        if (h.house === null) continue;
+        const where = h.detail.split(" · ")[0]?.replace(/ \d{5}$/, "") ?? "";
+        const a = await searchAddress(src2000, shards2000, "atlas-2000", `${h.label}, ${where}`);
+        if (a.kind !== "hits") throw new Error(`${h.label}, ${where}: ${a.kind}`);
+        const same = a.hits.find((x) => x.label === h.label && x.detail.startsWith(where));
+        expect(same?.detail).toBe(h.detail);
+        if (h.detail.endsWith(" · approx.")) approx++;
+      }
+    }
+    expect(approx).toBeGreaterThan(0);
+  }, 240_000);
 });

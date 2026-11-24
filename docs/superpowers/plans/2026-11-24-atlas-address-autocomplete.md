@@ -110,13 +110,43 @@ seconds. Neither works.
 
 ## Results (national 1992 disc, Chrome worker, `yore.atlas.addressDebug`)
 
-These are the measured numbers. They are recorded in the PR.
+Four queries were typed one character at a time in Find, each after Find
+had gone to a point near its target: "199 cow hill rd, clinton" (CT),
+"199 main st" (LA), "400 westheimer" (Houston) and "1600 pennsylvania ave"
+(DC). The final code was measured with the national map drawn. An earlier
+run on a quieter machine gave about half these figures.
 
-- Worker time per answered keystroke: p50 17.6 ms, p95 43.3 ms, max 51 ms
-  (45 answers over four typed queries in CT, LA, Houston and DC).
-- Round trip from keystroke to answer on the page: p50 18 ms, p95 47 ms,
-  max 101 ms.
-- Cold index builds, done during warm-up: DC 26 ms, CT 230 ms, VA 310 ms,
-  NY 396 ms, TX 488 ms, CA 726 ms.
-- Index memory, typed arrays: CA 8.8 MB, TX 5.8 MB, NY 4.2 MB, CT 1.6 MB.
-  A session that visited 9 states held 26 MB.
+- Per answered keystroke, from the keystroke to the answer on the page
+  (`round trip`): p50 20.6 ms, p95 129 ms, max 275 ms over 61 answers.
+- The worker's own time for the same answers: p50 20.0 ms, p95 128 ms, max
+  274 ms. The slow answers arrive while a neighbouring state's index is
+  still being built in the background. An answer with `more` set (it
+  stopped at its bounds) is asked again; each re-ask costs about 60 to
+  110 ms.
+- Cold index builds, run during warm-up while the number is typed:
+  - DC 0.4 s
+  - CT 0.4 s
+  - MD 0.6 s
+  - VA 0.7 s
+  - NY 0.8 s
+  - TX 1.4 s
+  - CA 2.0 s
+
+  On a quieter run CA took 0.7 s.
+- Memory:
+  - Index typed arrays: CA 8.8 MB, TX 5.8 MB, NY 4.2 MB, CT 1.6 MB.
+  - Route worker heap (`measureUserAgentSpecificMemory`): 297 MB with the
+    national disc open before typing, 350 MB after the four queries, or
+    +53 MB. That covers 7 indexes (26 MB), the opened shards' core lists
+    and the lookup caches.
+  - Nothing is evicted until the edition is released. Opening every shard
+    adds the 831,733 core strings; that was not measured.
+- Warm-up starts on any keystroke in Find or a stop field on a TIGER
+  edition, including a town search. Each time the map centre's region
+  changes, it builds that region's indexes and opens 8 more shards.
+
+## Gaps
+
+- The 1980 DIME disc is unverified: none was available locally.
+- Under agent-browser, a mouse pick in a stop field's dropdown fails on
+  main too. Picks were verified with the arrow keys and Enter.

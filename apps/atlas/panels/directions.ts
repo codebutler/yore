@@ -348,10 +348,16 @@ function stopRow(
   const active = computed((): Candidate[] =>
     typingOpen.get() ? typing.get() : choicesOpen.get() ? choices.get() : [],
   );
+  // Enter takes the first row, except a suggested street it would be a
+  // surprise to stop at: a dimmed one (the address is not on it: Enter looks
+  // the text up and says so), or any while the text is no address
+  // ("Clinton, CT" is the town, not Clinton Ave).
   effect(() => {
     const list = active.get();
+    const address = looksLikeAddress(text.get().trim());
     untrack(() => {
-      selected.set(list[0]?.id ?? null);
+      const first = list.find((c) => !c.suggested || (address && !c.dim));
+      selected.set(first?.id ?? null);
     });
   });
   effect(() => {
@@ -578,12 +584,21 @@ function stopRow(
  * A suggested street as a place to stop. With a number its ranges hold, it
  * is the address, labelled as an address lookup labels it ("199 Cow Hill
  * Rd, Clinton, CT"), so the row finds it again on another edition; else it
- * is a point on the street ("Cow Hill Rd, Clinton, CT").
+ * is a point on the street ("Cow Hill Rd, Clinton, CT"), as is a numbered
+ * stretch in no town ("400 Westheimer Rd, TX 77077").
  */
 function streetCandidate(s: StreetSuggestion): Candidate {
-  const c = { ...addressCandidate(s), listLabel: s.label };
-  if (s.house !== null) return c;
-  return { ...c, street: true, ...(s.dim ? { dim: true as const } : {}) };
+  const c: Candidate = {
+    ...addressCandidate(s),
+    listLabel: s.label,
+    suggested: true,
+    ...(s.dim ? { dim: true as const } : {}),
+  };
+  if (s.house !== null && s.town !== "") return c;
+  // A stretch in no town has no "<label>, <town>" an address lookup finds
+  // again: it stops at its point, named with its ZIP.
+  if (s.house !== null) return { ...c, label: `${s.label}, ${s.detail}`, street: true };
+  return { ...c, street: true };
 }
 
 /** A list of places to pick from, as tall as its rows (at most SUGGESTIONS). */

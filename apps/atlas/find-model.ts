@@ -73,7 +73,9 @@ export function findRows(
     exact.length || addressFirst ? (groups[0]?.kind === "coordinates" ? 1 : 0) : groups.length;
   if (items.length) groups.splice(at, 0, { kind: "addresses", items });
   const dimmed = new Set<Hit>(extra.filter((s) => s.dim));
-  const note = address && !extra.length ? addressNote(address) : null;
+  // The dim row stays when every street offered is dimmed: the address
+  // itself is "Not found" there.
+  const note = address && !extra.some((x) => !x.dim) ? addressNote(address) : null;
   groups.forEach((g, i) => {
     if (note && i === at)
       rows.push({
@@ -118,9 +120,9 @@ export function findTotal(
   return result.total + exact.length + newSuggestions(exact, suggestions).length;
 }
 
-/** The first selectable row's id, or null. */
+/** The first selectable row's id, or null; a dimmed street is never the first. */
 export function firstHit(rows: readonly FindRow[]): string | null {
-  return rows.find((r) => !r.header)?.id ?? null;
+  return rows.find((r) => !r.header && !r.dim)?.id ?? null;
 }
 
 /** The hit one step up or down from `current` (clamped at the ends; none
@@ -139,7 +141,8 @@ export function moveSelection(
 
 /** What "Go To" acts on: the selection, else the first hit. */
 export function goToTarget(rows: readonly FindRow[], selected: string | null): Hit | null {
-  const row = rows.find((r) => !r.header && r.id === selected) ?? rows.find((r) => !r.header);
+  const row =
+    rows.find((r) => !r.header && r.id === selected) ?? rows.find((r) => !r.header && !r.dim);
   return row?.hit ?? null;
 }
 

@@ -93,6 +93,8 @@ export interface Candidate {
    *  hold the typed number): picking it settles the row on a point of the
    *  street, not an address it would look up again. */
   street?: true;
+  /** A street suggested while an address is typed (address-suggest.ts). */
+  suggested?: true;
   /** Listed dimmed: the street cannot hold the typed number. */
   dim?: true;
   /** What a suggestion list shows when it is not `label` (a street's

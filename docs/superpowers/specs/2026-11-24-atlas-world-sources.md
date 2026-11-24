@@ -282,3 +282,185 @@ Harvard Dataverse (seen in a search result, not opened).
 | **ftp.maps.canada.ca** | `/pub` | **disallowed**: fetch by hand |
 | **d28rz98at9flks.cloudfront.net** (GA) | `/` | **disallowed**: fetch by hand |
 | **zenodo.org** | `/api`, `/search`… | API disallowed; record pages are fine |
+
+## Before and after the Soviet Union
+
+This is a follow-up survey. The rules and the probe date are the same
+(2026-11-24). It asks four questions:
+
+1. Which open road data covers the former Eastern Bloc before and after
+   1991?
+2. What does VMap0 actually name its places?
+3. Which source dates the renames, so that Atlas can show Leningrad in 1985
+   and Saint Petersburg in 1995?
+4. Where is that dated source reachable without breaking a rule?
+
+### 1. Global Map in the former Eastern Bloc
+
+The sources are `REPOS.md` and `metadata.csv` in `globalmaps/*`, plus a
+GitHub contents listing of each repository. Global Map's Europe entry for
+the EU states is EuroGlobalMap (`gmeu80`, "at the eurogeographics site").
+No national Global Map exists for any EU member.
+
+**Releases.** All are on GitHub and listable today (2026-11-24). "v1
+layers" is the set of shapefiles in the v1.0 repository.
+
+| Country | Global Map release(s) | v1 layers |
+|---|---|---|
+| Kazakhstan | `gmkz10` v1.0, 2003-07-12 | roadl, railrdl, transtrl, builtupa/p, polbnda/l, inwatera, watrcrsl, aerofacp, miscl, plus elevation, land cover, land use and vegetation rasters |
+| Kyrgyzstan | `gmkg10` v1.0, 2003-07-12; `gmkg20` v2.0, 2016-02-08 | roadl, railrdl, transtrl, builtupa/p, mispopp, polbnda/l, inwatera, watrcrsl, plus rasters. Built from national paper topographic maps, supplemented by VMap0 |
+| Georgia | `gmge10` v1.0, 2008-01-18; `gmge20` v2.1, 2013-02-15 | roadl, railrdl, transtrl, builtupa/p, polbnda/l, coastl, inwatera, watrcrsl, aquecanl, aerofacp, el256, lc |
+| Azerbaijan | `gmaz10` v1.0, 2008-10-20; `gmaz20` v2.1, 2012-10-05 | roadl, railrdl, traill, transtrl, rryardp, builtupa/p, mispopp, polbnda/l, coastl, inwatera, watercrsl, aquecanl, aerofacp, misc |
+| Latvia | `gmlv10` v1.0, 2006-08-22; `gmlv20` v2.0, 2012-11-22 | roadl, railrdl, polbnda/l, coastl, inwatera, watrcrsl, aerofacp, plus rasters. 1:500k accuracy, generalised from a 1:200k digital map |
+| Moldova | `gmmd10` v1.0, 2008-06-03 | roadl, railrdl, builtupa/p, polbnda/l, watrcrsl, aerofacp |
+| Bulgaria | `gmbg10` v1.0, 2009-12-25. `gmbg20` 2010 is a raster ("bil only") | roadl, railrdl, builtupa/p, mispopp, polbnda/l, coastl. From 1:50k topographic source |
+| Romania | `gmro10` v1.0, 2008-02-18; `gmro20` v2.0, 2013-02-09 | roadl, railrdl, transtrl, builtupa/p, polbnda/l, coastl, inwatera, watrcrsl, aquecanl, aerofacp. From a 1:500k national dataset |
+| North Macedonia | `gmmk10` v1.0, 2006-03-08; `gmmk20` v2.0, 2011-11-01 | roadl, railrdl, builtupa/p, mispopp, miscp, polbnda/l, inwatera, watrcrsl, aerofacp, plus rasters |
+| Serbia | `gmrs20` v2.0, 2013-05-07 (no v1) | v2: roadl, raill, rstatp, builtupa/p, polbnda/l, inwatera, riverl, airp, misc, el, lc |
+| Kosovo | `gmxk20` v2.0, 2011-08-19 (no v1) | v2: roadl, raill, rstatp, builtupa/p, polbnda/l, inwatera, riverl, airp, miscp |
+| Albania | `gmal20` v2.0, 2016-07-14, listed in `metadata.csv` | repository returns 404 on GitHub (not found) |
+
+**No Global Map release** was found for:
+
+- Russia, Ukraine, Belarus, Estonia, Lithuania, Armenia, Uzbekistan,
+  Turkmenistan and Tajikistan;
+- Poland, Germany (East or reunified), Czechia, Slovakia and Hungary;
+- Croatia, Slovenia, Bosnia and Herzegovina, and Montenegro.
+
+**Sample.** Twelve road layers were range-read: 200–300 kB of each
+`roadl.dbf` / `roadl_<iso3>.dbf` through `raw.githubusercontent.com`. All
+are real road networks:
+
+| Repository | Segments | Repository | Segments |
+|---|---:|---|---:|
+| gmkz10 | 4,272 | gmmd10 | 316 |
+| gmro10 | 5,658 | gmbg10 | 246 |
+| gmlv10 | 4,845 | gmro20 | 4,827 |
+| gmaz10 | 3,829 | gmrs20 | 1,683 |
+| gmge10 | 1,918 | gmge20 | 1,066 |
+| gmkg10 | 1,731 | | |
+
+- **They carry no road names or route numbers.** The fields are the
+  VMap-style class codes `f_code`, `acc`, `exs`, `med`, `rst`, `rsu`,
+  `rtt`, `soc`, `loc`, `edg_id`, with `rtt` 14/15 for primary/secondary
+  and 999 for unknown.
+- **Names are on the places.** `builtupa`/`builtupp` carry `nam`.
+- **Kazakhstan's 2003 release still uses Soviet names.** Its built-up
+  areas read `TSELINOGRAD`, `ALMA-ATA`, `SEMIPALATINSK`, `UST-KAMENOGORSK`,
+  `KOKCHETAV`, `CHIMKENT`, `DZHAMBUL`, `AKTYUBINSK`, `URAL'SK`, and points
+  read `KRASNOARMEISK`.
+  - Akmola had been renamed in 1992, and became the capital Astana in 1998.
+  - So a 2003 release date does not mean 2003 names; the content looks
+    VMap0-derived.
+- **Georgia, Azerbaijan and Moldova use post-Soviet forms.** Georgia 2008
+  reads TBILISI and BATUMI; Azerbaijan 2008 BAKU and GANJA (not Kirovabad);
+  Moldova 2008 Chisinau, Balti, Tighina and Bender.
+
+### 2. Other open road data for these countries from 2007 or earlier
+
+| Country | Post-1991 road source, 2007 or earlier, open | Notes |
+|---|---|---|
+| Russia | VMap0 (1997 edition, pre-1991 content). **VMap1** public libraries cover Siberia, the Urals, the Arctic and the Far East: gis-lab mirror, 56 libraries, e.g. `v1001.7z` 26 MB; Pulkovo-1942 copies for Russia | VMap1 is 1:250k. It does not cover European Russia (see the extent list below) |
+| Kazakhstan, Uzbekistan, Turkmenistan, Tajikistan, Kyrgyzstan | Global Map KZ/KG (2003); **VMap1** public libraries over 36–54°N, 45–80°E | the only 1:250k open data found |
+| Ukraine, Belarus, Moldova, the Caucasus | VMap0; Global Map MD/GE/AZ (2008) | nothing national found |
+| Estonia, Lithuania | VMap0; GISCO boundaries (communes 2001, 2004, 2006; NUTS 2003, 2006) | no open archived national roads found |
+| Latvia | Global Map LV v1 (2006) | |
+| Poland, Czechia, Slovakia, Hungary, Slovenia | VMap0; GISCO boundaries 2001/2006 | ArcČR 500 v2.0 (2003, ARCDATA PRAHA, 1996 base) is a licensed product, not free. GUGiK has no open archive |
+| Germany (ex-GDR) | BKG VG250 (31 Dec 1997 onward); VG-Hist (reunification-era boundaries with the GDR); DLM250 2007 | DLM250 is the first open national roads, in 2007 |
+| Romania, Bulgaria, North Macedonia | Global Map v1 (2006–2009) | |
+| Serbia, Kosovo, Albania | VMap0 only (Global Map is v2, 2011–2016) | |
+| Croatia, Bosnia and Herzegovina, Montenegro | VMap0 only | |
+| Every country | **gROADS v1** (Wayback copies of `groads-v1-europe/asia-*.zip`, 2014 capture), a compilation that is VMap0-based in most of this region; **CShapes 2.0** state borders by year (USSR, Yugoslavia and Czechoslovakia dissolutions dated) | |
+
+Sources ruled out for this region:
+
+- **Natural Earth** begins in 2009.
+- **EuroGlobalMap** is open only in recent releases. The geopf.fr `EGM`
+  resource is 2022-01-31 only.
+- **VMap1** coverage was read from gis-lab's `vmap1-avail-bounds.zip`
+  (10 kB; 56 libraries, record extents). The Eastern Europe and Russia
+  tiles that exist are all east of 45°E. There is nothing open over
+  Ukraine, Belarus, the Baltics or Central Europe.
+
+### 3. What VMap0 holds: Soviet names
+
+- **The file read.** gis-lab's `population.7z` (917,356 B, the one small
+  file read whole) is VMap0's populated places clipped to Russia. It
+  covers longitude −179 to 178 and latitude 41.7–69.6, with 6,783
+  built-up areas (`NAM`) and 14,816 settlement points (all unnamed).
+- **The built-up area names are Soviet.**
+  - Cities: `LENINGRAD`, `SVERDLOVSK`, `KUYBYSHEV`, `GORKIY`, `KALININ`,
+    `ZAGORSK` and `ORDZHONIKIDZE`.
+  - None of the 1991–93 replacements appear: no Sankt-Peterburg,
+    Yekaterinburg, Nizhniy Novgorod, Tver, Sergiyev Posad or Vladikavkaz.
+  - **`USTINOV`** appears. That is Izhevsk's name only from 1984 to 1987,
+    which dates the source to the mid-1980s.
+  - `SAMARA` and `TOLYATTI` also appear. "Samara" may be a different
+    settlement from Kuybyshev; this was not checked.
+- **Ukraine was not sampled.** VMap0's Europe library is a single 115 MB
+  7z (solid compression, so a byte range cannot be decoded), so it was not
+  read. Kyrgyzstan's Frunze could not be checked either. Inference: it
+  comes from the same DCW 1980s compilation, so it should carry
+  Dnepropetrovsk, Voroshilovgrad and Zhdanov. This is unverified.
+- **For Atlas:** VMap0 is a "USSR, mid-1980s" edition, and should be
+  labelled so. It is not a 1997 one.
+
+### 4. A dated source for renamed places
+
+| Candidate | Dates on names? | Reachable under the rules | Sample |
+|---|---|---|---|
+| **Wikidata** P1448 (official name) with P580/P582 qualifiers | yes, to the day | `dumps.wikimedia.org` is allowed (no `*` disallows). `query.wikidata.org` disallows `/sparql`, and `www.wikidata.org` disallows `/w/` and `/api/`, so **only the dump**: `latest-all.json.gz`, 157,184,992,349 B, HEAD 200 | see below |
+| GeoNames `alternateNamesV2` | yes: `isHistoric`, `from`, `to` columns (from `readme.txt`) | **robots.txt disallows `/` for all agents.** The readme was fetched in the same command that fetched robots.txt; nothing further was requested. Per-country `alternatenames/RU.zip` (12.6 MB) and `UA.zip` (2.4 MB) exist (HEAD only), so a person could download them by hand | not sampled (robots) |
+| World Historical Gazetteer | legacy `/api/db/?name=Leningrad` answered 4 records with **no** `when` on names. The endpoint is deprecated; its replacement needs an API token (login) | gated | 0 dated in 4 |
+| Pleiades | name attestations by period (classical antiquity) | dumps at `atlantides.org/downloads/pleiades/dumps/` (allowed); site pages `/names/`, `/features/` disallowed | not relevant after AD 640 |
+
+**Wikidata sample.**
+
+- **What was read.** The first 50,000,000 bytes of `latest-all.json.gz`
+  (an HTTP range; it decompresses to 345 MB). That is 6,794 entities, of
+  which 2,753 have coordinates (P625).
+- **Counts:**
+  - 1,521 have an official name (P1448).
+  - 104 have a P1448 with a start or end date.
+  - **94 have a dated former name** (a P1448 with an end date): 3.4% of
+    the located entities in the sample.
+- **The sample is biased** towards well-known items, since the dump's
+  first chunk holds low Q-ids, so the real rate across all villages is
+  lower.
+- **Records in the sample (selected):**
+  - Nizhny Novgorod: Нижний Новгород to 1932-10-06, Горький 1932-10-07 to
+    1990-10-21, Нижний Новгород from 1990-10-22. It is in ru, be, uk and
+    hu.
+  - Novosibirsk: Александровский 1894, Ново-Николаевский 1895, Ново-Николаевск 1903-12-28, Новосибирск 1926-02-12.
+  - Stavropol: Ворошиловск 1935–1943.
+  - Ulan-Ude: Верхнеудинск to 1934-07-26.
+  - Komi Republic: Коми АССР, Коми ССР, Республика Коми 1993-01-12.
+  - Kaliningrad Oblast: Кёнигсбергская область 1946-04-07 to 1946-07-03.
+  - Also Helsinki, Oslo/Christiania, Kinshasa/Léopoldville and Uttaranchal.
+- **Not in the sample.** Saint Petersburg (Q656) falls later in the dump,
+  so the 1991 Leningrad date was not read here.
+
+**Recommendation.**
+
+- **Primary: Wikidata's P1448 history from the JSON dump.** Its dates go
+  to the day, and it names countries and regions as well as cities. A
+  build would stream the 157 GB dump once, keep only items with
+  coordinates and a dated P1448, and write a small `renames` table keyed
+  by the Wikidata id and by coordinates. VMap0's and Global Map's
+  settlement names join to it by name and location.
+- **Secondary: GeoNames historic names**, downloaded by a person (robots
+  forbids automated fetches). It covers more villages but has weaker date
+  coverage. Both sets of counts are to be measured in the build, not
+  assumed.
+
+**robots.txt additions (2026-11-24):**
+
+| Host | `User-agent: *` rules |
+|---|---|
+| download.geonames.org | `/` |
+| query.wikidata.org | `/sparql`, `/bigdata` |
+| www.wikidata.org | `/w/`, `/api/`, `/wiki/Special:` and others |
+| dumps.wikimedia.org | none |
+| whgazetteer.org | none |
+| pleiades.stoa.org | `/names/`, `/features/`, `/browse_names` and others |
+| atlantides.org | none |

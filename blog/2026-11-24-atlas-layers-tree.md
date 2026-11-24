@@ -129,8 +129,15 @@ On the real host, both NHPN editions were small enough to install for real
 5. Checked the grey Terrain row. Setup installed it, and the row came back
    as "Terrain (60%)", checked. The right-click menu set it to 100%.
 
-The same panel ran on `?renderer=skia`, where checks, legends and ◀ all
-worked from raw pointer input.
+After stacking on #2476, a grey row goes through `ensureDisc`, which now
+opens Atlas's whole component tree with the row's disc preselected.
+Cancelling leaves the row unchecked, and cancelling a pick from the list puts
+the list back.
+
+![A grey Terrain row checked: Setup's component tree opens with Terrain preselected](assets/2026-11-24-atlas-layers-tree/grey-row-setup.png)
+
+The same panel ran on `?renderer=skia`. Checks, legends, ◀ and a pick from
+the list all worked from raw pointer input.
 
 ## What's lost, and kept
 

@@ -26,7 +26,11 @@
 // `yore.atlas.routeDebug`. An address query (address-search.ts)
 // reads the edition's address shards here; queued ones of the same `lane`
 // are superseded by the newest like plans, and `addressTrace` carries its
-// `[atlas-address]` lines when `debug` is set. { type: "release", edition }
+// `[atlas-address]` lines when `debug` is set. { id, type: "suggest", edition,
+// query, center, lane, debug } suggests streets as one is typed
+// (address-suggest.ts), from street indexes built here per state on first
+// use and let go with the edition's shards; queued ones of a lane are
+// superseded by the newest. { type: "release", edition }
 // (unanswered) drops everything held for a disc edition the map no longer
 // shows (ruling 7); it runs in order on the request chain, so work sent on
 // that edition before it — a script lane's plan included — finishes first.
@@ -58,7 +62,16 @@ import {
 import type { FormerPlace } from "./history/format.ts";
 import type { EditionData } from "./route-client.ts";
 import { searchAddress } from "./address-search.ts";
-import { editionRoutes } from "./editions.ts";
+import {
+  buildStateStreets,
+  suggestStreets,
+  warmStreets,
+  type StateStreets,
+  type SuggestAnswer,
+  type SuggestSource,
+  type SuggestTrace,
+} from "./address-suggest.ts";
+import { addressEditionYear, editionRoutes } from "./editions.ts";
 import { changesBetween, openMatchReader } from "./match-store.ts";
 import type { ChangesRequest } from "./route-plan.ts";
 import type { TileReader } from "./tiger/format.ts";
@@ -85,6 +98,15 @@ type Request =
     }
   | { id: number; type: "index"; edition?: string }
   | { id: number; type: "address"; edition: string; query: string; lane: string; debug?: boolean }
+  | {
+      id: number;
+      type: "suggest";
+      edition: string;
+      query: string;
+      center: { lon: number; lat: number };
+      lane: string;
+      debug?: boolean;
+    }
   | { id: number; type: "former"; query: string; limit: number; lane: string }
   | { id: number; type: "changes"; req: ChangesRequest; lane: string }
   | { type: "roads"; edition: string; data: EditionData; unreadable?: boolean }
@@ -123,6 +145,11 @@ const indexes = new Map<string, Promise<SearchIndex>>();
 let former: FormerIndex | null = null;
 /** Address shard readers by edition, then state FIPS (each reads its directory once). */
 const shardReaders = new Map<string, Map<string, Promise<AddressShard>>>();
+/** `<edition>:<state>` of the shards opened (suggestions open at most one more an answer). */
+const openShards = new Set<string>();
+/** Street indexes for suggestions (address-suggest.ts) by edition, then state
+ *  FIPS: built on first use, let go with the edition's shards. */
+const streetIndexes = new Map<string, Map<string, Promise<StateStreets>>>();
 /** How long each edition's network build took, reported with its answers. */
 const buildMs = new Map<string, number>();
 /**
@@ -256,6 +283,7 @@ function tigerSource(edition: string): Promise<TigerSource> {
       tigerSources.delete(other);
       indexes.delete(other);
       shardReaders.delete(other);
+      streetIndexes.delete(other);
     }
     p = openTigerSource(d.files).catch((err: unknown) => {
       tigerSources.delete(edition);
@@ -280,6 +308,10 @@ function addressShard(edition: string, state: string): Promise<AddressShard> {
     // The v3 shard names chains by id; the store says each one's home tile.
     p = tigerSource(edition)
       .then((src) => openAddressShard(blob, (id) => src.homeTile(id)))
+      .then((shard) => {
+        openShards.add(`${edition}:${state}`);
+        return shard;
+      })
       .catch((err: unknown) => {
         byState.delete(state);
         throw err;
@@ -287,6 +319,44 @@ function addressShard(edition: string, state: string): Promise<AddressShard> {
     byState.set(state, p);
   }
   return p;
+}
+
+/** Street indexes built since the last suggestion answer (most are built
+ *  ahead, while a number is typed): the next answer's trace reports them. */
+let builtSince: SuggestTrace["built"] = [];
+
+/** What the suggester reads on a TIGER edition: its shards and street indexes. */
+function suggestSource(edition: string, src: TigerSource): SuggestSource {
+  const d = editionData.get(edition);
+  const states = d?.kind === "tiger" ? Object.keys(d.files.address) : [];
+  return {
+    src,
+    states,
+    shard: (state) => addressShard(edition, state),
+    isOpen: (state) =>
+      openShards.has(`${edition}:${state}`) && shardReaders.get(edition)?.has(state) === true,
+    streets(state) {
+      let byState = streetIndexes.get(edition);
+      if (!byState)
+        streetIndexes.set(edition, (byState = new Map<string, Promise<StateStreets>>()));
+      let p = byState.get(state);
+      if (!p) {
+        const map = byState;
+        p = addressShard(edition, state)
+          .then((shard) => buildStateStreets(src, shard, state))
+          .then((idx) => {
+            builtSince.push({ state, ms: idx.buildMs, rows: idx.rows, bytes: idx.bytes });
+            return idx;
+          })
+          .catch((err: unknown) => {
+            map.delete(state);
+            throw err;
+          });
+        map.set(state, p);
+      }
+      return p;
+    },
+  };
 }
 
 /** Find's index over an edition's towns and highways (no pins): a TIGER
@@ -357,6 +427,7 @@ function release(edition: string): void {
   tigerSources.delete(edition);
   indexes.delete(edition);
   shardReaders.delete(edition);
+  streetIndexes.delete(edition);
   buildMs.delete(edition);
   editionFiles.delete(edition);
   matchReaders.delete(edition);
@@ -391,6 +462,7 @@ async function answer(m: Request): Promise<void> {
       indexes.delete(m.edition);
       tigerSources.delete(m.edition);
       shardReaders.delete(m.edition);
+      streetIndexes.delete(m.edition);
       matchReaders.delete(m.edition);
       if (m.unreadable) unreadable.add(m.edition);
       else unreadable.delete(m.edition);
@@ -425,6 +497,41 @@ async function answer(m: Request): Promise<void> {
         result,
         ms: performance.now() - t0,
         ...(m.debug ? { addressTrace: lines } : {}),
+      });
+      return;
+    }
+    if (m.type === "suggest") {
+      const t0 = performance.now();
+      let result: SuggestAnswer = { kind: "none", query: m.query };
+      const trace: SuggestTrace = { states: [], built: [], scanned: 0, lookups: 0 };
+      if (isTiger(m.edition) && addressEditionYear(m.edition) !== null) {
+        const s = suggestSource(m.edition, await tigerSource(m.edition));
+        // The states around the centre are indexed while the number and the
+        // street's first letters are typed, not on the keystroke that needs them.
+        warmStreets(s, m.center);
+        result = await suggestStreets(s, m.query, m.center, undefined, trace);
+      }
+      const ms = performance.now() - t0;
+      trace.built = builtSince;
+      builtSince = [];
+      scope.postMessage({
+        id: m.id,
+        result,
+        ms,
+        ...(m.debug
+          ? {
+              addressTrace: [
+                `suggest ${JSON.stringify(m.query)}: ${result.kind === "suggestions" ? String(result.items.length) : "none"} in ${ms.toFixed(1)} ms;` +
+                  ` states ${trace.states.join(",") || "-"}, rows ${String(trace.scanned)}, lookups ${String(trace.lookups)}` +
+                  trace.built
+                    .map(
+                      (b) =>
+                        `; built ${b.state} (${String(b.rows)} streets, ${(b.bytes / 1e6).toFixed(1)} MB, ${b.ms.toFixed(0)} ms)`,
+                    )
+                    .join(""),
+              ],
+            }
+          : {}),
       });
       return;
     }
@@ -546,12 +653,14 @@ function drain(): void {
   const lastPlan = new Map<string, number>();
   const lastAddress = new Map<string, number>();
   const lastFormer = new Map<string, number>();
+  const lastSuggest = new Map<string, number>();
   const lastChanges = new Map<string, number>();
   batch.forEach((m, i) => {
     if (m.type === "changes") lastChanges.set(m.lane, i);
     if (m.type === "plan") lastPlan.set(m.lane ?? "plan", i);
     if (m.type === "address") lastAddress.set(m.lane, i);
     if (m.type === "former") lastFormer.set(m.lane, i);
+    if (m.type === "suggest") lastSuggest.set(m.lane, i);
   });
   batch.forEach((m, i) => {
     if (
@@ -559,6 +668,7 @@ function drain(): void {
         (lastPlan.get(m.lane ?? "plan") !== i || (m.lane && cancels.has(m.lane)))) ||
       (m.type === "address" && lastAddress.get(m.lane) !== i) ||
       (m.type === "former" && lastFormer.get(m.lane) !== i) ||
+      (m.type === "suggest" && lastSuggest.get(m.lane) !== i) ||
       (m.type === "changes" && lastChanges.get(m.lane) !== i)
     ) {
       scope.postMessage({ id: m.id, result: { superseded: true } });

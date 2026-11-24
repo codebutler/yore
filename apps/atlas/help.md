@@ -74,6 +74,30 @@ or ZIP code to find a street address." An address the year's ranges cannot
 place reads "Not found in the 2006 map"; on the built-in or Detailed map,
 street addresses need a TIGER edition.
 
+#### Streets as you type
+
+While you type an address, Find and each Directions stop field suggest the
+streets it could be, one row per street in each town — "199 Cow Hill Rd ·
+Clinton, CT 06413" — so you can pick one without typing the rest. A town is
+not needed: "199 Cow" is enough. Streets come in this order:
+
+1. With a house number, the streets whose ranges can hold it. A street that
+   cannot is still listed, dimmed and without the number, after the others;
+   picking it goes to the street.
+2. Streets in the town or state you typed after a comma ("cow hill, clinton",
+   "main st, ct"); the town may be partly typed.
+3. Streets near the middle of the map, nearest first; then the rest of the
+   country.
+
+The street's last word may be partly typed, and may be the start of a street
+type ("cow hill r") or a direction ("main st n"). Picking a numbered row goes
+to that address in Find, or makes it the stop in Directions; picking a row
+without a number goes to (or stops at) the middle of the street. Suggestions
+start after three letters of the street. On the built-in map, Detailed and
+the highway-only years there are no street addresses, so none are
+suggested. The first street typed in a part of the country takes a moment
+longer while that state's streets are gathered.
+
 On the **1980 Edition** the town is the metropolitan area, named as the
 Census Bureau named it: "1901 S 17th St, Abilene, TX" or "1901 S 17th St,
 79602". An area named for several cities goes by its whole name

@@ -53,7 +53,10 @@ import {
 } from "../directions-model.ts";
 import type { Objective } from "../router.ts";
 import { candidates } from "../search-index.ts";
-import type { Candidate, Stop } from "../stops.ts";
+import { addressCandidate, type Candidate, type Stop } from "../stops.ts";
+import type { StreetSuggestion } from "../address-suggest.ts";
+import { looksLikeAddress } from "../tiger/address.ts";
+import { streetSuggestions } from "./street-suggestions.ts";
 import { openTripSettings } from "./trip-settings.ts";
 
 /** Suggestions shown under a field, at most. */
@@ -322,11 +325,17 @@ function stopRow(
   // while the field has the caret (out of the flow, so a press elsewhere
   // that ends the typing moves nothing under the pointer); and the places an
   // ambiguous row could be, in the row itself until one is chosen.
+  // Streets as an address is typed (address-suggest.ts): first for an
+  // address-shaped text ("199 Cow"), after the places otherwise.
+  const streets = streetSuggestions(ctx, text, `stop:${id}`, editing);
   const typing = computed((): Candidate[] => {
     if (!editing.get()) return [];
     const q = text.get().trim();
     const idx = ctx.index.get();
-    return q && idx ? candidates(idx, q, SUGGESTIONS) : [];
+    const places = q && idx ? candidates(idx, q, SUGGESTIONS) : [];
+    const offered = streets.get().map(streetCandidate);
+    const list = looksLikeAddress(q) ? [...offered, ...places] : [...places, ...offered];
+    return list.slice(0, SUGGESTIONS);
   });
   const choices = computed((): Candidate[] => {
     const s = stop.get();
@@ -370,7 +379,11 @@ function stopRow(
 
   const pick = (c: Candidate): void => {
     dismissed.set(true);
-    if (can()) stops.choose(id, c);
+    if (!can()) return;
+    if (c.street) {
+      editing.set(false);
+      stops.setSource(id, { kind: "point", lon: c.lon, lat: c.lat, label: c.label });
+    } else stops.choose(id, c);
   };
   const commit = (): void => {
     if (!untrack(() => editing.get())) return;
@@ -561,6 +574,18 @@ function stopRow(
   return row;
 }
 
+/**
+ * A suggested street as a place to stop. With a number its ranges hold, it
+ * is the address, labelled as an address lookup labels it ("199 Cow Hill
+ * Rd, Clinton, CT"), so the row finds it again on another edition; else it
+ * is a point on the street ("Cow Hill Rd, Clinton, CT").
+ */
+function streetCandidate(s: StreetSuggestion): Candidate {
+  const c = { ...addressCandidate(s), listLabel: s.label };
+  if (s.house !== null) return c;
+  return { ...c, street: true, ...(s.dim ? { dim: true as const } : {}) };
+}
+
 /** A list of places to pick from, as tall as its rows (at most SUGGESTIONS). */
 function placeList(
   places: ReadSignal<Candidate[]>,
@@ -574,7 +599,12 @@ function placeList(
     .noDrag()
     .bindRows(
       computed(() =>
-        places.get().map((c) => ({ id: c.id, label: c.label, detail: c.detail || undefined })),
+        places.get().map((c) => ({
+          id: c.id,
+          label: c.listLabel ?? c.label,
+          detail: c.detail || undefined,
+          muted: c.dim,
+        })),
       ),
     )
     .bindValue(selected)

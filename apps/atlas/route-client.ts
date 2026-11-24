@@ -2,7 +2,7 @@
 // async client with latest-wins plans. Pure and headless — the caller supplies
 // the worker, so tests drive a fake one.
 //
-// Protocol: request { id, type: "plan" | "optimize" | "index" | "address" | "former", … } → response { id, result } | { id, error }.
+// Protocol: request { id, type: "plan" | "optimize" | "index" | "address" | "suggest" | "former", … } → response { id, result } | { id, error }.
 // Before the first plan on an edition with roads of its own (Detailed, the
 // TIGER editions), the client sends { type: "roads", edition, data } once per
 // worker — an `EditionData`: Detailed's routing shard as a Blob (the worker
@@ -12,8 +12,9 @@
 // A plan is superseded the moment a newer plan is sent: its promise resolves
 // SUPERSEDED at once (the worker also skips plans queued behind a running one).
 // An address query is superseded the same way by a newer one in its `lane`
-// (Find has one, each stop field its own), never by a plan; so is a former
-// places query (Find's, a script's).
+// (Find has one, each stop field its own), never by a plan; so are a street
+// suggestion request (its own lanes: typing never supersedes a row's address
+// lookup) and a former places query (Find's, a script's).
 // A worker error rejects everything in flight, terminates it and respawns on
 // the next call (.claude/rules/workers.md). `releaseEdition` posts
 // { type: "release", edition } (unanswered) once the edition's data, if it is
@@ -30,6 +31,7 @@ import {
   type Superseded,
 } from "./route-plan.ts";
 import type { AddressAnswer } from "./address-answer.ts";
+import type { SuggestAnswer } from "./address-suggest.ts";
 import { NO_ROADS } from "./catalog.ts";
 import { hasStreetFiles } from "./editions.ts";
 import type { FormerAnswer, SearchIndex } from "./search-index.ts";
@@ -76,6 +78,17 @@ export interface RouteClient {
    *  worker. Resolves Superseded when a newer query in the same `lane`
    *  (default "find") was sent first. */
   address(edition: string, query: string, lane?: string): Promise<AddressAnswer | Superseded>;
+  /** Streets suggested for a street being typed (address-suggest.ts) on
+   *  `edition`, ranked around `center` (the map's centre, degrees), in the
+   *  worker. Resolves Superseded when a newer suggestion request in the same
+   *  `lane` (default "find"; each stop field its own) was sent first: lanes
+   *  of their own, so typing never supersedes a row's address lookup. */
+  suggest(
+    edition: string,
+    query: string,
+    center: { lon: number; lat: number },
+    lane?: string,
+  ): Promise<SuggestAnswer | Superseded>;
   /** What changed between two years' routes (Compare, Play): matched in the
    *  worker against each year's chains, once both editions' data is there.
    *  Resolves Superseded when a newer request in the same `lane` (default
@@ -116,7 +129,7 @@ export type EditionRoads = (edition: string) => Promise<EditionData>;
 interface Pending {
   resolve(v: never): void;
   reject(e: Error): void;
-  /** What a newer request supersedes it by: "plan", "address:<lane>", "former:<lane>", or null. */
+  /** What a newer request supersedes it by: "plan", "address:<lane>", "suggest:<lane>", "former:<lane>", or null. */
   lane: string | null;
 }
 
@@ -298,6 +311,24 @@ export function createRouteClient(
         hasStreetFiles(on) ? roadsFor(on) : null,
       );
     },
+    suggest(edition, query, center, lane = "find") {
+      supersede(`suggest:${lane}`);
+      // No addresses off the street-file editions: nothing to ask.
+      if (!hasStreetFiles(edition)) return Promise.resolve<SuggestAnswer>({ kind: "none", query });
+      const t0 = performance.now();
+      return send<SuggestAnswer | Superseded>(
+        { type: "suggest", edition, query, center, lane, debug: addressDebug },
+        `suggest:${lane}`,
+        roadsFor(edition),
+      ).then((r) => {
+        // From the keystroke to the answer, waiting behind other work included.
+        dbgAddress(
+          `suggest ${JSON.stringify(query)} round trip ${(performance.now() - t0).toFixed(1)} ms` +
+            (isSuperseded(r) ? " (superseded)" : ""),
+        );
+        return r;
+      });
+    },
     changes(req, lane = "changes") {
       supersede(`changes:${lane}`);
       const shown = roadsFor(req.shown.edition);
@@ -318,6 +349,7 @@ export function createRouteClient(
     cancel(lane) {
       supersede(lane);
       supersede(`address:${lane}`);
+      supersede(`suggest:${lane}`);
       supersede(`former:${lane}`);
       worker?.postMessage({ type: "cancel", lane });
     },

@@ -700,6 +700,44 @@ describe("route client: an edition's roads", () => {
     });
   });
 
+  test("street suggestions: newest in a lane wins, a late answer is dropped, address lookups stand", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(
+      () => w,
+      false,
+      () => Promise.resolve(null),
+    );
+    const at = { lon: -72.5, lat: 41.3 };
+    // A stop row's committed lookup and its typing share the row's lane name.
+    const lookup = c.address("atlas-1992", "199 Cow Hill Rd, Clinton", "stop-1");
+    const first = c.suggest("atlas-1992", "199 co", at, "stop-1");
+    await flush();
+    const find = c.suggest("atlas-1992", "199 cow", at);
+    const second = c.suggest("atlas-1992", "199 cow", at, "stop-1");
+    await flush();
+    expect(isSuperseded(requiredFixtureValue(await first, "expected (await first)"))).toBe(true);
+    const sent = w.sent.filter((m) => m.type !== "roads");
+    expect(sent.map((m) => m.type)).toEqual(["address", "suggest", "suggest", "suggest"]);
+    expect(sent[3]).toMatchObject({ query: "199 cow", lane: "stop-1", center: at });
+    const answer = { kind: "suggestions", query: "199 cow", items: [] };
+    // The superseded request's answer, arriving late, never reaches anyone.
+    w.reply(requiredFixtureValue(sent[1], "expected sent[1]").id, {
+      kind: "suggestions",
+      query: "199 co",
+      items: [{ id: "stale" }],
+    });
+    w.reply(requiredFixtureValue(sent[3], "expected sent[3]").id, answer);
+    w.reply(requiredFixtureValue(sent[2], "expected sent[2]").id, answer);
+    w.reply(requiredFixtureValue(sent[0], "expected sent[0]").id, { kind: "needTiger" });
+    expect(await second).toEqual(answer);
+    expect(await find).toEqual(answer);
+    // Typing in the row never superseded its committed address lookup.
+    expect(await lookup).toEqual({ kind: "needTiger" });
+    // No street files, nothing to ask: answered on the page.
+    expect(await c.suggest("base", "199 cow", at)).toEqual({ kind: "none", query: "199 cow" });
+    expect(w.sent.filter((m) => m.type === "suggest")).toHaveLength(3);
+  });
+
   test("an address on a TIGER edition is sent after its files; Detailed's are never read for one", async () => {
     const w = new FakeWorker();
     const asked: string[] = [];

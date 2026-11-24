@@ -382,10 +382,39 @@ export function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** A shard's dictionaries: the ids `AddressShard.walk` hands out index them. */
+export interface AddressDictionaries {
+  zips: string[];
+  /** [place, cousub] codes. */
+  places: [string, string][];
+  /** [dirp, type, dirs]. */
+  variants: [string, string, string][];
+  /** Every core, sorted by `cmp`. */
+  cores: string[];
+}
+
 export interface AddressShard {
   lookup(core: string): Promise<AddressEntry[]>;
   /** Every street core the shard indexes, sorted (address3.ts keeps them in a section of its own). */
   cores(): string[];
   /** Every entry of the shard, block by block, unsorted (a whole-shard pass: the businesses build's ZIP centroids). */
   scan?(fn: (e: AddressEntry) => void): Promise<void>;
+  /** The dictionaries, held (not copied): never change them. */
+  dictionaries?(): AddressDictionaries;
+  /**
+   * Every range of the shard as numbers, in core order (`core` indexes
+   * `dictionaries().cores`; `variant`, `zip` and `place` their lists): a
+   * whole-shard pass that makes no objects (address-suggest.ts's street index).
+   */
+  walk?(
+    fn: (
+      core: number,
+      chain: number,
+      variant: number,
+      from: number,
+      to: number,
+      zip: number,
+      place: number,
+    ) => void,
+  ): Promise<void>;
 }

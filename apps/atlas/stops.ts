@@ -89,6 +89,15 @@ export interface Candidate {
   detail: string;
   lon: number;
   lat: number;
+  /** A suggested street without a house number (or one whose ranges cannot
+   *  hold the typed number): picking it settles the row on a point of the
+   *  street, not an address it would look up again. */
+  street?: true;
+  /** Listed dimmed: the street cannot hold the typed number. */
+  dim?: true;
+  /** What a suggestion list shows when it is not `label` (a street's
+   *  "199 Cow Hill Rd", its town in `detail`). */
+  listLabel?: string;
 }
 
 export type StopSource =
@@ -192,7 +201,7 @@ const APPROX_SUFFIX = " (approx.)";
 
 /** An address hit as a stop candidate: "181 Cow Hill Rd, Clinton, CT", plus
  *  " (approx.)" when its range is imputed. */
-function addressCandidate(h: {
+export function addressCandidate(h: {
   id: string;
   label: string;
   detail: string;

@@ -53,12 +53,20 @@ import {
   writeStreetHeader,
   type Deflate,
 } from "./codec.ts";
-import { cmp, entryJson, type AddressEntry, type AddressShard } from "./format.ts";
+import {
+  cmp,
+  entryJson,
+  type AddressDictionaries,
+  type AddressEntry,
+  type AddressShard,
+} from "./format.ts";
 
 const MAGIC = "ATA3";
 const WHAT = "address shard";
 export const ADDRESS_BLOCK_BYTES = 8192;
 const FIXED = 24; // header, three u32s
+/** Blocks `walk` inflates at once. */
+const WALK_BATCH = 32;
 
 const utf8 = new TextEncoder();
 const fromUtf8 = new TextDecoder("utf-8", { fatal: true });
@@ -422,12 +430,7 @@ function sharedPrefix(a: Uint8Array, b: Uint8Array): number {
   return n;
 }
 
-interface Dictionaries {
-  zips: string[];
-  places: [string, string][];
-  variants: [string, string, string][];
-  cores: string[];
-}
+type Dictionaries = AddressDictionaries;
 
 function strings(v: unknown, arity: number, what: string): string[][] {
   if (!Array.isArray(v)) throw new Error(`${what}: not an array`);
@@ -494,20 +497,33 @@ function readCoreList(bytes: Uint8Array): string[] {
   return out;
 }
 
-/** A block's postings for `core`, as entries before ordering. */
-function decodeBlock(
+/**
+ * Walks one inflated block: `group` hears each core as it starts, `range`
+ * each range of its postings, as dictionary ids (`variant`, `zip`, `place`),
+ * `side` 0 for left and 1 for right, and `rf` the range flags (1 imputed).
+ * Every byte is checked whatever the visitor keeps.
+ */
+function walkBlock(
   inflated: Uint8Array,
-  core: string | null,
   first: string,
   d: Dictionaries,
-  homeTile: (chainId: number) => [number, number],
   what: string,
-): AddressEntry[] {
+  group: (core: string) => void,
+  range: (
+    chain: number,
+    variant: number,
+    side: 0 | 1,
+    from: number,
+    to: number,
+    rf: number,
+    zip: number,
+    place: number,
+  ) => void,
+): void {
   const r = new ByteReader(inflated, what);
   const groups = r.uvarint();
   if (groups < 1 || groups > inflated.length)
     throw new Error(`${what}: bad core count ${String(groups)}`);
-  const out: AddressEntry[] = [];
   let prev: Uint8Array = new Uint8Array(0);
   let prevName = "";
   for (let gi = 0; gi < groups; gi++) {
@@ -530,6 +546,7 @@ function decodeBlock(
       throw new Error(`${what}: cores are out of order at ${text}`);
     prev = name;
     prevName = text;
+    group(text);
     const n = r.uvarint();
     if (n < 1 || n > inflated.length) throw new Error(`${what}: bad posting count ${String(n)}`);
     let chain = 0;
@@ -550,22 +567,20 @@ function decodeBlock(
         throw new Error(`${what}: bad posting flags ${String(flags)}`);
       const escape = (flags & 128) !== 0;
       const same = (flags & 64) !== 0;
-      const v = d.variants[r.uvarint()];
-      if (!v) throw new Error(`${what}: variant id outside the dictionary`);
-      const counts = [0, 0];
-      for (const [s, bit, multi] of [
-        [0, 1, 4],
-        [1, 2, 8],
-      ] as const) {
-        if ((flags & bit) === 0) continue;
-        counts[s] = (flags & multi) !== 0 ? r.uvarint() + 2 : 1;
-        if (counts[s] > inflated.length)
-          throw new Error(`${what}: bad range count ${String(counts[s])}`);
-      }
+      const variant = r.uvarint();
+      if (variant >= d.variants.length)
+        throw new Error(`${what}: variant id outside the dictionary`);
+      let left = 0;
+      let right = 0;
+      if (flags & 1) left = (flags & 4) !== 0 ? r.uvarint() + 2 : 1;
+      if (flags & 2) right = (flags & 8) !== 0 ? r.uvarint() + 2 : 1;
+      if (left > inflated.length || right > inflated.length)
+        throw new Error(`${what}: bad range count ${String(Math.max(left, right))}`);
       let prevFrom = 0;
-      for (const [s, side] of (["L", "R"] as const).entries()) {
+      for (let s = 0; s < 2; s++) {
         const sideImputed = (flags & (s === 0 ? 16 : 32)) !== 0;
-        for (let k = 0; k < (counts[s] ?? 0); k++) {
+        const count = s === 0 ? left : right;
+        for (let k = 0; k < count; k++) {
           const from = prevFrom + r.svarint();
           const to = from + r.svarint();
           if (from < 0 || to < 0 || !Number.isSafeInteger(from) || !Number.isSafeInteger(to))
@@ -579,32 +594,57 @@ function decodeBlock(
           }
           if (rf & 2) zip = r.uvarint();
           if (rf & 4) place = r.uvarint();
-          const z = d.zips[zip];
-          const p = d.places[place];
-          if (z === undefined || !p)
+          if (zip >= d.zips.length || place >= d.places.length)
             throw new Error(`${what}: zip or place id outside the dictionary`);
           prevFrom = from;
-          if (core !== null && text !== core) continue;
-          out.push({
-            core: text,
-            dirp: v[0],
-            type: v[1],
-            dirs: v[2],
-            side,
-            from,
-            to,
-            imputed: (rf & 1) !== 0,
-            zip: z,
-            place: p[0],
-            cousub: p[1],
-            tlid: chain,
-            tile: homeTile(chain),
-          });
+          range(chain, variant, s === 0 ? 0 : 1, from, to, rf, zip, place);
         }
       }
     }
   }
   if (!r.done) throw new Error(`${what}: bytes left after the last core`);
+}
+
+/** A block's postings for `core`, as entries before ordering. */
+function decodeBlock(
+  inflated: Uint8Array,
+  core: string | null,
+  first: string,
+  d: Dictionaries,
+  homeTile: (chainId: number) => [number, number],
+  what: string,
+): AddressEntry[] {
+  const out: AddressEntry[] = [];
+  let text = "";
+  walkBlock(
+    inflated,
+    first,
+    d,
+    what,
+    (c) => {
+      text = c;
+    },
+    (chain, variant, side, from, to, rf, zip, place) => {
+      if (core !== null && text !== core) return;
+      const v = atIndex(d.variants, variant);
+      const p = atIndex(d.places, place);
+      out.push({
+        core: text,
+        dirp: v[0],
+        type: v[1],
+        dirs: v[2],
+        side: side === 0 ? "L" : "R",
+        from,
+        to,
+        imputed: (rf & 1) !== 0,
+        zip: atIndex(d.zips, zip),
+        place: p[0],
+        cousub: p[1],
+        tlid: chain,
+        tile: homeTile(chain),
+      });
+    },
+  );
   return out;
 }
 
@@ -685,6 +725,44 @@ async function readV3(
       const keyed = out.map((e) => ({ e, j: JSON.stringify(entryJson(e)) }));
       keyed.sort((a, b) => cmp(a.j, b.j));
       return keyed.map((k) => k.e);
+    },
+    dictionaries: () => dicts,
+    async walk(fn) {
+      // One read of every block, inflated a batch at a time: per-block reads
+      // and inflates one after another cost a round trip each.
+      const base = FIXED + dirLen + dictLen;
+      const all = await readRange(blob, base, blob.size - base, `${WHAT}: blocks`);
+      let core = 0;
+      for (let i = 0; i < blockCount; i += WALK_BATCH) {
+        const end = Math.min(blockCount, i + WALK_BATCH);
+        const batch: Promise<Uint8Array>[] = [];
+        for (let b = i; b < end; b++) {
+          const at = atIndex(offsets, b) - base;
+          batch.push(
+            inflateNamed(all.subarray(at, at + atIndex(lengths, b)), `${WHAT}: block ${String(b)}`),
+          );
+        }
+        const inflated = await Promise.all(batch);
+        for (let b = i; b < end; b++) {
+          const what = `${WHAT}: block ${String(b)}`;
+          walkBlock(
+            atIndex(inflated, b - i),
+            atIndex(firsts, b),
+            dicts,
+            what,
+            (text) => {
+              // Cores come in order: the next one in the list, or (a core
+              // spread over blocks) the same one again.
+              if (dicts.cores[core] !== text) core++;
+              if (dicts.cores[core] !== text)
+                throw new Error(`${what}: core ${text} is not in the core list`);
+            },
+            (chain, variant, _side, from, to, _rf, zip, place) => {
+              fn(core, chain, variant, from, to, zip, place);
+            },
+          );
+        }
+      }
     },
     async scan(fn) {
       // Every block once, every core in it (a whole-shard pass costs one

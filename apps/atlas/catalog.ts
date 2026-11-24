@@ -279,7 +279,7 @@ export interface RoadRow {
 }
 
 /** A road row's source in a word or two: "TIGER/Line", "NHPN". */
-function rowSource(e: EditionSpec): string {
+export function rowSource(e: EditionSpec): string {
   return e.kind === "nhpn" ? "NHPN" : e.kind === "dime" ? "GBF/DIME" : "TIGER/Line";
 }
 
@@ -290,3 +290,30 @@ export const ROAD_ROWS: readonly RoadRow[] = Object.freeze([
     .reverse()
     .map((e): RoadRow => Object.freeze({ id: e.id, label: e.label, sub: rowSource(e) })),
 ]);
+
+/**
+ * What the Setup wizard's description box says about an edition's disc:
+ * the year, the source, what it draws and what it can do, from the
+ * edition's own facts.
+ */
+export function editionDescription(e: EditionSpec): string {
+  const source =
+    e.kind === "nhpn"
+      ? "National Highway Planning Network"
+      : e.kind === "dime"
+        ? "GBF/DIME"
+        : e.kind === "tiger-shp"
+          ? "TIGER/Line Shapefiles"
+          : "TIGER/Line";
+  const what =
+    e.detail === "major"
+      ? "highways only"
+      : e.coverage === "Every county"
+        ? `every street, address and highway in the US, as the Census Bureau mapped them in ${String(e.year)}`
+        : `streets of ${e.coverage.charAt(0).toLowerCase()}${e.coverage.slice(1)}`;
+  const can = [e.routable ? "Directions" : null, e.addresses ? "address search" : null].filter(
+    (s) => s !== null,
+  );
+  const tail = can.length ? ` ${can.join(" and ").replace(/^./, (c) => c.toUpperCase())}.` : "";
+  return `${String(e.year)} · ${source}: ${what}.${tail}${e.routable ? "" : " No directions."}`;
+}

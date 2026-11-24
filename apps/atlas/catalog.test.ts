@@ -12,6 +12,7 @@ import {
   NO_ROADS,
   ROAD_ROWS,
   surveyOf,
+  editionDescription,
 } from "./catalog.ts";
 import {
   addressEditionYear,
@@ -42,9 +43,27 @@ describe("the edition catalog", () => {
     expect(ids.sort()).toEqual(EDITIONS.map((e) => e.id).sort());
   });
 
-  test("the manifest offers every edition, optional", () => {
-    for (const e of EDITIONS)
-      expect(manifest.packages).toContainEqual({ id: e.id, optional: true });
+  test("the manifest offers every edition, optional, by year under Street maps", () => {
+    const years = manifest.packages.filter((p) => p.group === "Street maps");
+    expect(years.map((p) => p.id)).toEqual(EDITIONS.map((e) => e.id));
+    for (const [i, e] of EDITIONS.entries())
+      expect(years[i]).toMatchObject({ id: e.id, optional: true, label: String(e.year) });
+    // Every other disc is an extra.
+    expect(
+      manifest.packages.filter((p) => p.group !== "Street maps").every((p) => p.group === "Extras"),
+    ).toBe(true);
+  });
+
+  test("an edition's description names its year, source and what it does", () => {
+    const of = (year: number) =>
+      editionDescription(EDITIONS.find((e) => e.year === year) as (typeof EDITIONS)[number]);
+    expect(of(1999)).toBe(
+      "1999 · TIGER/Line: every street, address and highway in the US, as the Census Bureau mapped them in 1999. Directions and address search.",
+    );
+    expect(of(1995)).toBe("1995 · National Highway Planning Network: highways only. Directions.");
+    expect(of(1980)).toBe(
+      "1980 · GBF/DIME: streets of 323 metropolitan areas, city cores only. Address search. No directions.",
+    );
   });
 
   test("every edition's note but 1992's is in Help verbatim", () => {

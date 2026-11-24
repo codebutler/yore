@@ -1,9 +1,9 @@
 // apps/atlas/play.ts
-// Play on the Layers timeline (plan ruling 6): the cursor steps through the
+// Play Years (the window's command, plan ruling 6): the map steps through the
 // installed, current, routable editions of the shown map's detail in year
 // order, each edition's route landing before the next. It is a VIEW, not an
 // edit: nothing is written to the trip, nothing is installed, and when Play
-// stops — by itself, by its button, or because the user did something — the
+// stops — by itself, by its command, or because the user did something — the
 // map goes back to the year it started from. Pure and headless (fake timers
 // and a fake `go` under `bun test`); view.ts wires it to the map, the
 // directions and the stop triggers.
@@ -157,7 +157,7 @@ export function createPlayer(
 
 /** Why Play was asked to stop: the user's own map change (or a quit) already
  *  puts up what should show, so those skip the restore. */
-export type StopReason = "button" | "cursor" | "edit" | "choice" | "readOnly" | "quit";
+export type StopReason = "button" | "edit" | "choice" | "readOnly" | "quit";
 
 export interface PlaybackDeps {
   /** The years to step through now (`playYears` for the shown detail, from
@@ -238,90 +238,27 @@ export function createPlayback(deps: PlaybackDeps): Playback {
   };
 }
 
-/** How long a swallowed key gesture may pause before its next input counts
- *  as a new gesture (a hold whose settle never comes must not eat the next). */
-export const GESTURE_GAP_MS = 1000;
-
-/** What moved the timeline's slider (the toolkit's `SliderCause`). */
-export type CursorCause = "pointer" | "key" | "program";
-
-export interface CursorGuard {
-  /** The thumb moved: true when the cursor should follow. */
-  input(year: number, cause: CursorCause): boolean;
-  /** The thumb settled: true when the cursor should settle (commit). */
-  settle(year: number, cause: CursorCause): boolean;
-  /** Clears the gap timer (the panel is gone). */
-  dispose(): void;
+/** What Play Years needs to know to say whether it can start. */
+export interface PlayGate {
+  /** The trip may be edited (a read-only trip keeps its map). */
+  readonly editable: boolean;
+  /** The map is a year's (Play steps years, not Built-in or Detailed). */
+  readonly byYear: boolean;
+  /** Directions have been asked for. */
+  readonly started: boolean;
+  /** The directions request's kind ("ready", "blocked", …). */
+  readonly request: string;
+  /** How many editions of the shown detail could play. */
+  readonly playable: number;
 }
 
-/**
- * Sits between the timeline's slider and the cursor while Play may run
- * (controller ruling, Task 8 fix round 1). Any user move stops Play, and the
- * map goes back to the trip's year. A POINTER gesture (a drag, a track
- * click) then goes on as the user's own: it ends at the absolute year they
- * released on, which settles through the normal path (one "Year" edit when
- * it differs). A KEY gesture is consumed whole — an arrow from Play's
- * transient year is ambiguous — so its moves and settle reach neither the
- * cursor nor the trip, and `reset` puts the thumb back on the cursor's year.
- */
-export function createCursorGuard(
-  play: Pick<Playback, "playing" | "stop">,
-  reset: () => void,
-  opts: Pick<PlayerOptions, "setTimer" | "clearTimer"> = {},
-): CursorGuard {
-  const setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
-  const clearTimer =
-    opts.clearTimer ??
-    ((h) => {
-      clearTimeout(h as ReturnType<typeof setTimeout>);
-    });
-  let swallowing = false;
-  let timer: unknown = null;
-  const clear = (): void => {
-    if (timer !== null) clearTimer(timer);
-    timer = null;
-  };
-  const arm = (): void => {
-    clear();
-    timer = setTimer(() => {
-      timer = null;
-      swallowing = false;
-    }, GESTURE_GAP_MS);
-  };
-  const end = (): void => {
-    clear();
-    swallowing = false;
-    reset();
-  };
-  /** True when this report is consumed (it belongs to a key that stopped Play). */
-  const consumed = (cause: CursorCause, settled: boolean): boolean => {
-    if (swallowing) {
-      if (cause !== "key") {
-        // Another gesture (a pointer): the key's is over.
-        clear();
-        swallowing = false;
-      } else {
-        if (settled) end();
-        else arm();
-        return true;
-      }
-    }
-    if (cause === "program" || !play.playing.get()) return false;
-    play.stop("cursor");
-    if (cause === "pointer") return false;
-    if (settled) end();
-    else {
-      swallowing = true;
-      arm();
-    }
-    return true;
-  };
-  return {
-    input: (_year, cause) => !consumed(cause, false),
-    settle: (_year, cause) => !consumed(cause, true),
-    dispose: () => {
-      clear();
-      swallowing = false;
-    },
-  };
+/** Why Play Years cannot start now, or null when it can. */
+export function playBlockedReason(g: PlayGate): string | null {
+  if (!g.editable) return "This trip is read-only";
+  if (!g.byYear) return "Choose a year's map first";
+  if (!g.started) return "Get directions first";
+  if (g.request === "blocked") return "Some stops aren't on this map";
+  if (g.request !== "ready") return "Get directions first";
+  if (g.playable < 2) return "Install a second edition first";
+  return null;
 }

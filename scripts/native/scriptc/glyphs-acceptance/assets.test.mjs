@@ -4,9 +4,9 @@ import { inventoryAssets, repository } from "./assets.mjs";
 
 test("the real Glyphs corpus has SVGs, metadata, attributions and valid bundled fonts", () => {
   const inventory = inventoryAssets();
-  expect(inventory.total).toBe(2494);
+  expect(inventory.total).toBe(2495);
   expect(inventory.sets).toHaveLength(10);
-  expect(inventory.files.filter((file) => file.kind === "svg")).toHaveLength(2494);
+  expect(inventory.files.filter((file) => file.kind === "svg")).toHaveLength(2495);
   expect(inventory.files.some((file) => file.path === "fonts/gf-22.woff2")).toBe(true);
   expect(inventory.sha256).toMatch(/^[a-f0-9]{64}$/);
 });

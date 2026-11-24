@@ -240,9 +240,8 @@ Directions use the edition on the map where it has directions data:
   Detailed also reaches Alaska, Hawaii and Puerto Rico, though not between
   them and the lower 48 (it has no roads through Canada).
 - A **Detailed disc installed before directions** draws as before, but
-  routes on the built-in highways until the disc is updated; Layers says
-  "Directions use the built-in highways" under it, and so does the
-  Directions panel.
+  routes on the built-in highways until the disc is updated, and the
+  Directions panel says so.
 - The **1992, 2000 and 2006 editions** route on that year's own streets
   (above). Avoid tolls is not offered there: TIGER marks toll booths, not
   toll roads. A TIGER disc built before routing shows its map and plans on
@@ -254,7 +253,7 @@ Directions use the edition on the map where it has directions data:
 
 ## Places
 
-Install **Places** under **Overlays** in Layers. It is one disc of the
+Install **Places** by checking **Places of Interest** in Layers. It is one disc of the
 country's named features and adds:
 
 - **Place cards.** What's Here? and Go To open a card beside the spot: what
@@ -273,7 +272,7 @@ country's named features and adds:
   narrows the list to places within 1, 5, 10 or 25 miles of it, in route
   order, each with its mile: "rest area" within 5 miles is the motor club's
   question.
-- **Points of interest** on the map (their own section in Layers): parks,
+- **Points of interest** on the map (their own group in Layers): parks,
   rest areas, airports, campgrounds and historic sites, each with its mark,
   drawn once the map shows a few counties. Their names show when it is
   zoomed in further.
@@ -297,7 +296,7 @@ Summits, lakes and the other natural features show on every map.
 
 ## Businesses
 
-Install **Businesses** under **Overlays** in Layers. It is one disc of the
+Install **Businesses** by checking its row in Layers. It is one disc of the
 business listings in the phone directories on CD-ROM: PhoneDisc (September
 1995, 1997 and January 1998), Pro CD's Business Phone (1996), ABI's Yellow
 Pages USA (1998 and 1999) and Select Phone (2000). Residential listings are
@@ -310,8 +309,8 @@ not on it.
   2003 still shows 2000's. Before 1995 and after 2003 there are none, and a
   modern map (Built-in or Detailed) shows none.
 - **Over time** a business appears in the year it was first listed and
-  disappears when it was not listed again: move the year, or press Play, to
-  watch a street change.
+  disappears when it was not listed again: step the year, or use Play Years,
+  to watch a street change.
 - **Find's Businesses group** lists businesses near the middle of the map
   whose name holds the words typed, or whose heading does ("florists"). A
   kind typed in the plural ("restaurants", "gas stations", "churches",
@@ -355,7 +354,7 @@ point at the route on the map to pick its row.
 **Read Directions Aloud** (Directions ⋯) speaks each step in turn, picking
 its row as it goes; choose it again to stop.
 
-While comparing years, or while **Play** steps through the years in Layers,
+While comparing years, or while **Play Years** steps through the years,
 a **Changes** list sits under the table: what changed along the trip since
 (or by) the other year. Pick a row to light its stretch on the map; a
 double-click zooms to it. Under Play, each year is compared with the one
@@ -489,52 +488,63 @@ pushpins), `READ_ONLY` (a trip shared with you read-only) and `CANCELLED`
 
 ## Layers
 
-- **Edition**: which map the roads come from. Pick **Built-in** (the built-in highways),
-  **Detailed** or **By year**.
-  - **By year** shows the year in large type and a timeline from 1790 to
-    2025 under it. Drag the cursor, or use the keys: Left and Right move one
-    year, PageUp and PageDown jump to the next or previous edition, and Home
-    and End go to 1790 and 2025. The years before 1980 share a short stretch
-    at the left, since no road map comes from them.
-  - Each edition is a tick on the timeline: **solid** when its disc is
-    installed, **hollow** when it is not. A **break** in the timeline, with
-    a faint slash in it, is a year Atlas does not have (see below).
-  - The **card** under the timeline says what the year means: the edition
-    in effect (the latest edition at or before the year), what it can do,
-    its size, and a note. A year with no edition of its own says which
-    edition stands in for it. The card's **Install** or **Update** button is
-    the one place Atlas installs an edition.
-  - The map changes when you let go of the cursor (or press a key, or let
-    go of a held key), not while you drag. Each change can be undone (a held
-    key is two steps: the first press, and where you let go).
-  - **Drive the year** (the play button at the end of the timeline) steps
-    the route through every installed edition in order, planning it on each
-    map, then returns to the trip's own year. It changes nothing in the
-    trip. Any move of the timeline, an edit to the stops or options, or
-    switching to Built-in or Detailed stops it; a drag that stops it keeps
-    the year you dragged to. It is greyed out until there is a route and at
-    least two installed editions.
-  - In a trip shared with you read-only, or before its host has been
-    reached, the Edition controls are greyed out.
-- **Overlays**: detailed terrain, US hydrography, History and Places,
-  installed with their **Install** buttons. History adds the layers
-  described under **History layers**, below; Places is described under
-  **Places**, above.
-- **Show**: switch map layers on and off. Each has a sample of its line, so
-  the list is also the map's legend: Interstates, Highways, Ferries, State
-  lines, Lakes & rivers, City labels (Major or All), Pushpins, Route and the
-  scale bar. With History on, a year's map also lists its six history
-  layers, and a note under them when the year is past the railroad data.
-- **Points of interest**: parks, rest areas, airports, campgrounds and
-  historic sites, each with its map mark. They apply while Places is on.
-- **Terrain opacity** for the terrain overlay.
+The Layers panel has a **Map** row and, under it, one tree of everything the
+map can show.
+
+- **Map: [ ▾ ] ◀ ▶** picks the map the roads come from.
+  - The list holds **Built-in highways**, **Detailed**, every edition by
+    year and source ("1999 TIGER/Line", "1995 NHPN"), and under **History**
+    the decades from 1790 to 1970, years with no road map that the History
+    disc still draws. An edition whose disc is not installed is dimmed; a
+    download mark means picking it installs it (the Setup wizard), and a
+    reload mark means picking it updates it. Picking an installed edition
+    shows it at once.
+  - **◀** and **▶** step one year back or on, from 1790 to 2025, without
+    installing anything. A year with no edition of its own shows the one in
+    effect ("1993 · 1992 TIGER/Line"): the latest edition at or before it.
+  - Pointing at the list says what the map means: the edition, what it can
+    do, its size, why an older edition is drawn in its place, and its note.
+    The status bar names the edition on the map.
+  - Each change can be undone. In a trip shared with you read-only, or
+    before its host has been reached, the Map row is greyed out.
+- **The tree** switches map features on and off. Each row has a sample of
+  how it looks on the map, so the tree is also the map's legend. A group's
+  box is filled when only some of its rows are on; checking a group turns
+  all its rows on or off. Click the arrow to open a group.
+  - **Roads & Borders**: Interstates, Highways, Ferries and State lines.
+  - **Water**: Lakes & rivers, and US hydrography (a disc).
+  - **Places of Interest**: parks, rest areas, airports, campgrounds and
+    historic sites, from the Places disc (see **Places**, above).
+  - **Businesses**, named with the map's year: the Businesses disc's
+    listings (see **Businesses**, above).
+  - **History**: the six history layers (see **History layers**, below).
+  - **Terrain**: the terrain overlay, with how strongly it shows. Right-click
+    the row to choose another strength.
+  - **City names**: Cities (the major ones), and Towns as well.
+  - **Pushpins**, **Route** and **Scale bar**.
+- A disc that is not installed is one grey row, "Terrain — not installed".
+  Checking it opens Setup for that disc, and the row is checked once it is
+  installed. Turning on any row of a disc turns the disc's layer on;
+  turning off its last row turns the layer off.
+- A row that does not apply to the map is greyed out, and pointing at it
+  says why: Interstates on an edition that does not mark them, the modern
+  points of interest on a map before 2021, Businesses outside 1995–2003,
+  and the History layers off a year's map.
+
+**Play Years** (the title's command list, or the Command Palette) steps the
+route through every installed edition in order, planning it on each map,
+then returns to the trip's own year. It changes nothing in the trip. A
+change of map, an edit to the stops or options, or **Stop Playing** stops it.
+It is greyed out until the map is a year's, there is a route and at least two
+editions are installed.
 
 ## History layers
 
-Install **History** under **Overlays** in Layers, set the edition to **By
-year**, and drag the cursor: the map shows what existed in that year. The
+Install **History** by checking its row in Layers, pick a year in the **Map**
+list, and step through the years with ◀ and ▶: the map shows what existed in
+that year. The
 layers are drawn on top of the road map, and on years before 1992, where there
-is no road map, they are the map. Each one has its own switch under **Show**.
+is no road map, they are the map. Each one has its own row under **History**.
 
 - Railroads 1830–1916 (Atack)
 - Canals, with the years each opened and closed
@@ -557,8 +567,8 @@ Some Interstate segments could not be placed on the map and are left out.
 
 ## Map editions (optional)
 
-Beyond the built-in map you can install edition discs from the card in
-**Layers**:
+Beyond the built-in map you can install edition discs from the **Map** list
+in **Layers**:
 
 - **Detailed** (Natural Earth): every US state and territory, far more
   lakes, finer road shapes and many more towns.
@@ -575,7 +585,7 @@ Beyond the built-in map you can install edition discs from the card in
   street map survives for. Each is the Federal Highway Administration's
   National Highway Planning Network of that year: the Interstates, US
   routes and other major roads of every state, with no local streets and no
-  street addresses. So on the timeline the streets drop away in those years
+  street addresses. So, year by year, the streets drop away in those years
   and come back after them; that is what survives. Directions work on them,
   on the major roads only. The network has no ramps: its roads meet at its
   interchanges, so Atlas joins every road where two meet (checked against
@@ -587,15 +597,15 @@ Beyond the built-in map you can install edition discs from the card in
   - **1998.** No copy of the 1998 TIGER/Line edition can be downloaded today, so this year shows the national major roads.
   - **2004.** Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this year shows the national major roads.
 
-An edition whose disc is not published yet shows a hollow tick on the
-timeline and reads **Not published yet** on its card; until it is, its
+An edition whose disc is not published yet is dimmed in the **Map** list and
+reads **Not published yet** when you point at it; until it is, its
 years show the edition before it. When the package host cannot be reached
 (offline) and an edition's disc is not installed, that edition is skipped
 the same way, and its year's line says **can't reach the package host**.
 
-On **By year**, the map shows the edition in effect when its disc is
+On a year's map, the map shows the edition in effect when its disc is
 installed. When it is not, the map shows the newest installed edition
-before it, and the card offers Install; Atlas never draws roads newer than
+before it, and picking the year in the list installs it; Atlas never draws roads newer than
 the year. A year with no installed edition at or before it, and every year
 before the first edition, shows no roads: land, water and state lines only.
 Find still finds the built-in places there, but Directions cannot plan.

@@ -14,7 +14,8 @@ import { EDITIONS } from "./catalog.ts";
 import { createDiscStatuses, type CatalogRow } from "./disc-status.ts";
 import { editionInEffect, shownEdition } from "./map-choice.ts";
 import { discPlayable, playableYears, playYears } from "./play.ts";
-import { editionCard, timelineMarks } from "./timeline.ts";
+import { editionCard } from "./timeline.ts";
+import { mapEntries } from "./map-picker.ts";
 import { encodeMap } from "./trip-file.ts";
 
 const NEW = ["atlas-1999", "atlas-2002", "atlas-2003", "atlas-2005"];
@@ -126,17 +127,17 @@ test("unpublished phase 1 editions never take effect, are never written, and nev
     "The 2005 First Edition survives only in a research archive that needs an account.",
   );
 
-  // Ticks: the new years are hollow, the installed ones solid, 2005 not hatched.
-  const marks = timelineMarks((id) => {
-    const st = discs.status(id)?.state;
-    return st === "current" || st === "stale";
-  });
-  for (const y of [1999, 2002, 2003, 2005])
-    expect(marks.filter((m) => m.value === y && m.tone !== "none")).toEqual([
-      { value: y, tone: "hollow", pageStop: true },
-    ]);
-  for (const y of [1992, 2000, 2006])
-    expect(marks.find((m) => m.value === y && m.tone !== "none")?.tone).toBe("solid");
+  // The Map drop-down: the new years are dim with nothing to install (not
+  // published), the installed ones are not dim.
+  const entries = mapEntries({ map: "year", year: 1992 }, (id) => discs.status(id)).filter(
+    (r) => "value" in r,
+  );
+  const row = (y: number) => entries.find((r) => "value" in r && r.value === `y:${String(y)}`);
+  for (const y of [1999, 2002, 2003, 2005]) {
+    expect(row(y)).toMatchObject({ muted: true });
+    expect(row(y)).not.toHaveProperty("trailingIcon");
+  }
+  for (const y of [1992, 2000, 2006]) expect(row(y)).not.toHaveProperty("muted");
 
   // Play steps only the published, installed years.
   const playable = discPlayable(discs);

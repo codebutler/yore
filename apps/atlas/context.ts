@@ -58,13 +58,9 @@ export interface AtlasContext {
    *  road-less map (a year with no installed edition at or before it). */
   edition: Signal<string>;
   /** The map the trip is planned on (built-in, Detailed or a year). Layers'
-   *  Edition section sets it when its timeline settles (one "Year" or "Map"
-   *  edit); its cursor follows it back after Undo, a peer or a trip opening. */
+   *  Map row sets it (one "Year" or "Map" edit) and follows it back after
+   *  Undo, a peer or a trip opening. */
   mapChoice: Signal<MapChoice>;
-  /** The timeline thumb's year while it moves (Layers' cursor sets it on
-   *  input and clears it to null on settle and reset), or null: the history
-   *  layers follow it live, falling back to `mapChoice`'s year. */
-  liveYear: Signal<number | null>;
   /** Whether the Detailed disc on the map carries routing roads (meta.routing);
    *  null before it is read, and on every other edition. */
   editionRouting: ReadSignal<boolean | null>;
@@ -92,7 +88,7 @@ export interface AtlasContext {
    *  models do not report themselves (route options, Trip Settings, the
    *  map choice); `editionNote` says when the map is not the trip's own. */
   trip: TripBinding;
-  /** Play on the timeline (play.ts): steps the map through the installed
+  /** Play Years (play.ts, the window's command): steps the map through the installed
    *  years without writing to the trip; `year` is the one it shows. */
   play: Playback;
   /** Why Play cannot start now ("Get directions first"…), or null. */

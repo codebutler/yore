@@ -279,7 +279,7 @@ export interface RoadRow {
 }
 
 /** A road row's source in a word or two: "TIGER/Line", "NHPN". */
-function rowSource(e: EditionSpec): string {
+export function rowSource(e: EditionSpec): string {
   return e.kind === "nhpn" ? "NHPN" : e.kind === "dime" ? "GBF/DIME" : "TIGER/Line";
 }
 

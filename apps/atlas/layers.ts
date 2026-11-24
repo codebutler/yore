@@ -288,26 +288,3 @@ export function discPublished(status: DiscStatus | null): boolean {
 export function discPublishedForWrite(status: DiscStatus | null): boolean {
   return status !== null && status.published === true;
 }
-
-/** The line under an edition or overlay: its source, then its size or
- *  install state. `status` null is "not known yet" ("…", never a guess). */
-export function editionLine(
-  row: { readonly sub?: string; readonly builtin?: boolean },
-  status: DiscStatus | null,
-): string {
-  const src = row.sub ?? "";
-  const tail = (() => {
-    if (row.builtin) return "on disk";
-    if (!status) return "…";
-    if (status.state === "missing" && status.published === false) return "not published yet";
-    if (status.state === "missing" && status.published === null)
-      return "can't reach the package host";
-    if (status.state === "missing") return formatBytes(status.bytes);
-    if (status.state === "stale") return "update available";
-    if (status.state === "unavailable") return "unavailable here";
-    // Installed but without routing data: say what directions use, never
-    // offer an update that does not exist yet.
-    return status.directions === false ? "Directions use the built-in highways" : "installed";
-  })();
-  return src ? `${src} · ${tail}` : tail;
-}

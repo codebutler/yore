@@ -17,7 +17,7 @@
         "dcw-original",
         "natural-earth"
       ],
-      "note": "seeded"
+      "note": "seeded sources"
     },
     "nma": {
       "state": "found",
@@ -27,14 +27,15 @@
       "searches": [
         "nrn-history"
       ],
-      "note": "seeded"
+      "note": "seeded sources"
     },
     "statistics": {
-      "state": "none-found",
+      "state": "not-searched",
       "sources": [],
       "searches": [
         "statcan-rnf"
-      ]
+      ],
+      "note": "seeded searches only; not yet searched"
     },
     "historical-gis": {
       "state": "not-searched",
@@ -42,9 +43,12 @@
       "searches": []
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "streets-and-trips"
+      ],
+      "searches": [],
+      "note": "seeded sources"
     },
     "archive": {
       "state": "not-searched",
@@ -52,11 +56,12 @@
       "searches": []
     },
     "academic": {
-      "state": "none-found",
+      "state": "not-searched",
       "sources": [],
       "searches": [
         "statcan-snf"
-      ]
+      ],
+      "note": "seeded searches only; not yet searched"
     }
   },
   "sources": [
@@ -236,6 +241,54 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 NRCan"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "streets-and-trips",
+      "name": "Microsoft Streets & Trips 2005 / 2007 (Canada)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "content"
+        },
+        {
+          "from": 2006,
+          "to": 2006,
+          "basis": "content"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/microsoft-streets-trips-2005",
+        "checked": "2026-11-24",
+        "method": "archive.org advancedsearch + /metadata files: item holds the disc image (commercial-atlases survey)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/microsoft-streets-trips-2005",
+          "note": "supplier: GDT 2003, NAVTEQ 2004; NAVTEQ and Tele Atlas NA 2005"
+        }
+      ],
+      "verified": true,
+      "caveats": "Canada (GeoID 0x27) on the US discs from the 2005 edition (data 2004-05) and 2007 (data 2006-02).",
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1"
+      }
     }
   ],
   "searches": [
@@ -247,7 +300,11 @@
       "query": "Road Network File 2006 (archived), 2001 skeletal RNF",
       "category": "statistics",
       "result": "blocked",
-      "note": "Catalogue pages behind a Cloudflare JavaScript challenge for scripted clients; a browser may pass (WS, 'Looked for')."
+      "note": "Catalogue pages behind a Cloudflare JavaScript challenge for scripted clients; a browser may pass (WS, 'Looked for').",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
     },
     {
       "date": "2026-11-24",
@@ -257,7 +314,11 @@
       "query": "Canadian Street Network Files 1991 / 1996",
       "category": "academic",
       "result": "blocked",
-      "note": "Not found as open downloads; university portals need a login."
+      "note": "Not found as open downloads; university portals need a login.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
     },
     {
       "date": "2026-11-24",
@@ -267,7 +328,11 @@
       "query": "National Road Network historical editions",
       "category": "nma",
       "result": "none",
-      "note": "Only the current (2019) files are on the FTP."
+      "note": "Only the current (2019) files are on the FTP.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
     },
     {
       "date": "2026-11-24",
@@ -277,7 +342,11 @@
       "query": "Digital Chart of the World original distribution",
       "category": "global",
       "result": "none",
-      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content."
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
     },
     {
       "date": "2026-11-24",
@@ -287,7 +356,11 @@
       "query": "Natural Earth before 2009",
       "category": "global",
       "result": "none",
-      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007."
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
     }
   ],
   "manual": [

@@ -17,7 +17,7 @@
         "dcw-original",
         "natural-earth"
       ],
-      "note": "seeded"
+      "note": "seeded sources"
     },
     "nma": {
       "state": "not-searched",
@@ -165,9 +165,9 @@
       "datum": "WGS84",
       "availability": {
         "state": "unknown",
-        "url": "https://web.archive.org/web/20140510094012id_/http://sedac.ciesin.columbia.edu/downloads/data/groads/groads-global-roads-open-access-v1/groads-v1-asia-shp.zip",
+        "url": null,
         "checked": null,
-        "method": "none: the asia file name follows the Americas pattern and is not confirmed (the live SEDAC site needs an Earthdata login)"
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
       },
       "licence": "CC BY 4.0",
       "evidence": [
@@ -193,7 +193,11 @@
       "query": "Digital Chart of the World original distribution",
       "category": "global",
       "result": "none",
-      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content."
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
     },
     {
       "date": "2026-11-24",
@@ -203,7 +207,11 @@
       "query": "Natural Earth before 2009",
       "category": "global",
       "result": "none",
-      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007."
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
     }
   ],
   "manual": [],

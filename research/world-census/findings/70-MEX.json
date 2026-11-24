@@ -17,7 +17,7 @@
         "dcw-original",
         "natural-earth"
       ],
-      "note": "seeded"
+      "note": "seeded sources"
     },
     "nma": {
       "state": "not-searched",
@@ -25,11 +25,12 @@
       "searches": []
     },
     "statistics": {
-      "state": "none-found",
+      "state": "not-searched",
       "sources": [],
       "searches": [
         "inegi"
-      ]
+      ],
+      "note": "seeded searches only; not yet searched"
     },
     "historical-gis": {
       "state": "not-searched",
@@ -195,7 +196,11 @@
       "query": "Marco Geoestadístico 1995/2000/2005, Red de Carreteras 2000",
       "category": "statistics",
       "result": "blocked",
-      "note": "JavaScript app; a guessed product zip returned an HTML soft 404 (WS, 'Looked for'). Global Map gmmx10 exists (not seeded: release date not recorded)."
+      "note": "JavaScript app; a guessed product zip returned an HTML soft 404 (WS, 'Looked for'). Global Map gmmx10 exists (not seeded: release date not recorded).",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
     },
     {
       "date": "2026-11-24",
@@ -205,7 +210,11 @@
       "query": "Digital Chart of the World original distribution",
       "category": "global",
       "result": "none",
-      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content."
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
     },
     {
       "date": "2026-11-24",
@@ -215,7 +224,11 @@
       "query": "Natural Earth before 2009",
       "category": "global",
       "result": "none",
-      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007."
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
     }
   ],
   "manual": [],

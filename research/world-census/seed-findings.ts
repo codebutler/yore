@@ -63,8 +63,18 @@ function seedFor(id: string): Seed {
   return s;
 }
 const add = (id: string, source: Source): void => void seedFor(id).sources.push(source);
-const search = (id: string, q: Omit<Search, "date" | "language"> & { language?: string }): void =>
-  void seedFor(id).searches.push({ date: DATE, language: "en", ...q });
+const search = (
+  id: string,
+  q: Omit<Search, "date" | "language" | "origin"> & { language?: string; ref?: string },
+): void => {
+  const { ref, ...rest } = q;
+  seedFor(id).searches.push({
+    date: DATE,
+    language: "en",
+    ...rest,
+    origin: { kind: "seed", ref: ref ?? WS },
+  });
+};
 const manual = (id: string, m: ManualItem): void => void seedFor(id).manual.push(m);
 
 const existsIn = (e: Entity, from: number, to: number): boolean => {
@@ -164,20 +174,7 @@ for (const e of entities) {
     );
   }
 
-  const continent: Record<string, string> = {
-    "nam-car": "americas",
-    latam: "americas",
-    "w-europe": "europe",
-    "nc-europe": "europe",
-    "e-europe": "europe",
-    mena: "africa",
-    "africa-wc": "africa",
-    "africa-es": "africa",
-    asia: "asia",
-    oceania: "oceania-east",
-  };
-  const part = continent[e.region]!;
-  const checkedAmericas = part === "americas";
+  const checkedAmericas = e.region === "nam-car" || e.region === "latam";
   add(
     e.id,
     src({
@@ -197,11 +194,13 @@ for (const e of entities) {
       datum: "WGS84",
       availability: {
         state: checkedAmericas ? "downloadable" : "unknown",
-        url: `https://web.archive.org/web/20140510094012id_/http://sedac.ciesin.columbia.edu/downloads/data/groads/groads-global-roads-open-access-v1/groads-v1-${part}-shp.zip`,
+        url: checkedAmericas
+          ? "https://web.archive.org/web/20140510094012id_/http://sedac.ciesin.columbia.edu/downloads/data/groads/groads-global-roads-open-access-v1/groads-v1-americas-shp.zip"
+          : null,
         checked: checkedAmericas ? DATE : null,
         method: checkedAmericas
           ? "Wayback HEAD 200, 65 MB (Americas file)"
-          : `none: the ${part} file name follows the Americas pattern and is not confirmed (the live SEDAC site needs an Earthdata login)`,
+          : "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)",
       },
       licence: "CC BY 4.0",
       evidence: [
@@ -1273,6 +1272,363 @@ search("365-SUN", {
   note: "Not map data: the dated source for renames (Leningrad → Saint Petersburg). 94 dated former names in a 2,753-located-entity sample. GeoNames alternateNamesV2 also dates names but its robots.txt disallows everything (download by hand).",
 });
 
+// ------------------------------------------------------------ commercial atlases (atlas-commercial-atlases)
+
+const CA =
+  "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700)";
+const IA = (id: string): string => `https://archive.org/details/${id}`;
+interface Disc {
+  entities: string[];
+  id: string;
+  name: string;
+  publisher: string;
+  years: Source["years"];
+  detail: Source["detail"];
+  extent?: Source["extent"];
+  extentNote?: string;
+  item: string | null;
+  section: string;
+  supplier: string;
+  caveats?: string;
+}
+const MAPPOINT_EU16 = [
+  "305-AUT",
+  "211-BEL",
+  "390-DNK",
+  "375-FIN",
+  "220-FRA",
+  "260-DEU",
+  "350-GRC",
+  "325-ITA",
+  "212-LUX",
+  "210-NLD",
+  "385-NOR",
+  "235-PRT",
+  "230-ESP",
+  "380-SWE",
+  "225-CHE",
+  "200-GBR",
+];
+const DISCS: Disc[] = [
+  {
+    entities: MAPPOINT_EU16,
+    id: "mappoint-eu-2006",
+    name: "Microsoft MapPoint 2006 Europe",
+    publisher: "Microsoft",
+    years: [{ from: 2005, to: 2005, basis: "content" }],
+    detail: "street",
+    item: null,
+    section: "§1 (NAS)",
+    supplier: "NAVTEQ 2005; Ordnance Survey for GB",
+    caveats:
+      "Streets in 16 countries, named by GeoStCountryData streams; data tag EU.ZE.CD.0905. Owner's NAS copy; the Archive's microsoft-map-point-2006 item does not state its coverage. Undecoded .mad format (Microsoft map engine).",
+  },
+  {
+    entities: ["2-USA"],
+    id: "automap-streets",
+    name: "Microsoft Automap Streets / Streets Plus / Expedia Streets 98",
+    publisher: "Microsoft",
+    years: [{ from: 1995, to: 1997, basis: "release" }],
+    detail: "street",
+    item: "microsoft-automap-streets-1995-microsoft-2-cd-set",
+    section: "§1, §2.1",
+    supplier: "not stated",
+    caveats:
+      "1995 (Archive), 1997 Ed. = SEUSS5 (file 1996-08), Expedia Streets 98 (file 1997-06). MOBB 2.0/3.0 .mad containers.",
+  },
+  {
+    entities: ["2-USA"],
+    id: "streets-and-trips",
+    name: "Microsoft (Expedia) Streets & Trips 2000–2006",
+    publisher: "Microsoft",
+    years: [{ from: 1999, to: 2005, basis: "release" }],
+    detail: "street",
+    item: "microsoft-streets-trips-2005",
+    section: "§1, §2.1",
+    supplier: "GDT 2003 and NAVTEQ 2004 (2005 edition)",
+    caveats: "One disc per year on the Archive (identifiers in the survey).",
+  },
+  {
+    entities: ["20-CAN"],
+    id: "streets-and-trips",
+    name: "Microsoft Streets & Trips 2005 / 2007 (Canada)",
+    publisher: "Microsoft",
+    years: [
+      { from: 2004, to: 2004, basis: "content" },
+      { from: 2006, to: 2006, basis: "content" },
+    ],
+    detail: "street",
+    item: "microsoft-streets-trips-2005",
+    section: "§1",
+    supplier: "GDT 2003, NAVTEQ 2004; NAVTEQ and Tele Atlas NA 2005",
+    caveats:
+      "Canada (GeoID 0x27) on the US discs from the 2005 edition (data 2004-05) and 2007 (data 2006-02).",
+  },
+  {
+    entities: ["6-PRI"],
+    id: "streets-and-trips",
+    name: "Microsoft Streets & Trips 2007 (Puerto Rico)",
+    publisher: "Microsoft",
+    years: [{ from: 2006, to: 2006, basis: "content" }],
+    detail: "street",
+    item: null,
+    section: "§1",
+    supplier: "NAVTEQ, Tele Atlas NA 2005",
+    caveats:
+      "Puerto Rico (GeoID 0xca) from the 2007 edition (data tag NA.US.CD.1102, 2006-02). NAS copy; Archive identifier for 2007 not listed in the survey.",
+  },
+  {
+    entities: ["2-USA"],
+    id: "delorme-sa-usa",
+    name: "DeLorme Street Atlas USA 1.0–2007",
+    publisher: "DeLorme",
+    years: [
+      { from: 1991, to: 1991, basis: "release" },
+      { from: 1993, to: 1993, basis: "release" },
+      { from: 1995, to: 1998, basis: "release" },
+      { from: 2000, to: 2007, basis: "release" },
+    ],
+    detail: "street",
+    item: "DeLORME_Street_Atlas_USA_DeLorme_Publishing_1991",
+    section: "§2.2",
+    supplier: "DeLorme (TIGER-derived)",
+  },
+  {
+    entities: ["2-USA"],
+    id: "rand-streetfinder",
+    name: "Rand McNally StreetFinder 1996–2002",
+    publisher: "Rand McNally",
+    years: [{ from: 1995, to: 2001, basis: "release" }],
+    detail: "street",
+    item: "StreetFinder1996",
+    section: "§2.3",
+    supplier: "not checked",
+  },
+  {
+    entities: ["210-NLD"],
+    id: "citydisc-nl",
+    name: "CityDisc Nederland",
+    publisher: "not checked",
+    years: [{ from: 1996, to: 1996, basis: "release" }],
+    detail: "street",
+    item: "citydisc-nl",
+    section: "§2.4",
+    supplier: "not checked",
+  },
+  {
+    entities: ["210-NLD", "211-BEL", "212-LUX"],
+    id: "route66-benelux-1997",
+    name: "ROUTE 66 Streets Benelux v2.00",
+    publisher: "ROUTE 66",
+    years: [{ from: 1997, to: 1997, basis: "release" }],
+    detail: "street",
+    item: "980120-2139",
+    section: "§2.4",
+    supplier: "not checked",
+  },
+  {
+    entities: ["210-NLD", "211-BEL", "212-LUX"],
+    id: "blaupunkt-benelux-2001",
+    name: "Blaupunkt Tele Atlas Benelux 2001 (navigation CD)",
+    publisher: "Blaupunkt / Tele Atlas",
+    years: [{ from: 2001, to: 2001, basis: "release" }],
+    detail: "street",
+    item: "cd-1-1151-v-2",
+    section: "§2.4",
+    supplier: "Tele Atlas",
+  },
+  {
+    entities: ["200-GBR"],
+    id: "route66-britain-99",
+    name: "ROUTE 66 Britain 99",
+    publisher: "ROUTE 66",
+    years: [{ from: 1998, to: 1998, basis: "release" }],
+    detail: "unknown",
+    item: "route66_britain99_unoriginal",
+    section: "§2.4",
+    supplier: "not checked",
+    caveats: "Coverage GB; street level not stated.",
+  },
+  {
+    entities: ["200-GBR"],
+    id: "autoroute-express-gb",
+    name: "Microsoft AutoRoute Express Great Britain 97/98",
+    publisher: "Microsoft",
+    years: [{ from: 1997, to: 1997, basis: "release" }],
+    detail: "roads",
+    item: "gbrarx5",
+    section: "§2.1",
+    supplier: "not stated",
+    caveats: "78–88 MB: the size says major roads, no streets.",
+  },
+  {
+    entities: ["260-DEU"],
+    id: "berlin-routing-cd",
+    name: "Berlin Stadtplan CD Routing 1.1",
+    publisher: "not checked",
+    years: [{ from: 2001, to: 2001, basis: "release" }],
+    detail: "street",
+    extent: "partial",
+    extentNote: "Berlin only",
+    item: "berlin_routing_cd",
+    section: "§2.4",
+    supplier: "not checked",
+  },
+  {
+    entities: ["260-DEU"],
+    id: "route66-deutschland-2005",
+    name: "ROUTE 66 Route 2005 Deutschland",
+    publisher: "ROUTE 66",
+    years: [{ from: 2004, to: 2004, basis: "release" }],
+    detail: "unknown",
+    item: "route-66_202509",
+    section: "§2.4",
+    supplier: "not checked",
+    caveats: "Coverage DE; street level not stated.",
+  },
+];
+for (const d of DISCS) {
+  for (const id of d.entities) {
+    add(
+      id,
+      src({
+        section: d.section,
+        id: d.id,
+        name: d.name,
+        publisher: d.publisher,
+        type: "commercial",
+        category: "commercial",
+        years: d.years,
+        detail: d.detail,
+        ...(d.extent ? { extent: d.extent } : {}),
+        ...(d.extentNote ? { extentNote: d.extentNote } : {}),
+        routing: d.detail === "street" || d.detail === "roads" ? "yes" : "unknown",
+        names: d.detail === "street" ? "yes" : "unknown",
+        addressRanges: "unknown",
+        format:
+          d.publisher === "Microsoft"
+            ? "Microsoft .mad map container (undecoded)"
+            : "proprietary disc format (undecoded)",
+        datum: null,
+        availability: d.item
+          ? {
+              state: "downloadable",
+              url: IA(d.item),
+              checked: DATE,
+              method:
+                "archive.org advancedsearch + /metadata files: item holds the disc image (commercial-atlases survey)",
+            }
+          : {
+              state: "unknown",
+              url: null,
+              checked: null,
+              method: "held on the owner's NAS; no public copy confirmed",
+            },
+        licence: "commercial; no licence for redistribution",
+        evidence: [
+          {
+            url: d.item ? IA(d.item) : "https://archive.org/search?query=mappoint+europe",
+            note: `supplier: ${d.supplier}`,
+          },
+        ],
+        verified: d.item !== null || d.id === "mappoint-eu-2006" || d.id === "streets-and-trips",
+        ...(d.caveats ? { caveats: d.caveats } : {}),
+      }),
+    );
+    const f = seedFor(id).sources[seedFor(id).sources.length - 1]!;
+    f.origin = { kind: "seed", ref: `${CA} ${d.section}` };
+  }
+}
+search("220-FRA", {
+  id: "michelin-cd",
+  where: "archive.org advancedsearch",
+  query: "Michelin route planner CD-ROM",
+  category: "archive",
+  result: "none",
+  note: "No Michelin route-planner CD found.",
+  ref: CA,
+});
+search("260-DEU", {
+  id: "map-and-guide",
+  where: "archive.org advancedsearch",
+  query: "map&guide",
+  category: "archive",
+  result: "blocked",
+  note: "The search backend returned an error twice; as a phrase only magazine cover discs matched.",
+  ref: CA,
+});
+
+// ------------------------------------------------------------ the US editions Atlas already ships
+
+const ATLAS = "Atlas's shipped US editions (.claude/rules/disc-packages.md; apps/atlas)";
+for (const s of [
+  src({
+    section: "",
+    id: "dime-1980",
+    name: "GBF/DIME files (1980 census)",
+    publisher: "US Census Bureau",
+    type: "open",
+    category: "statistics",
+    years: [{ from: 1980, to: 1980, basis: "content" }],
+    detail: "street",
+    extent: "partial",
+    extentNote: "metropolitan areas only",
+    routing: "yes",
+    names: "yes",
+    addressRanges: "yes",
+    format: "DIME",
+    datum: null,
+    availability: {
+      state: "unknown",
+      url: null,
+      checked: null,
+      method:
+        "Atlas's 1980 edition was built from these files; the download URL is not recorded here",
+    },
+    licence: "US public domain",
+    evidence: [{ url: "https://www.census.gov/", note: "Atlas's 1980 edition" }],
+    verified: true,
+  }),
+  src({
+    section: "",
+    id: "tiger-line",
+    name: "TIGER/Line",
+    publisher: "US Census Bureau",
+    type: "open",
+    category: "statistics",
+    years: [
+      { from: 1992, to: 1992, basis: "release" },
+      { from: 1999, to: 2000, basis: "release" },
+      { from: 2002, to: 2003, basis: "release" },
+      { from: 2005, to: 2007, basis: "release" },
+    ],
+    detail: "street",
+    routing: "yes",
+    names: "yes",
+    addressRanges: "yes",
+    format: "TIGER/Line record files; shapefiles from 2007",
+    datum: "NAD83",
+    availability: {
+      state: "downloadable",
+      url: "https://www2.census.gov/geo/tiger/",
+      checked: DATE,
+      method:
+        "directory listing read (robots.txt has no rules for *); Atlas builds its vintage editions from these files",
+    },
+    licence: "US public domain",
+    evidence: [
+      {
+        url: "https://www2.census.gov/geo/tiger/",
+        note: "years Atlas ships: 1992, 1999, 2000, 2002, 2003, 2005, 2006 SE, 2007 on",
+      },
+    ],
+    verified: true,
+  }),
+]) {
+  s.origin = { kind: "seed", ref: ATLAS };
+  add("2-USA", s);
+}
+
 // ------------------------------------------------------------ world negatives (every entity)
 for (const e of entities) {
   search(e.id, {
@@ -1306,10 +1662,12 @@ function categoriesOf(seed: Seed): Findings["checklist"] {
   for (const q of seed.searches) {
     const r = out[q.category];
     r.searches.push(q.id);
-    if (r.state === "not-searched") r.state = "none-found";
   }
+  // A seeded negative never settles a category: it stays not-searched until an agent searches.
   for (const k of Object.keys(out) as ChecklistKey[]) {
-    if (out[k].state === "found" && out[k].searches.length) out[k].note = "seeded";
+    const r = out[k];
+    if (r.sources.length || r.searches.length)
+      r.note = r.state === "found" ? "seeded sources" : "seeded searches only; not yet searched";
   }
   return out;
 }

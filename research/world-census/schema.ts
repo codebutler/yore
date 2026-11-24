@@ -232,13 +232,16 @@ export function validateFindings(
   }
 
   // Searches
-  const searchIds = new Map<string, { category: string; result: string }>();
+  const searchIds = new Map<
+    string,
+    { category: string; result: string; agent: boolean; language: string }
+  >();
   for (const [i, raw] of c.arr(f.searches, "searches").entries()) {
     const p = `searches[${i}]`;
     const s = c.obj(
       raw,
       p,
-      ["id", "date", "where", "query", "language", "category", "result"],
+      ["id", "date", "where", "query", "language", "category", "result", "origin"],
       ["sources", "note"],
     );
     if (!s) continue;
@@ -246,8 +249,12 @@ export function validateFindings(
     c.str(s.date, `${p}.date`, { re: DATE });
     c.str(s.where, `${p}.where`);
     c.str(s.query, `${p}.query`);
-    c.str(s.language, `${p}.language`, { re: LANG });
+    const language = c.str(s.language, `${p}.language`, { re: LANG });
     const category = c.oneOf(s.category, `${p}.category`, CHECKLIST);
+    const so = c.obj(s.origin, `${p}.origin`, ["kind"], ["ref", "region"]);
+    const sk = so ? c.oneOf(so.kind, `${p}.origin.kind`, ["seed", "agent"] as const) : null;
+    if (so && sk === "seed") c.str(so.ref, `${p}.origin.ref`);
+    if (so && sk === "agent") c.str(so.region, `${p}.origin.region`);
     const result = c.oneOf(s.result, `${p}.result`, ["hit", "none", "blocked"] as const);
     if (s.sources !== undefined) {
       for (const [j, r] of c.arr(s.sources, `${p}.sources`).entries()) {
@@ -260,7 +267,12 @@ export function validateFindings(
     if (s.note !== undefined) c.str(s.note, `${p}.note`);
     if (id) {
       if (searchIds.has(id)) c.fail(`${p}.id`, `duplicate search id ${id}`);
-      searchIds.set(id, { category: category ?? "", result: result ?? "" });
+      searchIds.set(id, {
+        category: category ?? "",
+        result: result ?? "",
+        agent: sk === "agent",
+        language: language ?? "",
+      });
     }
   }
 
@@ -313,6 +325,11 @@ export function validateFindings(
       }
       if (status === "complete" && state === "not-searched")
         c.fail(p, "a complete file has no unsearched category");
+      if (status === "complete" && !srch.some((q) => q && searchIds.get(q)?.agent))
+        c.fail(
+          p,
+          "a complete category needs at least one search made by a regional agent (seeded searches do not count)",
+        );
     }
     // Every source is reachable from its category.
     for (const [sid, cat] of sourceIds) {
@@ -324,8 +341,11 @@ export function validateFindings(
 
   if (status === "complete" && entity) {
     const searched = new Set(langs.filter((l): l is string => !!l));
-    for (const l of ["en", ...entity.langs])
+    const used = new Set([...searchIds.values()].filter((q) => q.agent).map((q) => q.language));
+    for (const l of new Set(["en", ...entity.langs])) {
       if (!searched.has(l)) c.fail("languagesSearched", `complete but ${l} not searched`);
+      if (!used.has(l)) c.fail("searches", `complete but no agent search in ${l}`);
+    }
     if (searchIds.size === 0) c.fail("searches", "a complete file records its searches");
   }
   return c.errors;

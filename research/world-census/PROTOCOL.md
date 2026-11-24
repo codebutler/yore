@@ -156,8 +156,13 @@ over them.
    `none-found` (with the ids of its searches). Put the languages you
    searched in `languagesSearched`.
 6. Set `status` to `complete` when no category is `not-searched` and every
-   language was searched. Run the validator on your files before each
-   commit; it must pass.
+   language was searched. The validator enforces it: at `complete`, every
+   category lists at least one search **you** made (`origin.kind: "agent"`;
+   seeded searches never count, and seeded categories start `not-searched`
+   even when a seed already holds a source or a negative), and English and
+   every language in `langs` appear as the `language` of at least one of
+   your searches. Run the validator on your files before each commit; it
+   must pass.
 
 ### The checklist
 
@@ -179,14 +184,16 @@ CD-ROM, digital map, GIS data), combined with the entity's local name and
 period names. Where to search, at minimum:
 
 - the **national library catalogue** of the entity (and, for a dependency or
-  a former colony, of the sovereign power). Metasearch through the Karlsruhe
-  Virtual Catalog (KVK) and WorldCat's public search is fine; catalogues
-  that need a login are recorded as `blocked`;
+  a former colony, of the sovereign power), or a metasearch over several
+  (the Karlsruhe Virtual Catalog, WorldCat's public search). Their
+  robots.txt was not read for this frame: read it first (rule 3).
+  Catalogues that need a login are recorded as `blocked`;
 - the **national-language Wikipedia** (articles on the mapping agency, the
   national road network, local map publishers and navigation products);
 - the agency, statistics office and university sites in that language;
-- archive.org full-text and item search (its robots.txt disallows only
-  `/control/` and `/report/`).
+- archive.org item search (`advancedsearch.php`, `/metadata/<id>`): its
+  robots.txt for `*` disallows only `/control/` and `/report/` (read in full
+  2026-11-24; re-read it, rule 3).
 
 Terms marked `"verified": false` in `search-terms.json` were written without
 checking. Confirm them against that language's Wikipedia; when a term is
@@ -241,7 +248,8 @@ Unknown keys, unknown enum values and dangling references are errors.
     "query": "routeplanner cd-rom 1995", "language": "nl",
     "category": "commercial", "result": "none",          // hit | none | blocked
     "sources": [],                      // required for a hit
-    "note": "optional"
+    "note": "optional",
+    "origin": { "kind": "agent", "region": "w-europe" }   // seeds: { "kind": "seed", "ref": "…" }
   }],
   "manual": [{ "source": "…", "url": "https://…", "reason": "robots", "note": "…" }],  // robots | bot-challenge | account | size | other
   "notes": "optional"
@@ -274,8 +282,26 @@ confirmed. `downloadable`, `manual` and `account` need `url` and `checked`.
   `manual` items, including the Soviet section's (no Global Map for Russia,
   Ukraine and others; VMap0's Soviet place names; dated renames from the
   Wikidata dump).
+- From the **commercial-atlases survey** (branch `atlas-commercial-atlases`,
+  `docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md`, commit
+  `dd505f700`, not merged): MapPoint Europe 2006 (streets in 16 countries,
+  NAVTEQ 2005; the owner's NAS copy), Microsoft Automap / Streets & Trips,
+  DeLorme Street Atlas USA and Rand McNally StreetFinder (USA), Streets &
+  Trips' Canada and Puerto Rico, CityDisc Nederland, ROUTE 66 Benelux and
+  Britain, Blaupunkt Tele Atlas Benelux, AutoRoute Express GB, Berlin
+  Stadtplan CD and ROUTE 66 Deutschland, each with its archive.org
+  identifier. Its European items whose countries the survey did not
+  establish are **leads, not seeds**: MapPoint 2001/2002 Europe, AutoRoute
+  2001–2007, AutoRoute Express Europe 1997–2000, ROUTE 66 Europe, AND
+  Routeplanner, TomTom Routeplanner Europe, Palmtop Route Planner and Falk
+  Navigator. The Europe regions establish each one's countries and years.
+- The US carries the TIGER/Line years and 1980 GBF/DIME files Atlas already
+  ships.
 - Every entity also carries the negative world searches (the original DCW
   distribution is gone; Natural Earth starts in 2009).
+
+Seeded searches carry `origin.kind: "seed"`; they record what was already
+known and never settle a category.
 
 **Seeds still to come.** These branches had no commits when the frame was
 built (2026-11-24); the owning regional agent folds each in once it lands,
@@ -285,8 +311,7 @@ with `origin.kind: "seed"` and the branch and file as `ref`:
   `latam` (Mexico);
 - `atlas-cdrom-catalogue` (CD-ROM catalogue): every region's `commercial`
   and `archive` categories;
-- `atlas-commercial-atlases` (commercial-atlases survey): every region's
-  `commercial` category.
+- later commits on `atlas-commercial-atlases` (its Phase B).
 
 Check with `git log --oneline origin/main..origin/<branch>` (or the local
 worktrees under `/tmp/claude/`) before starting, and again before marking
@@ -305,7 +330,12 @@ branch `atlas-world-census`). The index is shared, so:
 - Commit per entity or small group, with the message
   `research(world-census): <region>: <entities>`. Run `validate.ts` on those
   ids first.
-- `git pull --rebase` before pushing; never force-push.
+- If git reports `index.lock` exists, another agent is committing: wait a
+  few seconds and retry. Never delete the lock.
+- Push with plain `git push`. Every agent commits on this one branch in this
+  one worktree, so the remote never moves under you. Never pull, rebase,
+  stash, reset or force-push: those touch other agents' uncommitted work.
+  If a push is rejected, stop and report it.
 - Do not open a pull request; the phase lead does.
 
 ## Regions

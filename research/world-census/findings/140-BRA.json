@@ -17,21 +17,23 @@
         "dcw-original",
         "natural-earth"
       ],
-      "note": "seeded"
+      "note": "seeded sources"
     },
     "nma": {
-      "state": "none-found",
+      "state": "not-searched",
       "sources": [],
       "searches": [
         "ibge-roads"
-      ]
+      ],
+      "note": "seeded searches only; not yet searched"
     },
     "statistics": {
       "state": "found",
       "sources": [
         "ibge-malhas"
       ],
-      "searches": []
+      "searches": [],
+      "note": "seeded sources"
     },
     "historical-gis": {
       "state": "not-searched",
@@ -260,7 +262,11 @@
       "query": "BC250 / BCIM base cartográfica",
       "category": "nma",
       "result": "none",
-      "note": "BC250 starts 2013 and BCIM 2010: no national roads before (WS §11–20)."
+      "note": "BC250 starts 2013 and BCIM 2010: no national roads before (WS §11–20).",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
     },
     {
       "date": "2026-11-24",
@@ -270,7 +276,11 @@
       "query": "Digital Chart of the World original distribution",
       "category": "global",
       "result": "none",
-      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content."
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
     },
     {
       "date": "2026-11-24",
@@ -280,7 +290,11 @@
       "query": "Natural Earth before 2009",
       "category": "global",
       "result": "none",
-      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007."
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
     }
   ],
   "manual": [],

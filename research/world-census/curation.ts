@@ -2888,7 +2888,10 @@ export const DEPENDENT: Curated[] = [
       ["pap", "Antia Hulandes"],
     ],
     ["nl", "pap", "en"],
-    { notes: "Included Aruba until 31 December 1985. Dissolved in 2010 (outside the range)." },
+    {
+      successors: ["x-ABW"],
+      notes: "Included Aruba until 31 December 1985. Dissolved in 2010 (outside the range).",
+    },
   ),
   DEP(
     "x-ABW",
@@ -3370,6 +3373,99 @@ export const UNRECOGNISED: Curated[] = [
     "South African 'independent' homeland; reincorporated 27 April 1994.",
   ),
 ];
+
+/**
+ * Capitals (or seats of administration) for entities CShapes does not draw.
+ * Dates only where the seat moved inside the range.
+ */
+export const CAPITALS: Record<string, { name: string; from: string | null; to: string | null }[]> =
+  {
+    "54-DMA": [{ name: "Roseau", from: null, to: null }],
+    "55-GRD": [{ name: "St. George's", from: null, to: null }],
+    "56-LCA": [{ name: "Castries", from: null, to: null }],
+    "57-VCT": [{ name: "Kingstown", from: null, to: null }],
+    "58-ATG": [{ name: "St. John's", from: null, to: null }],
+    "60-KNA": [{ name: "Basseterre", from: null, to: null }],
+    "221-MCO": [{ name: "Monaco", from: null, to: null }],
+    "223-LIE": [{ name: "Vaduz", from: null, to: null }],
+    "232-AND": [{ name: "Andorra la Vella", from: null, to: null }],
+    "331-SMR": [{ name: "San Marino", from: null, to: null }],
+    "x-VAT": [{ name: "Vatican City", from: null, to: null }],
+    "403-STP": [{ name: "São Tomé", from: null, to: null }],
+    "591-SYC": [{ name: "Victoria", from: null, to: null }],
+    "935-VUT": [{ name: "Port Vila", from: null, to: null }],
+    "970-KIR": [{ name: "South Tarawa (Bairiki)", from: null, to: null }],
+    "971-NRU": [{ name: "Yaren (seat of government; no official capital)", from: null, to: null }],
+    "972-TON": [{ name: "Nukuʻalofa", from: null, to: null }],
+    "973-TUV": [{ name: "Funafuti", from: null, to: null }],
+    "983-MHL": [{ name: "Majuro", from: null, to: null }],
+    "987-FSM": [
+      { name: "Kolonia", from: null, to: "1989-11-07" },
+      { name: "Palikir", from: "1989-11-08", to: null },
+    ],
+    "990-WSM": [{ name: "Apia", from: null, to: null }],
+    "x-VIR": [{ name: "Charlotte Amalie", from: null, to: null }],
+    "x-VGB": [{ name: "Road Town", from: null, to: null }],
+    "x-AIA": [{ name: "The Valley", from: null, to: null }],
+    "x-MSR": [
+      { name: "Plymouth", from: null, to: "1997-12-31" },
+      {
+        name: "Brades (de facto, after Plymouth was abandoned to the Soufrière Hills eruptions)",
+        from: "1998-01-01",
+        to: null,
+      },
+    ],
+    "x-CYM": [{ name: "George Town", from: null, to: null }],
+    "x-TCA": [{ name: "Cockburn Town", from: null, to: null }],
+    "x-BMU": [{ name: "Hamilton", from: null, to: null }],
+    "x-SPM": [{ name: "Saint-Pierre", from: null, to: null }],
+    "x-ANT": [{ name: "Willemstad", from: null, to: null }],
+    "x-ABW": [{ name: "Oranjestad", from: null, to: null }],
+    "x-GRL": [{ name: "Nuuk (Godthåb)", from: null, to: null }],
+    "x-FLK": [{ name: "Stanley", from: null, to: null }],
+    "x-GIB": [{ name: "Gibraltar", from: null, to: null }],
+    "x-JEY": [{ name: "Saint Helier", from: null, to: null }],
+    "x-GGY": [{ name: "Saint Peter Port", from: null, to: null }],
+    "x-IMN": [{ name: "Douglas", from: null, to: null }],
+    "x-FRO": [{ name: "Tórshavn", from: null, to: null }],
+    "x-SJM": [{ name: "Longyearbyen", from: null, to: null }],
+    "x-PSE": [
+      {
+        name: "Palestinian Authority seats Gaza City and Ramallah from 1994 (Jerusalem claimed)",
+        from: null,
+        to: null,
+      },
+    ],
+    "x-ESH": [{ name: "El Aaiún (Laâyoune)", from: null, to: null }],
+    "x-XKX": [{ name: "Pristina", from: null, to: null }],
+    "x-MYT": [
+      {
+        name: "Mamoudzou (prefecture; Dzaoudzi earlier, date not established)",
+        from: null,
+        to: null,
+      },
+    ],
+    "x-SHN": [{ name: "Jamestown", from: null, to: null }],
+    "x-HKG": [{ name: "Victoria (Central)", from: null, to: null }],
+    "x-MAC": [{ name: "Macau", from: null, to: null }],
+    "x-WLF": [{ name: "Mata-Utu", from: null, to: null }],
+    "x-GUM": [{ name: "Agana (Hagåtña)", from: null, to: null }],
+    "x-MNP": [{ name: "Saipan (Capitol Hill)", from: null, to: null }],
+    "x-ASM": [{ name: "Pago Pago (seat of government Fagatogo)", from: null, to: null }],
+    "x-NFK": [{ name: "Kingston", from: null, to: null }],
+    "x-CXR": [{ name: "Flying Fish Cove", from: null, to: null }],
+    "x-CCK": [{ name: "West Island", from: null, to: null }],
+    "x-COK": [{ name: "Avarua", from: null, to: null }],
+    "x-NIU": [{ name: "Alofi", from: null, to: null }],
+    "x-TKL": [{ name: "none (administration rotates between the atolls)", from: null, to: null }],
+    "x-PCN": [{ name: "Adamstown", from: null, to: null }],
+    "u-TRNC": [{ name: "North Nicosia (Lefkoşa)", from: null, to: null }],
+    "u-SOL": [{ name: "Hargeisa", from: null, to: null }],
+    "u-TRANSKEI": [{ name: "Umtata", from: null, to: null }],
+    "u-BOPHUTHATSWANA": [{ name: "Mmabatho", from: null, to: null }],
+    "u-VENDA": [{ name: "Thohoyandou", from: null, to: null }],
+    "u-CISKEI": [{ name: "Bisho", from: null, to: null }],
+  };
 
 /** Territories in Natural Earth's admin-0 list deliberately left out, and why. */
 export const EXCLUDED: { name: string; reason: string }[] = [

@@ -17,7 +17,7 @@
         "dcw-original",
         "natural-earth"
       ],
-      "note": "seeded"
+      "note": "seeded sources"
     },
     "nma": {
       "state": "not-searched",
@@ -25,9 +25,13 @@
       "searches": []
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "dime-1980",
+        "tiger-line"
+      ],
+      "searches": [],
+      "note": "seeded sources"
     },
     "historical-gis": {
       "state": "not-searched",
@@ -35,9 +39,15 @@
       "searches": []
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "automap-streets",
+        "streets-and-trips",
+        "delorme-sa-usa",
+        "rand-streetfinder"
+      ],
+      "searches": [],
+      "note": "seeded sources"
     },
     "archive": {
       "state": "not-searched",
@@ -182,6 +192,291 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "automap-streets",
+      "name": "Microsoft Automap Streets / Streets Plus / Expedia Streets 98",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/microsoft-automap-streets-1995-microsoft-2-cd-set",
+        "checked": "2026-11-24",
+        "method": "archive.org advancedsearch + /metadata files: item holds the disc image (commercial-atlases survey)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/microsoft-automap-streets-1995-microsoft-2-cd-set",
+          "note": "supplier: not stated"
+        }
+      ],
+      "verified": true,
+      "caveats": "1995 (Archive), 1997 Ed. = SEUSS5 (file 1996-08), Expedia Streets 98 (file 1997-06). MOBB 2.0/3.0 .mad containers.",
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1, §2.1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "streets-and-trips",
+      "name": "Microsoft (Expedia) Streets & Trips 2000–2006",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/microsoft-streets-trips-2005",
+        "checked": "2026-11-24",
+        "method": "archive.org advancedsearch + /metadata files: item holds the disc image (commercial-atlases survey)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/microsoft-streets-trips-2005",
+          "note": "supplier: GDT 2003 and NAVTEQ 2004 (2005 edition)"
+        }
+      ],
+      "verified": true,
+      "caveats": "One disc per year on the Archive (identifiers in the survey).",
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1, §2.1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "delorme-sa-usa",
+      "name": "DeLorme Street Atlas USA 1.0–2007",
+      "publisher": "DeLorme",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1991,
+          "to": 1991,
+          "basis": "release"
+        },
+        {
+          "from": 1993,
+          "to": 1993,
+          "basis": "release"
+        },
+        {
+          "from": 1995,
+          "to": 1998,
+          "basis": "release"
+        },
+        {
+          "from": 2000,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "proprietary disc format (undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/DeLORME_Street_Atlas_USA_DeLorme_Publishing_1991",
+        "checked": "2026-11-24",
+        "method": "archive.org advancedsearch + /metadata files: item holds the disc image (commercial-atlases survey)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/DeLORME_Street_Atlas_USA_DeLorme_Publishing_1991",
+          "note": "supplier: DeLorme (TIGER-derived)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §2.2"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "rand-streetfinder",
+      "name": "Rand McNally StreetFinder 1996–2002",
+      "publisher": "Rand McNally",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "proprietary disc format (undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/StreetFinder1996",
+        "checked": "2026-11-24",
+        "method": "archive.org advancedsearch + /metadata files: item holds the disc image (commercial-atlases survey)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/StreetFinder1996",
+          "note": "supplier: not checked"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §2.3"
+      }
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "dime-1980",
+      "name": "GBF/DIME files (1980 census)",
+      "publisher": "US Census Bureau",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1980,
+          "to": 1980,
+          "basis": "content"
+        }
+      ],
+      "detail": "street",
+      "extentNote": "metropolitan areas only",
+      "format": "DIME",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "Atlas's 1980 edition was built from these files; the download URL is not recorded here"
+      },
+      "licence": "US public domain",
+      "evidence": [
+        {
+          "url": "https://www.census.gov/",
+          "note": "Atlas's 1980 edition"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "Atlas's shipped US editions (.claude/rules/disc-packages.md; apps/atlas)"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "tiger-line",
+      "name": "TIGER/Line",
+      "publisher": "US Census Bureau",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1992,
+          "to": 1992,
+          "basis": "release"
+        },
+        {
+          "from": 1999,
+          "to": 2000,
+          "basis": "release"
+        },
+        {
+          "from": 2002,
+          "to": 2003,
+          "basis": "release"
+        },
+        {
+          "from": 2005,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "TIGER/Line record files; shapefiles from 2007",
+      "datum": "NAD83",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www2.census.gov/geo/tiger/",
+        "checked": "2026-11-24",
+        "method": "directory listing read (robots.txt has no rules for *); Atlas builds its vintage editions from these files"
+      },
+      "licence": "US public domain",
+      "evidence": [
+        {
+          "url": "https://www2.census.gov/geo/tiger/",
+          "note": "years Atlas ships: 1992, 1999, 2000, 2002, 2003, 2005, 2006 SE, 2007 on"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "Atlas's shipped US editions (.claude/rules/disc-packages.md; apps/atlas)"
+      }
     }
   ],
   "searches": [
@@ -193,7 +488,11 @@
       "query": "Digital Chart of the World original distribution",
       "category": "global",
       "result": "none",
-      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content."
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
     },
     {
       "date": "2026-11-24",
@@ -203,7 +502,11 @@
       "query": "Natural Earth before 2009",
       "category": "global",
       "result": "none",
-      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007."
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
     }
   ],
   "manual": [],

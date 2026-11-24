@@ -136,6 +136,8 @@ export interface Search {
   result: "hit" | "none" | "blocked";
   sources?: string[];
   note?: string;
+  /** Seeded from an earlier survey, or made by a regional agent. */
+  origin: { kind: "seed"; ref: string } | { kind: "agent"; region: string };
 }
 
 export interface ManualItem {

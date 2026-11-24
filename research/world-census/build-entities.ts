@@ -15,6 +15,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  CAPITALS,
   DEPENDENT,
   EXCLUDED,
   SOVEREIGN,
@@ -247,7 +248,7 @@ const entities: Entity[] = curated.map((c) => {
     periods,
     existence,
     statusInRange: statuses,
-    capitals: c.capitals ?? capitalsFrom(cs, existence.to),
+    capitals: c.capitals ?? CAPITALS[c.id] ?? capitalsFrom(cs, existence.to),
     predecessors: c.predecessors ?? [],
     successors: c.successors ?? [],
     cshapes: cs,
@@ -262,6 +263,13 @@ const entities: Entity[] = curated.map((c) => {
 const errors: string[] = [];
 const byId = new Map(entities.map((e) => [e.id, e]));
 for (const e of entities) {
+  if (!e.capitals.length) errors.push(`${e.id}: no capital`);
+  for (const p of e.predecessors)
+    if (!byId.get(p)?.successors.includes(e.id))
+      errors.push(`${e.id}: predecessor ${p} does not list it as a successor`);
+  for (const s of e.successors)
+    if (!byId.get(s)?.predecessors.includes(e.id))
+      errors.push(`${e.id}: successor ${s} does not list it as a predecessor`);
   for (const r of [...e.predecessors, ...e.successors])
     if (!byId.has(r)) errors.push(`${e.id}: unknown predecessor/successor ${r}`);
   for (const p of e.periods)

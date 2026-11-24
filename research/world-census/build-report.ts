@@ -310,7 +310,7 @@ function entityPage(e: Entity): string {
   const searches = (f?.searches ?? [])
     .map(
       (q) =>
-        `<tr class="r-${q.result}"><td>${esc(q.date)}</td><td>${esc(q.category)}</td><td>${esc(q.language)}</td><td>${esc(q.where)}</td><td>${esc(q.query)}</td><td>${esc(q.result)}</td><td>${esc(q.note ?? "")}</td></tr>`,
+        `<tr class="r-${q.result}"><td>${esc(q.date)}</td><td>${esc(q.category)}</td><td>${esc(q.language)}</td><td>${esc(q.where)}</td><td>${esc(q.query)}</td><td>${esc(q.result)}</td><td>${esc(q.note ?? "")}<br><small>${esc(q.origin.kind === "seed" ? `seed: ${q.origin.ref}` : `agent: ${q.origin.region}`)}</small></td></tr>`,
     )
     .join("");
   const checklist = CHECKLIST.map((k) => {
@@ -325,6 +325,7 @@ function entityPage(e: Entity): string {
 <h3>Checklist</h3><table><thead><tr><th>Category</th><th>State</th><th>Sources</th><th>Note</th></tr></thead><tbody>${checklist}</tbody></table>
 <h3>Sources (${f?.sources.length ?? 0})</h3>${sources ? `<table class="sources"><thead><tr><th>Source</th><th>Years</th><th>Detail</th><th>Content</th><th>Format</th><th>Availability</th><th>Licence</th><th>Evidence</th></tr></thead><tbody>${sources}</tbody></table>` : "<p>None.</p>"}
 <h3>Searches (${f?.searches.length ?? 0}), including those with no result</h3>${searches ? `<table class="sortable"><thead><tr><th>Date</th><th>Category</th><th>Lang</th><th>Where</th><th>Query</th><th>Result</th><th>Note</th></tr></thead><tbody>${searches}</tbody></table>` : "<p>None.</p>"}
+${f?.manual.length ? `<h3>Manual downloads (${f.manual.length})</h3><table><thead><tr><th>Source</th><th>Reason</th><th>URL</th><th>Note</th></tr></thead><tbody>${f.manual.map((m) => `<tr><td>${esc(f.sources.find((x) => x.id === m.source)?.name ?? m.source)}</td><td>${esc(m.reason)}</td><td>${link(m.url)}</td><td>${esc(m.note)}</td></tr>`).join("")}</tbody></table>` : ""}
 <p>Languages searched: ${esc(f?.languagesSearched.join(", ") || "none yet")}. ${f?.notes ? esc(f.notes) : ""}</p>
 </section>`;
 }

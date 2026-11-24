@@ -628,7 +628,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Roseau",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -670,7 +676,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "St. George's",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -713,7 +725,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Castries",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -755,7 +773,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Kingstown",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -804,7 +828,13 @@
     "dependency",
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "St. John's",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -859,7 +889,13 @@
     "dependency",
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Basseterre",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -2410,7 +2446,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Monaco",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -2452,7 +2494,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Vaduz",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -2637,7 +2685,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Andorra la Vella",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -3036,7 +3090,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "San Marino",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -3485,7 +3545,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Vatican City",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -7006,7 +7072,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "São Tomé",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -9754,7 +9826,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Victoria",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -11554,7 +11632,13 @@
     "dependency",
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Port Vila",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -11712,7 +11796,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "South Tarawa (Bairiki)",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -11754,7 +11844,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Yaren (seat of government; no official capital)",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -11797,7 +11893,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Nukuʻalofa",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -11839,7 +11941,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Funafuti",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -11888,7 +11996,13 @@
     "dependency",
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Majuro",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -11997,7 +12111,18 @@
     "dependency",
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Kolonia",
+     "from": null,
+     "to": "1989-11-07"
+    },
+    {
+     "name": "Palikir",
+     "from": "1989-11-08",
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -12051,7 +12176,13 @@
    "statusInRange": [
     "sovereign"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Apia",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -12152,7 +12283,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Charlotte Amalie",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -12195,7 +12332,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Road Town",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -12238,7 +12381,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "The Valley",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -12281,7 +12430,18 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Plymouth",
+     "from": null,
+     "to": "1997-12-31"
+    },
+    {
+     "name": "Brades (de facto, after Plymouth was abandoned to the Soufrière Hills eruptions)",
+     "from": "1998-01-01",
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -12324,7 +12484,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "George Town",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -12367,7 +12533,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Cockburn Town",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -12410,7 +12582,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Hamilton",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -12567,7 +12745,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Saint-Pierre",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -12616,9 +12800,17 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Willemstad",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
-   "successors": [],
+   "successors": [
+    "x-ABW"
+   ],
    "cshapes": [],
    "datesSource": "curated periods",
    "weight": 0.4,
@@ -12664,7 +12856,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Oranjestad",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [
     "x-ANT"
    ],
@@ -12714,7 +12912,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Nuuk (Godthåb)",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -12819,7 +13023,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Stanley",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -12863,7 +13073,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Gibraltar",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -12910,7 +13126,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Saint Helier",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -12957,7 +13179,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Saint Peter Port",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13004,7 +13232,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Douglas",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13052,7 +13286,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Tórshavn",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13096,7 +13336,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Longyearbyen",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13140,7 +13386,13 @@
    "statusInRange": [
     "occupied"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Palestinian Authority seats Gaza City and Ramallah from 1994 (Jerusalem claimed)",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13189,7 +13441,13 @@
    "statusInRange": [
     "occupied"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "El Aaiún (Laâyoune)",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13237,7 +13495,13 @@
    "statusInRange": [
     "administered"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Pristina",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13337,7 +13601,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Mamoudzou (prefecture; Dzaoudzi earlier, date not established)",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13380,7 +13650,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Jamestown",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13434,7 +13710,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Victoria (Central)",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13488,7 +13770,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Macau",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13649,7 +13937,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Mata-Utu",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13696,7 +13990,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Agana (Hagåtña)",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13739,7 +14039,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Saipan (Capitol Hill)",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13786,7 +14092,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Pago Pago (seat of government Fagatogo)",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13829,7 +14141,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Kingston",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13872,7 +14190,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Flying Fish Cove",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13915,7 +14239,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "West Island",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -13962,7 +14292,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Avarua",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -14005,7 +14341,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Alofi",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -14048,7 +14390,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "none (administration rotates between the atolls)",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -14091,7 +14439,13 @@
    "statusInRange": [
     "dependency"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Adamstown",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -14134,7 +14488,13 @@
    "statusInRange": [
     "unrecognised"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "North Nicosia (Lefkoşa)",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -14179,7 +14539,13 @@
    "statusInRange": [
     "unrecognised"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Hargeisa",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -14224,7 +14590,13 @@
    "statusInRange": [
     "unrecognised"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Umtata",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -14269,7 +14641,13 @@
    "statusInRange": [
     "unrecognised"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Mmabatho",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -14313,7 +14691,13 @@
    "statusInRange": [
     "unrecognised"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Thohoyandou",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],
@@ -14358,7 +14742,13 @@
    "statusInRange": [
     "unrecognised"
    ],
-   "capitals": [],
+   "capitals": [
+    {
+     "name": "Bisho",
+     "from": null,
+     "to": null
+    }
+   ],
    "predecessors": [],
    "successors": [],
    "cshapes": [],

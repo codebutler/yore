@@ -3,6 +3,7 @@ title: "Thirty-one street maps and one Setup wizard"
 date: 2026-11-24T17:05:56Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, rich-turkey"
+pr: 2476
 tags: [installer, packages, atlas, toolkit, tree, nsis]
 summary: >
   Atlas now offers a road map for almost every year from 1980 to 2025, each

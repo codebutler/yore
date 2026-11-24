@@ -5,7 +5,18 @@
 // drop-down's rows and the year steps are map-picker.ts's. Play is the
 // window's Play Years command (view.ts), not a control here.
 
-import { Box, Button, Menu, Select, Text, Tree, type Widget } from "../../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Button,
+  Icon,
+  Menu,
+  Select,
+  Text,
+  Tree,
+  foregroundColor,
+  inputColor,
+  type Widget,
+} from "../../../sdk/gui/toolkit.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import { treeCheckTargets } from "../../../sdk/gui/lists.ts";
 import { environmentOf } from "../../../sdk/gui/environment.ts";
@@ -138,9 +149,12 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
       void pick(choiceOfValue(value, untrack(() => ctx.mapChoice.get()).year));
     });
   const stepButton = (dir: -1 | 1): Button =>
+    // Bordered buttons with a glyph (the mockup's ◀ ▶), not borderless tools.
     new Button()
-      .look("tool")
-      .icon(dir < 0 ? "chevron-left" : "chevron-right")
+      .look("standard")
+      .minW(0)
+      .padX(4)
+      .child(new Icon(dir < 0 ? "chevron-left" : "chevron-right"))
       .ariaLabel(dir < 0 ? "Previous year" : "Next year")
       .tooltip(dir < 0 ? "Previous year" : "Next year")
       .bindEnabled(computed(() => editable.get() && stepYear(ctx.mapChoice.get(), dir) !== null))
@@ -220,9 +234,12 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     });
   };
 
+  // A sunken white field, as the period's tree controls were.
   const tree = new Tree()
     .grow()
     .minH(0)
+    .background(inputColor())
+    .border(foregroundColor(0.3))
     .ariaLabel("Map features")
     .nodes(untrack(() => layersTree(input.get())))
     .onCheck((id, checked) => {
@@ -273,7 +290,10 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     storage.set(OPEN_KEY, JSON.stringify(next));
   });
 
-  return new Box().flexCol().gap(8).p(8).grow().minH(0).children([mapRow, tree]);
+  const note = new Text("Checking a grey row opens Setup. The arrows step through the years.")
+    .size(13)
+    .foreground(foregroundColor(0.6));
+  return new Box().flexCol().gap(8).p(8).grow().minH(0).children([mapRow, tree, note]);
 }
 
 function loadOpen(): readonly string[] {

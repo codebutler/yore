@@ -3,6 +3,7 @@ title: "Atlas's Layers panel becomes one checkbox tree"
 date: 2026-11-24T17:11:13Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, rich-turkey"
+pr: 2477
 tags: [atlas, toolkit, tree, layers, design]
 summary: >
   Atlas's Layers panel had grown six stacked sections that read like a

@@ -207,7 +207,11 @@ async function bellVM(thread: "main" | "worker") {
     },
   });
   let vm: Awaited<ReturnType<typeof createTestVM>> | null = null;
+  const ring = Promise.withResolvers<undefined>();
   const binding = bindHost([bells], {
+    onBlockSettled: () => {
+      ring.resolve(undefined);
+    },
     interpretLibrary: (src) => strictFixture(vm, "expected vm").interpret(src, { library: true }),
   });
   vm = await createTestVM({
@@ -217,21 +221,22 @@ async function bellVM(thread: "main" | "worker") {
     methods: binding.methods,
     binMethods: binding.binMethods,
   });
-  return { vm, binding };
+  return { vm, binding, ringDelivered: ring.promise };
 }
 
 describe("an event subscription is a one-way post", () => {
   for (const thread of ["main", "worker"] as const) {
     test(`a fire right after it in the same turn reaches the block (${thread})`, async () => {
-      const { vm, binding } = await bellVM(thread);
+      const { vm, binding, ringDelivered } = await bellVM(thread);
       try {
         const rc = await vm.interpret(`var bell = WireBells.make()
 bell.onRing {|n| System.print("rang %(n)") }
 bell.ring(1)
 System.print("after")
 `);
-        expect(vm.errors()).toEqual([]);
         expect(rc).toBe(0);
+        await ringDelivered;
+        expect(vm.errors()).toEqual([]);
         expect(vm.output()).toContain("rang 1\n");
         expect(vm.output()).toContain("after\n");
       } finally {

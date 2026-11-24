@@ -323,8 +323,11 @@ The TypeScript port reads the disc in about 30 seconds:
 - By phone, 62% of 1999's listings and 72% of 2000's are still there in
   2002. Where a phone matches, the ZIP agrees 93% and 95% of the time.
 
-So the layer gains a seventh year. The years mask appends a bit, so an
-installed v2 disc reads exactly as before.
+So the layer gains a seventh year. Placed on the 2000 street disc, 79.6%
+of 2002's listings land on their house number and 0.6% find no place at
+all. The rebuilt disc holds 28,141,426 entries, 4.4 million more than
+before, in 725 MiB. The years mask appends a bit, so an installed v2 disc
+reads exactly as before.
 
 **Lesson: an oracle needs plumbing, and the plumbing belongs in the
 emulator.** Each obstacle looked like this app's quirk. Each was a missing

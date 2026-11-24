@@ -126,8 +126,9 @@ All four come from one new overlay disc, **`atlas-businesses`**
 
 7. **Which year a map shows.** A map of year Y shows, in each state, the
    newest listing year at or before Y whose directories cover that state, if
-   it is at most three years older; so 2001 shows 2000, 2003 shows 2000,
-   and 2004 shows nothing. Before 1995
+   it is at most three years older; so 2001 shows 2000, 2005 shows 2002
+   (Business Credit Ratings, the third round of
+   `2026-11-22-atlas-phonebook-sources.md`), and 2006 shows nothing. Before 1995
    and on a modern map (Built-in, Detailed) the layer is empty; the Layers
    switch says why. The card lists a business's years and names the years
    with no directory for its state ("1998 has no listings for CA"), so a gap

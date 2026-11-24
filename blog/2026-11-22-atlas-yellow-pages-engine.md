@@ -239,3 +239,95 @@ before `strings` too.** A quick `strings` over the first 512 bytes of the
 Select Phone ISO's mixed databases, run while looking for a header,
 printed a few listing fragments into the session. Nothing was saved. The
 safe first read on that disc is its `PROCDDES.INI`.
+
+## Same day, later: 2002, by asking the viewer
+
+The second round ended at `CIuBTreeCodec`: a record's bits were readable,
+their meaning was not. Reading the writer's side (`Compress*`) out of
+r2ghidra's output went nowhere fast. The decompiler named every small
+internal call after whichever exported setter shared its identical code, so
+`DeCompressGeo` appeared to call `CIuSic::SetSicSize`. The way forward was
+the one the coordinator had pushed for since the first round: make the
+viewer decode records, and watch it do so.
+
+### Three emulator gaps between the viewer and a search
+
+The viewer would not get past its own front door. Each obstacle was a real
+gap in wine-assembly. None was about this program, so each fix went to the
+fork as a generic commit.
+
+- **Dialogs that never appeared.** MFC shows a modal dialog only when its
+  queue goes idle. A 100 ms `WM_TIMER` was always due under the runner's
+  batch-paced clock, so the queue never emptied. `--real-ticks` was enough.
+- **"You must view the ENTIRE Acknowledgement."** Typing YES and clicking
+  OK failed: the licence box insisted the text had been scrolled to the
+  end. Disassembly found `CIuLicenseEdit::OnVScroll` comparing
+  `EM_GETFIRSTVISIBLELINE` with a threshold. Clicking the edit's scrollbar
+  in the emulator scrolled the text internally and never sent
+  `WM_VSCROLL`, so a subclass could not see it. The fork now routes arrow,
+  page and thumb presses through `WM_VSCROLL` to the control's own window
+  procedure (`9f3742d56`). After that the licence tab passed too.
+- **A splash screen that trapped.** The next dialog called `DrawStateA`,
+  which the emulator lacked entirely. It now draws text and icons
+  (`f898a2e64`). Then came two advertising screens, a "Register Later",
+  and the search form.
+
+`GO` is an owner-drawn button, and clicking it did nothing. Posting its
+command id, 32815, ran the search: "Record 1 of 21595". A `--trace-at` on
+`CIuRecordSpec::Set` dumped the engine's output for each record, 33
+NUL-separated fields from name to phone. A second dump from the nybble
+buffer in EBP gave the raw record beside it.
+
+To get more than one page of records, the result list had to scroll. Its
+scrollbar was created `WS_DISABLED`, and the app later called
+`EnableScrollBar(SB_CTL, ESB_ENABLE_BOTH)`. USER enables the control
+window on that call; the emulator did not. That was the third fix
+(`0a2ef437c`).
+
+### From pairs to a reader
+
+With input and output side by side, the decompiled functions stopped being
+guesswork. The tracer could also read the live codec object, which settled
+every `if (flag)` in `DeCompress` (geography on, tokens off,
+BusOnly on). The layout that came out is unusual. After the name, the rest
+of a record is read from **both ends at once**. A bit stream runs forward:
+24 fixed bits, then variable fields. A nybble stream runs backwards from
+the last nybble. The engine checks that the two meet exactly. That check
+became the reader's best test.
+
+The tables behind the record were the larger job. The ZIP, city, state and
+area-code tables are nybble element lists. The 'Size' in their property
+lists turned out to count nybbles, not bytes. The SIC table is front-coded
+like the B-tree. The street table is plain C strings, each after a byte of
+default directions and a byte of default suffix. There was one false
+start. An `LZW` class sat right there in `DATAR.dll`, and I spent a pass
+implementing its LZMW variant before learning that no table here uses it.
+
+The Python prototype matched the viewer on 181 traced records from the
+first try, apart from two swapped buffer names and a default suffix (a
+numbered street's is `ST`, which explained "2ND CT" against "2ND ST"). A
+branch census over the whole disc showed which paths the SMITH search had
+never touched: rural routes, highway contracts, city corrections and
+records with no phone. A dozen more searches covered them, 205 records
+in total, every field equal.
+
+### The numbers that make it certain
+
+The TypeScript port reads the disc in about 30 seconds:
+
+- 12,494,531 records, the Name B-tree's own `Records`, with every block
+  holding exactly the count its Name Index entry gives.
+- Zero records fail the engine's consumption checks, and every table is
+  read to its last nybble.
+- Per-state counts equal the disc's StatesByType table in all 51.
+- By phone, 62% of 1999's listings and 72% of 2000's are still there in
+  2002. Where a phone matches, the ZIP agrees 93% and 95% of the time.
+
+So the layer gains a seventh year. The years mask appends a bit, so an
+installed v2 disc reads exactly as before.
+
+**Lesson: an oracle needs plumbing, and the plumbing belongs in the
+emulator.** Each obstacle looked like this app's quirk. Each was a missing
+piece of USER that any program could hit. Fixing those generically, rather
+than poking the dialogs into submission, is also what made the run
+repeatable: one script now logs in, searches and dumps records unattended.

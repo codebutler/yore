@@ -252,16 +252,40 @@ With the fix, the viewer draws its main window (File / Tools / Search /
 Options / Internet Links / Help, status bar). It finds `BrUsV21.iu`
 through its own `C:\*.iu*` scan once the file is in the guest's
 `C:\` (`--vfs-include`). It reads the pack's 512-byte header and its
-0x23BA-byte directory, then calls through a null vtable slot inside MFC
-(`mfc42+0x6c372b9f`, `call [edx+0x14]`, EIP 0). This happens while routing a
-`WM_NOTIFY` (0x4E) from the child with control id `0xEF00` (MFC's
-first pane, the view) to its frame, at about
-batch 4,200. That is the next emulator bug to find. It looks like a
-message reaching a `CWnd` whose object is gone, possibly a notification
-during creation. It has not been diagnosed. The record codec
-itself is still unread. The Name Index is plain (122,328 block keys such as
-"1 CALL CO", each with a block pointer), and the Name Data blocks it points
-into are bit-level compressed.
+0x23BA-byte directory, and the main window idles with the database open.
+A trace first looked like a crash: a call through a null vtable slot in MFC
+(`mfc42+0x6c372b9f`, `call [edx+0x14]`, EIP 0). That happened during
+shutdown, which the runner itself starts. Without `--no-close` it injects
+`WM_CLOSE` once the first window is shown. The frame is destroyed and its
+object freed (`HeapFree` of `0x01e7cc44`). Then a `WM_NOTIFY` from the
+child with control id `0xEF00` (MFC's first pane, the view) reaches the
+freed `CWnd`. That is a shutdown-ordering problem, possibly MFC's own, and
+it does not block use of the viewer. Driving its search window to show
+records (`--control-stdin`) is the oracle route that is still open.
+
+The pack's own layout is decoded down to its records. The `Name` B-tree's
+descriptor (a property list in the pack) gives
+`BlockSize` 8192, `MinimumRecordSize` 1, `Records` 12,494,531, `Blocks`
+38,230, `GeoBits` 16, `FixedBits` 24, `SicBits` 14, `PhoneCount` 1 and
+`BusOnly` true. Name Data is 38,230 blocks of 8 KiB. `DATAR.dll`'s
+`CIuNybbleDelta::Reset`/`Goto` read each block as a front-coded nybble
+stream (low nybble first): the first record is `GetUIntCompressed` + 1
+nybbles. Each later one is `new = GetUIntCompressed + 1` and
+`keep = GetUIntCompressed`, then the record is the previous record's first
+`keep` nybbles plus `new` more. `CIuNybbleInt` writes an unsigned value as
+one nybble below 8, then `8|bit` + 1 nybble below 0x28, `10|bit` + 2 below
+0x228, `0xC` + 3, `0xD` + 4, `0xE` + 6 and `0xF` + 8 nybbles (low first),
+each band offset by its base. Parsed this way, blocks 1 and 1,000 hold 329
+and 340 records of 44 to 73 nybbles and end within two nybbles of the block
+(the rest is padding). Block 0 ends with a final entry that would run past
+the block, so the end-of-block rule is not yet exact. What is not read
+is the record itself: `CIuBTreeCodec` packs the name through its tokenizers
+and the fixed, geography, phone and SIC fields as bit fields. The address,
+phone, ZIP+4 and franchise B-trees each have a pointer file of 37,494,784
+bytes (about 3 bytes for each of the 12,494,531 records) that ties them to it. The
+`CIuBTreeCodec::Compress*` exports (`CompressKey`, `CompressPhone`,
+`CompressGeo`, `CompressAddress`, `CompressTokens`, …) describe that
+layout from the writer's side and are the next thing to read.
 
 ### 16 Million Businesses 1996: text decoded, not shipped
 

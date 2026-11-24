@@ -194,3 +194,48 @@ Being honest about the rest is part of the deliverable:
 - **Printouts are ground truth.** A 2009 stack of 80-column text was the
   only thing that could prove the SIC mapping. Keep the owner's odd
   artefacts.
+
+## Two days later: the discs that stayed shut
+
+A second round went back for the rest. It added no listings to the map,
+and the reasons are worth keeping.
+
+**16 Million Businesses (1996)** gave up its text first. Ghidra's
+headless decompiler would not answer on this machine, but its plain
+analysis would once the decompiler-based analyzers were switched off in a
+pre-script. With the 16-bit NE relocations resolved, `ABPBFLD.DLL` read
+like a textbook: `char_to_index`, `index_to_char`, `cum_freq`, a
+`decode_symbol` with `Half = 0x8000` and `First_qtr = 0x4000`. It is
+Witten, Neal and Cleary's arithmetic coder from the 1987 CACM paper, with
+a static model of 258 frequencies (space 1,071, E 568, T 558…) sitting in
+the code segment at `0x1A18`. Forty lines of Python later, record 0 read
+`AKHIOK CITY COUNCIL`, and Connecticut matched the 1998 Yellow Pages by
+phone 88% of the time.
+
+And then it was not worth shipping. The records hold no house numbers
+("W CONGRESS ST"). The SIC index on the disc is per-state counts for the
+summary screen, not lists of records. 1996 needed headings, and this disc
+cannot give them.
+
+**Business Credit Ratings (2002)** got an emulator fix instead. Its viewer
+died with `0xC06D007E`, the VC6 delay-load helper failing on
+`LoadLibraryA("SHELL32.dll")`. The emulator served SHELL32 to static
+imports but refused it to `LoadLibrary` when no file was installed. The
+fork now gives SHELL32 and SHLWAPI the same "real file if present, builtin
+otherwise" rule as ole32. That is one generic fix with a test that fails
+without it. The viewer then opened the 600 MB pack. Its apparent crash
+turned out to be the test runner closing the window on purpose.
+
+Its records come apart in layers. `DATAR.dll`'s `CIuNybbleDelta` is front
+coding over nybbles, and `CIuNybbleInt` is a seven-band variable-length
+integer. Both now read cleanly: about 330 records of about 27 bytes in each
+8 KiB block. Under those layers sits `CIuBTreeCodec`. Its writer builds
+each record as a sort key, tokenized names, three bit fields and four
+companion B-trees. That codec is where this round stopped. 2002 is still
+the next session's.
+
+One more lesson, about the rule itself: **filter before you look means
+before `strings` too.** A quick `strings` over the first 512 bytes of the
+Select Phone ISO's mixed databases, run while looking for a header,
+printed a few listing fragments into the session. Nothing was saved. The
+safe first read on that disc is its `PROCDDES.INI`.

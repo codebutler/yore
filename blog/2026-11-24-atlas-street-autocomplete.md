@@ -151,3 +151,43 @@ the national map drawn, typing four addresses one character at a time:
   even for.
 - **Test that a suggestion round-trips.** If a picked row is looked up
   again later, check that the lookup finds the same thing.
+
+## Addendum: the index moves to disk
+
+The first version kept every street index it built in memory. Seven states
+cost about 26 MB, and a session that crossed the country only grew. The
+owner asked for what a 1990s geocoder would have done: a sorted, blocked
+file per state, with a small directory in memory and the blocks read only
+when a prefix lands in them. So the index became **ATS1**, documented in
+`apps/atlas/tiger/street-index.ts`:
+
+- a 40-byte header;
+- a JSON dictionary;
+- a directory holding each 4 KB block's first street;
+- the blocks themselves.
+
+The route worker writes one file per state to the browser's private file
+system, under a name tied to the installed disc's version and digest, so
+an updated disc never reads a stale index. The header is written last and
+checked against the file's length, so a file cut short is never opened. A
+later session opens the file in about 50 ms instead of rebuilding for a
+second or more.
+
+Moving the index wasn't the hard part. Two things the change exposed were:
+
+- **Thrashing core lists.** To free memory, the shards' 73,000-string core
+  lists were dropped after each build. The rest-of-country search still
+  needed those lists, so it rebuilt them on every keystroke, and the
+  median answer went from 20 ms to 90 ms. The fix was to search the
+  compressed bytes directly without making strings, cache each match list,
+  and narrow a cached shorter prefix as the user keeps typing.
+- **Re-asks blocking keystrokes.** An answer that stops at its time limit
+  asks again. Asking immediately put that request in front of the next
+  keystroke's own request in the worker's single queue. Re-asks now wait
+  for a 150 ms pause in typing.
+
+With both fixed, the first answer per keystroke on the national disc is
+about 20 ms p50 and 130 ms p95, measured both warm (files already kept)
+and cold. The route worker grew from 297 MB to 316 MB over four regions,
+then to 323 MB after 22 states. The in-memory version reached 350 MB
+after four regions.

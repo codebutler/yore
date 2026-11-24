@@ -430,7 +430,14 @@ function sharedPrefix(a: Uint8Array, b: Uint8Array): number {
   return n;
 }
 
-type Dictionaries = AddressDictionaries;
+interface Dictionaries extends AddressDictionaries {
+  /** Whether the core strings are held now. */
+  loaded(): boolean;
+  /** Lets the core strings go (they are made again when next asked for). */
+  release(): void;
+  /** Cores starting with `prefix` (equal to it when `exact`), at most `limit`, read from the list's bytes. */
+  starting(prefix: string, exact: boolean, limit: number): string[];
+}
 
 function strings(v: unknown, arity: number, what: string): string[][] {
   if (!Array.isArray(v)) throw new Error(`${what}: not an array`);
@@ -458,13 +465,26 @@ async function readDictionaries(section: Uint8Array): Promise<Dictionaries> {
       throw new Error(`${what}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
     }
   }
-  const cores = readCoreList(await inflateNamed(r.bytes(r.uvarint()), `${WHAT}: core list`));
+  // The core list is kept as its (inflated, prefix-compressed) bytes and
+  // made into strings when asked for: `releaseCores` lets the strings go
+  // (California's are ~73,000) while the shard stays open for lookups.
+  const coreBytes = await inflateNamed(r.bytes(r.uvarint()), `${WHAT}: core list`);
   if (!r.done) throw new Error(`${WHAT}: bytes left after the dictionaries`);
+  // Walked once now (no strings made), so a damaged list is refused at open.
+  checkCoreList(coreBytes);
+  let coreList: string[] | null = null;
   return {
     zips: strings(parts[0], 0, `${WHAT}: zip dictionary`).map((x) => atIndex(x, 0)),
     places: strings(parts[1], 2, `${WHAT}: place dictionary`) as [string, string][],
     variants: strings(parts[2], 3, `${WHAT}: variant dictionary`) as [string, string, string][],
-    cores,
+    get cores() {
+      return (coreList ??= readCoreList(coreBytes));
+    },
+    loaded: () => coreList !== null,
+    starting: (prefix, exact, limit) => coresStarting(coreBytes, prefix, exact, limit),
+    release() {
+      coreList = null;
+    },
   };
 }
 
@@ -494,6 +514,53 @@ function readCoreList(bytes: Uint8Array): string[] {
     prev = name;
   }
   if (!r.done) throw new Error(`${what}: bytes left`);
+  return out;
+}
+
+/** Walks a core list's bytes, throwing (naming it) when they do not hold one. */
+function checkCoreList(bytes: Uint8Array): void {
+  const what = `${WHAT}: core list`;
+  const r = new ByteReader(bytes, what);
+  const n = r.uvarint();
+  if (n > bytes.length) throw new Error(`${what}: bad count ${String(n)}`);
+  let len = 0;
+  for (let i = 0; i < n; i++) {
+    const shared = r.uvarint();
+    if (shared > len) throw new Error(`${what}: bad shared prefix ${String(shared)}`);
+    len = shared + r.bytes(r.uvarint()).length;
+  }
+  if (!r.done) throw new Error(`${what}: bytes left`);
+}
+
+/**
+ * The cores starting with `prefix` (equal to it when `exact`), at most
+ * `limit`, found by walking the prefix-compressed list's bytes: no string is
+ * made for a core that does not match. The whole list is walked (it is
+ * sorted by UTF-16 code unit, not by byte), a few ms for California's.
+ */
+function coresStarting(bytes: Uint8Array, prefix: string, exact: boolean, limit: number): string[] {
+  const want = utf8.encode(prefix);
+  const r = new ByteReader(bytes, `${WHAT}: core list`);
+  const n = r.uvarint();
+  const out: string[] = [];
+  let name = new Uint8Array(64);
+  let len = 0;
+  for (let i = 0; i < n && out.length < limit; i++) {
+    const shared = r.uvarint();
+    const suffix = r.bytes(r.uvarint());
+    if (shared > len) throw new Error(`${WHAT}: core list: bad shared prefix ${String(shared)}`);
+    if (shared + suffix.length > name.length) {
+      const next = new Uint8Array(Math.max(name.length * 2, shared + suffix.length));
+      next.set(name.subarray(0, shared));
+      name = next;
+    }
+    name.set(suffix, shared);
+    len = shared + suffix.length;
+    if (len < want.length || (exact && len !== want.length)) continue;
+    let k = 0;
+    while (k < want.length && name[k] === want[k]) k++;
+    if (k === want.length) out.push(fromUtf8.decode(name.subarray(0, len)));
+  }
   return out;
 }
 
@@ -704,7 +771,9 @@ async function readV3(
   return {
     cores: () => [...dicts.cores],
     async lookup(core) {
-      if (!hasCore(dicts.cores, core)) return [];
+      // A core not in the list has no postings; with the strings let go,
+      // the blocks say so instead.
+      if (dicts.loaded() && !hasCore(dicts.cores, core)) return [];
       // Blocks that may hold `core`: from the last one starting before it
       // (or the first starting at it) through the last starting at or before it.
       let lo = 0;
@@ -727,6 +796,10 @@ async function readV3(
       return keyed.map((k) => k.e);
     },
     dictionaries: () => dicts,
+    releaseCores: () => {
+      dicts.release();
+    },
+    coresStarting: (prefix, exact, limit) => dicts.starting(prefix, exact, limit),
     async walk(fn) {
       // One read of every block, inflated a batch at a time: per-block reads
       // and inflates one after another cost a round trip each.

@@ -79,7 +79,7 @@ import {
   type LayerStore,
 } from "./layers.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
-import { tigerMeta } from "./editions.ts";
+import { hasStreetFiles, tigerMeta } from "./editions.ts";
 import { buildFindPanel } from "./panels/find.ts";
 import { buildPlaceCard } from "./panels/place-card.ts";
 import type { CalloutView } from "./map-canvas.ts";
@@ -267,6 +267,24 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     editionData,
     storage.getBool("yore.atlas.addressDebug"),
   );
+  // The street index files the worker kept for a disc removed in Add/Remove
+  // Programs go the next time the catalog is read (Atlas is not running when
+  // the disc is removed: the removal quits it first).
+  let forgotten = "";
+  effect(() => {
+    const all = discs.statuses.get();
+    if (!all) return;
+    const gone = [...all]
+      .filter(([id, st]) => hasStreetFiles(id) && st.state === "missing")
+      .map(([id]) => id)
+      .sort();
+    const key = gone.join(",");
+    if (key === forgotten) return;
+    forgotten = key;
+    untrack(() => {
+      routeClient.forgetStreetIndexes(gone);
+    });
+  });
   // Whether the Detailed or TIGER disc on the map has routing roads (null:
   // not read, or another edition). Read again after Layers installs or updates a disc.
   const editionRouting = signal<boolean | null>(null);

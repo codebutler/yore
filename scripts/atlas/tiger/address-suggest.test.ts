@@ -16,8 +16,10 @@ import type { TigerFiles } from "../../../apps/atlas/tiger-files.ts";
 import { tigerFilesFromIso } from "./iso-files.ts";
 import {
   buildStateStreets,
+  memoryStreetIndex,
+  streetIndexRows,
   suggestStreets,
-  type StateStreets,
+  type StreetIndex,
   type StreetSuggestion,
   type SuggestSource,
   type SuggestTrace,
@@ -27,6 +29,12 @@ import { haversineMeters } from "../../../apps/atlas/network.ts";
 import { openAddressShard } from "../../../apps/atlas/tiger/address3.ts";
 import type { AddressShard } from "../../../apps/atlas/tiger/format.ts";
 import { openTigerSource, type TigerSource } from "../../../apps/atlas/tiger/plan.ts";
+import {
+  BlockCache,
+  bytesSource,
+  encodeStreetIndex,
+  openStreetIndex,
+} from "../../../apps/atlas/tiger/street-index.ts";
 
 const CLINTON = { lon: -72.53, lat: 41.28 };
 const GROTON = { lon: -72.07, lat: 41.35 };
@@ -34,10 +42,12 @@ const GROTON = { lon: -72.07, lat: 41.35 };
 let src: TigerSource;
 let shards: (state: string) => Promise<AddressShard>;
 let built: string[];
+/** Read the indexes as files (with small blocks, so prefixes span several). */
+let fileBacked = true;
 
 /** A suggester over the fixture, building (and counting) indexes as the worker does. */
 function source(over: Partial<SuggestSource> = {}): SuggestSource {
-  const indexes = new Map<string, Promise<StateStreets>>();
+  const indexes = new Map<string, Promise<StreetIndex>>();
   return {
     src,
     states: ["09"],
@@ -46,7 +56,17 @@ function source(over: Partial<SuggestSource> = {}): SuggestSource {
       let p = indexes.get(state);
       if (!p) {
         built.push(state);
-        indexes.set(state, (p = shards(state).then((sh) => buildStateStreets(src, sh, state))));
+        indexes.set(
+          state,
+          (p = shards(state).then(async (sh) => {
+            const built = await buildStateStreets(src, sh, state);
+            if (!fileBacked) return memoryStreetIndex(built);
+            // The worker's path: the index written as an ATS1 file and read
+            // back a block at a time.
+            const bytes = encodeStreetIndex(streetIndexRows(built), 512);
+            return openStreetIndex(bytesSource(bytes), new BlockCache(16_384));
+          })),
+        );
       }
       return p;
     },
@@ -225,7 +245,10 @@ describe("street suggestions on the CT 1992 disc", () => {
     const s = source({
       src: src2000,
       shard: shards2000,
-      streets: (st) => shards2000(st).then((sh) => buildStateStreets(src2000, sh, st)),
+      streets: (st) =>
+        shards2000(st).then(async (sh) =>
+          memoryStreetIndex(await buildStateStreets(src2000, sh, st)),
+        ),
     });
     let approx = 0;
     for (const q of ["10 main", "100 main", "20 elm", "15 high", "50 river", "12 spring"]) {
@@ -241,4 +264,27 @@ describe("street suggestions on the CT 1992 disc", () => {
     }
     expect(approx).toBeGreaterThan(0);
   }, 240_000);
+
+  test("the index read from its ATS1 file suggests exactly what it does in memory", async () => {
+    const queries = [
+      "199 cow",
+      "main st",
+      "cow hill, clinton",
+      "12 main st, essex",
+      "first av",
+      "elm",
+    ];
+    const run = async (file: boolean) => {
+      fileBacked = file;
+      const s = source();
+      const out: string[][] = [];
+      for (const q of queries) out.push((await suggest(q, CLINTON, s)).map(row));
+      return out;
+    };
+    const fromFile = await run(true);
+    const fromMemory = await run(false);
+    fileBacked = true;
+    expect(fromFile).toEqual(fromMemory);
+    expect(fromFile.flat().length).toBeGreaterThan(20);
+  });
 });

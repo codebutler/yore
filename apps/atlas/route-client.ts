@@ -114,6 +114,9 @@ export interface RouteClient {
    *  editions, and every `former` query after this searches them: ask again
    *  to see a change. Re-sent to a respawned worker. */
   setHistoryPlaces(places: Blob | null): void;
+  /** Tells the worker the discs of `editions` are not installed: the street
+   *  index files it kept for them (street-store.ts) are removed. */
+  forgetStreetIndexes(editions: readonly string[]): void;
   /** Ends the worker; a later call spawns a new one. */
   dispose(): void;
 }
@@ -345,6 +348,9 @@ export function createRouteClient(
         { type: "former", query, limit, lane },
         `former:${lane}`,
       );
+    },
+    forgetStreetIndexes(editions) {
+      if (editions.length) ensure().postMessage({ type: "streets-keep", gone: [...editions] });
     },
     cancel(lane) {
       supersede(lane);

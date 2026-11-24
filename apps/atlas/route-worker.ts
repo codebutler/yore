@@ -64,9 +64,11 @@ import type { EditionData } from "./route-client.ts";
 import { searchAddress } from "./address-search.ts";
 import {
   buildStateStreets,
+  memoryStreetIndex,
+  streetIndexRows,
   suggestStreets,
   warmStreets,
-  type StateStreets,
+  type StreetIndex,
   type SuggestAnswer,
   type SuggestSource,
   type SuggestTrace,
@@ -77,6 +79,13 @@ import type { ChangesRequest } from "./route-plan.ts";
 import type { TileReader } from "./tiger/format.ts";
 import { inflate, type AddressShard } from "./tiger/format.ts";
 import { openAddressShard } from "./tiger/address3.ts";
+import { BlockCache, encodeStreetIndex, openStreetIndex } from "./tiger/street-index.ts";
+import { opfsStreetStore, streetDir, type StreetStore } from "./street-store.ts";
+
+/** Decoded street-index blocks kept, by their size on file (a few MB). */
+const STREET_BLOCK_CACHE = 3_000_000;
+/** In-memory street indexes kept when there is no file store, in all. */
+const MEMORY_INDEX_BYTES = 16_000_000;
 import {
   openTigerSource,
   planTiger,
@@ -111,6 +120,7 @@ type Request =
   | { id: number; type: "changes"; req: ChangesRequest; lane: string }
   | { type: "roads"; edition: string; data: EditionData; unreadable?: boolean }
   | { type: "release"; edition: string }
+  | { type: "streets-keep"; gone: string[] }
   | { type: "history"; places: Blob | null };
 
 /** What arrives: a request, or a script lane's cancel (its program ended). */
@@ -149,7 +159,7 @@ const shardReaders = new Map<string, Map<string, Promise<AddressShard>>>();
 const openShards = new Set<string>();
 /** Street indexes for suggestions (address-suggest.ts) by edition, then state
  *  FIPS: built on first use, let go with the edition's shards. */
-const streetIndexes = new Map<string, Map<string, Promise<StateStreets>>>();
+const streetIndexes = new Map<string, Map<string, Promise<StreetIndex>>>();
 /** How long each edition's network build took, reported with its answers. */
 const buildMs = new Map<string, number>();
 /**
@@ -337,26 +347,116 @@ function suggestSource(edition: string, src: TigerSource): SuggestSource {
       openShards.has(`${edition}:${state}`) && shardReaders.get(edition)?.has(state) === true,
     streets(state) {
       let byState = streetIndexes.get(edition);
-      if (!byState)
-        streetIndexes.set(edition, (byState = new Map<string, Promise<StateStreets>>()));
+      if (!byState) streetIndexes.set(edition, (byState = new Map<string, Promise<StreetIndex>>()));
       let p = byState.get(state);
       if (!p) {
         const map = byState;
-        p = addressShard(edition, state)
-          .then((shard) => buildStateStreets(src, shard, state))
-          .then((idx) => {
-            builtSince.push({ state, ms: idx.buildMs, rows: idx.rows, bytes: idx.bytes });
-            return idx;
-          })
-          .catch((err: unknown) => {
-            map.delete(state);
-            throw err;
-          });
+        p = streetIndexFor(edition, state, src).catch((err: unknown) => {
+          map.delete(state);
+          throw err;
+        });
         map.set(state, p);
       }
       return p;
     },
   };
+}
+
+/** Decoded street-index blocks, shared by every open index file. */
+const blockCache = new BlockCache(STREET_BLOCK_CACHE);
+/** The file store, null where there is none or after it failed. */
+let streetStore: StreetStore | null | undefined;
+const store = (): StreetStore | null => (streetStore ??= opfsStreetStore());
+/** In-memory indexes (no file store): `<edition>:<state>` → bytes, oldest first. */
+const memoryIndexes = new Map<string, number>();
+
+function dropMemoryIndexes(edition: string): void {
+  for (const k of memoryIndexes.keys()) if (k.startsWith(`${edition}:`)) memoryIndexes.delete(k);
+}
+
+/**
+ * A state's street index: its file when one is kept for this disc, else
+ * built from the state's shard (address-suggest.ts) and written there, then
+ * read back; the shard's core strings, read only to build it, are let go.
+ * With no file system, or a write that fails (the quota), the index stays in
+ * memory, and the oldest whole states are let go past `MEMORY_INDEX_BYTES`.
+ */
+async function streetIndexFor(
+  edition: string,
+  state: string,
+  src: TigerSource,
+): Promise<StreetIndex> {
+  const d = editionData.get(edition);
+  const identity = d?.kind === "tiger" ? d.files.identity : undefined;
+  const dir = identity !== undefined ? streetDir(edition, identity) : null;
+  const t0 = performance.now();
+  const files = store();
+  if (files && dir) {
+    try {
+      const f = await files.open(dir, state);
+      if (f) {
+        const idx = await openStreetIndex(f, blockCache);
+        builtSince.push({
+          state,
+          ms: performance.now() - t0,
+          rows: idx.rows,
+          bytes: f.bytes,
+          where: "opened",
+        });
+        return idx;
+      }
+    } catch (err) {
+      console.warn(`atlas: street index ${dir}/${state} unreadable; building it again`, err);
+    }
+  }
+  const shard = await addressShard(edition, state);
+  const built = await buildStateStreets(src, shard, state);
+  if (files && dir) {
+    try {
+      const bytes = encodeStreetIndex(streetIndexRows(built));
+      await files.write(dir, edition, state, bytes);
+      const f = await files.open(dir, state);
+      if (!f) throw new Error("the file written is not there");
+      const idx = await openStreetIndex(f, blockCache);
+      shard.releaseCores?.();
+      builtSince.push({
+        state,
+        ms: performance.now() - t0,
+        rows: idx.rows,
+        bytes: f.bytes,
+        where: "file",
+      });
+      return idx;
+    } catch (err) {
+      console.warn(
+        `atlas: the street index for ${edition} ${state} could not be kept in the file system; held in memory`,
+        err,
+      );
+      streetStore = null;
+    }
+  } else if (!files) {
+    console.warn(`atlas: no file system for street indexes; ${edition} ${state} held in memory`);
+  }
+  const key = `${edition}:${state}`;
+  memoryIndexes.delete(key);
+  memoryIndexes.set(key, built.bytes);
+  let held = [...memoryIndexes.values()].reduce((a, b) => a + b, 0);
+  for (const [k, bytes] of memoryIndexes) {
+    if (held <= MEMORY_INDEX_BYTES || k === key) break;
+    memoryIndexes.delete(k);
+    held -= bytes;
+    const [e, st] = k.split(":");
+    if (e !== undefined && st !== undefined) streetIndexes.get(e)?.delete(st);
+    console.debug(`[atlas-address] street index ${k} let go (memory cap)`);
+  }
+  builtSince.push({
+    state,
+    ms: performance.now() - t0,
+    rows: built.rows,
+    bytes: built.bytes,
+    where: "memory",
+  });
+  return memoryStreetIndex(built);
 }
 
 /** Find's index over an edition's towns and highways (no pins): a TIGER
@@ -428,6 +528,7 @@ function release(edition: string): void {
   indexes.delete(edition);
   shardReaders.delete(edition);
   streetIndexes.delete(edition);
+  dropMemoryIndexes(edition);
   buildMs.delete(edition);
   editionFiles.delete(edition);
   matchReaders.delete(edition);
@@ -468,6 +569,25 @@ async function answer(m: Request): Promise<void> {
       else unreadable.delete(m.edition);
       if (m.data) editionData.set(m.edition, m.data);
       else editionData.delete(m.edition);
+      dropMemoryIndexes(m.edition);
+      // A disc replaced by another build: its old street index files go.
+      const identity = m.data?.kind === "tiger" ? m.data.files.identity : undefined;
+      if (identity !== undefined)
+        void store()
+          ?.keepOnly(m.edition, streetDir(m.edition, identity))
+          .catch((err: unknown) => {
+            console.warn(`atlas: old street indexes of ${m.edition} could not be removed`, err);
+          });
+      return;
+    }
+    if (m.type === "streets-keep") {
+      // Editions whose discs are gone (Add/Remove Programs): their files go.
+      const files = store();
+      if (files)
+        for (const edition of m.gone)
+          await files.keepOnly(edition, null).catch((err: unknown) => {
+            console.warn(`atlas: street indexes of ${edition} could not be removed`, err);
+          });
       return;
     }
     if (m.type === "address") {
@@ -523,10 +643,13 @@ async function answer(m: Request): Promise<void> {
               addressTrace: [
                 `suggest ${JSON.stringify(m.query)}: ${result.kind === "suggestions" ? String(result.items.length) : "none"} in ${ms.toFixed(1)} ms;` +
                   ` states ${trace.states.join(",") || "-"}, rows ${String(trace.scanned)}, lookups ${String(trace.lookups)}` +
+                  (trace.phases
+                    ? ` (index ${trace.phases.index.toFixed(0)}, rest ${trace.phases.rest.toFixed(0)}, settle ${trace.phases.settle.toFixed(0)} ms)`
+                    : "") +
                   trace.built
                     .map(
                       (b) =>
-                        `; built ${b.state} (${String(b.rows)} streets, ${(b.bytes / 1e6).toFixed(1)} MB, ${b.ms.toFixed(0)} ms)`,
+                        `; ${b.where} ${b.state} (${String(b.rows)} streets, ${(b.bytes / 1e6).toFixed(2)} MB, ${b.ms.toFixed(0)} ms)`,
                     )
                     .join(""),
               ],
@@ -625,7 +748,7 @@ async function answer(m: Request): Promise<void> {
       console.warn("atlas route worker: the former places could not be read", err);
       return;
     }
-    if (m.type === "roads" || m.type === "release") return;
+    if (m.type === "roads" || m.type === "release" || m.type === "streets-keep") return;
     scope.postMessage({ id: m.id, error: err instanceof Error ? err.message : String(err) });
   }
 }

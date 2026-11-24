@@ -37,6 +37,7 @@ import { cmp, TILE_DEG, type AddressEntry, type AddressShard } from "./tiger/for
 import type { TigerSource } from "./tiger/plan.ts";
 import { directionalKey, foldWord, ordinalKey, streetTypeKey } from "./tiger/vocab.ts";
 import { streetLabel } from "./address-search.ts";
+import type { StreetIndexRows, StreetRow } from "./tiger/street-index.ts";
 
 /** Suggestions per answer at most (Find and each stop field show 8). */
 export const SUGGEST_LIMIT = 8;
@@ -49,9 +50,9 @@ const NEAR_STATES = 3;
 /** States a typed town's name sends the search to at most (nearest first). */
 const TOWN_NAMED_STATES = 3;
 /** Street cores looked up directly for the rest of the country, per answer. */
-export const REST_LOOKUPS = 12;
+export const REST_LOOKUPS = 6;
 /** Time the rest of the country may take in one answer, ms (after the first state). */
-export const REST_MS = 60;
+export const REST_MS = 10;
 /** States beyond the centre's whose shards are opened ahead (`warmStreets`). */
 const WARM_SHARDS = 8;
 /** Candidates ranked by the index before the exact pass (lookups) settles them. */
@@ -420,10 +421,16 @@ export async function buildStateStreets(
   return out;
 }
 
-/** Street cores looked up recently, per shard (answers that go on where the
- *  last stopped read them again). */
-const LOOKUP_CACHE = 64;
-const lookups = new WeakMap<AddressShard, Map<string, Promise<AddressEntry[]>>>();
+/**
+ * Street cores looked up recently, across every shard, kept to at most
+ * `LOOKUP_ENTRIES` entries in all (answers that go on where the last stopped
+ * read them again; a Main St is thousands of entries).
+ */
+export const LOOKUP_ENTRIES = 50_000;
+const shardIds = new WeakMap<AddressShard, number>();
+let nextShardId = 0;
+const lookups = new Map<string, { p: Promise<AddressEntry[]>; n: number }>();
+let lookupEntries = 0;
 
 /** A core's entries from a shard, from the cache when looked up lately; `fresh` is told when not. */
 function lookupCached(
@@ -431,25 +438,124 @@ function lookupCached(
   core: string,
   fresh?: () => void,
 ): Promise<AddressEntry[]> {
-  let m = lookups.get(shard);
-  if (!m) lookups.set(shard, (m = new Map<string, Promise<AddressEntry[]>>()));
-  const had = m.get(core);
+  let sid = shardIds.get(shard);
+  if (sid === undefined) shardIds.set(shard, (sid = nextShardId++));
+  const key = `${String(sid)}:${core}`;
+  const had = lookups.get(key);
   if (had) {
-    m.delete(core);
-    m.set(core, had);
-    return had;
+    lookups.delete(key);
+    lookups.set(key, had);
+    return had.p;
   }
   fresh?.();
   const p = shard.lookup(core);
-  m.set(core, p);
-  const cache = m;
-  p.catch(() => cache.delete(core));
-  while (m.size > LOOKUP_CACHE) {
-    const oldest = m.keys().next().value;
-    if (oldest === undefined) break;
-    m.delete(oldest);
-  }
+  const slot = { p, n: 0 };
+  lookups.set(key, slot);
+  p.then(
+    (list) => {
+      if (lookups.get(key) !== slot) return;
+      slot.n = list.length;
+      lookupEntries += list.length;
+      for (const [k, e] of lookups) {
+        if (lookupEntries <= LOOKUP_ENTRIES || k === key) break;
+        lookups.delete(k);
+        lookupEntries -= e.n;
+      }
+    },
+    () => {
+      if (lookups.get(key) === slot) lookups.delete(key);
+    },
+  );
   return p;
+}
+
+/** Matched core lists kept (answers that go on where the last stopped do not walk a list again). */
+const CORE_MATCHES = 2_000;
+/** Cores one walk collects at most (a list shorter than this is whole). */
+const CORE_MATCH_CAP = 256;
+const coreMatches = new Map<string, string[]>();
+
+/** A shard's cores a matcher reads, at most `limit`; without holding the shard's core strings when it can. */
+function coresMatching(shard: AddressShard, m: Matcher, limit: number): string[] {
+  if (shard.coresStarting) {
+    let sid = shardIds.get(shard);
+    if (sid === undefined) shardIds.set(shard, (sid = nextShardId++));
+    const key = `${String(sid)}:${m.prefix ? "^" : "="}${m.core}`;
+    let found = coreMatches.get(key);
+    if (found) {
+      coreMatches.delete(key);
+    } else {
+      // Typing on narrows a prefix: a shorter prefix's whole list (fewer
+      // than CORE_MATCH_CAP) holds every core of the longer one, and of a
+      // core equal to it, so the shard's list is not walked again.
+      for (let n = m.core.length - (m.prefix ? 1 : 0); n >= SUGGEST_MIN_CHARS && !found; n--) {
+        const shorter = coreMatches.get(`${String(sid)}:^${m.core.slice(0, n)}`);
+        if (shorter && shorter.length < CORE_MATCH_CAP)
+          found = shorter.filter((c) => (m.prefix ? c.startsWith(m.core) : c === m.core));
+      }
+      found ??= shard.coresStarting(m.core, !m.prefix, CORE_MATCH_CAP);
+      while (coreMatches.size >= CORE_MATCHES) {
+        const oldest = coreMatches.keys().next().value;
+        if (oldest === undefined) break;
+        coreMatches.delete(oldest);
+      }
+    }
+    coreMatches.set(key, found);
+    return found.slice(0, limit);
+  }
+  const cores = shard.dictionaries ? shard.dictionaries().cores : shard.cores();
+  const [a, b] = coreSpan(cores, m);
+  return cores.slice(a, Math.min(b, a + limit));
+}
+
+/** A state's street index as the suggester reads it: a file (street-index.ts) or memory. */
+export interface StreetIndex {
+  readonly state: string;
+  /** Bytes it keeps in memory. */
+  readonly residentBytes: number;
+  scan(core: string, prefix: boolean, fn: (row: StreetRow) => void): Promise<void>;
+}
+
+/** A built index's rows as street-index.ts encodes them. */
+export function streetIndexRows(idx: StateStreets): StreetIndexRows {
+  return {
+    state: idx.state,
+    towns: idx.towns,
+    zips: idx.zips,
+    variants: idx.variants,
+    rows: idx.rows,
+    core: (r) => atIndex(idx.cores, atIndex(idx.core, r)),
+    variant: (r) => atIndex(idx.variant, r),
+    town: (r) => atIndex(idx.town, r),
+    zip: (r) => atIndex(idx.zip, r),
+    lon: (r) => Math.round(atIndex(idx.lon, r) * 1e6),
+    lat: (r) => Math.round(atIndex(idx.lat, r) * 1e6),
+    lo: (r) => atIndex(idx.lo, r),
+    hi: (r) => atIndex(idx.hi, r),
+  };
+}
+
+/** A built index read straight from memory (no file to keep it in). */
+export function memoryStreetIndex(idx: StateStreets): StreetIndex {
+  return {
+    state: idx.state,
+    residentBytes: idx.bytes,
+    scan(core, prefix, fn) {
+      const [a, b] = coreSpan(idx.cores, { core, prefix });
+      for (let r = atIndex(idx.coreStart, a); r < atIndex(idx.coreStart, b); r++)
+        fn({
+          core: atIndex(idx.cores, atIndex(idx.core, r)),
+          variant: atIndex(idx.variants, atIndex(idx.variant, r)),
+          town: atIndex(idx.towns, atIndex(idx.town, r)),
+          zip: atIndex(idx.zips, atIndex(idx.zip, r)),
+          lon: atIndex(idx.lon, r),
+          lat: atIndex(idx.lat, r),
+          lo: atIndex(idx.lo, r),
+          hi: atIndex(idx.hi, r),
+        });
+      return Promise.resolve();
+    },
+  };
 }
 
 /** What the suggester reads: the disc, its shards, and indexes built on demand. */
@@ -461,7 +567,7 @@ export interface SuggestSource {
   /** Whether a state's shard is open already (absent: every one is). */
   isOpen?(state: string): boolean;
   /** A state's street index (cached by the caller; built on first use). */
-  streets(state: string): Promise<StateStreets>;
+  streets(state: string): Promise<StreetIndex>;
 }
 
 /** One street in one town, before its exact place is settled. */
@@ -584,9 +690,13 @@ export function entryHolds(e: AddressEntry, n: number): boolean {
 /** What one answer did, for the `[atlas-address]` trace. */
 export interface SuggestTrace {
   states: string[];
-  built: { state: string; ms: number; rows: number; bytes: number }[];
+  /** Indexes made ready: `where` "opened" (a kept file), "file" (built and
+   *  written) or "memory" (built, no file store). */
+  built: { state: string; ms: number; rows: number; bytes: number; where: string }[];
   scanned: number;
   lookups: number;
+  /** ms in each phase: the indexes, the rest of the country, the exact pass. */
+  phases?: { index: number; rest: number; settle: number };
 }
 
 /**
@@ -626,43 +736,38 @@ export async function suggestStreets(
   trace?.states.push(...indexed);
 
   const shortlist: Candidate[] = [];
+  const tIndex = performance.now();
   for (const state of indexed) {
     const idx = await s.streets(state);
     for (const m of matchers) {
-      const [a, b] = coreSpan(idx.cores, m);
-      for (let r = atIndex(idx.coreStart, a); r < atIndex(idx.coreStart, b); r++) {
+      await idx.scan(m.core, m.prefix, (row) => {
         if (trace) trace.scanned++;
-        const v = atIndex(idx.variants, atIndex(idx.variant, r));
-        if (!variantFits(m, v)) continue;
-        const lon = atIndex(idx.lon, r);
-        const lat = atIndex(idx.lat, r);
-        const t = atIndex(idx.town, r);
-        const zip = atIndex(idx.zips, atIndex(idx.zip, r));
-        const fits =
-          q.number === null || (q.number >= atIndex(idx.lo, r) && q.number <= atIndex(idx.hi, r));
+        if (!variantFits(m, row.variant)) return;
+        const fits = q.number === null || (q.number >= row.lo && q.number <= row.hi);
         const c: Candidate = {
           state,
-          core: atIndex(idx.cores, atIndex(idx.core, r)),
-          variant: v,
-          town: atIndex(idx.towns, t),
-          zip,
-          lon,
-          lat,
+          core: row.core,
+          variant: row.variant,
+          town: row.town,
+          zip: row.zip,
+          lon: row.lon,
+          lat: row.lat,
           fit: fits ? 0 : 1,
-          tier: inTypedPlace(q, state, atIndex(idx.townsFolded, t), zip) ? 0 : 1,
-          dist: haversineMeters(center.lon, center.lat, lon, lat),
+          tier: inTypedPlace(q, state, foldWord(row.town), row.zip) ? 0 : 1,
+          dist: haversineMeters(center.lon, center.lat, row.lon, row.lat),
           rest: false,
         };
         // Matchers may overlap: one row once.
-        if (shortlist.some((x) => same(x, c))) continue;
+        if (shortlist.some((x) => same(x, c))) return;
         keep(shortlist, c, SHORTLIST);
-      }
+      });
     }
   }
 
   // The rest of the country, when the indexed states left room: cores
   // matched in each shard's own list, the nearest states first, a few
   // looked up.
+  const tRest = performance.now();
   const fromRest: Candidate[] = [];
   let more = false;
   const unindexed = direct.filter((st) => !indexed.includes(st));
@@ -676,11 +781,11 @@ export async function suggestStreets(
           .filter((st) => !indexed.includes(st) && !unindexed.includes(st))
           .sort((a, b) => (near.get(a) ?? Infinity) - (near.get(b) ?? Infinity))
       : [];
-    // Bounded twice: REST_LOOKUPS cores read afresh, and no shard opened
-    // for the first time (its core list read: tens of ms each in a
-    // browser) after REST_MS. An answer that stops early says `more`, and
-    // the page asks again: lookups and opened shards are kept, so each ask
-    // goes on from where the last stopped, nearest states first.
+    // Bounded twice: REST_LOOKUPS cores read afresh, and no further state
+    // after REST_MS (a shard opened for the first time costs tens of ms in
+    // a browser). An answer that stops early says `more`, and the page asks
+    // again: opened shards, matched core lists and lookups are kept, so
+    // each ask goes on from where the last stopped, nearest states first.
     let budget = REST_LOOKUPS;
     const t0 = performance.now();
     for (const state of [...unindexed, ...others]) {
@@ -690,16 +795,15 @@ export async function suggestStreets(
         more = true;
         break;
       }
-      if (s.isOpen && !s.isOpen(state) && performance.now() - t0 > REST_MS) {
+      if (performance.now() - t0 > REST_MS) {
         more = true;
         break;
       }
       const shard = await s.shard(state);
-      const cores = shard.dictionaries ? shard.dictionaries().cores : shard.cores();
       const wanted = new Set<string>();
       for (const m of matchers) {
-        const [a, b] = coreSpan(cores, m);
-        for (let i = a; i < b && wanted.size < budget; i++) wanted.add(atIndex(cores, i));
+        if (wanted.size >= budget) break;
+        for (const c of coresMatching(shard, m, budget - wanted.size)) wanted.add(c);
       }
       if (wanted.size === 0) continue;
       const name = townNamer(s.src, state);
@@ -739,7 +843,14 @@ export async function suggestStreets(
   }
   for (const c of fromRest) keep(shortlist, c, SHORTLIST);
 
+  const tSettle = performance.now();
   const items = await settle(s, q, shortlist, limit, trace);
+  if (trace)
+    trace.phases = {
+      index: tRest - tIndex,
+      rest: tSettle - tRest,
+      settle: performance.now() - tSettle,
+    };
   return more ? { kind: "suggestions", query, items, more } : { kind: "suggestions", query, items };
 }
 
@@ -789,15 +900,15 @@ async function settle(
   };
   const year = s.src.year;
   const typedPlace = q.town !== undefined || q.state !== undefined || q.zip !== undefined;
-  const settled: { c: Candidate; hit: StreetSuggestion }[] = [];
-  for (const c of shortlist) {
+  // Every candidate at once: their lookups and lines are read side by side.
+  const one = async (c: Candidate): Promise<{ c: Candidate; hit: StreetSuggestion } | null> => {
     const name = townNamer(s.src, c.state);
     const byCode = townsByCode(s.src, c.state);
     const street = (await entriesOf(c.state, c.core)).filter(
       (e) => e.dirp === c.variant[0] && e.type === c.variant[1] && e.dirs === c.variant[2],
     );
     const all = street.filter((e) => name(e.place, e.cousub) === c.town);
-    if (all.length === 0) continue;
+    if (all.length === 0) return null;
     // The number is placed as the address search places it ("<label>,
     // <town>" finds the first range that holds it on a side whose place or
     // county subdivision is that town), so a picked suggestion is the
@@ -843,8 +954,11 @@ async function settle(
       house: fits ? q.number : null,
       town: c.town,
     };
-    settled.push({ c: { ...c, fit: fits ? 0 : 1 }, hit });
-  }
+    return { c: { ...c, fit: fits ? 0 : 1 }, hit };
+  };
+  const settled = (await Promise.all(shortlist.map(one))).filter(
+    (x): x is { c: Candidate; hit: StreetSuggestion } => x !== null,
+  );
   // A street's stretch outside any town is the town's street when it has
   // the same number and ZIP there ("400 Westheimer Rd" in Houston and in the
   // county around it).

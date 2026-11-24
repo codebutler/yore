@@ -150,3 +150,111 @@ run on a quieter machine gave about half these figures.
 - The 1980 DIME disc is unverified: none was available locally.
 - Under agent-browser, a mouse pick in a stop field's dropdown fails on
   main too. Picks were verified with the arrow keys and Enter.
+
+## Follow-up: the street index on file (OPFS)
+
+Approved after the first version shipped: the street index must not live
+entirely in memory.
+
+### Format: ATS1 (`apps/atlas/tiger/street-index.ts`)
+
+A sorted, block-structured file per state, as a CD-era geocoder read its
+index off a disc. A future disc can ship these files prebuilt: the reader
+takes any `ByteSource` (`{ size, read(offset, length) }`).
+
+- **Header, 40 bytes:**
+  - "ATS1" and the format version (1);
+  - the block size B (4096) and block count N;
+  - the row count;
+  - the offset and length of the dictionary and of the directory;
+  - the offset of the blocks.
+- **Dictionary:** UTF-8 JSON holding the state, towns, ZIPs and variants
+  ([dirp, type, dirs]).
+- **Directory:** per block, the block's first core (length-prefixed
+  UTF-8) and its row count. Block i is at blocks offset + i × B.
+- **Blocks:** exactly B bytes each, zero-padded. Each holds a row count,
+  then rows sorted by core.
+- **A row:** the core, prefix-compressed against the previous row in the
+  block; variant, town and ZIP ids; lon and lat (µdeg, svarint); the
+  lowest and highest house number.
+- **Reading a prefix:** a lookup reads from the last block starting before
+  the prefix through the last block starting at or before its end.
+- **A file cut short is never used.** The header is written last. A file
+  whose header is not ATS1, or whose length disagrees with the header, is
+  refused.
+
+### Storage (`apps/atlas/street-store.ts`)
+
+- The files live under OPFS `atlas-streets/<edition>~<hash>/<state>.ats`.
+  The hash is of the installed disc's identity (`discIdentityOf`: package,
+  version, file, size, and now the sha256, which the installer records on
+  the disc's file).
+- A file is written under a temporary name and moved into place
+  (Chromium's `FileSystemHandle.move`), header last.
+- **Cleanup:**
+  - an edition's older directories go when its data arrives;
+  - a removed edition's go the next time Atlas reads the package catalog
+    (`RouteClient.forgetStreetIndexes`, from the disc statuses). Atlas is
+    not running when Add/Remove Programs removes a disc: the removal quits
+    it first, so there is no hook at that moment.
+- **Without OPFS, or after a failed write** (the quota), indexes stay in
+  memory. Whole states are let go past 16 MB, and each fallback is logged.
+
+### Memory
+
+- What stays resident:
+  - the directories and dictionaries of the opened indexes;
+  - a 3 MB LRU of decoded blocks;
+  - a lookup cache capped at 50,000 entries;
+  - each opened shard's core list, as bytes only.
+- The shards' core strings are released once a state's index is written.
+  The rest-of-country search matches prefixes by walking the shards' core
+  bytes (`coresStarting`, no strings kept), caches the matched lists, and
+  narrows a cached shorter prefix while typing goes on.
+- An answer that stops at its bounds is asked again only after typing
+  pauses for 150 ms. Asking at once held up the next keystroke's answer.
+
+### Measured (national 1992 disc, Chrome, same session, 2026-11-24)
+
+**Route worker heap** (`measureUserAgentSpecificMemory`):
+
+| Run | Before typing | After 4 regions | After cross-country (22 states) |
+|---|---|---|---|
+| Cold (no files kept yet) | 297 MB | 316 MB | 323 MB |
+| Warm (files kept) | 297 MB | 315 MB | 322 MB |
+
+The in-memory version grew to 350 MB after 4 regions alone.
+
+**Keystroke to first answer:**
+
+| Run | Keystrokes | p50 | p95 | max |
+|---|---|---|---|---|
+| Warm | 97 | 22.5 ms | 129 ms | 261 ms |
+| Cold | 87 | 19 ms | 136 ms | 3.6 s |
+
+The cold maximum is "199 mai" typed while California's index was still
+being built and written (5.5 s under the load of the session).
+
+**Opening a kept file:** 20–170 ms.
+
+**Building and writing a state's file:** 0.4–5.5 s, run during warm-up.
+
+**OPFS bytes per state (1992):**
+
+| State | Bytes | | State | Bytes |
+|---|---|---|---|---|
+| CA | 5,436,159 | | MN | 1,035,887 |
+| TX | 3,530,699 | | KY | 842,534 |
+| FL | 3,214,017 | | CT | 844,918 |
+| NY | 2,465,404 | | CO | 783,137 |
+| IL | 1,979,781 | | OK | 606,904 |
+| MA | 1,616,496 | | KS | 519,364 |
+| GA | 1,500,155 | | RI | 294,221 |
+| VA | 1,325,825 | | NH | 259,255 |
+| WA | 1,227,753 | | DC | 34,427 |
+| IN | 1,203,697 | | | |
+| WI | 1,183,215 | | | |
+| TN | 1,125,605 | | | |
+| MD | 1,067,385 | | | |
+
+That is 34 KB (DC) to 5.4 MB (CA), 34.3 MB for the 22 states visited.

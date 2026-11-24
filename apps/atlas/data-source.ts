@@ -206,8 +206,10 @@ export async function discMeta(id: string): Promise<unknown> {
 const ROUTING_SHARD = "/roads/routing.json";
 
 /** A TIGER disc's files off its mount, as meta.json's `tiger` member names them. */
-function tigerFilesAt(base: string, t: TigerMeta): Promise<TigerFiles> {
-  return tigerFilesOf(t, (path) => readBlob(`${base}${path}`));
+async function tigerFilesAt(base: string, t: TigerMeta, id: string): Promise<TigerFiles> {
+  const files = await tigerFilesOf(t, (path) => readBlob(`${base}${path}`));
+  const iso = await vfsStat(isoPathOf(id));
+  return iso ? { ...files, identity: discIdentityOf(id, iso) } : files;
 }
 
 /**
@@ -224,11 +226,11 @@ export async function editionData(id: string): Promise<EditionData> {
   if (isRetiredDisc(id, meta)) throw new RetiredDiscError(id);
   if (!editionRoutes(id)) {
     const t = tigerMeta(meta);
-    return t ? { kind: "tiger", files: await tigerFilesAt(base, t) } : null;
+    return t ? { kind: "tiger", files: await tigerFilesAt(base, t, id) } : null;
   }
   if (!hasDirectionsData(meta)) return null;
   const t = tigerMeta(meta);
-  if (t) return { kind: "tiger", files: await tigerFilesAt(base, t) };
+  if (t) return { kind: "tiger", files: await tigerFilesAt(base, t, id) };
   return { kind: "ne", roads: await readBlob(`${base}${ROUTING_SHARD}`) };
 }
 
@@ -319,7 +321,7 @@ async function loadStreetDisc(
 ): Promise<AtlasDataset> {
   const t = tigerMeta(meta as JsonValue);
   if (!t) throw new Error(`atlas: ${editionId} has no street files`);
-  const files = await tigerFilesAt(base, t);
+  const files = await tigerFilesAt(base, t, editionId);
   const land = await loadBase();
   const tiled = await openStreetSource(
     { streets: files.streets, lines: files.lines, places: files.places, classes: files.classes },

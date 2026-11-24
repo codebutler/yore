@@ -95,8 +95,11 @@ to that address in Find, or makes it the stop in Directions; picking a row
 without a number goes to (or stops at) the middle of the street. Suggestions
 start after three letters of the street. On the built-in map, Detailed and
 the highway-only years there are no street addresses, so none are
-suggested. The first street typed in a part of the country takes a moment
-longer while that state's streets are gathered.
+suggested. The first street typed in a state takes a moment longer while
+that state's street index is built; Atlas keeps it on this computer (in the
+browser's own storage, about 0.5 to 5.5 MB a state for 1992) and reads it
+from there afterwards, and removing the disc in Add/Remove Programs removes
+them the next time Atlas opens.
 
 On the **1980 Edition** the town is the metropolitan area, named as the
 Census Bureau named it: "1901 S 17th St, Abilene, TX" or "1901 S 17th St,

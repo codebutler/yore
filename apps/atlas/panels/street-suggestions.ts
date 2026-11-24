@@ -15,6 +15,8 @@ import { lonLatOfWorld } from "../store.ts";
 
 /** Times an answer that stopped at its bounds is asked again for the same text. */
 const MORE_ROUNDS = 20;
+/** How long the text must stay before an answer that stopped is asked again, ms. */
+const MORE_PAUSE_MS = 150;
 
 /**
  * Suggestions for `text` in `lane`; asked while `active` (default always)
@@ -35,11 +37,15 @@ export function streetSuggestions(
       .then((a) => {
         if (isSuperseded(a)) return;
         answer.set({ query: q, edition, answer: a });
-        // An answer that stopped at its bounds goes on while the text stays.
-        const still =
+        // An answer that stopped at its bounds goes on once typing pauses
+        // (asking at once would hold up the next keystroke's answer
+        // behind it in the worker), while the text stays.
+        const still = (): boolean =>
           untrack(() => text.get().trim()) === q && untrack(() => ctx.edition.get()) === edition;
-        if (a.kind === "suggestions" && a.more && still && round < MORE_ROUNDS)
-          ask(q, edition, round + 1);
+        if (a.kind === "suggestions" && a.more && still() && round < MORE_ROUNDS)
+          setTimeout(() => {
+            if (still()) ask(q, edition, round + 1);
+          }, MORE_PAUSE_MS);
       })
       .catch((err: unknown) => {
         console.warn("atlas: street suggestions failed", err);

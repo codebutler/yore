@@ -401,6 +401,10 @@ export interface AddressShard {
   scan?(fn: (e: AddressEntry) => void): Promise<void>;
   /** The dictionaries, held (not copied): never change them. */
   dictionaries?(): AddressDictionaries;
+  /** Lets the core strings go until `cores()` or `dictionaries().cores` asks again. */
+  releaseCores?(): void;
+  /** Cores starting with `prefix` (equal to it when `exact`), at most `limit`, without holding the list's strings. */
+  coresStarting?(prefix: string, exact: boolean, limit: number): string[];
   /**
    * Every range of the shard as numbers, in core order (`core` indexes
    * `dictionaries().cores`; `variant`, `zip` and `place` their lists): a

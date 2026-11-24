@@ -42,7 +42,11 @@ const extractIcoFileRgba = (bytes) => extract("extractIcoFileRgba", bytes);
 const root = resolve(import.meta.dir, "..");
 const output = join(root, "apps/wine/icons");
 const previewBase = "https://pc-previews.eric-c6b.workers.dev/wine-assembly/";
-const demos = [...WINE_LOCAL_DEMOS, ...WINE_DEMOS];
+// `--only id,id` regenerates just those catalog entries (a newly added demo).
+const onlyAt = process.argv.indexOf("--only");
+const only = onlyAt >= 0 ? new Set((process.argv[onlyAt + 1] ?? "").split(",")) : null;
+const demos = [...WINE_LOCAL_DEMOS, ...WINE_DEMOS].filter((demo) => !only || only.has(demo.id));
+if (only && demos.length !== only.size) throw new Error("--only names an unknown catalog id");
 const stockIcon = extractIcoFileRgba(
   await readFile(join(root, "vendor/wine-assembly/icons/system/oic_sample.ico")),
 );

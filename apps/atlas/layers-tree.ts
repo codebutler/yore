@@ -99,6 +99,13 @@ const DISC_NAMES: Readonly<Record<DiscId, string>> = {
 const installed = (st: DiscStatus | null): boolean =>
   st !== null && (st.state === "current" || st.state === "stale");
 
+/** What a disc's row says when it cannot be installed now. */
+function blockedWord(st: DiscStatus | null): string {
+  if (st?.state === "unavailable") return "unavailable";
+  if (st?.published === false) return "not published yet";
+  return "offline";
+}
+
 /** Why a disc that is not installed cannot be installed now; null when a
  *  check may install it. */
 function installBlocked(st: DiscStatus | null): string | null {
@@ -117,7 +124,7 @@ function discRow(id: DiscId, st: DiscStatus | null): TreeNode {
   if (blocked !== null)
     return {
       id,
-      label: st === null ? name : `${name} — unavailable`,
+      label: st === null ? name : `${name} — ${blockedWord(st)}`,
       check: "off",
       disabled: true,
       tooltip: blocked,
@@ -156,15 +163,16 @@ function leaf(input: LayersTreeInput, id: string, o: LeafOptions): TreeNode {
   };
 }
 
-/** A group over `children`: its check follows theirs, and it is disabled
- *  (with their reason) when every one of them is. */
+/** A group over `children`: its check follows theirs — a grey row (a disc
+ *  not installed) counts for nothing, and checking the group never installs
+ *  it — and it is disabled (with their reason) when every one of them is. */
 function group(id: string, label: string, children: TreeNode[], tooltip?: string): TreeNode {
   const all = children.length > 0 && children.every((c) => c.disabled);
   const why = all ? children[0]?.tooltip : tooltip;
   return {
     id,
     label,
-    check: treeCheckState(children),
+    check: treeCheckState(children.filter((c) => !c.muted)),
     children,
     ...(all ? { disabled: true } : {}),
     ...(why ? { tooltip: why } : {}),
@@ -352,12 +360,14 @@ function cityLabelsAfter(now: CityLabels, ids: ReadonlySet<string>, checked: boo
 
 /**
  * What checking (or unchecking) `ids` means, from the tree's `onCheck`
- * (a leaf's id, or every enabled leaf under a group).
+ * (a leaf's id, or every enabled leaf under a group). `pressed` is the row
+ * the user pressed: only a press on a grey row itself installs its disc.
  */
 export function applyCheck(
   input: LayersTreeInput,
   ids: readonly string[],
   checked: boolean,
+  pressed: string = ids[0] ?? "",
 ): CheckEffect {
   const set: Partial<LayerValues> = {};
   const overlays = new Map<DiscId, boolean>();
@@ -373,7 +383,7 @@ export function applyCheck(
     if (isDisc(id)) {
       const st = input.overlays[id].status;
       if (!installed(st)) {
-        if (checked && installBlocked(st) === null) install.push(id);
+        if (checked && id === pressed && installBlocked(st) === null) install.push(id);
       } else if (DISC_LEAVES[id].length === 0) {
         if (input.overlays[id].on !== checked) overlays.set(id, checked);
       }

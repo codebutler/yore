@@ -131,7 +131,9 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
           .join("\n");
       }),
     )
-    .onChange((value) => {
+    // A pick of the map already shown still installs it when its disc is
+    // not here (◀/▶ step onto a year without installing).
+    .onPick((value) => {
       void pick(choiceOfValue(value, untrack(() => ctx.mapChoice.get()).year));
     });
   const stepButton = (dir: -1 | 1): Button =>
@@ -222,11 +224,12 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     .minH(0)
     .ariaLabel("Map features")
     .nodes(untrack(() => layersTree(input.get())))
-    .onCheck(({ ids, checked }) => {
+    .onCheck(({ id, ids, checked }) => {
       const effectOf = applyCheck(
         untrack(() => input.get()),
         ids,
         checked,
+        id,
       );
       for (const [key, value] of Object.entries(effectOf.set) as [
         keyof LayerValues,

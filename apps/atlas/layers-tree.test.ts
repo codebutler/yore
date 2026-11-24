@@ -252,6 +252,32 @@ describe("what a check does", () => {
     expect(applyCheck(i, ["atlas-terrain"], false).install).toEqual([]);
   });
 
+  test("a grey row counts for nothing in its group, and only its own press installs", () => {
+    const i = input({
+      overlays: {
+        ...allDiscs({ on: true, status: current }),
+        "atlas-hydro": { on: false, status: missing },
+      },
+    });
+    expect(row(i, "g:water").check).toBe("on");
+    const group = applyCheck(i, ["water", "atlas-hydro"], true, "g:water");
+    expect(group.install).toEqual([]);
+    expect(applyCheck(i, ["atlas-hydro"], true, "atlas-hydro").install).toEqual(["atlas-hydro"]);
+  });
+
+  test("a disc that can't be installed says why in its label", () => {
+    const label = (status: DiscStatus | null) =>
+      row(input({ overlays: allDiscs({ on: false, status }) }), "atlas-terrain").label;
+    expect(label(null)).toBe("Terrain");
+    expect(label({ state: "missing", bytes: 0, published: false })).toBe(
+      "Terrain — not published yet",
+    );
+    expect(label({ state: "missing", bytes: 0, published: null })).toBe("Terrain — offline");
+    expect(label({ state: "unavailable", bytes: 0, published: true })).toBe(
+      "Terrain — unavailable",
+    );
+  });
+
   test("city names", () => {
     const major = input({}, { cityLabels: "major" });
     expect(applyCheck(major, ["towns"], true).set).toEqual({ cityLabels: "all" });

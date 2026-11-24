@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-24T17:11:13Z</updated>
+  <updated>2026-11-24T22:09:41Z</updated>
+  <entry>
+    <title>The 1996 map that wasn&#39;t</title>
+    <id>2026-11-24-the-1996-map-that-wasnt</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-24-the-1996-map-that-wasnt.md"/>
+    <published>2026-11-24T22:09:41Z</published>
+    <updated>2026-11-24T22:09:41Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="reverse-engineering"/>
+    <category term="atlas-gis"/>
+    <category term="datum"/>
+    <category term="dating"/>
+    <category term="findings"/>
+    <summary>A 1996 CD-ROM looked like the missing year between Atlas&#39;s 1995 and 1997 highway maps. Its Atlas*GIS layers decoded cleanly, but the roads turned out to be about six years older than the disc, and it still draws the San Francisco freeway that was torn down in 1991. Nothing shipped except the findings.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, atlas-nas-maps" title="Session"/>
+    <content type="text/markdown" src="2026-11-24-the-1996-map-that-wasnt.md"/>
+  </entry>
   <entry>
     <title>Atlas&#39;s Layers panel becomes one checkbox tree</title>
     <id>2026-11-24-atlas-layers-tree</id>

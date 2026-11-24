@@ -30,7 +30,14 @@ export type RibbonFrame = {
   band?: [number, number];
   /** Drawn for paper: on white instead of the panel's colour. */
   paper?: boolean;
+  /** The route's elevation (the Places disc): [y, metres or null] down the
+   *  ribbon, and the lowest and highest metres. Drawn as a filled trace in
+   *  a PROFILE_W column at the left; the ribbon moves right to make room. */
+  profile?: { points: [number, number | null][]; low: number; high: number };
 };
+
+/** The profile column's width, px. */
+export const PROFILE_W = 36;
 
 // Columns.
 const MILES_RIGHT = 34;
@@ -68,9 +75,41 @@ function fitText(p: Painter, text: string, font: Font, room: number): string {
   return text.slice(0, lo).trimEnd() + "…";
 }
 
+/** How far the ribbon is moved right (the profile column). */
+let SHIFT = 0;
+
 /** A label beside the band at `x`, cut to the ribbon's width. */
 function label(p: Painter, text: string, x: number, y: number, paint: Paint, font: Font): void {
-  p.drawText(fitText(p, text, font, p.width - x - 2), x, middle(y, font), paint, font);
+  p.drawText(fitText(p, text, font, p.width - SHIFT - x - 2), x, middle(y, font), paint, font);
+}
+
+/** The elevation trace: lowest at the column's left, highest at its right;
+ *  a run of samples with no data breaks it. */
+function profile(p: Painter, prof: NonNullable<RibbonFrame["profile"]>): void {
+  const left = 3;
+  const right = PROFILE_W - 5;
+  const span = Math.max(1, prof.high - prof.low);
+  const xOf = (v: number) => left + ((v - prof.low) / span) * (right - left);
+  const runs: [number, number][][] = [];
+  let run: [number, number][] = [];
+  for (const [y, v] of prof.points) {
+    if (v === null) {
+      if (run.length > 1) runs.push(run);
+      run = [];
+    } else run.push([xOf(v), y]);
+  }
+  if (run.length > 1) runs.push(run);
+  for (const r of runs) {
+    const area = new Path().moveTo(left, atIndex(r, 0)[1]);
+    for (const [x, y] of r) area.lineTo(x, y);
+    area.lineTo(left, must(r.at(-1), "r.at(-1)")[1]).close();
+    p.drawPath(area, fill(Color.success.withOpacity(0.22)));
+    const line = new Path().moveTo(atIndex(r, 0)[0], atIndex(r, 0)[1]);
+    for (const [x, y] of r.slice(1)) line.lineTo(x, y);
+    p.drawPath(line, new Paint().stroke(1.2).join("round").color(Color.success));
+  }
+  // The column's rule on its right.
+  p.drawLine(PROFILE_W - 1.5, 0, PROFILE_W - 1.5, p.height, new Paint().stroke(1).color(RULE));
 }
 
 // This worker is one ribbon's instance state: it starts with the canvas and
@@ -192,6 +231,27 @@ function draw(p: Painter, f: RibbonFrame): void {
         miles(p, it);
         break;
       }
+      case "pass":
+      case "summit": {
+        // A summit is a peak on the band's edge; a pass a notch.
+        const x = BAND_X - 3;
+        const tri =
+          it.kind === "summit"
+            ? new Path()
+                .moveTo(x - 4, it.y + 3)
+                .lineTo(x, it.y - 4)
+                .lineTo(x + 4, it.y + 3)
+                .close()
+            : new Path()
+                .moveTo(x - 4, it.y - 3)
+                .lineTo(x, it.y + 4)
+                .lineTo(x + 4, it.y - 3)
+                .close();
+        p.drawPath(tri, fill(DIM));
+        label(p, it.label, LABEL_X, it.y, fill(DIM), SMALL);
+        miles(p, it);
+        break;
+      }
       case "stop":
         break;
       case "shield":
@@ -219,5 +279,12 @@ canvas.onMessage((data) => {
 canvas.onPaint(({ painter }) => {
   PAPER = frame?.paper ? Color.white : PANEL;
   painter.clear(PAPER);
-  if (frame) draw(painter, frame);
+  if (!frame) return;
+  const prof = frame.profile;
+  SHIFT = prof ? PROFILE_W : 0;
+  if (prof) profile(painter, prof);
+  painter.save();
+  painter.translate(SHIFT, 0);
+  draw(painter, frame);
+  painter.restore();
 });

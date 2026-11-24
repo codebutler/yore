@@ -474,3 +474,47 @@ test("a program's face row carries the Select's padding, so its default row's te
   // lays its row from the edge (Wrench's templates) zeroes it.
   expect(row.state.layout).toMatchObject({ paddingLeft: 6, paddingTop: 4, paddingBottom: 4 });
 });
+
+test("onPick reports every pick from the open list, the shown one included; onChange only a change", () => {
+  const { select } = keyedSelect({ a: "Ada", b: "Bo", c: "Cy" });
+  const values: string[] = [];
+  const picks: string[] = [];
+  select.onChange((value) => values.push(value)).onPick((value) => picks.push(value));
+  const { environment, renderer, keyboard } = recordingEnvironment(400);
+  environment.mount(select);
+  select.rowKeys(["a", "b", "c"]).selectedKey("c");
+  const key = (k: string) => ({
+    kind: "down" as const,
+    key: k,
+    code: k,
+    keyCode: 0,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: false,
+    composing: false,
+    preventDefault: () => {},
+    consume: () => {},
+  });
+  const bounds = { left: 0, top: 0, right: 120, bottom: 26, width: 120, height: 26 };
+  // Open the list and press Enter on the highlighted row: the one shown.
+  renderer.commandResults.push({ type: "rect", rect: { ...bounds, bottom: 90, height: 90 } });
+  renderer.emit({
+    type: "press",
+    id: select.id,
+    button: 0,
+    clientX: 5,
+    clientY: 5,
+    clickCount: 1,
+    bounds,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(select.snapshot().state.semantics.expanded).toBe(true);
+  keyboard.dispatch(key("Enter"));
+  expect(select.snapshot().state.semantics.expanded).toBe(false);
+  expect(values).toEqual([]);
+  expect(picks).toEqual(["c"]);
+});

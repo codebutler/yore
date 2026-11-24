@@ -59,7 +59,14 @@ import { discMeta, editionData, getMapChoice } from "./data-source.ts";
 import { NO_ROADS, editionById, type EditionDetail } from "./catalog.ts";
 import { editionInEffect, statusText, type MapChoice } from "./map-choice.ts";
 import { historyDrawYear } from "./timeline.ts";
-import { createPlayback, discPlayable, playYears, playableYears } from "./play.ts";
+import {
+  createPlayback,
+  discPlayable,
+  playBlockedReason,
+  playYears,
+  playableYears,
+} from "./play.ts";
+import { compareChoices, createComparison } from "./compare.ts";
 import { batch, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
@@ -74,6 +81,11 @@ import {
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { tigerMeta } from "./editions.ts";
 import { buildFindPanel } from "./panels/find.ts";
+import { buildPlaceCard } from "./panels/place-card.ts";
+import type { CalloutView } from "./map-canvas.ts";
+import type { PlacesClient } from "./places-source.ts";
+import type { BusinessesClient } from "./businesses-source.ts";
+import { routeLine } from "./route-hit.ts";
 import { createVoice } from "../../sdk/system/speech.ts";
 import { createReader } from "./speak.ts";
 import { itineraryRows } from "./instructions.ts";
@@ -217,15 +229,30 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   const discs = deps.discs;
   /** The former places the routing worker searches for Find, or null. */
   const historyPlaces = signal<Blob | null>(null);
+  /** The Places disc's client while its overlay is attached, else null. */
+  const places = signal<PlacesClient | null>(null);
+  /** The Businesses disc's client while its overlay is attached, else null. */
+  const businesses = signal<BusinessesClient | null>(null);
+  /** The open callout, where the place card shows it. */
+  const callout = signal<CalloutView | null>(null);
   const engine = mountAtlasEngine(stage, state, window, {
     newId: tripId,
     published: discs.published,
     // Find searches the history disc's former places while its overlay
     // shows: the routing worker holds them and answers each query (Find
     // asks again when they change).
-    onHistoryPlaces: (places) => {
-      routeClient.setHistoryPlaces(places);
-      historyPlaces.set(places);
+    onHistoryPlaces: (file) => {
+      routeClient.setHistoryPlaces(file);
+      historyPlaces.set(file);
+    },
+    onPlaces: (client) => {
+      places.set(client);
+    },
+    onBusinesses: (client) => {
+      businesses.set(client);
+    },
+    onCallout: (c) => {
+      callout.set(c);
     },
   });
 
@@ -705,17 +732,16 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
         }
       : undefined,
   });
-  /** Why Play cannot start now, or null when it can. (The button shows
-   *  only under By year.) */
-  const playBlocked = computed((): string | null => {
-    if (!trip.editable.get()) return "This trip is read-only";
-    if (!directions.started.get()) return "Get directions first";
-    const r = directions.request.get();
-    if (r.kind === "blocked") return "Some stops aren't on this map";
-    if (r.kind !== "ready") return "Get directions first";
-    if (playableYears(playable, playDetail()).length < 2) return "Install a second edition first";
-    return null;
-  });
+  /** Why Play cannot start now, or null when it can (playBlockedReason). */
+  const playBlocked = computed((): string | null =>
+    playBlockedReason({
+      editable: trip.editable.get(),
+      byYear: mapChoice.get().map === "year",
+      started: directions.started.get(),
+      request: directions.request.get().kind,
+      playable: playableYears(playable, playDetail()).length,
+    }),
+  );
   // Play stops at once when the user acts: a map change (the Map pick, a
   // settle, Undo, a peer, a trip opening — each puts up its own map), an
   // edit of the stops (the user's, or an incoming value's), the route
@@ -772,18 +798,76 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     offPlayEdit();
     playback.stop("quit");
   });
-  // The year the history layers draw: Play's, else the thumb's while it
-  // moves, else the trip's; none off a year's map (Built-in and Detailed
-  // are modern maps). The Layers panel may be closed: then Undo, a peer or
-  // an opened trip move it through `mapChoice` alone.
-  const liveYear = signal<number | null>(null);
-  const historyYear = computed(() =>
-    historyDrawYear(mapChoice.get(), playback.year.get(), liveYear.get()),
-  );
+  // ── Compare with, and Play's Changes (design 2026-11-22-atlas-time) ──
+  // A view like Play: the other year's route and the Changes rows, never
+  // written to the trip.
+  const compareDebug = storage.getBool("yore.atlas.compareDebug");
+  const comparison = createComparison({
+    plan,
+    request: directions.request,
+    playing: playback.playing,
+    client: routeClient,
+    log: compareDebug
+      ? (...a) => {
+          console.debug("[atlas-compare]", ...a);
+        }
+      : undefined,
+  });
+  onCleanup(() => {
+    comparison.dispose();
+  });
+  const compareOptions = computed(() => {
+    discs.statuses.get(); // follows installs
+    const shown = state.edition.get();
+    return editionById(shown)?.routable ? compareChoices(playable, playDetail(), shown) : [];
+  });
+  effect(() => {
+    const other = comparison.other.get();
+    untrack(() => {
+      engine.setOtherPlan(other);
+    });
+  });
+  effect(() => {
+    const i = comparison.selected.get();
+    const row = i === null ? undefined : comparison.changes.get()?.rows[i];
+    untrack(() => {
+      engine.setChangeHighlight(row?.path ?? null);
+    });
+  });
+  // The year the history layers draw: Play's, else the trip's; none off a
+  // year's map (Built-in and Detailed are modern maps).
+  const historyYear = computed(() => historyDrawYear(mapChoice.get(), playback.year.get()));
   effect(() => {
     const year = historyYear.get();
     untrack(() => {
       engine.setHistoryYear(year);
+    });
+  });
+  // The place card rides the map, at the callout's point.
+  const placeCard = buildPlaceCard({
+    callout,
+    places,
+    businesses,
+    year: historyYear,
+    close: () => {
+      engine.closeCallout();
+    },
+  });
+  stage.child(placeCard.card);
+  stage.onResize(({ id, width, height }) => {
+    if (id === stage.id) placeCard.setStageSize(width, height);
+  });
+  // The Places worker measures Find's Along route filter and the ribbon's
+  // profile against the plan's line (null forgets it).
+  effect(() => {
+    const client = places.get();
+    const steps = plan.get()?.itinerary.steps ?? [];
+    if (!client) return;
+    const line = steps.length ? routeLine(steps) : null;
+    untrack(() => {
+      client.setRoute(line && line.length > 1 ? line : null).catch((err: unknown) => {
+        console.warn("atlas: the Places worker could not take the route", err);
+      });
     });
   });
   const context: AtlasContext = {
@@ -798,9 +882,11 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     index,
     ensureIndex,
     historyPlaces,
+    places,
+    businesses,
+    historyYear,
     edition: state.edition,
     mapChoice,
-    liveYear,
     editionRouting,
     recheckEditionRouting,
     discs,
@@ -815,6 +901,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     trip,
     play: playback,
     playBlocked,
+    comparison,
+    compareOptions,
   };
   for (const p of PANELS)
     dock.panel({
@@ -972,6 +1060,19 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       .onRun(() => {
         engine.fitRoute();
       }),
+    // Play Years: the map steps through the installed years, re-routing
+    // each; a view, not an edit (play.ts). It was the Layers timeline's
+    // play button; it is a window command now, in the title list.
+    new Command("atlas.play-years", "Play Years")
+      .icon("play")
+      .group("Map")
+      .bindLabel(computed(() => (playback.playing.get() ? "Stop Playing" : "Play Years")))
+      .bindIcon(computed(() => (playback.playing.get() ? "pause" : "play")))
+      .bindEnabled(computed(() => playback.playing.get() || playBlocked.get() === null))
+      .onRun(() => {
+        if (untrack(() => playback.playing.get())) playback.stop("button");
+        else playback.start();
+      }),
     new Command("atlas.find", "Find…")
       .icon("search")
       .group("Edit")
@@ -989,6 +1090,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     "atlas.print",
     "atlas.add-to-calendar",
     "atlas.mail-directions",
+    "separator",
+    "atlas.play-years",
     "separator",
     "document.share",
   ]);

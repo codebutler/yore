@@ -45,12 +45,12 @@ describe("comparePin", () => {
     expect(comparePin(built, pin)).toEqual(["bytes: 100 → (absent)"]);
   });
 
-  test("the committed 1992 fixture matches its pin", () => {
+  test("the committed 1992 street fixture matches its pin", () => {
     const read = (p: string): Json => JSON.parse(readFileSync(p, "utf8")) as Json;
     expect(
       comparePin(
-        read("test-fixtures/atlas-1992-ct.iso.json"),
-        read("test-fixtures/tiger/pins/atlas-1992-ct.json"),
+        read("test-fixtures/atlas-1992-ct-street.iso.json"),
+        read("test-fixtures/tiger/pins/atlas-1992-ct-street.json"),
       ),
     ).toEqual([]);
   });

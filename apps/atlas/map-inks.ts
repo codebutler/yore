@@ -38,6 +38,9 @@ export const INKS: Readonly<Record<MapInk, Color>> = {
   historyCounty: Color.foreground.withOpacity(0.35),
   interstateHistory: Color.danger,
   formerPlace: Color.foreground.withOpacity(0.6),
+  // Compare's other year: the danger red, dashed over a window-coloured
+  // casing, so it reads against the amber route and the blue roads alike.
+  compare: Color.danger,
 };
 
 /** The history layers' strokes, px: the map and the Layers panel's samples

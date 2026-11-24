@@ -24,16 +24,18 @@ import type { TigerFiles } from "./tiger-files.ts";
 import {
   NO_AVOID,
   type AvoidOptions,
+  type ChangesRequest,
   type PlanRequest,
   type PlanResult,
   type Superseded,
 } from "./route-plan.ts";
 import type { AddressAnswer } from "./address-answer.ts";
 import { NO_ROADS } from "./catalog.ts";
-import { isTigerEdition } from "./editions.ts";
+import { hasStreetFiles } from "./editions.ts";
 import type { FormerAnswer, SearchIndex } from "./search-index.ts";
+import type { RouteChanges } from "./route-changes.ts";
 
-export type { PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
+export type { ChangesRequest, PlanRequest, PlanResult, Superseded } from "./route-plan.ts";
 
 /** The slice of Worker the client uses. */
 export interface WorkerLike {
@@ -74,6 +76,11 @@ export interface RouteClient {
    *  worker. Resolves Superseded when a newer query in the same `lane`
    *  (default "find") was sent first. */
   address(edition: string, query: string, lane?: string): Promise<AddressAnswer | Superseded>;
+  /** What changed between two years' routes (Compare, Play): matched in the
+   *  worker against each year's chains, once both editions' data is there.
+   *  Resolves Superseded when a newer request in the same `lane` (default
+   *  "changes") was sent first. */
+  changes(req: ChangesRequest, lane?: string): Promise<RouteChanges | Superseded>;
   /** Drops `lane`'s plan and address query (a script's, whose program
    *  ended): each answers Superseded now, and the worker skips the plan if
    *  it has not run it yet. */
@@ -207,7 +214,7 @@ export function createRouteClient(
       held.add(edition);
       p = editionRoads(edition)
         .catch((err: unknown) => {
-          unreadable = isTigerEdition(edition);
+          unreadable = hasStreetFiles(edition);
           console.warn(
             unreadable
               ? `atlas: ${edition}'s roads could not be read; no directions on it`
@@ -224,9 +231,7 @@ export function createRouteClient(
               ? "none"
               : data.kind === "ne"
                 ? `${String(data.roads.size)} B`
-                : data.files.format === "street"
-                  ? `TIGER ${String(data.files.year)}, streets.bin ${String(data.files.streets.size)} B`
-                  : `TIGER ${String(data.files.year)}, local.bin ${String(data.files.local.size)} B`,
+                : `TIGER ${String(data.files.year)}, streets.bin ${String(data.files.streets.size)} B`,
             `${(performance.now() - t0).toFixed(0)} ms`,
           );
           if (worker === w)
@@ -288,8 +293,19 @@ export function createRouteClient(
       return send<AddressAnswer | Superseded>(
         { type: "address", edition: on, query, lane, debug: addressDebug },
         `address:${lane}`,
-        // Only a TIGER edition has addresses: Detailed's roads are not read for one.
-        isTigerEdition(on) ? roadsFor(on) : null,
+        // Only an edition with street files has addresses (the TIGER years and
+        // the 1980 city maps): Detailed's roads are not read for one.
+        hasStreetFiles(on) ? roadsFor(on) : null,
+      );
+    },
+    changes(req, lane = "changes") {
+      supersede(`changes:${lane}`);
+      const shown = roadsFor(req.shown.edition);
+      const other = roadsFor(req.other.edition);
+      return send<RouteChanges | Superseded>(
+        { type: "changes", req, lane },
+        `changes:${lane}`,
+        Promise.all([shown, other]).then(() => undefined),
       );
     },
     former(query, limit, lane = "find") {

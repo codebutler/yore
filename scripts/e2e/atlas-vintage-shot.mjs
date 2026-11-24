@@ -1,11 +1,11 @@
 /** @import {InstallerUI} from "../../sdk/system/packages/internal/install.ts" */
 // scripts/e2e/atlas-vintage-shot.mjs — render a vintage TIGER edition disc
-// through the real Layers-panel flow (streaming PMTiles fixture).
+// through the real Layers-panel flow (the street-format CT fixture).
 // node scripts/e2e/atlas-vintage-shot.mjs http://localhost:8127 <iso-fixture> <out.png> <edition-id>
 import { chromium } from "playwright";
 
 const BASE = process.argv[2] || "http://localhost:8127";
-const FIX = process.argv[3] || "/test-fixtures/atlas-1992-ct.iso";
+const FIX = process.argv[3] || "/test-fixtures/atlas-1992-ct-street.iso";
 const OUT = process.argv[4] || "/tmp/atlas-shots/atlas-1992.png";
 const EDITION = process.argv[5] || "atlas-1992";
 // Mirrors the disc ROAD_SOURCES in apps/atlas/data-source.ts + registry isoName/volumeName.

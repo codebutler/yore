@@ -1,43 +1,29 @@
 // scripts/atlas/tiger/disc.ts
 // The TIGER disc build's data stages, on disk under a work directory so a
 // national build stays within a bounded memory (scripts/atlas/
-// build-tiger-edition.mjs fetches the counties, runs tippecanoe and packs
-// the ISO around them):
+// build-tiger-edition.mjs fetches the counties and packs the ISO around
+// them):
 //
 // 1. `addCounty` (per county, any order): assemble RT records (unknown
 //    CFCCs collected, not thrown), then `addAssembled`: append the county
-//    pass (buckets.ts): drawing NDJSON to a file of its own, routable chains
-//    to the bucket files. A shapefile year assembles its counties itself
-//    and calls `addAssembled`. `endCounties` fails the build with every
-//    unknown code.
-// 2. `buildRouting`: each bucket merged, layered and cut into tiles
-//    (`runBuckets`); tile blocks spooled to disk, graph chains' lines too
-//    with only their topology in memory, the merged chains' address entries
-//    to one file per state; then local.bin, graph.bin and
-//    graph-geom.bin (`buildGraphFrom`, chains in TLID order); each state's
-//    address shard; places.json.gz and find/highways.json.gz.
-// 3. `drawingInputs`: the counties' NDJSON joined in county order, for
-//    tippecanoe.
-//
-// A street-format disc (`format: "street"`) replaces stages 2 and 3 with
-// `buildStreets`: the street pass (street-pass.ts) gives every road chain,
-// drawn-only ones too, one home tile and a chain id, and writes
-// streets.bin, graph.bin v3, lines.bin, the v3 address shards and the Find
-// files (places.json.gz with the RT7 landmarks). No tippecanoe, no drawing
-// NDJSON (`drawing: false` skips it).
+//    pass (buckets.ts), every road chain to the bucket files. A shapefile
+//    year assembles its counties itself and calls `addAssembled`.
+//    `endCounties` fails the build with every unknown code.
+// 2. `buildStreets`: the street pass (street-pass.ts) gives every road
+//    chain, drawn-only ones too, one home tile and a chain id, and writes
+//    streets.bin, graph.bin v3, lines.bin, the v3 address shards and the
+//    Find files (places.json.gz with the RT7 landmarks).
 //
 // Every output is deterministic: the same counties give the same bytes,
 // whatever order they were added in.
 
 import { atIndex, must } from "../../../apps/atlas/must.ts";
 import {
-  appendFileSync,
   closeSync,
   existsSync,
   mkdirSync,
   openSync,
   readdirSync,
-  readFileSync,
   readSync,
   rmSync,
   writeFileSync,
@@ -47,35 +33,24 @@ import { basename, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { AppendLedger } from "./append-ledger.ts";
 import {
-  chainCm,
   decodeLine,
-  AddressShardBuilder,
-  encodeGraph,
   encodeLine,
-  encodeTileBlock,
-  tilesDirectory,
-  type AddressEntry,
   type Landmark,
   type Locality,
 } from "../../../apps/atlas/tiger/format.ts";
 import type { TopoChain } from "../../../apps/atlas/tiger/topology.ts";
+import { DIME_CODE, drawClass, isDimeCode } from "../../../apps/atlas/tiger/classes.ts";
+import { stitchOverview, type OverviewSegment } from "./dime-overview.ts";
 import { AddressShard3Builder, type AddressPosting } from "../../../apps/atlas/tiger/address3.ts";
 import { encodeGraph3 } from "../../../apps/atlas/tiger/graph3.ts";
-import { encodeLines } from "../../../apps/atlas/tiger/lines.ts";
+import { encodeLines, encodeLineSet } from "../../../apps/atlas/tiger/lines.ts";
 import { STREET_Q, streetCm } from "../../../apps/atlas/tiger/street-length.ts";
 import {
   BUCKET_TILES,
   STREET_TILE_MICRO,
   type StreetClass,
 } from "../../../apps/atlas/tiger/streets.ts";
-import {
-  countyPass,
-  parseRecords,
-  runBuckets,
-  type BucketOptions,
-  type BucketSource,
-  type BucketStats,
-} from "./buckets.ts";
+import { countyPass, parseRecords, type BucketOptions, type BucketSource } from "./buckets.ts";
 import { assembleCounty, type AssembledCounty, type CountyStats } from "./county.ts";
 import { memProbe, memWorst, memWorstReport } from "./mem-debug.ts";
 import { countyDisplayName, geomLines, highwayRows, placesFile } from "./find.ts";
@@ -88,6 +63,7 @@ import {
 import { STREET_DP_METERS } from "./quantize.ts";
 import type { RecordType, Vintage } from "./reader.ts";
 import { isShpYear, type ShpYear } from "./shp-years.ts";
+import { isNhpnYear, type NhpnYear } from "../nhpn/sources.ts";
 import {
   deflateRaw9,
   runStreetBuckets,
@@ -97,7 +73,9 @@ import {
 import { StreetsWriter } from "./streets-writer.ts";
 
 /** A disc's edition year: a fixed-width record release or a TIGER/Line shapefile year. */
-export type EditionYear = Vintage | ShpYear;
+export type EditionYear = Vintage | ShpYear | NhpnYear;
+/** A disc's year: a TIGER edition's, or 1980 (the GBF/DIME city maps, `codes: "dime"`). */
+export type DiscYear = EditionYear | 1980;
 
 /** A 650 MiB CD: no disc's ISO may be larger (the shapefile years' gate). */
 export const CD_BYTES = 681_574_400;
@@ -124,18 +102,11 @@ const MTFCC_CODE = /^S\d{4}$/;
 export const gzip = (b: Uint8Array): Uint8Array => gzipSync(b, { level: 9 });
 const utf8 = new TextEncoder();
 
-/**
- * The disc's paths (meta.json's `tiles` and `tiger` members). A pmtiles disc
- * has tiles, graph (v2), graphGeom and local; a street disc streets, graph
- * (v3) and lines; both the rest.
- */
+/** The disc's paths (meta.json's `tiger` member). */
 export const DISC_PATHS = {
-  tiles: "/roads.pmtiles",
   streets: "/streets.bin",
   lines: "/routing/lines.bin",
   graph: "/routing/graph.bin",
-  graphGeom: "/routing/graph-geom.bin",
-  local: "/routing/local.bin",
   places: "/places.json.gz",
   highways: "/find/highways.json.gz",
   address: "/address/{ss}.bin",
@@ -194,8 +165,7 @@ export function peakRssMb(): number {
 
 /**
  * Wall and CPU time per build stage, for `<iso>.json`'s `stages`. `cpuMs`
- * is this process's own CPU (a stage run as a child, such as tippecanoe,
- * adds `childCpuMs`); `cores` = (cpu + child cpu) / wall. Inside the county
+ * is this process's own CPU (a stage run as a child adds `childCpuMs`); `cores` = (cpu + child cpu) / wall. Inside the county
  * pass the sub-steps run concurrently, so their wall times are summed busy
  * time (`calls` of them), not elapsed time.
  */
@@ -306,10 +276,10 @@ export class GraphSpool {
   readonly #roadIndex = new Map<string, number>();
   readonly #roadKeys: string[] = [];
 
-  /** `cm`: a chain's length in centimetres (the street build passes `streetCm`). */
+  /** `cm`: a chain's length in centimetres (`streetCm`). */
   constructor(
     private readonly path: string,
-    private readonly cm: (pts: [number, number][]) => number = chainCm,
+    private readonly cm: (pts: [number, number][]) => number,
   ) {
     this.#fd = openSync(path, "w");
   }
@@ -382,56 +352,6 @@ export class GraphSpool {
 }
 
 /**
- * local.bin written in bounded memory: each tile's block spooled as it comes
- * (any order), then the directory and the blocks in (x, y) order, so the
- * file equals `encodeTiles` of the same tiles.
- */
-export class TileSpool {
-  readonly #fd: number;
-  #offset = 0;
-  readonly #entries: { tx: number; ty: number; at: number; length: number }[] = [];
-
-  constructor(private readonly path: string) {
-    this.#fd = openSync(path, "w");
-  }
-
-  add(tx: number, ty: number, chains: TopoChain[]): void {
-    const block = encodeTileBlock(chains, gzip);
-    writeSync(this.#fd, block);
-    this.#entries.push({ tx, ty, at: this.#offset, length: block.length });
-    this.#offset += block.length;
-  }
-
-  get tiles(): number {
-    return this.#entries.length;
-  }
-
-  /** Writes local.bin to `out`; returns its size. */
-  finish(out: string): number {
-    closeSync(this.#fd);
-    const entries = [...this.#entries].sort((a, b) => a.tx - b.tx || a.ty - b.ty);
-    const dir = tilesDirectory(entries);
-    const src = openSync(this.path, "r");
-    const dst = openSync(out, "w");
-    try {
-      writeSync(dst, dir);
-      let size = dir.length;
-      for (const e of entries) {
-        const buf = new Uint8Array(e.length);
-        if (readSync(src, buf, 0, e.length, e.at) !== e.length)
-          throw new Error(`tile spool: short read of ${String(e.tx)},${String(e.ty)}`);
-        writeSync(dst, buf);
-        size += e.length;
-      }
-      return size;
-    } finally {
-      closeSync(src);
-      closeSync(dst);
-    }
-  }
-}
-
-/**
  * Bucket files: `<work>/buckets/<x>,<y>.ndjson`, each read back only once
  * `ledger` confirms it holds exactly what this build appended (a bucket the
  * disk lost or changed fails naming it, never as a bare parse error).
@@ -460,28 +380,6 @@ function fileBuckets(dir: string, ledger: AppendLedger): BucketSource {
   };
 }
 
-export interface RoutingResult {
-  buckets: BucketStats;
-  graph: GraphBuildStats;
-  tiles: number;
-  /** Bytes of each part as written. */
-  parts: {
-    graph: number;
-    graphGeom: number;
-    local: number;
-    address: number;
-    places: number;
-    highways: number;
-  };
-  /** States with an address shard, sorted. */
-  addressStates: string[];
-  /** Address entries written, per state. */
-  addressEntries: Record<string, number>;
-  /** Address entry lines for states the disc does not cover, per state (not written). */
-  addressDropped: Record<string, number>;
-  highways: number;
-}
-
 /** What `buildStreets` wrote and counted. */
 export interface StreetResult {
   /**
@@ -499,7 +397,8 @@ export interface StreetResult {
     highways: number;
   };
   pass: StreetPassStats;
-  graph: GraphBuildStats;
+  /** Null on a `routing: false` build, which builds no graph. */
+  graph: GraphBuildStats | null;
   /** States with an address shard, sorted. */
   addressStates: string[];
   /** Address ranges written, per state. */
@@ -512,9 +411,11 @@ export interface StreetResult {
 }
 
 export class TigerDiscBuild {
-  readonly #year: EditionYear;
-  readonly #codes: "cfcc" | "mtfcc";
+  readonly #year: DiscYear;
+  readonly #codes: "cfcc" | "mtfcc" | "dime";
+  readonly #routing: boolean;
   readonly #dpMeters: number;
+  readonly #junctions: "layered" | "noded";
   readonly #work: string;
   readonly #keepStages: boolean;
   /** What each bucket file was given (`fileBuckets` checks it back). */
@@ -528,7 +429,8 @@ export class TigerDiscBuild {
   readonly #zips: Record<string, string> = {};
   readonly #countyFips: string[] = [];
   readonly #landmarks: Landmark[] = [];
-  readonly #drawing: boolean;
+  /** A DIME build's major streets, for its overview lines (dime-overview.ts). */
+  readonly #overview: OverviewSegment[] = [];
   #bbox: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   readonly totals: StatTotals = {
     chains: 0,
@@ -548,35 +450,39 @@ export class TigerDiscBuild {
   /**
    * `keepStages`: leave each stage's files when the next stage has read them
    * (`--keep-work`). By default the bucket files go once the bucket pass has
-   * run, the spools and address files once read, and each county's drawing
-   * files once joined: a national build's stages would otherwise sit on
+   * run, the spools and address files once read: a national build's stages would otherwise sit on
    * disk together (about 42 GB for 2006).
    *
    * `codes`: the code system every chain carries, CFCC (the record years,
    * the default) or MTFCC (the shapefile years); `addAssembled` refuses a
    * chain of the other. `dpMeters`: the street pass's Douglas–Peucker
    * tolerance (default `STREET_DP_METERS`), the lever that keeps a large
-   * year on a CD.
+   * year on a CD. `codes: "dime"` is the 1980 GBF/DIME build: every chain
+   * carries a DIME draw code (dime-assemble.ts) and the disc has no routing
+   * (no graph and no highway rows; `buildStreets` writes the streets,
+   * places, address shards and lines.bin of its major streets).
    */
   constructor(
     o: {
-      year: EditionYear;
+      year: DiscYear;
       work: string;
       keepStages?: boolean;
-      drawing?: boolean;
-      codes?: "cfcc" | "mtfcc";
+      codes?: "cfcc" | "mtfcc" | "dime";
       dpMeters?: number;
+      /** street-pass.ts `StreetPassOptions.junctions` (a street build only). */
+      junctions?: "layered" | "noded";
     } & BucketOptions,
   ) {
     this.#year = o.year;
     this.#codes = o.codes ?? "cfcc";
+    this.#routing = this.#codes !== "dime";
     this.#dpMeters = o.dpMeters ?? STREET_DP_METERS;
+    this.#junctions = o.junctions ?? "layered";
     this.#work = o.work;
     this.#keepStages = o.keepStages ?? false;
-    this.#drawing = o.drawing ?? true;
     this.#o = { bucketDeg: o.bucketDeg, tileDeg: o.tileDeg };
     // Appends must start from nothing: clear what an earlier run left.
-    for (const d of ["draw", "buckets", "address"]) {
+    for (const d of ["buckets", "address"]) {
       rmSync(join(o.work, d), { recursive: true, force: true });
       mkdirSync(join(o.work, d), { recursive: true });
     }
@@ -587,9 +493,14 @@ export class TigerDiscBuild {
     return this.#bbox;
   }
 
-  /** The code system the build's chains carry (meta's `tiger.codes` when "mtfcc"). */
-  get codes(): "cfcc" | "mtfcc" {
+  /** The code system the build's chains carry (meta's `tiger.codes` when not "cfcc"). */
+  get codes(): "cfcc" | "mtfcc" | "dime" {
     return this.#codes;
+  }
+
+  /** Whether the disc carries routing data (every build but a DIME one). */
+  get routing(): boolean {
+    return this.#routing;
   }
 
   /** The street pass's Douglas–Peucker tolerance, meters. */
@@ -605,9 +516,13 @@ export class TigerDiscBuild {
   /** A record-year county from its RT files: `assembleCounty`, then `addAssembled`. */
   addCounty(state: string, county: string, files: Partial<Record<RecordType, string>>): void {
     const year = this.#year;
-    if (isShpYear(year))
+    if (year === 1980)
       throw new Error(
-        `addCounty reads record files; TIGER/Line ${String(year)} is a shapefile year (use addAssembled)`,
+        "addCounty reads TIGER record files; 1980 is a DIME build (use addAssembled)",
+      );
+    if (isShpYear(year) || isNhpnYear(year))
+      throw new Error(
+        `addCounty reads record files; ${String(year)} is not a record year (use addAssembled)`,
       );
     const fips = state + county;
     if (this.#countyFips.includes(fips)) throw new Error(`county ${fips} added twice`);
@@ -619,7 +534,7 @@ export class TigerDiscBuild {
 
   /**
    * One assembled county (any order): its county pass appended to the
-   * drawing and bucket files, and its places, counties, ZIPs, landmarks and
+   * bucket files, and its places, counties, ZIPs, landmarks and
    * stats collected. Throws on a county added twice or a chain whose code is
    * not of the build's `codes`.
    */
@@ -627,26 +542,34 @@ export class TigerDiscBuild {
     const fips = state + county;
     if (this.#countyFips.includes(fips)) throw new Error(`county ${fips} added twice`);
     const mtfcc = this.#codes === "mtfcc";
+    const dime = this.#codes === "dime";
     for (const c of a.chains)
-      if (MTFCC_CODE.test(c.cfcc) !== mtfcc)
+      if (dime ? !isDimeCode(c.cfcc) : isDimeCode(c.cfcc) || MTFCC_CODE.test(c.cfcc) !== mtfcc)
         throw new Error(
-          `county ${fips}: TLID ${String(c.tlid)} has code ${c.cfcc}, not a${mtfcc ? "n MTFCC" : " CFCC"} (the build's codes)`,
+          `county ${fips}: TLID ${String(c.tlid)} has code ${c.cfcc}, not ${dime ? DIME_CODE : mtfcc ? "an MTFCC" : "a CFCC"} (the build's codes)`,
         );
-    const p = this.clock.time("county pass (drawing + bucket filing)", () =>
+    const p = this.clock.time("county pass (bucket filing)", () =>
       countyPass(a, state, county, this.#o),
     );
-    // `drawing: false` (a street build): tippecanoe never reads these.
-    if (this.#drawing) {
-      writeFileSync(join(this.#work, "draw", `${fips}.roads.ndjson`), p.roads);
-      writeFileSync(join(this.#work, "draw", `${fips}.places.ndjson`), p.places);
-    }
-    // The same points as the "places" layer (buckets.ts `countyPass`). Only
-    // a street build writes them (places.json.gz); a pmtiles disc draws them
-    // from its tiles, so collecting them there would only cost memory.
-    if (!this.#drawing)
-      for (const l of a.landmarks)
-        if (l.name && l.lon !== undefined && l.lat !== undefined)
-          this.#landmarks.push({ name: l.name, lon: l.lon / 1e6, lat: l.lat / 1e6 });
+    // A DIME build's major streets, for its overview lines.
+    if (dime)
+      for (const c of a.chains) {
+        const cls = drawClass(null, c.cfcc);
+        if (cls === "L" || cls === "O") continue;
+        const f = c.primary;
+        this.#overview.push({
+          // Unnamed: a line of its own.
+          key: f
+            ? `${state}|${c.cfcc}|${f.dirp}|${f.name}|${f.type}|${f.dirs}`
+            : `#${String(c.tlid)}`,
+          cls,
+          pts: c.pts,
+        });
+      }
+    // The RT7 point landmarks, for places.json.gz.
+    for (const l of a.landmarks)
+      if (l.name && l.lon !== undefined && l.lat !== undefined)
+        this.#landmarks.push({ name: l.name, lon: l.lon / 1e6, lat: l.lat / 1e6 });
     for (const [k, text] of p.buckets)
       this.#buckets.append(join(this.#work, "buckets", `${k}.ndjson`), text);
     if (p.bbox) {
@@ -706,187 +629,23 @@ export class TigerDiscBuild {
   }
 
   /**
-   * Writes the routing, address and Find files under `disc` (the ISO's
-   * tree). Address shards are written for `states` only: a boundary chain's
-   * side in a state the disc does not cover is counted in
-   * `addressDropped`, not written as a partial shard.
-   */
-  buildRouting(
-    disc: string,
-    states: string[],
-    log: (msg: string) => void = () => {},
-  ): RoutingResult {
-    for (const d of ["routing", "find", "address"]) mkdirSync(join(disc, d), { recursive: true });
-    const tiles = new TileSpool(join(this.#work, "tile-blocks.bin"));
-    const spool = new GraphSpool(join(this.#work, "graph-lines.bin"));
-    const addrDir = join(this.#work, "address");
-    rmSync(addrDir, { recursive: true, force: true });
-    mkdirSync(addrDir, { recursive: true });
-    const addrLedger = new AppendLedger();
-    const pending = new Map<string, string[]>();
-    let held = 0;
-    const flush = (): void => {
-      for (const [st, lines] of pending)
-        addrLedger.append(join(addrDir, `${st}.ndjson`), lines.join("\n") + "\n");
-      pending.clear();
-      held = 0;
-    };
-    const buckets = this.clock.time("bucket passes (merge + layer + tiles)", () =>
-      runBuckets(fileBuckets(join(this.#work, "buckets"), this.#buckets), this.#o, {
-        tile: (tx, ty, chains) => {
-          tiles.add(tx, ty, chains);
-        },
-        graphChain: (c) => {
-          spool.add(c);
-        },
-        address: (st, entry) => {
-          const list = pending.get(st);
-          if (list) list.push(JSON.stringify(entry));
-          else pending.set(st, [JSON.stringify(entry)]);
-          if (++held >= 50_000) flush();
-        },
-      }),
-    );
-    flush();
-    collectGarbage();
-    this.#drop(join(this.#work, "buckets"));
-    log(
-      `buckets: ${String(buckets.buckets)} (${String(buckets.chains)} chains, ${String(buckets.duplicates)} duplicates merged, ${String(buckets.provisionalMerged)} P/A merged, disagreements resolved ${JSON.stringify(buckets.mergeResolved)}, class disagreements ${JSON.stringify(buckets.classDisagree)}, ${String(buckets.spanning)} spanning); rss ${String(Math.round(sampleRss() / 1048576))} MB`,
-    );
-    const local = this.clock.time("local.bin encode", () =>
-      tiles.finish(join(disc, "routing", "local.bin")),
-    );
-    this.#drop(join(this.#work, "tile-blocks.bin"));
-    // The graph lives only inside #graphAndFind: it is garbage by the time
-    // the largest state's address entries are held.
-    const g = this.#graphAndFind(spool, disc, log);
-    collectGarbage();
-
-    // Address shards, one state at a time (each merged chain's entries once).
-    const filed = readdirSync(addrDir)
-      .filter((f) => f.endsWith(".ndjson"))
-      .map((f) => f.slice(0, -".ndjson".length))
-      .sort();
-    // Every state the disc covers gets a shard, an empty one when no side
-    // there has a range, so the worker never meets a missing file.
-    const addressStates = [...new Set(states)].sort();
-    const addressDropped: Record<string, number> = {};
-    for (const st of filed)
-      if (!states.includes(st))
-        addrLedger.forEachLine(join(addrDir, `${st}.ndjson`), () => {
-          addressDropped[st] = (addressDropped[st] ?? 0) + 1;
-        });
-    const addressEntries: Record<string, number> = {};
-    let address = 0;
-    for (const st of addressStates) {
-      const path = join(addrDir, `${st}.ndjson`);
-      const shard = this.clock.time("address shards", () => {
-        const builder = new AddressShardBuilder();
-        if (addrLedger.appended(path))
-          addrLedger.forEachLine(path, (l) => {
-            builder.add(JSON.parse(l) as AddressEntry);
-          });
-        addressEntries[st] = builder.count;
-        sampleRss();
-        return builder.finish(gzip);
-      });
-      writeFileSync(join(disc, "address", `${st}.bin`), shard);
-      address += shard.length;
-      collectGarbage();
-    }
-
-    this.#drop(addrDir);
-    return {
-      buckets,
-      graph: g.stats,
-      tiles: tiles.tiles,
-      parts: {
-        graph: g.graphBytes,
-        graphGeom: g.geomBytes,
-        local,
-        address,
-        places: g.placesBytes,
-        highways: g.highwaysBytes,
-      },
-      addressStates,
-      addressEntries,
-      addressDropped,
-      highways: g.highwayRows,
-    };
-  }
-
-  /**
-   * graph.bin, graph-geom.bin, places.json.gz and find/highways.json.gz from
-   * the spooled graph chains. The built graph never leaves this call.
-   */
-  #graphAndFind(
-    spool: GraphSpool,
-    disc: string,
-    log: (msg: string) => void,
-  ): {
-    stats: ReturnType<typeof buildGraphFrom>["stats"];
-    graphBytes: number;
-    geomBytes: number;
-    placesBytes: number;
-    highwaysBytes: number;
-    highwayRows: number;
-  } {
-    const src = spool.source();
-    let built: ReturnType<typeof buildGraphFrom>;
-    try {
-      built = this.clock.time("graph build", () =>
-        buildGraphFrom(src, { collect: () => collectGarbageIfGrown() }),
-      );
-    } finally {
-      src.close();
-    }
-    this.#drop(join(this.#work, "graph-lines.bin"));
-    const graphBin = this.clock.time("graph encode", () => encodeGraph(built.graph));
-    writeFileSync(join(disc, "routing", "graph.bin"), graphBin);
-    writeFileSync(join(disc, "routing", "graph-geom.bin"), built.geom);
-    collectGarbage();
-    log(
-      `graph: ${String(built.stats.nodes)} nodes, ${String(built.stats.edges)} edges from ${String(built.stats.chains)} chains; rss ${String(Math.round(sampleRss() / 1048576))} MB`,
-    );
-    const places = this.clock.time("places + highways", () =>
-      gzip(utf8.encode(JSON.stringify(placesFile(this.#localities, this.#counties, this.#zips)))),
-    );
-    writeFileSync(join(disc, "places.json.gz"), places);
-    const rows = this.clock.time("places + highways", () =>
-      highwayRows(built.graph, geomLines(built.graph, built.geom)),
-    );
-    const highways = this.clock.time("places + highways", () =>
-      gzip(utf8.encode(JSON.stringify(rows))),
-    );
-    writeFileSync(join(disc, "find", "highways.json.gz"), highways);
-    return {
-      stats: built.stats,
-      graphBytes: graphBin.length,
-      geomBytes: built.geom.length,
-      placesBytes: places.length,
-      highwaysBytes: highways.length,
-      highwayRows: rows.length,
-    };
-  }
-
-  /**
    * A street-format disc's files under `disc` (the ISO's tree): streets.bin,
    * routing/graph.bin (ATG3), routing/lines.bin, address/<ss>.bin (ATA3) for
    * each of `states` (an empty, valid shard where no side has a range; a
    * side in a state the disc does not cover is counted in `addressDropped`),
-   * places.json.gz with the landmarks (collected only by a `drawing: false`
-   * build; a build made for both formats writes none) and
-   * find/highways.json.gz. Address
-   * entries are counted in ranges, as the pmtiles build counts them.
+   * places.json.gz with the landmarks and find/highways.json.gz. Address
+   * entries are counted in ranges.
    */
   buildStreets(
     disc: string,
     states: string[],
     log: (msg: string) => void = () => {},
   ): StreetResult {
-    for (const d of ["routing", "find", "address"]) mkdirSync(join(disc, d), { recursive: true });
+    const routing = this.#routing;
+    for (const d of routing ? ["routing", "find", "address"] : ["find", "address"])
+      mkdirSync(join(disc, d), { recursive: true });
     const writer = new StreetsWriter(join(this.#work, "streets-spool.bin"));
-    const spool = new GraphSpool(join(this.#work, "graph-lines.bin"), streetCm);
+    const spool = routing ? new GraphSpool(join(this.#work, "graph-lines.bin"), streetCm) : null;
     const addrDir = join(this.#work, "address");
     rmSync(addrDir, { recursive: true, force: true });
     mkdirSync(addrDir, { recursive: true });
@@ -903,7 +662,7 @@ export class TigerDiscBuild {
     const pass = this.clock.time("street passes (merge + layer + home tiles)", () =>
       runStreetBuckets(
         fileBuckets(join(this.#work, "buckets"), this.#buckets),
-        { ...this.#o, classes, dpMeters: this.#dpMeters },
+        { ...this.#o, classes, dpMeters: this.#dpMeters, junctions: this.#junctions },
         {
           tile: (index, tx, ty, block, chains, reachE, reachN) => {
             writer.tile(index, tx, ty, block, chains, reachE, reachN);
@@ -915,6 +674,8 @@ export class TigerDiscBuild {
             writer.visitor(k, id);
           },
           graphChain: (c) => {
+            if (!spool)
+              throw new Error(`TLID ${String(c.tlid)}: a graph chain on a disc with no routing`);
             spool.add(c);
           },
           posting: (st, p) => {
@@ -928,7 +689,7 @@ export class TigerDiscBuild {
     );
     flush();
     collectGarbage();
-    memProbe(`street pass done: graph spool ${String(spool.count)} chains`);
+    memProbe(`street pass done: graph spool ${String(spool?.count ?? 0)} chains`);
     this.#drop(join(this.#work, "buckets"));
     log(
       `street pass: ${String(pass.tiles)} tiles, ${String(pass.chains)} chains (${String(pass.drawnOnly)} drawn only), ${String(pass.nudges)} nudges, ${String(pass.visitors)} visitors, ${String(pass.interiorNodePoints)} interior node points; rss ${String(Math.round(sampleRss() / 1048576))} MB`,
@@ -941,14 +702,52 @@ export class TigerDiscBuild {
     memProbe("streets.bin written");
 
     // The graph, its lines and Find; the built graph never leaves this block.
+    // A disc with no routing writes Find's places and no highway rows.
     const g = ((): {
-      stats: GraphBuildStats;
+      stats: GraphBuildStats | null;
       graph: number;
       lines: number;
       places: number;
       highways: number;
       highwayRows: number;
     } => {
+      if (!spool) {
+        const places = this.clock.time("places + highways", () =>
+          gzip(
+            utf8.encode(
+              JSON.stringify(
+                placesFile(this.#localities, this.#counties, this.#zips, this.#landmarks),
+              ),
+            ),
+          ),
+        );
+        writeFileSync(join(disc, "places.json.gz"), places);
+        const highways = gzip(utf8.encode("[]"));
+        writeFileSync(join(disc, "find", "highways.json.gz"), highways);
+        // The overview (z4–z9): the major streets stitched into lines.
+        const overview = this.clock.time("lines encode", () => stitchOverview(this.#overview));
+        mkdirSync(join(disc, "routing"), { recursive: true });
+        const linesBin = this.clock.time("lines encode", () =>
+          encodeLineSet(
+            overview.length,
+            (e) => atIndex(overview, e).cls,
+            (e) => atIndex(overview, e).pts,
+            deflateRaw9,
+          ),
+        );
+        writeFileSync(join(disc, "routing", "lines.bin"), linesBin);
+        log(
+          `overview: ${String(this.#overview.length)} major streets in ${String(overview.length)} lines`,
+        );
+        return {
+          stats: null,
+          graph: 0,
+          lines: linesBin.length,
+          places: places.length,
+          highways: highways.length,
+          highwayRows: 0,
+        };
+      }
       const src = spool.source();
       memProbe("graph source sorted");
       let built: ReturnType<typeof buildGraphFrom>;
@@ -1064,27 +863,6 @@ export class TigerDiscBuild {
     };
   }
 
-  /**
-   * The counties' drawing NDJSON joined in county order (tippecanoe's two
-   * layers), one county file at a time; returns the two paths.
-   */
-  drawingInputs(): { roads: string; places: string } {
-    if (!this.#drawing) throw new Error("drawingInputs: this build was made with drawing: false");
-    const out = {
-      roads: join(this.#work, "roads.ndjson"),
-      places: join(this.#work, "places.ndjson"),
-    };
-    for (const [layer, path] of Object.entries(out)) {
-      writeFileSync(path, "");
-      for (const fips of this.counties) {
-        const file = join(this.#work, "draw", `${fips}.${layer}.ndjson`);
-        appendFileSync(path, readFileSync(file));
-        this.#drop(file);
-      }
-    }
-    return out;
-  }
-
   /** Removes a stage's file or directory once read, unless stages are kept. */
   #drop(path: string): void {
     if (!this.#keepStages) rmSync(path, { recursive: true, force: true });
@@ -1096,53 +874,31 @@ export class TigerDiscBuild {
   }
 }
 
-/** meta.json of a TIGER disc with routing data, in either format. */
-export function discMeta(
-  o: {
-    year: EditionYear;
-    volumeLabel: string;
-    bbox: [number, number, number, number];
-    builtFrom: string;
-    states: string[];
-  } & (
-    | { format: "pmtiles"; tileDeg: number }
-    | {
-        format: "street";
-        classes: StreetClass[];
-        /** Written as `tiger.codes` only when given (an MTFCC disc); absent means CFCC. */
-        codes?: "mtfcc";
-      }
-  ),
-): Record<string, unknown> {
-  if (o.format === "pmtiles")
-    return {
-      version: 1,
-      volumeLabel: o.volumeLabel,
-      format: "pmtiles",
-      tiles: DISC_PATHS.tiles,
-      bbox: o.bbox,
-      builtFrom: o.builtFrom,
-      routing: 1,
-      datum: "NAD83",
-      tiger: {
-        year: o.year,
-        tileDeg: o.tileDeg,
-        graph: DISC_PATHS.graph,
-        graphGeom: DISC_PATHS.graphGeom,
-        local: DISC_PATHS.local,
-        places: DISC_PATHS.places,
-        highways: DISC_PATHS.highways,
-        address: DISC_PATHS.address,
-        states: [...o.states].sort(),
-      },
-    };
+/** meta.json of a street-format TIGER (or 1980 DIME) disc. */
+export function discMeta(o: {
+  format: "street";
+  year: DiscYear;
+  volumeLabel: string;
+  bbox: [number, number, number, number];
+  builtFrom: string;
+  states: string[];
+  classes: StreetClass[];
+  /** Written as `tiger.codes` only when given (an MTFCC or DIME disc); absent means CFCC. */
+  codes?: "mtfcc" | "dime";
+  /**
+   * False for a disc with no routing (the 1980 DIME disc): no top-level
+   * `routing` and no `graph` path (its lines.bin is the overview alone).
+   */
+  routing?: boolean;
+}): Record<string, unknown> {
+  const routing = o.routing !== false;
   return {
     version: 1,
     volumeLabel: o.volumeLabel,
     format: "street",
     bbox: o.bbox,
     builtFrom: o.builtFrom,
-    routing: 1,
+    ...(routing ? { routing: 1 } : {}),
     datum: "NAD83",
     tiger: {
       year: o.year,
@@ -1150,7 +906,7 @@ export function discMeta(
       bucketDeg: (BUCKET_TILES * STREET_TILE_MICRO) / 1e6,
       q: STREET_Q,
       streets: DISC_PATHS.streets,
-      graph: DISC_PATHS.graph,
+      ...(routing ? { graph: DISC_PATHS.graph } : {}),
       lines: DISC_PATHS.lines,
       places: DISC_PATHS.places,
       highways: DISC_PATHS.highways,

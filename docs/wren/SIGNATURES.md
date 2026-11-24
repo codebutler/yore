@@ -1758,6 +1758,8 @@ Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… — the
 
 - `static AUTO_VIRTUAL_ROWS` (Wren) — `AUTO_VIRTUAL_ROWS = 400`. Above this many rows a list windows itself: only the rows near the view are built (below it every row is, laid out in flow).
 - `static treeBranchIds(_)` → `gui/lists.Lists.treeBranchIds` — `treeBranchIds(nodes as List(of TreeNode)) as List(of String)`. The ids of every node with children, at any depth (for a tree opened all the way).
+- `static treeCheckState(_)` → `gui/lists.Lists.treeCheckState` — `treeCheckState(children as List(of TreeNode)) as "on" or "off" or "mixed"`. The state a branch shows over `children`: "on" when every row with a checkbox that can be changed (at any depth, leaves only) is on, "off" when none is, else "mixed". A branch with no such rows is "off".
+- `static treeCheckTargets(_,_)` → `gui/lists.Lists.treeCheckTargets` — `treeCheckTargets(nodes as List(of TreeNode), id as String) as List(of String)`. What checking the row `id` (at any depth in `nodes`) sets: the row itself when it is a leaf, else the rows under it with a checkbox that can be changed (leaves only); none when there is no such row. A program whose branches stand for their rows applies `onCheck` to these.
 
 ## ColumnBrowser (class is Widget, import "gui/lists")
 
@@ -2007,6 +2009,7 @@ A drop-down list: the user picks one of its items. In Wren it is filled from any
 - `bindSelectedItem(_)` (Wren) — `bindSelectedItem(source as Signal(of Any) or Computed(of Any) or (Fn() as Any))`. Follows a Signal, Computed or Fn with the picked item: the row holding it is picked (none when the list does not hold it).
 - `linkValue(_)` (Wren) — `linkValue(cell as Signal(of String))`. Links value both ways to a cell (a Signal): the cell drives it, and its Change writes the cell.
 - `onChange(_)` → `gui/lists.Select.onChange` — `onChange(fn as Fn(SelectChangeEvent))`. The user picked an item: an entry's value, or (rows by key) the picked key's text.
+- `onPick(_)` → `gui/lists.Select.onPick` — `onPick(fn as Fn(SelectPickEvent))`. The user chose an item from the open list, even the one already shown (after `onChange` when it changed): for a choice that means "do it" again, such as installing what the list names.
 - `onRowNeeded(_)` → `gui/lists.Select.onRowNeeded` — `onRowNeeded(fn as Fn(RepeaterRowRequest))`. A row is needed: the closed list's face for the picked key, or a row of the open list. Put its content in `e.row`; the row is the program's until `onRowReleased` gives it back.
 - `onRowReleased(_)` → `gui/lists.Select.onRowReleased` — `onRowReleased(fn as Fn(RepeaterRowRequest))`. A row the program filled is no longer shown: the program disposes it.
 - `onSelectionChange(_)` → `gui/lists.Select.onSelectionChange` — `onSelectionChange(fn as Fn(SelectSelectionChangeEvent))`. The user picked a row (or the picked row's key left): its index, or null.
@@ -2041,6 +2044,7 @@ A tree of rows: branches open and close, one row (or, with `multiSelect`, severa
 - `onKeys(_)` → `gui/lists.Tree.onKeys` — `onKeys(fn as Fn(TreeKey))`. Runs for each key pressed while the tree has focus, before its own navigation; `preventDefault()` takes the key.
 - `onActivate(_)` → `gui/lists.Tree.onActivate` — `onActivate(fn as Fn(TreeActivateEvent))`. A row was opened: a double-click, or Enter on the selected row (after the click Enter already stands for). Registering this takes the double-click from inline rename, which F2 and `beginRename` still start — a tree whose rows open something (a project explorer) wants the double-click for that.
 - `onRename(_)` → `gui/lists.Tree.onRename` — `onRename(fn as Fn(TreeRenameEvent))`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
+- `onCheck(_)` → `gui/lists.Tree.onCheck` — `onCheck(fn as Fn(TreeCheckEvent))`. A row's checkbox was pressed, or Space on the selected row: `on` is the state it asks for (a partly checked row asks for on). The tree does not change the box; give it the new `check` through `nodes`.
 - `onRowToggle(_)` → `gui/lists.Tree.onRowToggle` — `onRowToggle(fn as Fn(TreeRowToggleEvent))`. A row toggle was pressed: `on` is the state it asks for.
 - `onReorder(_)` → `gui/lists.Tree.onReorder` — `onReorder(fn as Fn(TreeReorder))`. A `sortable` drag landed: the rows, their new parent and place.
 
@@ -2429,6 +2433,13 @@ What a Select's Change event carries.
 - `value` — `value as String`. The user picked an item: an entry's value, or (rows by key) the picked key's text.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## SelectPickEvent (value, import "gui/lists")
+
+What a Select's Pick event carries.
+
+- `value` — `value as String`. The user chose an item from the open list, even the one already shown (after `onChange` when it changed): for a choice that means "do it" again, such as installing what the list names.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## SelectSelectionChangeEvent (value, import "gui/lists")
 
 What a Select's SelectionChange event carries.
@@ -2474,6 +2485,14 @@ What a Tree's Rename event carries.
 
 - `id` — `id as String`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
 - `name` — `name as String`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TreeCheckEvent (value, import "gui/lists")
+
+What a Tree's Check event carries.
+
+- `id` — `id as String`. A row's checkbox was pressed, or Space on the selected row: `on` is the state it asks for (a partly checked row asks for on). The tree does not change the box; give it the new `check` through `nodes`.
+- `on` — `on as Bool`. A row's checkbox was pressed, or Space on the selected row: `on` is the state it asks for (a partly checked row asks for on). The tree does not change the box; give it the new `check` through `nodes`.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## TreeRowToggleEvent (value, import "gui/lists")

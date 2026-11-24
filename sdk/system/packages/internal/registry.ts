@@ -188,6 +188,23 @@ const PACKAGES: Record<string, PackageEntry> = {
   // come from packages/<id>/latest.json on R2 once the workflow runs. Until the
   // first publish there is no seed object, so bytes/sha256 are zeroed (the
   // channel resolver treats this as "not yet published" — same as omnia-images).
+  // The 1980 city maps for Atlas: the Census Bureau's GBF/DIME files (ICPSR
+  // 8378), built by scripts/atlas/build-dime-edition.mjs into a street disc
+  // with no routing (streets, towns and addresses only). The source sits on
+  // the owner's NAS, so the disc is built locally; until it is published
+  // there is no seed object (bytes/sha256 zeroed, "not yet published").
+  "atlas-1980": {
+    pkgId: "atlas-1980",
+    title: "Atlas USA 1980",
+    isoName: "atlas-1980.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1980/2.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    // 2: overview lines (lines.bin) from the disc's own major streets, z4–z9.
+    version: 2,
+    volumeName: "Atlas Data 1980",
+  },
   "atlas-1992": {
     pkgId: "atlas-1992",
     title: "Atlas USA 1992",
@@ -198,6 +215,43 @@ const PACKAGES: Record<string, PackageEntry> = {
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
     version: 1,
     volumeName: "Atlas Data 1992",
+  },
+  // The NHPN gap years (1995, 1997, 1998, 2004): major roads only, from the
+  // FHWA National Highway Planning Network of a year no TIGER/Line copy
+  // survives for (scripts/atlas/build-nhpn-edition.mjs). Channel packages,
+  // unpublished until their workflow runs, like the TIGER years.
+  "atlas-1995": {
+    pkgId: "atlas-1995",
+    title: "Atlas USA 1995",
+    isoName: "atlas-1995.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1995/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 1995",
+  },
+  "atlas-1997": {
+    pkgId: "atlas-1997",
+    title: "Atlas USA 1997",
+    isoName: "atlas-1997.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1997/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 1997",
+  },
+  "atlas-1998": {
+    pkgId: "atlas-1998",
+    title: "Atlas USA 1998",
+    isoName: "atlas-1998.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1998/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 1998",
   },
   "atlas-1999": {
     pkgId: "atlas-1999",
@@ -242,6 +296,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
     version: 1,
     volumeName: "Atlas Data 2003",
+  },
+  "atlas-2004": {
+    pkgId: "atlas-2004",
+    title: "Atlas USA 2004",
+    isoName: "atlas-2004.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2004/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2004",
   },
   "atlas-2005": {
     pkgId: "atlas-2005",
@@ -524,6 +589,38 @@ const PACKAGES: Record<string, PackageEntry> = {
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
     version: 1,
     volumeName: "Atlas History",
+  },
+  // Atlas's place gazetteer overlay (docs/superpowers/specs/
+  // 2026-11-22-atlas-places-design.md): GNIS 2021 features with the 2010
+  // census populations, National Register sites and the ETOPO1 elevation
+  // grid, built by scripts/atlas/build-places-disc.mjs. Never routable.
+  // Channel package — bytes/sha256 zeroed until the first publish.
+  "atlas-places": {
+    pkgId: "atlas-places",
+    title: "Atlas Places",
+    isoName: "atlas-places.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-places/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Places",
+  },
+  // Atlas's "what was here" overlay (docs/superpowers/specs/
+  // 2026-11-22-atlas-businesses-design.md): business listings from the
+  // 1995–2002 phone-directory discs, placed on the TIGER street discs, built
+  // by scripts/atlas/build-businesses-disc.ts. Never routable.
+  // Channel package — bytes/sha256 zeroed until the first publish.
+  "atlas-businesses": {
+    pkgId: "atlas-businesses",
+    title: "Atlas Businesses",
+    isoName: "atlas-businesses.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-businesses/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Businesses",
   },
   // Optional companion to "omnia": the EB1911 plate scans (#291). Image-heavy,
   // so it's a separate disc the user opts into (the Omnia manifest lists it as

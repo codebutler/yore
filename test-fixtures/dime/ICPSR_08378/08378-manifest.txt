@@ -1,0 +1,17 @@
+Fixture manifest for the 1980 GBF/DIME tests (not ICPSR's). It lists one
+clip in 08378-manifest.txt's own layout: DS0001/08378-0001-Data.txt.gz is,
+gunzipped, the header record, every record with blank coordinates, and every
+record whose From node lies in 32.4350-32.4650 N, 99.7250-99.7550 W (central
+Abilene, TX), copied byte for byte and in order from ICPSR 8378's
+08378-0001-Data.txt (sha256
+5f22f40e6df7b391b334a7e30703a58010406aaf690f361c0cc75a8b98a8ca0d; MD5
+5bdf392b6358e305874b1bb897102fa0, as ICPSR's manifest lists it). The MD5 and
+record count below are the clip's.
+
+
+DS0001 Abilene, TX [SMSA]: GBF/DIME Code 0040
+
+    Filename                            Record  Record    Var.    Date        MD5
+                                        Length  Count     Count   Updated     Checksum
+
+    08378-0001-Data.txt                 300     1,299     unknown 1995-09-26  11e0efba2f4a61c8aacd9163fb8a674b

@@ -5,6 +5,8 @@
 // Everything it shows and does is ctx.directions (directions-model.ts) and
 // ctx.stops; this module only builds the widgets.
 
+import { editionById } from "../catalog.ts";
+import { compareLine } from "../compare.ts";
 import { playNote } from "../play.ts";
 import {
   Box,
@@ -15,6 +17,7 @@ import {
   ListView,
   Menu,
   Segmented,
+  Select,
   Text,
   applyReorder,
   each,
@@ -212,6 +215,7 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
           );
         }),
       ),
+      compareRow(ctx),
       // The trip was planned on a map this desktop does not have — or, while
       // Play steps through the years, which year is driven (the trip's note
       // describes the trip's map, not the stepped one; it is back after).
@@ -587,6 +591,37 @@ function placeList(
   return list;
 }
 
+/**
+ * Compare with (design 2026-11-22-atlas-time): another installed year the
+ * trip is routed on beside the shown one. Shown only on a year's map with a
+ * second year installed; a view, so a read-only peer may compare too.
+ */
+function compareRow(ctx: AtlasContext): Widget {
+  const c = ctx.comparison;
+  const entries = computed(() => [
+    { value: "", label: "None" },
+    ...ctx.compareOptions.get().map((id) => ({ value: id, label: editionById(id)?.label ?? id })),
+  ]);
+  const select = new Select([])
+    .grow()
+    .bindEntries(entries)
+    .bindValue(
+      computed(() => {
+        const v = c.choice.get();
+        return v && ctx.compareOptions.get().includes(v) ? v : "";
+      }),
+    )
+    .onChange((v) => {
+      c.choice.set(v === "" ? null : v);
+    });
+  return new Box()
+    .flexRow()
+    .items("center")
+    .gap(8)
+    .bindVisible(computed(() => ctx.compareOptions.get().length > 0))
+    .children([new Text("Compare with").style("caption").flexNone(), select]);
+}
+
 /** The summary box: totals, arrival, fuel and states; a failed leg or a
  *  worker error under it. */
 function summaryBox(ctx: AtlasContext): Widget {
@@ -616,6 +651,11 @@ function summaryBox(ctx: AtlasContext): Widget {
     .style("caption")
     .bindText(computed(() => approximateText(ctx.plan.get(), d.objective.get()) ?? ""))
     .bindVisible(computed(() => approximateText(ctx.plan.get(), d.objective.get()) !== null));
+  // Compare's second row and the difference (Atlas design § Comparing years).
+  const compareText = compareLine(ctx.comparison, ctx.plan);
+  const compared = new Text("")
+    .bindText(compareText)
+    .bindVisible(computed(() => compareText.get() !== ""));
   const box = new Box()
     .flexCol()
     .gap(2)
@@ -624,7 +664,13 @@ function summaryBox(ctx: AtlasContext): Widget {
     .border(foregroundColor(0.25))
     .background(foregroundColor(0.04))
     .bindVisible(computed(() => lines.get() !== null))
-    .children([line((l) => l.totals, true), line((l) => l.arrival), line((l) => l.fuel), approx]);
+    .children([
+      line((l) => l.totals, true),
+      line((l) => l.arrival),
+      line((l) => l.fuel),
+      approx,
+      compared,
+    ]);
   const message = new Text("")
     .size(13)
     .foreground(dangerColor())

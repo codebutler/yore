@@ -4,9 +4,9 @@ import type { JsonValue } from "../../sdk/std/json-value.ts";
 import {
   DEFAULT_LAYERS,
   historyLayersOn,
+  poiKindsOn,
   createLayerVisibility,
   asksDirections,
-  editionLine,
   formatBytes,
   hasDirectionsData,
   layerValues,
@@ -47,8 +47,20 @@ describe("layer visibility", () => {
       historicCounties: true,
       formerPlaces: true,
       interstatesByYear: true,
+      parks: true,
+      restAreas: true,
+      airports: true,
+      campgrounds: true,
+      historic: true,
+      businesses: true,
     });
     expect(v).toEqual(DEFAULT_LAYERS);
+    expect([...poiKindsOn({ ...v, airports: false })]).toEqual([
+      "parks",
+      "restAreas",
+      "campgrounds",
+      "historic",
+    ]);
   });
 
   test("persistence round-trips through the store", () => {
@@ -126,7 +138,7 @@ describe("towns by zoom", () => {
 describe("edition lines", () => {
   test("directions need a routing version from 1", () => {
     expect(hasDirectionsData({ routing: 1 })).toBe(true);
-    expect(hasDirectionsData({ format: "pmtiles", routing: 3 })).toBe(true);
+    expect(hasDirectionsData({ format: "street", routing: 3 })).toBe(true);
     expect(hasDirectionsData({ routing: 0 })).toBe(false);
     expect(hasDirectionsData({ routing: 1.5 })).toBe(false);
     expect(hasDirectionsData({ routing: "1" })).toBe(false);
@@ -142,53 +154,9 @@ describe("edition lines", () => {
     expect(asksDirections("base")).toBe(false);
   });
 
-  test("no line ever offers an update for directions", () => {
-    for (const directions of [true, false, undefined])
-      for (const state of ["missing", "current", "stale", "unavailable"])
-        expect(
-          editionLine({ sub: "Natural Earth" }, { state, bytes: 1, published: true, directions }),
-        ).not.toContain("Update for directions");
-  });
-
   test("bytes read as MB or GB", () => {
     expect(formatBytes(41 * 1024 * 1024)).toBe("41 MB");
     expect(formatBytes(2.5 * 1024 ** 3)).toBe("2.5 GB");
     expect(formatBytes(0)).toBe("…");
-  });
-
-  test("the line under each edition says where it stands", () => {
-    expect(editionLine({ sub: "Natural Earth", builtin: true }, null)).toBe(
-      "Natural Earth · on disk",
-    );
-    // Not known yet: never a guess.
-    expect(editionLine({ sub: "TIGER/Line" }, null)).toBe("TIGER/Line · …");
-    expect(
-      editionLine(
-        { sub: "TIGER/Line" },
-        { state: "missing", bytes: 212 * 1024 * 1024, published: true },
-      ),
-    ).toBe("TIGER/Line · 212 MB");
-    expect(
-      editionLine(
-        { sub: "TIGER/Line" },
-        { state: "current", bytes: 1, published: true, directions: true },
-      ),
-    ).toBe("TIGER/Line · installed");
-    expect(
-      editionLine(
-        { sub: "TIGER/Line" },
-        { state: "current", bytes: 1, published: true, directions: false },
-      ),
-    ).toBe("TIGER/Line · Directions use the built-in highways");
-    expect(editionLine({ sub: "TIGER/Line" }, { state: "stale", bytes: 1, published: true })).toBe(
-      "TIGER/Line · update available",
-    );
-    // Unpublished, or a host that cannot be reached: said, never a size.
-    expect(
-      editionLine({ sub: "TIGER/Line" }, { state: "missing", bytes: 0, published: false }),
-    ).toBe("TIGER/Line · not published yet");
-    expect(
-      editionLine({ sub: "TIGER/Line" }, { state: "missing", bytes: 0, published: null }),
-    ).toBe("TIGER/Line · can't reach the package host");
   });
 });

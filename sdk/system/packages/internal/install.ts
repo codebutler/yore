@@ -96,13 +96,33 @@ export interface DiscWriteRecord {
   versioning: boolean;
 }
 
-// One row of the NSIS-style "Choose Components" checklist.
+// One row of the NSIS-style "Choose Components" tree.
 export interface ComponentSpec {
   pkgId: string;
   title: string;
   optional: boolean;
   state: "missing" | "current" | "stale";
   totalBytes: number;
+  /** The row's text (the title by default): the manifest's `label`. */
+  label?: string;
+  /** The folder it sits in: the manifest's `group`. */
+  group?: string;
+  /** The description box's text: the manifest's `description`. */
+  description?: string;
+  /** The package asked for by name (a disc an app requested): starts checked. */
+  selected?: boolean;
+  /** Why it cannot be installed now; the wizard never checks it. */
+  unavailable?: string;
+}
+
+/** What the Choose Components page shows. */
+export interface ChooseComponentsOptions {
+  appTitle: string;
+  /** The app's own glyph for the page's header (a disc otherwise). */
+  appIcon?: string;
+  /** List the app itself first, greyed and checked. */
+  includeApp?: boolean;
+  components: ComponentSpec[];
 }
 
 // The controller apps/installer/index.js's installerUI() returns — drives
@@ -120,10 +140,7 @@ export interface InstallerUI {
    *  fakes / callers without a UI still type-check. */
   beginInstalling?(): void;
   fail(message: string): Promise<unknown>;
-  chooseComponents(opts: {
-    appTitle: string;
-    components: ComponentSpec[];
-  }): Promise<string[] | null>;
+  chooseComponents(opts: ChooseComponentsOptions): Promise<string[] | null>;
   finish(opts?: { isUpdate?: boolean }): Promise<void>;
   close?(): void;
 }
@@ -261,9 +278,18 @@ export async function installCore(entry: PackageEntry, deps: InstallDeps): Promi
   return mountPath;
 }
 
+/** How an app's manifest places a package on the component tree. */
+export interface ComponentPlacement {
+  optional?: boolean;
+  label?: string;
+  group?: string;
+  description?: string;
+}
+
 export type ComponentPlan = {
   entry: PackageEntry;
   optional: boolean;
+  placement?: ComponentPlacement;
 } & ({ state: "missing"; existing: null } | { state: "current" | "stale"; existing: DiscRecord });
 
 // Per-package install state for an app's declared components: missing (no
@@ -276,7 +302,7 @@ export type ComponentPlan = {
  */
 export async function planComponents(
   entries: ComponentPlan["entry"][],
-  flags: { optional?: boolean }[],
+  flags: ComponentPlacement[],
   stat: (p: string) => Promise<DiscRecord | null>,
 ): Promise<ComponentPlan[]> {
   const out: ComponentPlan[] = [];
@@ -284,52 +310,86 @@ export async function planComponents(
     const entry = entries[i];
     if (!entry) throw new RangeError(`Missing package entry at index ${String(i)}`);
     const existing = await stat(`${DISCS_DIR}/${String(entry.isoName)}`);
-    const optional = !!flags[i]?.optional;
+    const placement = flags[i];
+    const optional = !!placement?.optional;
     out.push(
       existing
         ? {
             entry,
             optional,
+            placement,
             state: existing.pkgVersion === entry.version ? "current" : "stale",
             existing,
           }
-        : { entry, optional, state: "missing", existing: null },
+        : { entry, optional, placement, state: "missing", existing: null },
     );
   }
   return out;
 }
 
+/** Why a package cannot be installed now, or undefined when it can: a
+ *  channel package nothing is published for yet (channel.ts `unpublished`)
+ *  and that is not installed here. */
+export function unavailableReason(c: ComponentPlan): string | undefined {
+  return c.state === "missing" && (c.entry as { unpublished?: boolean }).unpublished
+    ? "Not published yet"
+    : undefined;
+}
+
+/** The page's row for a planned component. */
+function componentSpec(c: ComponentPlan, preselect: string | undefined): ComponentSpec {
+  const unavailable = unavailableReason(c);
+  return {
+    pkgId: c.entry.pkgId,
+    title: c.entry.title,
+    optional: c.optional,
+    state: c.state,
+    totalBytes: c.entry.bytes,
+    ...(c.placement?.label !== undefined ? { label: c.placement.label } : {}),
+    ...(c.placement?.group !== undefined ? { group: c.placement.group } : {}),
+    ...(c.placement?.description !== undefined ? { description: c.placement.description } : {}),
+    ...(c.entry.pkgId === preselect ? { selected: true } : {}),
+    ...(unavailable !== undefined ? { unavailable } : {}),
+  };
+}
+
 /**
  * Drive the multi-package "Choose Components" wizard for one app: show the
- * component checklist, then install each selected-and-needed component
- * sequentially, with a single Finish at the end. Returns a map of pkgId →
- * mounted /Discs path for every component that ends up mounted.
+ * component tree (the app itself first, then its packages in manifest order,
+ * grouped as the manifest groups them), then install each selected-and-needed
+ * component sequentially, with a single Finish at the end. Returns a map of
+ * pkgId → mounted /Discs path for every component that ends up mounted.
  *
- * Required, already-current components are mounted silently and not offered
- * for toggling; missing/stale ones are checkboxes the user can pick.
- * @param {{ appTitle: string, appId: string, components: ComponentPlan[] }} plan
- * @param {InstallDeps} deps
- * @returns {Promise<Record<string, string>>}
+ * Required and already-current components are checked and greyed; installed
+ * ones start checked, and so does `preselect` (a disc the app asked for).
+ * A package with nothing published is shown greyed and never installed.
  */
 export async function installAppCore(
-  plan: { appTitle: string; appId: string; components: ComponentPlan[] },
+  plan: {
+    appTitle: string;
+    appId: string;
+    appIcon?: string;
+    preselect?: string;
+    components: ComponentPlan[];
+  },
   deps: InstallDeps,
 ): Promise<Record<string, string>> {
   const { mountIso, ui, unmountExisting } = deps;
-  const { appTitle, appId, components } = plan;
+  const { appTitle, appId, components, preselect } = plan;
 
   const selected = await ui.chooseComponents({
     appTitle,
-    components: components.map((c) => ({
-      pkgId: c.entry.pkgId,
-      title: c.entry.title,
-      optional: c.optional,
-      state: c.state,
-      totalBytes: c.entry.bytes,
-    })),
+    ...(plan.appIcon !== undefined ? { appIcon: plan.appIcon } : {}),
+    includeApp: true,
+    components: components.map((c) => componentSpec(c, preselect)),
   });
   if (!selected || !selected.length) throw new CancelError(appId);
-  const picked = new Set(selected);
+  const picked = new Set(
+    selected.filter((id) => {
+      const c = components.find((p) => p.entry.pkgId === id);
+      return c !== undefined && unavailableReason(c) === undefined;
+    }),
+  );
 
   // Generic pre-install hook (#401): veto BEFORE any component downloads so
   // a multi-component install never half-completes past a failed guard.
@@ -347,6 +407,8 @@ export async function installAppCore(
     if (c.state === "current") {
       // Already installed at the right version — just (re)mount it. state is
       // only ever "current" when planComponents found a real stat() record.
+      // A tree opened for one disc mounts only what was asked for.
+      if (preselect !== undefined && c.entry.pkgId !== preselect) continue;
       out[c.entry.pkgId] = await mountIso(c.existing, { base: "/Discs" });
       continue;
     }
@@ -395,6 +457,20 @@ export function ensureDisc(pkgId: string): Promise<string> {
     // Channel packages (omnia) resolve their live version/digest from
     // latest.json on R2; non-channel rows pass through unchanged (#297).
     const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
+    // A disc that must be fetched, of an app that groups its packages into a
+    // component tree, opens that app's whole tree with the disc checked: the
+    // user sees everything the app offers at the one moment they install.
+    // An installed, current disc still mounts at once below.
+    const owner = await groupingOwner(pkgId);
+    if (owner) {
+      const existing = await deps.stat(`${DISCS_DIR}/${String(entry.isoName)}`);
+      if (existing?.pkgVersion !== entry.version) {
+        const paths = await installApp(owner, deps, pkgId);
+        const path = paths[pkgId];
+        if (path === undefined) throw new CancelError(pkgId);
+        return path;
+      }
+    }
     return installCore(entry, deps);
   })();
   inflight.set(pkgId, work);
@@ -464,6 +540,40 @@ async function wireDeps() {
   return { deps };
 }
 
+/** The app that declares `pkgId` when it places its packages in groups, so
+ *  its discs install from its component tree; null otherwise. */
+async function groupingOwner(pkgId: string): Promise<string | null> {
+  const { appPackages, ownerOfPackage } = await import("../../apps.ts");
+  const owner = ownerOfPackage(pkgId);
+  return owner && appPackages(owner).some((p) => p.group !== undefined) ? owner : null;
+}
+
+/** Plan and run an app's component tree (`preselect`: a disc it asked for). */
+async function installApp(
+  appId: string,
+  deps: InstallDeps,
+  preselect?: string,
+): Promise<Record<string, string>> {
+  const { resolvePackageEntry } = await import("./channel.ts");
+  const { appPackages, APPS } = await import("../../apps.ts");
+  const specs = appPackages(appId);
+  const entries = await Promise.all(
+    specs.map((s) => resolvePackageEntry(s.id, { stat: deps.stat })),
+  );
+  const components = await planComponents(entries, specs, deps.stat);
+  const app = (APPS as Record<string, { label?: string; icon?: string }>)[appId];
+  return installAppCore(
+    {
+      appTitle: app?.label || appId,
+      appId,
+      ...(app?.icon !== undefined ? { appIcon: app.icon } : {}),
+      ...(preselect !== undefined ? { preselect } : {}),
+      components,
+    },
+    deps,
+  );
+}
+
 /** @type {Map<string, Promise<Record<string, string>>>} */
 const inflightApps: Map<string, Promise<Record<string, string>>> = new Map();
 
@@ -480,8 +590,7 @@ export function ensureApp(appId: string): Promise<Record<string, string>> {
     return inflightApps.get(appId) as Promise<Record<string, string>>;
   }
   const work = (async () => {
-    const { resolvePackageEntry } = await import("./channel.ts");
-    const { appPackages, APPS } = await import("../../apps.ts");
+    const { appPackages } = await import("../../apps.ts");
     const specs = appPackages(appId);
     if (!specs.length) return {};
 
@@ -495,18 +604,7 @@ export function ensureApp(appId: string): Promise<Record<string, string>> {
     }
 
     const { deps } = await wireDeps();
-    const entries = await Promise.all(
-      specs.map((s) => resolvePackageEntry(s.id, { stat: deps.stat })),
-    );
-    const components = await planComponents(entries, specs, deps.stat);
-    return installAppCore(
-      {
-        appTitle: (APPS as Record<string, { label?: string }>)[appId]?.label || appId,
-        appId,
-        components,
-      },
-      deps,
-    );
+    return installApp(appId, deps);
   })();
   inflightApps.set(appId, work);
   return work.finally(() => inflightApps.delete(appId));

@@ -41,18 +41,29 @@ export function tigerEditionYear(edition: string): number | null {
   return isTigerEdition(edition) ? (editionById(edition)?.year ?? null) : null;
 }
 
-/** meta.json's `tiger` member of a pmtiles disc (scripts/atlas/tiger/disc.ts discMeta). */
-export interface PmtilesTigerMeta {
-  format: "pmtiles";
-  year: number;
-  graph: string;
-  graphGeom: string;
-  local: string;
-  places: string;
-  highways: string;
-  /** "/address/{ss}.bin": `{ss}` is a state FIPS code. */
-  address: string;
-  states: string[];
+/** The editions whose discs carry street files, ascending: every catalog
+ *  kind does (TIGER, the NHPN major-road years, the 1980 city maps). Find
+ *  and address search open them, and a routable one routes on its own disc,
+ *  never on the built-in highways. */
+export const STREET_FILE_EDITIONS: readonly string[] = EDITIONS.map((e) => e.id);
+
+/** Whether an edition's disc carries street files (a `tiger` meta member). */
+export function hasStreetFiles(edition: string): boolean {
+  return STREET_FILE_EDITIONS.includes(edition);
+}
+
+/** An edition's year when its disc has addresses to search ("atlas-1980" →
+ *  1980), else null (the built-in map, Detailed). */
+export function addressEditionYear(edition: string): number | null {
+  const e = editionById(edition);
+  return e !== null && e.addresses && hasStreetFiles(edition) ? e.year : null;
+}
+
+/** Whether an edition plans directions on its own roads or never plans at
+ *  all: false for a catalog edition with `routable: false` (the 1980 city
+ *  maps), which never routes — not even on the built-in highways. */
+export function editionRoutes(edition: string): boolean {
+  return editionById(edition)?.routable !== false;
 }
 
 /** meta.json's `tiger` member of a street-format disc (discMeta, `format: "street"`). */
@@ -60,8 +71,10 @@ export interface StreetTigerMeta {
   format: "street";
   year: number;
   streets: string;
-  graph: string;
-  lines: string;
+  /** Null on a disc with no routing (no top-level `routing`: the 1980 DIME disc). */
+  graph: string | null;
+  /** The overview lines; null only on a disc with no routing that has none. */
+  lines: string | null;
   places: string;
   highways: string;
   /** "/address/{ss}.bin": `{ss}` is a state FIPS code. */
@@ -71,18 +84,41 @@ export interface StreetTigerMeta {
   classes: StreetClass[];
 }
 
-/** meta.json's `tiger` member, by the disc's top-level `format`. */
-export type TigerMeta = PmtilesTigerMeta | StreetTigerMeta;
+/** meta.json's `tiger` member. */
+export type TigerMeta = StreetTigerMeta;
+
+/**
+ * A TIGER disc in a layout this Atlas no longer reads: the retired
+ * "pmtiles" layout, or one built before meta.json had a `format`. Every
+ * published edition is street-format now, so such a disc is stale: the
+ * channel offers its update, and nothing reads it in the meantime.
+ */
+export class RetiredDiscError extends Error {
+  constructor(readonly edition: string) {
+    super(`atlas: ${edition}'s disc is in a retired format — update it to use it`);
+    this.name = "RetiredDiscError";
+  }
+}
+
+/** Whether an installed disc is a TIGER edition in a retired layout
+ *  (`RetiredDiscError`): its meta's top-level `format` is not "street". */
+export function isRetiredDisc(edition: string, meta: JsonValue): boolean {
+  if (!isTigerEdition(edition)) return false;
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return true;
+  return (meta as { readonly [key: string]: JsonValue })["format"] !== "street";
+}
 
 const ROUTING_CLASSES: ReadonlySet<string> = new Set(Object.keys(TIGER_MPH));
 
 /**
  * A disc meta.json's `tiger` member, or null when it has none (Detailed, or
- * a disc built before directions). The top-level `format` picks the shape:
- * "street" a street-format disc, "pmtiles" (or none, a disc built before
- * the field) today's. Throws on a malformed member, on an unknown format,
- * and on a disc whose `tileDeg` is not this Atlas's TILE_DEG (or, on a
- * street disc, whose bucket or q is not this Atlas's).
+ * a disc built before directions). Throws a `RetiredDiscError` on a disc
+ * whose top-level `format` is "pmtiles" or absent (the retired layout), and
+ * an Error on a malformed member, on an unknown format, and on a disc whose
+ * `tileDeg`, bucket or q is not this Atlas's. A street disc with no
+ * top-level `routing` (the 1980 DIME disc: streets, places and addresses,
+ * never routed) names no graph and may name lines (its overview); one with
+ * `routing` must name both.
  */
 export function tigerMeta(meta: JsonValue): TigerMeta | null {
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return null;
@@ -107,19 +143,9 @@ export function tigerMeta(meta: JsonValue): TigerMeta | null {
       `atlas: this ${String(year)} disc's tiles are ${JSON.stringify(tileDeg)}°, this Atlas reads ${String(TILE_DEG)}° tiles — rebuild or update the disc`,
     );
   const stateList = states.filter((s): s is string => typeof s === "string");
-  const format = top["format"] ?? "pmtiles";
-  if (format === "pmtiles")
-    return {
-      format,
-      year,
-      graph: str("graph"),
-      graphGeom: str("graphGeom"),
-      local: str("local"),
-      places: str("places"),
-      highways: str("highways"),
-      address: str("address"),
-      states: stateList,
-    };
+  const format = top["format"];
+  if (format === undefined || format === "pmtiles")
+    throw new RetiredDiscError(`TIGER ${String(year)}`);
   if (format !== "street")
     throw new Error(
       `atlas: this ${String(year)} disc's format ${JSON.stringify(format)} is unknown`,
@@ -135,12 +161,14 @@ export function tigerMeta(meta: JsonValue): TigerMeta | null {
       );
   const classes = m["classes"];
   if (!Array.isArray(classes)) throw new Error("atlas: meta.tiger.classes is not a list");
+  const routing = top["routing"] !== undefined;
   return {
     format,
     year,
     streets: str("streets"),
-    graph: str("graph"),
-    lines: str("lines"),
+    graph: routing ? str("graph") : null,
+    // A disc with no routing may still carry overview lines (1980's, from its major streets).
+    lines: routing || m["lines"] !== undefined ? str("lines") : null,
     places: str("places"),
     highways: str("highways"),
     address: str("address"),

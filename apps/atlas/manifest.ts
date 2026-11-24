@@ -1,4 +1,41 @@
-import { EDITIONS } from "./catalog.ts";
+import { EDITIONS, editionDescription } from "./catalog.ts";
+
+// The discs that serve every year, as the Setup wizard lists them.
+const EXTRAS = [
+  {
+    id: "atlas-data",
+    label: "Detailed map",
+    description:
+      "Natural Earth: sharper states, counties, highways and towns for the built-in map.",
+  },
+  {
+    id: "atlas-places",
+    label: "Places & elevation",
+    description:
+      "GNIS places with their census populations, National Register sites and the ETOPO1 elevation grid.",
+  },
+  {
+    id: "atlas-businesses",
+    label: "Businesses",
+    description: "Business listings from the 1995–2002 phone directories, placed on the streets.",
+  },
+  {
+    id: "atlas-history",
+    label: "History",
+    description:
+      "Railroads, canals and steamboat rivers, historic county lines, Interstates by year and former places.",
+  },
+  {
+    id: "atlas-terrain",
+    label: "Terrain",
+    description: "Natural Earth 1:10m land, water and rivers, worldwide.",
+  },
+  {
+    id: "atlas-hydro",
+    label: "Hydrography",
+    description: "USGS NHD: every stream, river and lake in the US.",
+  },
+];
 
 export const manifest = {
   label: "Atlas",
@@ -26,19 +63,23 @@ export const manifest = {
     "trips",
   ],
   help: "apps/atlas/help.md",
-  // The detailed map + the vintage annual editions ship as OPTIONAL on-demand
-  // disc packages (issue #288 mechanism): Atlas runs fine on the tiny vendored
-  // base map (us.json), and the user opts into "Atlas Data" (Natural Earth) or a
-  // throwback TIGER/Line year (every catalog edition) from the Layers panel.
+  // The detailed map, the overlays and the road map editions ship as OPTIONAL
+  // on-demand disc packages (issue #288 mechanism): Atlas runs fine on the
+  // tiny vendored base map (us.json), and the user opts into "Atlas Data"
+  // (Natural Earth), an overlay or a TIGER/Line year from the Layers panel.
   // Installed on demand — never forced on launch — and listed in Add/Remove
-  // Programs.
+  // Programs. The Setup wizard shows them as a component tree: one row per
+  // year under "Street maps", the discs for every year under "Extras".
   packages: [
-    { id: "atlas-data", optional: true },
-    { id: "atlas-terrain", optional: true },
-    { id: "atlas-hydro", optional: true },
-    { id: "atlas-history", optional: true },
-    // One optional disc per catalog edition (catalog.ts).
-    ...EDITIONS.map((e) => ({ id: e.id, optional: true as const })),
+    // One optional disc per catalog edition (catalog.ts), in year order.
+    ...EDITIONS.map((e) => ({
+      id: e.id,
+      optional: true as const,
+      label: String(e.year),
+      group: "Street maps",
+      description: editionDescription(e),
+    })),
+    ...EXTRAS.map((x) => ({ ...x, optional: true as const, group: "Extras" })),
   ],
   module: () => import("./index.ts"),
 };

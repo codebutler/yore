@@ -53,16 +53,9 @@ import {
   writeStreetHeader,
   type Deflate,
 } from "./codec.ts";
-import {
-  addressShardReader,
-  cmp,
-  entryJson,
-  type AddressEntry,
-  type AddressShard,
-} from "./format.ts";
+import { cmp, entryJson, type AddressEntry, type AddressShard } from "./format.ts";
 
 const MAGIC = "ATA3";
-const V1_MAGIC = "ATA1";
 const WHAT = "address shard";
 export const ADDRESS_BLOCK_BYTES = 8192;
 const FIXED = 24; // header, three u32s
@@ -504,7 +497,7 @@ function readCoreList(bytes: Uint8Array): string[] {
 /** A block's postings for `core`, as entries before ordering. */
 function decodeBlock(
   inflated: Uint8Array,
-  core: string,
+  core: string | null,
   first: string,
   d: Dictionaries,
   homeTile: (chainId: number) => [number, number],
@@ -591,7 +584,7 @@ function decodeBlock(
           if (z === undefined || !p)
             throw new Error(`${what}: zip or place id outside the dictionary`);
           prevFrom = from;
-          if (text !== core) continue;
+          if (core !== null && text !== core) continue;
           out.push({
             core: text,
             dirp: v[0],
@@ -693,16 +686,27 @@ async function readV3(
       keyed.sort((a, b) => cmp(a.j, b.j));
       return keyed.map((k) => k.e);
     },
+    async scan(fn) {
+      // Every block once, every core in it (a whole-shard pass costs one
+      // inflate per block, where a lookup per core inflated each block once
+      // per core it holds).
+      for (let i = 0; i < blockCount; i++) {
+        const what = `${WHAT}: block ${String(i)}`;
+        const packed = await readRange(blob, atIndex(offsets, i), atIndex(lengths, i), what);
+        const inflated = await inflateNamed(packed, what);
+        for (const e of decodeBlock(inflated, null, atIndex(firsts, i), dicts, homeTile, what))
+          fn(e);
+      }
+    },
   };
 }
 
-/** Opens a v1 ("ATA1") or v3 ("ATA3") shard; anything else throws. */
+/** Opens a v3 ("ATA3") shard; anything else throws. */
 export async function openAddressShard(
   blob: Blob,
   homeTile: (chainId: number) => [number, number],
 ): Promise<AddressShard> {
   const magic = new TextDecoder().decode(await readRange(blob, 0, 4, WHAT));
-  if (magic === V1_MAGIC) return addressShardReader(blob);
   if (magic === MAGIC) return readV3(blob, homeTile);
-  throw new Error(`${WHAT}: magic ${JSON.stringify(magic)} is neither ${V1_MAGIC} nor ${MAGIC}`);
+  throw new Error(`${WHAT}: magic ${JSON.stringify(magic)} is not ${MAGIC}`);
 }

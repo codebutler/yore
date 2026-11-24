@@ -25,12 +25,21 @@ import { readBlob, stat as vfsStat } from "../../sdk/system/files.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { openStreetSource, type StreetSource } from "./street-source.ts";
 import { openHistorySource, type HistorySource } from "./history-source.ts";
+import { openPlacesSource, type PlacesSource } from "./places-source.ts";
+import { openBusinessesSource, type BusinessesSource } from "./businesses-source.ts";
+import { parseBusinessesMeta } from "./businesses/format.ts";
 import { discIdentityOf, pickOverlay } from "./overlay-merge.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { hasDirectionsData } from "./layers.ts";
-import { tigerMeta, type TigerMeta } from "./editions.ts";
+import {
+  editionRoutes,
+  isRetiredDisc,
+  RetiredDiscError,
+  tigerMeta,
+  type TigerMeta,
+} from "./editions.ts";
 import { tigerFilesOf, type TigerFiles } from "./tiger-files.ts";
 import { NO_ROADS, ROAD_ROWS } from "./catalog.ts";
 import {
@@ -61,7 +70,7 @@ import {
   type BaseMapJson,
 } from "./dataset-json.ts";
 
-export { CancelError };
+export { CancelError, RetiredDiscError };
 
 // ---- layer-source catalog ---------------------------------------------------
 // ONE declarative catalog of every map data source, in Layers panel order. This is the
@@ -128,6 +137,22 @@ export const LAYER_SOURCES: LayerSource[] = [
     region: "United States",
     provides: ["history"],
   },
+  {
+    id: "atlas-places",
+    overlay: true,
+    label: "Places",
+    sub: "GNIS · Census · NRHP · ETOPO1",
+    region: "United States",
+    provides: ["places"],
+  },
+  {
+    id: "atlas-businesses",
+    overlay: true,
+    label: "Businesses",
+    sub: "Phone directories, 1995–2002",
+    region: "United States",
+    provides: ["businesses"],
+  },
 ];
 export const ROAD_SOURCES = LAYER_SOURCES.filter((s): s is RoadSource => s.group === "roads");
 export const OVERLAY_SOURCES = LAYER_SOURCES.filter((s): s is OverlaySource => s.overlay === true);
@@ -189,11 +214,18 @@ function tigerFilesAt(base: string, t: TigerMeta): Promise<TigerFiles> {
  * What the route worker routes an edition on (route-client.ts EditionData),
  * decided by the disc's own meta.json: a `tiger` member makes it a TIGER
  * disc's files, else Detailed's routing roads; null when the disc has no
- * routing data.
+ * routing data. An edition that never routes (the 1980 city maps) sends its
+ * street files all the same, for Find and addresses: the worker plans
+ * nothing on it.
  */
 export async function editionData(id: string): Promise<EditionData> {
   const base = await ensureDisc(id);
   const meta = await readShard(base, "/meta.json");
+  if (isRetiredDisc(id, meta)) throw new RetiredDiscError(id);
+  if (!editionRoutes(id)) {
+    const t = tigerMeta(meta);
+    return t ? { kind: "tiger", files: await tigerFilesAt(base, t) } : null;
+  }
   if (!hasDirectionsData(meta)) return null;
   const t = tigerMeta(meta);
   if (t) return { kind: "tiger", files: await tigerFilesAt(base, t) };
@@ -222,7 +254,7 @@ interface OverlayRecord {
   provides: string[];
   /** The disc it was opened on (overlay-merge.ts `discIdentityOf`): a later load reuses `src` only for this disc. */
   disc: string;
-  src: TiledSource | HistorySource;
+  src: TiledSource | HistorySource | PlacesSource | BusinessesSource;
 }
 
 // The shape every backing (disc/base/tiled) resolves to — see the file header
@@ -240,17 +272,20 @@ type AtlasDataset = {
   counties?: RingGeom[];
   secondaryRoads?: RoadGeom[];
   world?: WorldLayer;
-  tiled?: TiledSource | StreetSource;
+  tiled?: StreetSource;
   overlays?: OverlayRecord[];
 };
 
 // Load the dataset off a mounted disc. `base` is the mount path; only the layers
 // meta declares are fetched.
 async function loadFromDisc(base: string, editionId: string): Promise<AtlasDataset> {
-  const meta = mapMetadata(await readShard(base, "/meta.json"));
-  // Vintage editions ship a PMTiles vector-tile archive instead of whole-array
+  const raw = await readShard(base, "/meta.json");
+  // A TIGER disc in the retired pmtiles layout (an install the channel's
+  // street version has not replaced yet, say offline): stale, never read.
+  if (isRetiredDisc(editionId, raw)) throw new RetiredDiscError(editionId);
+  const meta = mapMetadata(raw);
+  // TIGER editions stream their roads from streets.bin instead of whole-array
   // JSON shards (the national street networks are far too dense to load whole).
-  if (meta.format === "pmtiles") return loadTiledDisc(base, meta, editionId);
   if (meta.format === "street") return loadStreetDisc(base, meta, editionId);
   const layers = layerFlags(meta.layers);
   const ds: AtlasDataset = {
@@ -271,38 +306,10 @@ async function loadFromDisc(base: string, editionId: string): Promise<AtlasDatas
   return ds;
 }
 
-// Load a PMTiles vintage edition: the roads/places live in the tile archive
-// (range-read per viewport), and the state/lake land context is borrowed from
-// the vendored base map so the streets draw on a real coastline. The renderer
-// reads `.tiled` (a TiledSource) for roads/cities and falls back to .states/
-// .lakes for the static land. `onTileLoad` is wired by the app after load.
-async function loadTiledDisc(
-  base: string,
-  meta: Record<string, unknown>,
-  editionId: string,
-): Promise<AtlasDataset> {
-  const blob = await readBlob(`${base}${tilePath(meta.tiles, "/roads.pmtiles")}`);
-  const tiled = await openTiledSource(blob);
-  const land = await loadBase();
-  return {
-    // Fit the initial view to the base map's CONUS bbox — the tile archive's own
-    // bbox spans the antimeridian (Alaska) and would zoom out to the whole globe.
-    bbox: land.bbox,
-    states: land.states,
-    lakes: land.lakes,
-    towns: land.towns,
-    roads: [],
-    cities: [],
-    tiled,
-    detailed: true,
-    source: "disc",
-    edition: editionId,
-  };
-}
-
 // Load a street-format TIGER edition (streets.bin + lines.bin): its roads
 // are drawn by a street worker (street-source.ts) that owns the disc's
-// Blobs; the land context is the base map's, as for a PMTiles edition.
+// Blobs; the land context is the vendored base map's, so the streets draw on
+// a real coastline (the initial view fits its CONUS bbox).
 // `localStorage["yore.atlas.streetDebug"]="1"` logs each answer's reads
 // (`[atlas-street]`).
 async function loadStreetDisc(
@@ -311,9 +318,8 @@ async function loadStreetDisc(
   editionId: string,
 ): Promise<AtlasDataset> {
   const t = tigerMeta(meta as JsonValue);
-  if (!t || t.format !== "street") throw new Error(`atlas: ${editionId} has no street files`);
+  if (!t) throw new Error(`atlas: ${editionId} has no street files`);
   const files = await tigerFilesAt(base, t);
-  if (files.format !== "street") throw new Error(`atlas: ${editionId} has no street files`);
   const land = await loadBase();
   const tiled = await openStreetSource(
     { streets: files.streets, lines: files.lines, places: files.places, classes: files.classes },
@@ -393,10 +399,13 @@ async function overlayIdentity(id: string): Promise<string | null> {
 
 // Open an overlay's disc (instant when already installed; ensureDisc runs
 // the Setup wizard otherwise): the history disc (meta.format "history") as a
-// HistorySource with its own worker, any other as a streaming TiledSource.
+// HistorySource with its own worker, the Places disc (meta.format "places")
+// as a PlacesSource with its own, any other as a streaming TiledSource.
 // `localStorage["yore.atlas.historyDebug"]="1"` logs the history source's
 // views, cell decodes, year filter passes and respawns (`[atlas-history]`).
-async function openOverlaySource(id: string): Promise<TiledSource | HistorySource> {
+async function openOverlaySource(
+  id: string,
+): Promise<TiledSource | HistorySource | PlacesSource | BusinessesSource> {
   const base = await ensureDisc(id);
   const meta = mapMetadata(await readShard(base, "/meta.json"));
   if (meta.format === "history") {
@@ -410,6 +419,26 @@ async function openOverlaySource(id: string): Promise<TiledSource | HistorySourc
     return openHistorySource({ history, places }, undefined, {
       debug: storage.getBool("yore.atlas.historyDebug"),
     });
+  }
+  if (meta.format === "places") {
+    const p = mapMetadata(meta.places);
+    const at = (path: unknown, what: string): Promise<Blob> => {
+      if (typeof path !== "string" || path === "")
+        throw new TypeError(`atlas: ${id} meta.places has no ${what}`);
+      return readBlob(`${base}/${path.replace(/^\/+/, "")}`);
+    };
+    const [features, elevation] = await Promise.all([
+      at(p.file, "file"),
+      at(p.elevation, "elevation"),
+    ]);
+    // `localStorage["yore.atlas.placesDebug"]="1"` logs the worker's requests (`[atlas-places]`).
+    return openPlacesSource({ features, elevation }, storage.getBool("yore.atlas.placesDebug"));
+  }
+  if (meta.format === "businesses") {
+    const b = parseBusinessesMeta(meta.businesses);
+    const tiles = await readBlob(`${base}/${b.tiles.replace(/^\/+/, "")}`);
+    // `localStorage["yore.atlas.businessesDebug"]="1"` logs the worker's requests (`[atlas-businesses]`).
+    return openBusinessesSource(tiles, b, storage.getBool("yore.atlas.businessesDebug"));
   }
   const blob = await readBlob(`${base}${tilePath(meta.tiles, "/terrain.pmtiles")}`);
   return openTiledSource(blob);

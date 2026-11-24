@@ -5,13 +5,12 @@
 // installerUI() controller in index.ts; the view renders state and resolves
 // footer clicks, nothing more.
 
-import { signal, computed, effect, type Signal } from "../../sdk/std/signal.ts";
+import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Widget,
   Box,
   Button,
-  Checkbox,
   Icon,
   Progress,
   accentColor as accent,
@@ -20,40 +19,31 @@ import {
   windowColor as bgWindow,
   em,
   Text,
-  ListView,
+  Tree,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
-import { itemAt } from "../../sdk/std/array.ts";
+import {
+  componentTree,
+  describeRow,
+  firstRow,
+  fmtBytes,
+  groupIds,
+  initialChecks,
+  pickedPackages,
+  spaceRequired,
+  toggleRow,
+  type ComponentsRequest,
+} from "./components.ts";
+
+export { fmtBytes, type ComponentSpec, type ComponentsRequest } from "./components.ts";
 
 class InstallerPage extends Widget {
   constructor(kind: "welcome" | "finish" | "progress" | "components") {
     super("box");
     this.ariaLabel(`Installer ${kind}`);
   }
-}
-
-/** Format a byte count in human-friendly SI units (matches the decimal MB the
- *  components page shows). e.g. 4_700_000 → "4.7 MB", 512 → "512 B". */
-export function fmtBytes(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return "";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  let v = n;
-  while (v >= 1000 && i < units.length - 1) {
-    v /= 1000;
-    i++;
-  }
-  return `${v.toFixed(i === 0 ? 0 : 1)} ${String(units[i])}`;
-}
-
-export interface ComponentSpec {
-  pkgId: string;
-  title: string;
-  optional?: boolean;
-  state?: string; // "missing" | "current" | "stale"
-  totalBytes?: number;
 }
 
 interface FooterBtn {
@@ -70,20 +60,24 @@ type Page =
   // Welcome and Finish share the banner layout; `role` keeps the classic
   // External drivers target the visible page and accessible action names.
   | { kind: "banner"; role: "welcome" | "finish"; title: string; text: string }
-  | { kind: "components"; title: string; text: string; rows: ComponentRow[] }
+  | {
+      kind: "components";
+      title: string;
+      text: string;
+      icon: string;
+      request: ComponentsRequest;
+    }
   | { kind: "progress" };
-
-interface ComponentRow extends ComponentSpec {
-  checked: Signal<boolean>;
-  locked: boolean;
-}
 
 export interface InstallerView {
   retitle(title: string): void;
   /** Banner page — used for both Welcome and Finish (role = the classic
    *  semantic page element external drivers target). */
   showBanner(role: "welcome" | "finish", title: string, text: string): void;
-  showComponents(title: string, text: string, components: ComponentSpec[]): void;
+  /** The Choose Components page: the request's packages as a tree of
+   *  checkboxes, a description box and the space they need. `icon` is the
+   *  header's glyph (a disc by default). */
+  showComponents(title: string, text: string, request: ComponentsRequest, icon?: string): void;
   /** pkgIds of the checked component rows (empty when not on that page). */
   checkedComponents(): string[];
   showProgress(heading: string, message: string, isError: boolean): void;
@@ -115,6 +109,8 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
   let progressTotal = 0;
   const statsBytes = signal("");
   const statsPct = signal("0%");
+  // The Choose Components page's checked packages (components.ts).
+  const checks = signal<Set<string>>(new Set());
 
   // Rebuilt with each progress page (bindWidget disposes page children); the
   // imperative progress methods always address the current instance.
@@ -141,7 +137,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
 
   // ── Pages ─────────────────────────────────────────────────────────────
 
-  const headerIcon = () => new Icon("cd").w(36).h(36).flexNone();
+  const headerIcon = (name = "cd") => new Icon(name.replace(/^px-/, "")).w(36).h(36).flexNone();
 
   // Banner page (Welcome / Finish): accent vertical strip with a large glyph,
   // then a big title + intro copy.
@@ -179,7 +175,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
 
   // Interior-page header band: bold heading + subtitle, installer glyph at
   // right, divider underneath.
-  function headerBand(head: Box | Text, sub: Box | Text): Box {
+  function headerBand(head: Box | Text, sub: Box | Text, icon?: string): Box {
     return new Box()
       .flexRow()
       .items("center")
@@ -190,7 +186,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       .background(bgInput())
       .borderBottom(fg(0.25))
       .child(new Box().flexCol().gap(2).minW(0).child(head).child(sub))
-      .child(headerIcon());
+      .child(headerIcon(icon));
   }
 
   function progressPage(): InstallerPage {
@@ -222,56 +218,39 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       );
   }
 
-  function componentsPage(title: string, text: string, rows: ComponentRow[]): InstallerPage {
-    const list = new Box()
-      .flexCol()
-      .gap(2)
-      .wFull()
-      // The ListView inside is `.grow()`: it only gets height if this box grows
-      // to fill the page, otherwise it collapses to the box's 6px padding.
+  // NSIS's Choose Components page: the components as a tree of checkboxes
+  // (groups fold; a group's box is partly checked when some of its rows
+  // are), the highlighted row's description under it, and the space the
+  // checked ones need. The model is components.ts; this only draws it.
+  function componentsPage(p: Extract<Page, { kind: "components" }>): InstallerPage {
+    const { request } = p;
+    const highlight = signal<string | null>(firstRow(request));
+    const tree = new Tree()
+      .ariaLabel("Components")
       .grow()
       .minH(0)
       .border(fg(0.3))
       .background(bgInput())
-      .p(6);
-    const components = new ListView<number>()
-      .noBorder()
-      .grow()
-      .minH(0)
-      .picking(false)
-      .onRowNeeded(({ index, row }) => {
-        const c = itemAt(rows, index);
-        if (!c) return;
-        const note =
-          c.state === "current"
-            ? "Installed"
-            : c.state === "stale"
-              ? "Update available"
-              : c.totalBytes
-                ? fmtBytes(c.totalBytes)
-                : "";
-        const check = new Checkbox().enabled(!c.locked);
-        check.checked(c.checked.get());
-        check.onChange((on) => {
-          c.checked.set(on);
-        });
-        // The native <label>-wraps-<input> click-to-toggle the classic row got
-        // for free is replicated explicitly here since ListRow is a plain div;
-        // the checkbox's own click is stopped from also bubbling into the
-        // row's onClick (which would otherwise double-toggle it back off).
-        check.onClick(() => ({ type: "consume" }));
-        row
-          .cursor(c.locked ? "default" : "pointer")
-          .child(check)
-          .child(new Text().grow().minW(0).text(c.title))
-          .child(new Text().flexNone().foreground(fg(0.6)).tabularNums().text(note));
-        if (!c.locked)
-          row.onClick(() => {
-            c.checked.set(!c.checked.get());
-          });
+      .expanded(groupIds(request))
+      .onSelect((id) => {
+        highlight.set(id);
       })
-      .rows(rows.map((c, index) => ({ id: index, label: c.title })));
-    list.child(components);
+      .onCheck((id, on) => {
+        checks.set(toggleRow(request, checks.get(), id, on));
+      });
+    tree.own(effect(() => void tree.nodes(componentTree(request, checks.get()))));
+    tree.own(effect(() => void tree.value(highlight.get())));
+    const description = computed(() => describeRow(request, checks.get(), highlight.get()));
+    const space = computed(() => fmtBytes(spaceRequired(request.components, checks.get())));
+    const descBox = new Box()
+      .flexNone()
+      .h(70)
+      .p(6)
+      .border(fg(0.3))
+      .flexCol()
+      .gap(2)
+      .child(new Text().weight("bold").bindText(computed(() => description.get().title)))
+      .child(new Text().foreground(fg(0.75)).bindText(computed(() => description.get().text)));
     return new InstallerPage("components")
       .flexCol()
       .grow()
@@ -280,9 +259,46 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
         // Unlike the progress page's .setup-heading/.setup-message, the classic
         // .nsis-components-title/-text carried NO rules — both paint PLAIN
         // (inherited size/weight/color). Port what painted, not the analogy.
-        headerBand(new Text().text(title), new Text().text(text)),
+        headerBand(new Text().text(p.title), new Text().text(p.text), p.icon),
       )
-      .child(new Box().grow().minH(0).flexCol().justify("start").padY(12).padX(16).child(list));
+      .child(
+        new Box()
+          .grow()
+          .minH(0)
+          .flexCol()
+          .gap(8)
+          .padY(10)
+          .padX(14)
+          .child(
+            new Text().text(
+              "Check the components you want to install and uncheck the components " +
+                "you don't want to install. Click Install to start the installation.",
+            ),
+          )
+          .child(
+            new Box()
+              .grow()
+              .minH(0)
+              .flexRow()
+              .items("stretch")
+              .gap(12)
+              .child(
+                new Box()
+                  .flexNone()
+                  .w(mobile ? 96 : 130)
+                  .flexCol()
+                  .justify("between")
+                  .child(new Text().text("Select components to install:"))
+                  .child(
+                    new Box()
+                      .flexCol()
+                      .child(new Text().text("Space required:"))
+                      .child(new Text().tabularNums().bindText(space)),
+                  ),
+              )
+              .child(new Box().grow().minW(0).minH(0).flexCol().gap(6).child(tree).child(descBox)),
+          ),
+      );
   }
 
   const pages = bindWidget(() => {
@@ -291,7 +307,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       case "banner":
         return bannerPage(p.role, p.title, p.text);
       case "components":
-        return componentsPage(p.title, p.text, p.rows);
+        return componentsPage(p);
       case "progress":
         return progressPage();
     }
@@ -322,7 +338,8 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
     .padX(12)
     .borderTop(fg(0.25))
     .background(bgInput())
-    .child(new Box().grow())
+    // NSIS's branding line, dim at the footer's left.
+    .child(new Text().grow().foreground(fg(0.45)).text("Yore Install System"))
     .child(footerBtn("back", "‹ Back"))
     .child(footerBtn("next", "Next ›"))
     .child(footerBtn("cancel", "Cancel"));
@@ -340,25 +357,19 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
     showBanner: (role, title, text) => {
       page.set({ kind: "banner", role, title, text });
     },
-    showComponents: (title, text, components) => {
+    showComponents: (title, text, request, icon = "cd") => {
+      checks.set(initialChecks(request.components));
       page.set({
         kind: "components",
         title,
         text,
-        rows: components.map((c) => ({
-          ...c,
-          // current/optional installs are locked-on (uninstall lives in the
-          // control panel); required are always locked-on; the rest toggle.
-          locked: !c.optional || c.state === "current",
-          checked: signal(!c.optional || c.state !== "missing"),
-        })),
+        icon,
+        request,
       });
     },
     checkedComponents: () => {
       const p = page.get();
-      return p.kind === "components"
-        ? p.rows.filter((r) => r.checked.get()).map((r) => r.pkgId)
-        : [];
+      return p.kind === "components" ? pickedPackages(p.request.components, checks.get()) : [];
     },
     showProgress: (h, m, err) => {
       heading.set(h);

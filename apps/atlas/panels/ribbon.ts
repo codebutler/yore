@@ -12,8 +12,17 @@ import { Box, Canvas, type Widget } from "../../../sdk/gui/toolkit.ts";
 import { effect, signal, untrack } from "../../../sdk/std/signal.ts";
 import type { AtlasContext } from "../context.ts";
 import type { Itinerary } from "../itinerary.ts";
-import { layoutRibbon, ribbonHeight, stepAtY, stepSpan, type RibbonItem } from "../ribbon.ts";
+import {
+  layoutRibbon,
+  milesToY,
+  ribbonHeight,
+  stepAtY,
+  stepSpan,
+  type RibbonItem,
+} from "../ribbon.ts";
 import type { RibbonFrame } from "../ribbon-worker.ts";
+import type { Profile } from "../places/model.ts";
+import { routeLine } from "../route-hit.ts";
 
 export function buildRibbon(ctx: AtlasContext): Widget {
   const canvas = new Canvas().wFull().cursor("pointer");
@@ -21,7 +30,29 @@ export function buildRibbon(ctx: AtlasContext): Widget {
   const painter = canvasPainterWorker(canvas, new URL("../ribbon-worker.ts", import.meta.url));
   const panelHeight = signal(0);
   // The laid-out plan, kept for clicks.
-  let laid: { it: Itinerary; items: RibbonItem[] } | null = null;
+  let laid: { it: Itinerary; items: RibbonItem[]; profile: Profile | null } | null = null;
+  // The plan's elevation profile, from the Places worker (spec ruling 12):
+  // for the plan it was asked about, null without the disc.
+  const profile = signal<{ plan: unknown; profile: Profile | null } | null>(null);
+  host.own(
+    effect(() => {
+      const plan = ctx.plan.get();
+      const places = ctx.places.get();
+      const steps = plan?.itinerary.steps ?? [];
+      untrack(() => {
+        profile.set(null);
+        if (!places || !steps.length) return;
+        places.profile(routeLine(steps)).then(
+          (p) => {
+            if (untrack(() => ctx.plan.get()) === plan) profile.set({ plan, profile: p });
+          },
+          (err: unknown) => {
+            console.warn("atlas: the elevation profile could not be read", err);
+          },
+        );
+      });
+    }),
+  );
 
   let scrollTop = 0;
   host.onResize(({ id, height }) => {
@@ -32,9 +63,23 @@ export function buildRibbon(ctx: AtlasContext): Widget {
   });
 
   const post = (selected: number | null) => {
+    const prof = laid?.profile;
+    const items = laid?.items ?? [];
     const frame: RibbonFrame = {
-      items: laid?.items ?? [],
+      items,
       selection: laid && selected !== null ? stepSpan(laid.it, laid.items, selected) : null,
+      ...(prof && prof.low !== null && prof.high !== null
+        ? {
+            profile: {
+              points: prof.samples.map(([m, v]): [number, number | null] => [
+                milesToY(items, m),
+                v,
+              ]),
+              low: prof.low,
+              high: prof.high,
+            },
+          }
+        : {}),
     };
     painter.post(frame);
     canvas.refresh();
@@ -44,10 +89,15 @@ export function buildRibbon(ctx: AtlasContext): Widget {
     effect(() => {
       const plan = ctx.plan.get();
       const h = panelHeight.get();
+      const prof = profile.get();
       if (h <= 0) return;
       const it = plan?.itinerary;
+      const p = prof && prof.plan === plan ? prof.profile : null;
       untrack(() => {
-        laid = it && it.steps.length ? { it, items: layoutRibbon(it, h) } : null;
+        laid =
+          it && it.steps.length
+            ? { it, items: layoutRibbon(it, h, p?.labels ?? []), profile: p }
+            : null;
         canvas.height(laid ? ribbonHeight(laid.items, h) : h);
         post(ctx.selectedStep.get());
       });

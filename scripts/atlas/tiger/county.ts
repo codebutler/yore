@@ -78,6 +78,12 @@ export interface TigerChain {
   stateR: string;
   ranges: SideRange[];
   skippedRanges: number;
+  /**
+   * A chain with no routing class that still keeps its names and address
+   * ranges (the 1980 DIME streets: no road class, so drawn only, but named
+   * and addressed). Absent on every TIGER chain.
+   */
+  addressed?: true;
 }
 // The shape is the disc's (places.json.gz), so it lives with the formats.
 export type { Locality };
@@ -553,7 +559,7 @@ export function placeLocalities(
 }
 
 /** Ruling 5: the midpoint (µdeg) of the chain nearest the length-weighted mean of the chains' midpoints. */
-function localityPoint(list: TigerChain[]): [number, number] {
+export function localityPoint(list: TigerChain[]): [number, number] {
   const k = Math.cos(((atIndex(atIndex(list, 0).pts, 0)[1] / 1e6) * Math.PI) / 180);
   const mids = list.map((c) => ({ tlid: c.tlid, ...midpoint(c.pts, k) }));
   const total = mids.reduce((s, m) => s + m.len, 0);

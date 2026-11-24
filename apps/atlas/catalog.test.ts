@@ -5,13 +5,24 @@ import { getPackage, listPackages } from "../../sdk/system/packages/internal/reg
 import {
   BASE_MAPS,
   CT_PLANNING_REGIONS,
+  DIME_1980,
   EDITIONS,
   editionById,
   MISSING_EDITIONS,
   NO_ROADS,
   ROAD_ROWS,
+  surveyOf,
+  editionDescription,
 } from "./catalog.ts";
-import { ROAD_EDITIONS, TIGER_EDITIONS, tigerEditionYear } from "./editions.ts";
+import {
+  addressEditionYear,
+  editionRoutes,
+  ROAD_EDITIONS,
+  STREET_FILE_EDITIONS,
+  TIGER_EDITIONS,
+  tigerEditionYear,
+} from "./editions.ts";
+import { must } from "./must.ts";
 import { manifest } from "./manifest.ts";
 import { searchAddress } from "./address-search.ts";
 import { TIGER_MPH } from "./tiger/classes.ts";
@@ -32,9 +43,27 @@ describe("the edition catalog", () => {
     expect(ids.sort()).toEqual(EDITIONS.map((e) => e.id).sort());
   });
 
-  test("the manifest offers every edition, optional", () => {
-    for (const e of EDITIONS)
-      expect(manifest.packages).toContainEqual({ id: e.id, optional: true });
+  test("the manifest offers every edition, optional, by year under Street maps", () => {
+    const years = manifest.packages.filter((p) => p.group === "Street maps");
+    expect(years.map((p) => p.id)).toEqual(EDITIONS.map((e) => e.id));
+    for (const [i, e] of EDITIONS.entries())
+      expect(years[i]).toMatchObject({ id: e.id, optional: true, label: String(e.year) });
+    // Every other disc is an extra.
+    expect(
+      manifest.packages.filter((p) => p.group !== "Street maps").every((p) => p.group === "Extras"),
+    ).toBe(true);
+  });
+
+  test("an edition's description names its year, source and what it does", () => {
+    const of = (year: number) =>
+      editionDescription(EDITIONS.find((e) => e.year === year) as (typeof EDITIONS)[number]);
+    expect(of(1999)).toBe(
+      "1999 · TIGER/Line: every street, address and highway in the US, as the Census Bureau mapped them in 1999. Directions and address search.",
+    );
+    expect(of(1995)).toBe("1995 · National Highway Planning Network: highways only. Directions.");
+    expect(of(1980)).toBe(
+      "1980 · GBF/DIME: streets of 323 metropolitan areas, city cores only. Address search. No directions.",
+    );
   });
 
   test("every edition's note but 1992's is in Help verbatim", () => {
@@ -83,7 +112,7 @@ describe("the edition catalog", () => {
   });
 
   test("the TIGER/Line rows", () => {
-    for (const e of EDITIONS)
+    for (const e of EDITIONS.filter((x) => x.kind === "tiger-rt" || x.kind === "tiger-shp"))
       expect(e).toMatchObject({
         kind: e.year >= 2007 ? "tiger-shp" : "tiger-rt",
         publisher: "Census",
@@ -91,6 +120,7 @@ describe("the edition catalog", () => {
         addresses: true,
         detail: "streets",
         coverage: "Every county",
+        noDirections: null,
       });
     expect(editionById("atlas-1992")).toMatchObject({
       source: "TIGER/Line 1992",
@@ -136,8 +166,10 @@ describe("the edition catalog", () => {
         routable: true,
         addresses: true,
         detail: "streets",
+        survey: surveyOf(year),
         coverage: "Every county",
         note: notes[year] ?? null,
+        noDirections: null,
       });
       const dictionary = JSON.parse(
         readFileSync(
@@ -164,12 +196,12 @@ describe("the edition catalog", () => {
       });
   });
 
-  test("26 TIGER editions, ascending: every shapefile year 2007–2025", () => {
+  test("30 editions, ascending: every shapefile year 2007–2025", () => {
     expect(editionById("atlas-2010")?.kind).toBe("tiger-shp");
-    const years = EDITIONS.map((e) => e.year);
-    expect(years).toHaveLength(26);
+    const years = EDITIONS.filter((e) => e.kind !== "dime").map((e) => e.year);
+    expect(years).toHaveLength(30);
     expect(years).toEqual([...years].sort((a, b) => a - b));
-    expect(new Set(years).size).toBe(26);
+    expect(new Set(years).size).toBe(30);
     const shp = Array.from({ length: 19 }, (_, i) => 2007 + i);
     expect(EDITIONS.filter((e) => e.kind === "tiger-shp").map((e) => e.year)).toEqual(shp);
     for (const year of shp) {
@@ -185,8 +217,10 @@ describe("the edition catalog", () => {
         routable: true,
         addresses: true,
         detail: "streets",
+        survey: surveyOf(year),
         coverage: "Every county",
         note: year >= 2022 ? CT_PLANNING_REGIONS : null,
+        noDirections: null,
       });
       expect(getPackage(`atlas-${String(year)}`)).toEqual({
         pkgId: `atlas-${String(year)}`,
@@ -225,8 +259,43 @@ describe("the edition catalog", () => {
     ]);
   });
 
-  test("the derived lists name the 26 editions", () => {
-    const years = [
+  test("the 1980 city maps: DIME, streets and addresses, never routed", () => {
+    expect(EDITIONS[0]).toBe(DIME_1980);
+    expect(DIME_1980).toMatchObject({
+      id: "atlas-1980",
+      year: 1980,
+      label: "1980 Edition",
+      kind: "dime",
+      source: "GBF/DIME 1980",
+      datum: "NAD27",
+      routable: false,
+      addresses: true,
+      detail: "streets",
+    });
+    // Every edition that never routes says why; every one that routes says nothing.
+    for (const e of EDITIONS) expect(e.noDirections === null).toBe(e.routable);
+    expect(getPackage("atlas-1980")).toEqual({
+      pkgId: "atlas-1980",
+      title: "Atlas USA 1980",
+      isoName: "atlas-1980.iso",
+      channel: true,
+      url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1980/2.iso",
+      bytes: 0,
+      sha256: "0".repeat(64),
+      version: 2,
+      volumeName: "Atlas Data 1980",
+    });
+    expect(ROAD_ROWS.at(-1)).toEqual({ id: "atlas-1980", label: "1980 Edition", sub: "GBF/DIME" });
+    expect(STREET_FILE_EDITIONS[0]).toBe("atlas-1980");
+    expect(addressEditionYear("atlas-1980")).toBe(1980);
+    expect(editionRoutes("atlas-1980")).toBe(false);
+    expect(editionRoutes("atlas-1992")).toBe(true);
+    expect(editionRoutes("base")).toBe(true);
+    expect(tigerEditionYear("atlas-1980")).toBeNull();
+  });
+
+  test("the derived lists name the 30 TIGER and NHPN editions and the 1980 city maps", () => {
+    const tiger = [
       1992,
       1999,
       2000,
@@ -236,14 +305,66 @@ describe("the edition catalog", () => {
       2006,
       ...Array.from({ length: 19 }, (_, i) => 2007 + i),
     ];
-    const all = years.map((y) => `atlas-${String(y)}`);
-    expect(TIGER_EDITIONS).toEqual(all);
-    expect(ROAD_EDITIONS).toEqual(["base", "atlas-data", ...all]);
-    expect(ROAD_ROWS.map((s) => s.id)).toEqual(["base", "atlas-data", ...[...all].reverse()]);
-    expect(ROAD_ROWS.slice(2).map((s) => [s.label, s.sub])).toEqual(
-      [...years].reverse().map((y) => [`${String(y)} Edition`, "TIGER/Line"]),
+    const nhpn = [1995, 1997, 1998, 2004];
+    const years = [...tiger, ...nhpn].sort((a, b) => a - b);
+    const ids = (ys: number[]) => ys.map((y) => `atlas-${String(y)}`);
+    const all = ids(years);
+    expect(TIGER_EDITIONS).toEqual(ids(tiger));
+    expect(STREET_FILE_EDITIONS).toEqual(["atlas-1980", ...all]);
+    expect(ROAD_EDITIONS).toEqual(["base", "atlas-data", "atlas-1980", ...all]);
+    expect(ROAD_ROWS.map((s) => s.id)).toEqual([
+      "base",
+      "atlas-data",
+      ...[...all].reverse(),
+      "atlas-1980",
+    ]);
+    expect(ROAD_ROWS.slice(2, -1).map((s) => [s.label, s.sub])).toEqual(
+      [...years]
+        .reverse()
+        .map((y) => [`${String(y)} Edition`, nhpn.includes(y) ? "NHPN" : "TIGER/Line"]),
     );
     expect(tigerEditionYear("atlas-2000")).toBe(2000);
+    expect(tigerEditionYear("atlas-1997")).toBeNull();
+    expect(addressEditionYear("atlas-1997")).toBeNull();
+    expect(editionRoutes("atlas-1997")).toBe(true);
+  });
+});
+
+describe("the NHPN editions", () => {
+  const measured = JSON.parse(
+    readFileSync(join(import.meta.dir, "../../scripts/atlas/nhpn/measurements.json"), "utf8"),
+  ) as Record<string, { routable: boolean; reasons: string[] }>;
+
+  test("the gap years, major roads, routable exactly where the measurement says", () => {
+    const nhpn = EDITIONS.filter((e) => e.kind === "nhpn");
+    expect(nhpn.map((e) => e.year)).toEqual([1995, 1997, 1998, 2004]);
+    for (const e of nhpn) {
+      expect(e).toMatchObject({
+        publisher: "FHWA",
+        datum: "NAD83",
+        addresses: false,
+        detail: "major",
+        coverage: "Every state",
+      });
+      expect(e.source).toStartWith("National Highway Planning Network ");
+      expect(e.routable).toBe(must(measured[String(e.year)], "measurement").routable);
+      // The missing-TIGER reason is the card's note, never also a hatch.
+      expect(e.note).toContain("TIGER/Line");
+      expect(MISSING_EDITIONS.some((m) => m.year === e.year)).toBe(false);
+    }
+    expect(Object.keys(measured).sort()).toEqual(["1995", "1997", "1998", "2004"]);
+  });
+
+  test("Help carries the NHPN speeds", () => {
+    const help = readFileSync(join(import.meta.dir, "help.md"), "utf8");
+    for (const row of [
+      `| Full access control (or, where that is not filed, an Interstate) | ${String(TIGER_MPH.A1)} mph |`,
+      `| Other principal arterial, or an Interstate or US route | ${String(TIGER_MPH.A2)} mph |`,
+      `| Minor arterial or collector, or a state route | ${String(TIGER_MPH.A3)} mph |`,
+      `| Other road | ${String(TIGER_MPH.A4)} mph |`,
+      `| Ferry (1995–1998) | ${String(TIGER_MPH.ferry)} mph |`,
+    ])
+      expect(help).toContain(row);
   });
 });
 
@@ -252,10 +373,10 @@ test("every atlas-<year> package the manifest lists is a catalog edition", () =>
   expect(years.sort()).toEqual(EDITIONS.map((e) => e.id).sort());
 });
 
-test("address search accepts every catalog TIGER edition and nothing else", async () => {
+test("address search accepts every catalog edition with street files and nothing else", async () => {
   const noShard = (): Promise<never> => Promise.reject(new Error("no shard"));
   const query = "100 Main St, Hartford, CT";
-  for (const id of TIGER_EDITIONS)
+  for (const id of STREET_FILE_EDITIONS.filter((x) => editionById(x)?.addresses))
     expect(await searchAddress(null, noShard, id, query)).toEqual({
       kind: "noAddressData",
       year: editionById(id)?.year ?? -1,

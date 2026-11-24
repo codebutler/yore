@@ -1,6 +1,10 @@
 // scripts/atlas/tiger/datum.ts
-// NAD27 -> NAD83 for 1992 TIGER/Line, using NOAA's NADCON grids as published
-// for PROJ (us_noaa_conus.tif, us_noaa_alaska.tif; see data/SOURCE.md). The
+// NAD27 -> NAD83 for 1992 TIGER/Line and the 1980 DIME files, and Old
+// Hawaiian -> NAD83 for a shapefile whose .prj names the Old Hawaiian datum
+// (2007's First Edition files four Hawaii counties that way) and for DIME's
+// Honolulu (measured: dime-assemble.ts), using NOAA's NADCON grids as published
+// for PROJ (us_noaa_conus.tif, us_noaa_alaska.tif, us_noaa_hawaii.tif; see
+// data/SOURCE.md). The
 // grids are cloud-optimised GeoTIFFs: two float32 planes (latitude offset, then
 // longitude offset, arc-seconds, east positive), Deflate, floating-point
 // predictor 3, one strip per plane. This is a minimal reader for exactly that.
@@ -13,13 +17,17 @@ import { inflateSync } from "node:zlib";
 import type { EditionYear } from "./disc.ts";
 import { FAMILY } from "./layouts.ts";
 import { isShpYear } from "./shp-years.ts";
+import { isNhpnYear } from "../nhpn/sources.ts";
 
 /**
  * 1992 (family F92) is filed in NAD27; every later release in NAD83, every
- * TIGER/Line shapefile year (2007–2025) included.
+ * TIGER/Line shapefile year (2007–2025) and NHPN year (filed WGS84, read
+ * as NAD83) included. A shapefile county whose
+ * .prj names another datum is converted by what its .prj says, not by its
+ * year (county-shp.ts, `oldHawaiianToNad83`).
  */
 export function datumFor(year: EditionYear): "NAD27" | "NAD83" {
-  if (isShpYear(year)) return "NAD83";
+  if (isShpYear(year) || isNhpnYear(year)) return "NAD83";
   return FAMILY[year] === "F92" ? "NAD27" : "NAD83";
 }
 
@@ -153,6 +161,11 @@ function loaded(): Grid[] {
   return (grids ??= [parseGrid("us_noaa_conus.tif"), parseGrid("us_noaa_alaska.tif")]);
 }
 
+let hawaii: Grid | undefined;
+function hawaiiGrid(): Grid {
+  return (hawaii ??= parseGrid("us_noaa_hawaii.tif"));
+}
+
 const NO_DATA = (v: number) => !Number.isFinite(v) || Math.abs(v) > 1000;
 
 function shiftIn(g: Grid, lon: number, lat: number): [number, number] | null {
@@ -186,11 +199,42 @@ function shiftIn(g: Grid, lon: number, lat: number): [number, number] | null {
  * no data.
  */
 export function nad27ToNad83(lon: number, lat: number): [number, number] {
+  return nad27ToNad83Covered(lon, lat) ?? [lon, lat];
+}
+
+/**
+ * `nad27ToNad83` where the CONUS or Alaska grid covers the point, else null
+ * (the 1980 DIME build fails on a node no grid shifts).
+ */
+export function nad27ToNad83Covered(lon: number, lat: number): [number, number] | null {
   for (const g of loaded()) {
     // Alaska's grid starts west of -180; its Aleutian points may arrive as +lon.
     const s =
       shiftIn(g, lon / 1e6, lat / 1e6) ?? (lon > 0 ? shiftIn(g, lon / 1e6 - 360, lat / 1e6) : null);
     if (s) return [Math.round(lon + s[0]), Math.round(lat + s[1])];
   }
-  return [lon, lat];
+  return null;
+}
+
+/** Whether a point (integer microdegrees) lies inside NADCON's Hawaii grid. */
+export function inHawaiiGrid(lon: number, lat: number): boolean {
+  const g = hawaiiGrid();
+  const fx = (lon / 1e6 - g.lon0) / g.dx;
+  const fy = (g.lat0 - lat / 1e6) / g.dy;
+  return fx >= 0 && fy >= 0 && fx <= g.w - 1 && fy <= g.h - 1;
+}
+
+/**
+ * Shift an Old Hawaiian datum point to NAD83 (NADCON's Hawaii grid, bilinear).
+ * Input and output are integer microdegrees. Unlike `nad27ToNad83`, a point
+ * outside the grid (-161 to -154 east, 18 to 23 north) throws: an Old
+ * Hawaiian coordinate anywhere else has no shift to give it.
+ */
+export function oldHawaiianToNad83(lon: number, lat: number): [number, number] {
+  const s = shiftIn(hawaiiGrid(), lon / 1e6, lat / 1e6);
+  if (!s)
+    throw new Error(
+      `NADCON: (${String(lon / 1e6)}, ${String(lat / 1e6)}) is outside the Old Hawaiian grid`,
+    );
+  return [Math.round(lon + s[0]), Math.round(lat + s[1])];
 }

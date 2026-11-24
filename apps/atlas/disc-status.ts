@@ -1,7 +1,7 @@
 // apps/atlas/disc-status.ts
 // One Atlas's view of the package catalog: each road and overlay disc's
 // state and size (and, once read off a current disc, whether it carries
-// routing data). One holder per Atlas instance (index.ts makes it); the
+// routing data, or is a TIGER disc in a retired layout and so stale). One holder per Atlas instance (index.ts makes it); the
 // Layers panel, the map engine, the trip binding, the Directions panel and
 // the status line all read it, so none of them asks the catalog on its own
 // about what is published. Pure over injected seams, so it loads headless.
@@ -16,6 +16,7 @@ import {
   type DiscStatus,
 } from "./layers.ts";
 import type { PublishedLookup } from "./map-choice.ts";
+import { isRetiredDisc } from "./editions.ts";
 
 /** A catalog row, as `packages()` gives it. */
 export interface CatalogRow {
@@ -129,7 +130,14 @@ export function createDiscStatuses(seams: DiscStatusSeams): DiscStatuses {
         const meta = (await seams.meta(id)) as JsonValue;
         if (mine !== ticket) return;
         const updated = new Map(untrack(() => statuses.get()) ?? next);
-        updated.set(id, { ...st, directions: hasDirectionsData(meta) });
+        // A TIGER disc in the retired pmtiles layout is stale whatever its
+        // version says (the channel could not be read, say): Update is offered.
+        updated.set(
+          id,
+          isRetiredDisc(id, meta)
+            ? { ...st, state: "stale" }
+            : { ...st, directions: hasDirectionsData(meta) },
+        );
         statuses.set(updated);
       } catch (err) {
         console.warn(`atlas: ${id} meta could not be read`, err);

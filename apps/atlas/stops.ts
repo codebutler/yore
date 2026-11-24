@@ -5,7 +5,7 @@ import { atIndex, must } from "./must.ts";
 import { type ReadSignal, computed, signal, untrack } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { addressNote, type AddressAnswer } from "./address-answer.ts";
-import { tigerEditionYear } from "./editions.ts";
+import { editionById } from "./editions.ts";
 import { looksLikeAddress } from "./tiger/address.ts";
 import type { TripStop } from "./trip-file.ts";
 import { DEFAULT_TRIP, type ResolvedStop, type TripSettings } from "./trip.ts";
@@ -182,7 +182,7 @@ export const ROW_CHOICES = 8;
  *  The map with no roads (NO_ROADS) looks places up in the built-in ones
  *  (route-client.ts), so a place missing there is "not in the built-in map". */
 export function editionMapName(edition: string): string {
-  const year = tigerEditionYear(edition);
+  const year = editionById(edition)?.year ?? null;
   if (year !== null) return String(year);
   return edition === "atlas-data" ? "Detailed" : "built-in";
 }

@@ -25,6 +25,7 @@ import {
   loadActive,
   loadEdition,
   loadInstalledEdition,
+  RetiredDiscError,
   editionCurrent,
   currentEditions,
   ROAD_SOURCES,
@@ -74,7 +75,13 @@ import { createDrawQueue, planDraw, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { PlanResult } from "./route-plan.ts";
 import { hitStep, routeLine, stepBoxes, type StepBox } from "./route-hit.ts";
-import { DEFAULT_LAYERS, historyLayersOn, townRankLimit, type LayerValues } from "./layers.ts";
+import {
+  DEFAULT_LAYERS,
+  historyLayersOn,
+  poiKindsOn,
+  townRankLimit,
+  type LayerValues,
+} from "./layers.ts";
 import { FERRY_DASH } from "./map-inks.ts";
 import type { LineBatch } from "./tiger/lines.ts";
 import { appendBatchPieces, zoomFor } from "./street-draw.ts";
@@ -83,6 +90,11 @@ import { mergeOverlays, replaceOverlay } from "./overlay-merge.ts";
 import { historyFrame, type HistoryFrame } from "./history-frame.ts";
 import type { HistoryView } from "./history-source.ts";
 import type { HistoryLayer } from "./history/format.ts";
+import type { PlacesClient } from "./places-source.ts";
+import { POI_KINDS, type PoiKind } from "./places/format.ts";
+import type { Poi } from "./places/model.ts";
+import type { BusinessesClient } from "./businesses-source.ts";
+import type { BizMark } from "./businesses/model.ts";
 import { scaleBar, type ViewPlace } from "./views.ts";
 
 /** How far past the edges (a fraction of the size, each way) a build reaches,
@@ -178,6 +190,18 @@ interface OverlaySrc {
   dispose?(): void;
   /** False once disposed or stopped: never reused (history-source.ts). */
   readonly alive?: boolean;
+  /** The Places disc's points of interest for the view (places-source.ts). */
+  readonly pois?: readonly Poi[];
+  /** Which POI switches are on and the map's year (places-source.ts). */
+  setPois?(kinds: ReadonlySet<PoiKind>, year: number | null): void;
+  /** The Places disc's queries, for the view (places-source.ts). */
+  readonly places?: PlacesClient;
+  /** The Businesses disc's marks for the view (businesses-source.ts). */
+  readonly bizMarks?: readonly BizMark[];
+  /** Whether the Businesses switch is on and the map's year (businesses-source.ts). */
+  setBusinesses?(on: boolean, year: number | null): void;
+  /** The Businesses disc's queries, for the view (businesses-source.ts). */
+  readonly businesses?: BusinessesClient;
 }
 interface OverlayRec {
   id: string;
@@ -330,6 +354,11 @@ export interface AtlasEngine {
   setPlan(plan: PlanResult | null): void;
   /** Overdraws this itinerary step's stretch of the route (null: none). */
   setSelectedStep(step: number | null): void;
+  /** Paints another year's route faint and dashed under the route (Compare,
+   *  Play's year before; null clears it). */
+  setOtherPlan(plan: PlanResult | null): void;
+  /** Overdraws a Changes row's stretch, lon/lat degrees (null: none). */
+  setChangeHighlight(path: [number, number][] | null): void;
   /** Runs when the pointer, not dragging, rests within 6 px of a driving
    *  step's line that is not the selected one. */
   onHoverStep(fn: (step: number) => void): void;
@@ -392,7 +421,32 @@ export interface EngineOptions {
   /** The history disc's former places file when its overlay is attached, null
    *  when it is not: Find searches them (route-client.ts `setHistoryPlaces`). */
   onHistoryPlaces?: (places: Blob | null) => void;
+  /** The Places disc's client when its overlay is attached, null when it is
+   *  not: Find, the place card and the ribbon's profile ask it. */
+  onPlaces?: (places: PlacesClient | null) => void;
+  /** The Businesses disc's client when its overlay is attached, null when it
+   *  is not: Find and the place card ask it. */
+  onBusinesses?: (businesses: BusinessesClient | null) => void;
+  /** The callout as the view's place card shows it, at each draw (null once
+   *  closed). Given, the map draws only the ring on the point. */
+  onCallout?: (callout: CalloutView | null) => void;
 }
+
+/** The open callout where the view shows it: the point on screen and what it describes. */
+export interface CalloutView {
+  x: number;
+  y: number;
+  lon: number;
+  lat: number;
+  title: string;
+  detail: string;
+  target: Hit | { lon: number; lat: number };
+}
+
+/** POI labels show once the view is at most this many degrees wide. */
+const POI_LABEL_SPAN = 0.45;
+/** Business names show once the view is at most this many degrees wide. */
+const BIZ_LABEL_SPAN = 0.025;
 
 export function mountAtlasEngine(
   host: Box,
@@ -475,6 +529,10 @@ export function mountAtlasEngine(
   // The plan's stop flags (none at overnight restarts).
   let markers: StopMarker[] = [];
   let routePath: RoutePath | null = null;
+  /** Compare's other year (or Play's year before), drawn dashed under the route. */
+  let otherPath: [number, number][] | null = null;
+  /** A Changes row's stretch, overdrawn. */
+  let changePath: [number, number][] | null = null;
   // The plan's steps, their boxes for the hover hit-test, and the selection.
   let planSteps: PlanResult["itinerary"]["steps"] = [];
   let planBoxes: StepBox[] = [];
@@ -488,7 +546,13 @@ export function mountAtlasEngine(
   let towns: TownFeature[] = [];
   // The open callout, and where on screen it was when it opened (a pan of
   // more than half the map from there closes it).
-  let callout: { lon: number; lat: number; title: string; detail: string } | null = null;
+  let callout: {
+    lon: number;
+    lat: number;
+    title: string;
+    detail: string;
+    target: Hit | { lon: number; lat: number };
+  } | null = null;
   let calloutAt: [number, number] = [0, 0];
   let calloutKeys: (() => void) | null = null;
   // The nearest road and town (nearest.ts), over the built-in map's roads
@@ -586,6 +650,15 @@ export function mountAtlasEngine(
   function syncHistoryLayers(): void {
     const on = historyYear === null ? new Set<HistoryLayer | "places">() : historyLayersOn(layers);
     for (const o of data?.overlays ?? []) o.src.setLayers?.(on);
+    syncPois();
+  }
+  /** The POI switches and the map's year, for the Places source. */
+  function syncPois(): void {
+    const kinds = poiKindsOn(layers);
+    for (const o of data?.overlays ?? []) {
+      o.src.setPois?.(kinds, historyYear);
+      o.src.setBusinesses?.(layers.businesses, historyYear);
+    }
   }
   /** Tells Find which former places exist: the attached history overlay's, or none. */
   let historyPlacesSent: Blob | null = null;
@@ -594,10 +667,30 @@ export function mountAtlasEngine(
       ? null
       : ((data?.overlays ?? []).find((o) => o.src.placesFile !== undefined)?.src.placesFile ??
         null);
+    syncPlaces();
     if (next === historyPlacesSent) return;
     historyPlacesSent = next;
     options.onHistoryPlaces?.(next);
   }
+  /** Tells the view which Places client there is: the attached overlay's, or none. */
+  let placesSent: PlacesClient | null = null;
+  function syncPlaces(): void {
+    const next = isDisposed()
+      ? null
+      : ((data?.overlays ?? []).find((o) => o.src.places !== undefined)?.src.places ?? null);
+    if (next !== placesSent) {
+      placesSent = next;
+      options.onPlaces?.(next);
+    }
+    const biz = isDisposed()
+      ? null
+      : ((data?.overlays ?? []).find((o) => o.src.businesses !== undefined)?.src.businesses ??
+        null);
+    if (biz === businessesSent) return;
+    businessesSent = biz;
+    options.onBusinesses?.(biz);
+  }
+  let businessesSent: BusinessesClient | null = null;
   const hasHistory = (d: AtlasData | null): boolean =>
     (d?.overlays ?? []).some((o) => o.src.history !== undefined);
 
@@ -663,6 +756,12 @@ export function mountAtlasEngine(
     // A zoom (or any view change but a pan) re-bases the callout's
     // pan-dismiss anchor: the pan is measured from where it is now.
     if (callout && trigger !== "pan") calloutAt = project(callout.lon, callout.lat);
+    if (options.onCallout) {
+      if (callout) {
+        const [x, y] = project(callout.lon, callout.lat);
+        options.onCallout({ x, y, ...callout });
+      } else options.onCallout(null);
+    }
     // The preview line starts at a point that moves with the view.
     if (measuring || tool) toolPreview();
     syncOverviews();
@@ -737,9 +836,9 @@ export function mountAtlasEngine(
     const span = perf.begin(trigger);
     if (state.scale.get() !== view.scale) state.scale.set(view.scale);
 
-    // Tiled editions (PMTiles): refresh the visible-tile set for this view —
-    // collects loaded tiles into data.tiled.roads/.cities and lazy-loads the
-    // rest (which trigger a redraw as they arrive).
+    // Streamed editions (the street store): refresh the visible-tile set for
+    // this view — collects loaded tiles into data.tiled.roads/.cities and
+    // lazy-loads the rest (which trigger a redraw as they arrive).
     if (d.tiled) d.tiled.refresh(W, H, unproject, MARGIN);
     // Streamed overlays (terrain, hydro, future datasets): refresh each for
     // this view. `provider(layer)` picks the FINEST overlay (overlays are in
@@ -796,7 +895,15 @@ export function mountAtlasEngine(
     });
     if (callout) {
       const [x, y] = project(callout.lon, callout.lat);
-      steps.push({ op: "callout", x, y, title: callout.title, detail: callout.detail });
+      // The view's place card shows the words: the map draws the ring.
+      const words = !options.onCallout;
+      steps.push({
+        op: "callout",
+        x,
+        y,
+        title: words ? callout.title : "",
+        detail: words ? callout.detail : "",
+      });
     }
     span.mark("steps");
     post({ seq: queue.posted(), steps }, asked);
@@ -957,6 +1064,13 @@ export function mountAtlasEngine(
     // Interstates by year: above the roads.
     steps.push(...history.over);
 
+    // Compare's other year: faint and dashed, under the route (design
+    // 2026-11-22-atlas-time), so where the two part shows at a glance.
+    if (otherPath && otherPath.length > 1 && layers.route) {
+      const line = [linePoints(otherPath)];
+      steps.push({ op: "line", lines: line, ink: "plate", width: 5 });
+      steps.push({ op: "line", lines: line, ink: "compare", width: 2.6, dash: [7, 5] });
+    }
     if (routePath && layers.route) {
       const line = [linePoints(routePath.coords)];
       steps.push({ op: "line", lines: line, ink: "casing", width: 5.6 });
@@ -968,8 +1082,22 @@ export function mountAtlasEngine(
       routePath && layers.route && selectedStep !== null ? planSteps[selectedStep] : undefined;
     if (sel && sel.path.length > 1)
       steps.push({ op: "line", lines: [linePoints(sel.path)], ink: "highlight", width: 1.6 });
+    if (changePath && changePath.length > 1 && layers.route) {
+      steps.push({ op: "line", lines: [linePoints(changePath)], ink: "casing", width: 7 });
+      steps.push({ op: "line", lines: [linePoints(changePath)], ink: "highlight", width: 3 });
+    }
+    // Points of interest (the Places disc), labelled after the towns and
+    // former places once the view is narrow; not at all with City labels Off.
+    // Their marks go under the labels, so a name's plate is never crossed.
+    const pois = composePois(d);
+    if (pois.step) steps.push(pois.step);
+    // Businesses (the Businesses disc) under the labels too, named only
+    // when the view is a few blocks wide.
+    const biz = composeBusinesses(d);
+    if (biz.step) steps.push(biz.step);
     // Former places are labelled as towns are: not at all with City labels Off.
-    if (layers.cityLabels !== "off") drawCities(d, history.labels);
+    if (layers.cityLabels !== "off")
+      drawCities(d, [...history.labels, ...pois.labels, ...biz.labels]);
     // Former places' dots follow the cities.
     steps.push(...history.dots);
     if (layers.pins)
@@ -1001,6 +1129,7 @@ export function mountAtlasEngine(
   /** A draw of the whole route for paper (see AtlasEngine.printFrame). */
   function printFrame(width: number, height: number): MapFrame {
     if (!data) return { seq: 1, steps: [] };
+    printing = true;
     const saved = {
       size: { ...size },
       view: { ...view },
@@ -1009,12 +1138,17 @@ export function mountAtlasEngine(
       selectedStep,
       callout,
       openPath,
+      otherPath,
+      changePath,
     };
     try {
       size.width = width;
       size.height = height;
       margin = 0;
       selectedStep = null;
+      // Compare's other year and a picked Changes row are views, not the trip's.
+      otherPath = null;
+      changePath = null;
       callout = null;
       // A path still being measured is a preview, not the trip's.
       openPath = null;
@@ -1058,8 +1192,13 @@ export function mountAtlasEngine(
       selectedStep = saved.selectedStep;
       callout = saved.callout;
       openPath = saved.openPath;
+      printing = false;
+      otherPath = saved.otherPath;
+      changePath = saved.changePath;
     }
   }
+  /** True while printFrame composes: points of interest are left off paper. */
+  let printing = false;
 
   function drawRings(
     rings: [number, number, ...number[]][][],
@@ -1105,6 +1244,59 @@ export function mountAtlasEngine(
   // appended to `out` (street-draw.ts appendBatchPieces), as roadPieces cuts a road.
   function batchPieces(b: LineBatch, W: number, H: number, out: number[][]): void {
     appendBatchPieces(b, project, W, H, W * margin + 50, H * margin + 50, out);
+  }
+
+  /** The Places disc's points of interest for this draw: their marks, and
+   *  their names for the label placer once the view is narrow. */
+  function composePois(d: AtlasData): {
+    step: MapStep | null;
+    labels: { x: number; y: number; name: string }[];
+  } {
+    // A printed map carries none: the loaded ones are the window's view's.
+    const src = printing
+      ? undefined
+      : (d.overlays ?? []).find((o) => o.src.pois !== undefined)?.src;
+    const list = src?.pois ?? [];
+    if (!list.length) return { step: null, labels: [] };
+    const { width: W, height: H } = size;
+    const named = unproject(W, 0)[0] - unproject(0, 0)[0] <= POI_LABEL_SPAN;
+    const kinds = poiKindsOn(layers);
+    const marks: [number, number, number][] = [];
+    const labels: { x: number; y: number; name: string }[] = [];
+    for (const [lon, lat, k, name] of list) {
+      const kind = POI_KINDS[k];
+      if (!kind || !kinds.has(kind)) continue;
+      const [x, y] = project(lon, lat);
+      if (x < -20 || x > W + 20 || y < -20 || y > H + 20) continue;
+      marks.push([x, y, k]);
+      // Beside the mark, as a city's label sits beside its dot.
+      if (named) labels.push({ x: x + 4, y, name });
+    }
+    return { step: marks.length ? { op: "pois", pois: marks } : null, labels };
+  }
+
+  /** The Businesses disc's marks for this draw, and their names once the view is narrow. */
+  function composeBusinesses(d: AtlasData): {
+    step: MapStep | null;
+    labels: { x: number; y: number; name: string }[];
+  } {
+    // A printed map carries none, as with points of interest.
+    const src = printing
+      ? undefined
+      : (d.overlays ?? []).find((o) => o.src.bizMarks !== undefined)?.src;
+    const list = layers.businesses ? (src?.bizMarks ?? []) : [];
+    if (!list.length) return { step: null, labels: [] };
+    const { width: W, height: H } = size;
+    const named = unproject(W, 0)[0] - unproject(0, 0)[0] <= BIZ_LABEL_SPAN;
+    const marks: [number, number, number][] = [];
+    const labels: { x: number; y: number; name: string }[] = [];
+    for (const [lon, lat, cat, name] of list) {
+      const [x, y] = project(lon, lat);
+      if (x < -10 || x > W + 10 || y < -10 || y > H + 10) continue;
+      marks.push([x, y, cat]);
+      if (named) labels.push({ x: x + 3, y, name });
+    }
+    return { step: marks.length ? { op: "biz", marks } : null, labels };
   }
 
   /** The history disc's half of this draw (history-frame.ts). */
@@ -1188,6 +1380,15 @@ export function mountAtlasEngine(
       routePath = { coords: routeLine(steps) };
       markers = stopMarkers(must(plan, "plan").itinerary);
     }
+    draw("route");
+  }
+  function setOtherPlan(plan: PlanResult | null): void {
+    const steps = plan?.itinerary.steps ?? [];
+    otherPath = steps.length ? routeLine(steps) : null;
+    draw("route");
+  }
+  function setChangeHighlight(path: [number, number][] | null): void {
+    changePath = path && path.length > 1 ? path : null;
     draw("route");
   }
   function setSelectedStep(step: number | null): void {
@@ -1527,7 +1728,7 @@ export function mountAtlasEngine(
     };
   }
   function showCallout(target: Hit | { lon: number; lat: number }): void {
-    callout = { lon: target.lon, lat: target.lat, ...calloutFor(target) };
+    callout = { lon: target.lon, lat: target.lat, ...calloutFor(target), target };
     calloutAt = project(target.lon, target.lat);
     // Escape closes it first, before anything else in the window hears the
     // key, while this window is in front.
@@ -1970,7 +2171,11 @@ export function mountAtlasEngine(
       if (loaded.kind === "failed") {
         console.warn("atlas: edition load failed", loaded.error);
         if (loaded.fallback) adoptShown(loaded.fallback);
-        state.message.set("Could not load that edition.");
+        state.message.set(
+          loaded.error instanceof RetiredDiscError
+            ? "That edition's disc is out of date. Update it in Layers."
+            : "Could not load that edition.",
+        );
         return false;
       }
       const ds = loaded.data;
@@ -2290,6 +2495,8 @@ export function mountAtlasEngine(
     goTo,
     setPlan,
     setSelectedStep,
+    setOtherPlan,
+    setChangeHighlight,
     onHoverStep: (fn) => {
       hoverStep = fn;
     },
@@ -2315,6 +2522,8 @@ export function mountAtlasEngine(
       historyYear = year;
       // On and off a year's map the sources ask again (nothing off it).
       if ((was === null) !== (year === null)) syncHistoryLayers();
+      // Points of interest follow the year itself (a historic site's listing).
+      else syncPois();
       if (hasHistory(data)) draw("other");
     },
     onQuit,

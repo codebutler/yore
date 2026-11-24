@@ -6,8 +6,9 @@
 
 import { effect, signal, type Signal } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
-import { isTigerEdition } from "./editions.ts";
+import { hasStreetFiles } from "./editions.ts";
 import type { HistoryLayer } from "./history/format.ts";
+import type { PoiKind } from "./places/format.ts";
 
 /** How many city labels the map shows: the 97 major cities, those and the
  *  towns, or none. */
@@ -39,6 +40,14 @@ export interface LayerValues {
   historicCounties: boolean;
   formerPlaces: boolean;
   interstatesByYear: boolean;
+  /** The Places disc's points of interest (Layers › Points of interest). */
+  parks: boolean;
+  restAreas: boolean;
+  airports: boolean;
+  campgrounds: boolean;
+  historic: boolean;
+  /** The Businesses disc's listings (Layers › Businesses). */
+  businesses: boolean;
 }
 
 export type LayerVisibility = { [K in keyof LayerValues]: Signal<LayerValues[K]> };
@@ -66,6 +75,12 @@ export const DEFAULT_LAYERS: Readonly<LayerValues> = Object.freeze({
   historicCounties: true,
   formerPlaces: true,
   interstatesByYear: true,
+  parks: true,
+  restAreas: true,
+  airports: true,
+  campgrounds: true,
+  historic: true,
+  businesses: true,
 });
 
 const SWITCHES = [
@@ -83,6 +98,12 @@ const SWITCHES = [
   "historicCounties",
   "formerPlaces",
   "interstatesByYear",
+  "parks",
+  "restAreas",
+  "airports",
+  "campgrounds",
+  "historic",
+  "businesses",
 ] as const;
 
 const isCityLabels = (v: unknown): v is CityLabels => v === "major" || v === "all" || v === "off";
@@ -125,6 +146,12 @@ export function createLayerVisibility(store?: LayerStore): LayerVisibility {
     historicCounties: signal(v.historicCounties),
     formerPlaces: signal(v.formerPlaces),
     interstatesByYear: signal(v.interstatesByYear),
+    parks: signal(v.parks),
+    restAreas: signal(v.restAreas),
+    airports: signal(v.airports),
+    campgrounds: signal(v.campgrounds),
+    historic: signal(v.historic),
+    businesses: signal(v.businesses),
   };
 }
 
@@ -147,6 +174,12 @@ export function layerValues(layers: LayerVisibility): LayerValues {
     historicCounties: layers.historicCounties.get(),
     formerPlaces: layers.formerPlaces.get(),
     interstatesByYear: layers.interstatesByYear.get(),
+    parks: layers.parks.get(),
+    restAreas: layers.restAreas.get(),
+    airports: layers.airports.get(),
+    campgrounds: layers.campgrounds.get(),
+    historic: layers.historic.get(),
+    businesses: layers.businesses.get(),
   };
 }
 
@@ -159,6 +192,14 @@ export function historyLayersOn(v: LayerValues): Set<HistoryLayer | "places"> {
   if (v.historicCounties) on.add("county");
   if (v.interstatesByYear) on.add("interstate");
   if (v.formerPlaces) on.add("places");
+  return on;
+}
+
+/** The points of interest the switches turn on (the keys are POI kinds). */
+export function poiKindsOn(v: LayerValues): Set<PoiKind> {
+  const on = new Set<PoiKind>();
+  for (const k of ["parks", "restAreas", "airports", "campgrounds", "historic"] as const)
+    if (v[k]) on.add(k);
   return on;
 }
 
@@ -188,14 +229,14 @@ export function townRankLimit(scale: number): number {
 }
 
 /** The disc editions whose meta is asked whether it carries routing data:
- *  Detailed and the three TIGER editions. */
+ *  Detailed and the editions with street files (TIGER, NHPN, DIME). */
 export function asksDirections(edition: string): boolean {
-  return edition === "atlas-data" || isTigerEdition(edition);
+  return edition === "atlas-data" || hasStreetFiles(edition);
 }
 
 /** Whether a disc's meta.json says it carries routing data: `routing`, an
- *  integer version from 1 (`format` is the drawing format, "pmtiles" or
- *  "street", and says nothing about routing). */
+ *  integer version from 1 (`format` is the disc's layout, "street" for a
+ *  TIGER edition, and says nothing about routing). */
 export function hasDirectionsData(meta: JsonValue | null | undefined): boolean {
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return false;
   const v = (meta as { readonly [key: string]: JsonValue })["routing"];
@@ -246,27 +287,4 @@ export function discPublished(status: DiscStatus | null): boolean {
  *  on a host that could not be read. */
 export function discPublishedForWrite(status: DiscStatus | null): boolean {
   return status !== null && status.published === true;
-}
-
-/** The line under an edition or overlay: its source, then its size or
- *  install state. `status` null is "not known yet" ("…", never a guess). */
-export function editionLine(
-  row: { readonly sub?: string; readonly builtin?: boolean },
-  status: DiscStatus | null,
-): string {
-  const src = row.sub ?? "";
-  const tail = (() => {
-    if (row.builtin) return "on disk";
-    if (!status) return "…";
-    if (status.state === "missing" && status.published === false) return "not published yet";
-    if (status.state === "missing" && status.published === null)
-      return "can't reach the package host";
-    if (status.state === "missing") return formatBytes(status.bytes);
-    if (status.state === "stale") return "update available";
-    if (status.state === "unavailable") return "unavailable here";
-    // Installed but without routing data: say what directions use, never
-    // offer an update that does not exist yet.
-    return status.directions === false ? "Directions use the built-in highways" : "installed";
-  })();
-  return src ? `${src} · ${tail}` : tail;
 }

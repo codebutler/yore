@@ -161,6 +161,12 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   a publish changes every user's install and needs Eric's go-ahead at the time
 - `atlas-terrain-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step
   (builds tippecanoe from source — not in apt; worldwide NE-10m terrain disc)
+- `atlas-nhpn-disc.yml` — `node -e` report, oracle-switch and pointer steps
+  (the NHPN gap years 1995, 1997, 1998, 2004; uploads via rclone; heavy pool,
+  its own concurrency group `atlas-nhpn-disc` with `cancel-in-progress:
+  false`, so it queues behind a vintage build and never cancels one). Manual
+  only, `publish` default false; each member is fetched by its pinned HTTP
+  range and sha256 (scripts/atlas/nhpn/sources.ts)
 - `atlas-hydro-disc.yml` — `node -e` pointer step (uploads via rclone, not wrangler —
   national NHD can exceed the 300 MiB single-file cap; builds tippecanoe from source)
 - `atlas-history-disc.yml` — `node -e` report + pointer steps (fetches the
@@ -169,6 +175,15 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   `--no-check-dest`). Manual only (`workflow_dispatch`, input `publish`
   default `false`), on the heavy pool, concurrency group
   `atlas-history-disc` (not shared with `atlas-vintage-disc`)
+- `publish-staged-disc.yml` — `node -e` verify + pointer steps (publishes a
+  disc built outside CI from a `disc-<pkg>` prerelease's `<pkg>.iso` +
+  `<pkg>.iso.json`, checked by length and sha256; rclone to R2)
+- `atlas-places-disc.yml` — `node -e` report + pointer steps (fetches GNIS
+  2021, the 2010 gazetteer, ETOPO1 and the National Register's pages with
+  `scripts/atlas/places/fetch.mjs`, builds with `build-places-disc.mjs
+  --mirror`, uploads via rclone with `--no-check-dest`). Manual only
+  (`workflow_dispatch`, input `publish` default `false`), on the heavy pool,
+  concurrency group `atlas-places-disc`
 - `machines-tools-discs.yml` — `node -e` version-resolve + pointer steps (mirrors
   virtio-win + spice-guest-tools into R2; uploads via rclone, not wrangler)
 - `atlas-vintage-disc.yml` — `node -e` pointer step (per-year matrix built
@@ -181,8 +196,7 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   Input `year` is one of the record years 1992, 1999, 2000, 2002, 2003,
   2005, 2006, the shapefile years 2007–2025, or `all` (all 26, one at a time:
   `max-parallel: 1`). Runs on `[self-hosted, linux, ARM64, lima, heavy]`.
-  The first step, before checkout, fails a shapefile year with `format:
-  pmtiles` (`shapefile years build the street format only`). A step after
+  A step after
   `bun install` runs `scripts/atlas/tiger/vintage-params.ts` (tested), which
   writes the year's effective source and `ATLAS_POOL` to `$GITHUB_OUTPUT`:
   2025, which UChicago lacks, reads Census whatever `source` says, and
@@ -209,12 +223,10 @@ Pinned to Node 22 (have ambient-node `run:` steps):
   differs, by its data members: Census re-packaged 2024's zips), and a
   disagreement or no sample checked fails the job. `inputs.*` and
   `matrix.year` reach `run:` lines only through `env:`. No GDAL.
-  Input `format` (default `street`, or `pmtiles`) is passed to the build as
-  `--format` through `env:`: `street` is the compact layout with no tippecanoe
-  (streets.bin, graph.bin v3, lines.bin, v3 address; CT 1992 is 3.9 MB vs
-  21.8 MB as pmtiles, aimed at a 650 MiB CD per year); `pmtiles` is the legacy
-  layout installed discs still read (record years only), and only then is
-  tippecanoe built from source at the `scripts/atlas/tippecanoe.ref` pin.
+  Every disc is the compact `street` layout (streets.bin, graph.bin v3,
+  lines.bin, v3 address; aimed at a 650 MiB CD per year), with no
+  tippecanoe; the legacy `pmtiles` layout and its `format` input were
+  retired in the compact-disc spec's Phase 5.
   A shapefile year's survey (`survey-shp.ts`) and DP ladder run in the
   local driver (`shp-national.mjs`), which reads a source mirror; this job
   has none and builds at the row's `dpMeters`.
@@ -370,8 +382,9 @@ The Namespace runners are **Ubuntu 22.04 (jammy)** (every profile). Before addin
 a tool to an `apt-get install` line, confirm jammy actually ships it — a newer
 local Ubuntu having the package proves nothing. **`tippecanoe` is NOT in apt at
 all** (no official deb/PPA; Mapbox/Felt ship it source-only), so `apt-get install
-tippecanoe` fails with `E: Unable to locate package tippecanoe`. `atlas-vintage-disc.yml`
-builds it from source instead, for its `pmtiles` format only (`git clone felt/tippecanoe && make && make install`,
+tippecanoe` fails with `E: Unable to locate package tippecanoe`. `atlas-terrain-disc.yml`
+and `atlas-hydro-disc.yml` build it from source instead, at the `scripts/atlas/tippecanoe.ref`
+pin (`git clone felt/tippecanoe && make && make install`,
 deps `build-essential libsqlite3-dev zlib1g-dev`). Apt-shipped tools used elsewhere
 (`gdal-bin`, `xorriso`, `unzip`) are fine on jammy.
 

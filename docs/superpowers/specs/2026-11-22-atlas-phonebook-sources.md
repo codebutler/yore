@@ -307,8 +307,9 @@ code values, bits read least significant first, and a static order-0 model:
   the fax as LEB128, then the arithmetic-coded text "name NUL street NUL
   NUL", ended by the end symbol.
 - City entries (`PHONEE.96`, 0 to 225,280) are `count(8) ZIP(6) ST AC(3)
-  PLACE`. The disc includes Canada: 10,206,954 US records, 1,160,505
-  Canadian and 477 entries past the end of the data.
+  PLACE`. The disc includes Canada. Of the 11,367,936 offsets, 477 are
+  `0xFFFFFFFF` table fill; 10,206,954 records are US (three text fields)
+  and 1,160,505 Canadian (a fourth field).
 
 *Measured* on Connecticut (141,973 records):
 - Against Yellow Pages USA 1998, 88.4% are found by phone. Of those, names
@@ -320,13 +321,19 @@ The decode is right. It is still left out, because it would not give 1996
 what it was wanted for:
 
 - The records carry **no house numbers** (the street is "W CONGRESS ST").
-- They carry **no SIC**. The third text field is empty in every record
-  sampled (100,000 of 100,000).
+- A full pass accounts for every byte. Each record's text ends with the
+  end symbol, and the coder reads at most its usual two bytes past the
+  record. Where more bytes are left (1 record in 7 sampled, 18,035 of
+  them), the record is the last on a 2,048-byte page and the rest is
+  `0xFF` fill (all 18,035). There is no hidden field.
+- They carry **no SIC**. The third text field is empty in all 10,206,954
+  US records.
 - The `SIC:US` index on `PHONES1.96` holds per-state counts for the
   summary screen ("these are used for SIC summaries screen", the `.dbd`
   says), not record lists.
 
-So 1996 would gain a second, weaker directory and no headings.
+So 1996 would gain a second, weaker directory and no headings. Leaving it
+out is a judgement call; it can be added if the owner wants the extra rows.
 
 ### Select Phone 2000 ISO: not decoded
 

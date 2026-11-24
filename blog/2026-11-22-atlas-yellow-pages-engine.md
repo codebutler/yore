@@ -250,15 +250,16 @@ internal call after whichever exported setter shared its identical code, so
 the one the coordinator had pushed for since the first round: make the
 viewer decode records, and watch it do so.
 
-### Three emulator gaps between the viewer and a search
+### What stood between the viewer and a search
 
-The viewer would not get past its own front door. Each obstacle was a real
-gap in wine-assembly. None was about this program, so each fix went to the
-fork as a generic commit.
+The viewer would not get past its own front door. One obstacle was the
+runner's clock; the other three were real gaps in wine-assembly. None was
+about this program, so each of those went to the fork as a generic commit.
 
 - **Dialogs that never appeared.** MFC shows a modal dialog only when its
   queue goes idle. A 100 ms `WM_TIMER` was always due under the runner's
-  batch-paced clock, so the queue never emptied. `--real-ticks` was enough.
+  batch-paced clock, so the queue never emptied. The runner's own
+  `--real-ticks` was enough; no emulator change.
 - **"You must view the ENTIRE Acknowledgement."** Typing YES and clicking
   OK failed: the licence box insisted the text had been scrolled to the
   end. Disassembly found `CIuLicenseEdit::OnVScroll` comparing

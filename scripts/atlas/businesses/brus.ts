@@ -49,7 +49,7 @@
 // Headless; reads the ISO with sdk's ISO 9660 parser.
 import { parseIso, type IsoNode } from "../../../sdk/system/files/internal/iso9660.ts";
 import codecs from "./data/brus-codecs.json" with { type: "json" };
-import { clean, type Listing, type ListingYear, type ReadCounts } from "./read.ts";
+import { clean, phoneDigits, type Listing, type ListingYear, type ReadCounts } from "./read.ts";
 
 export interface BrusDisc {
   year: ListingYear;
@@ -911,7 +911,7 @@ export async function readBrusDisc(
       st: r.st,
       zip: r.zip,
       zip4: r.zip4,
-      phone: r.phone,
+      phone: phoneDigits(r.phone),
       sic: [...new Set(r.sics)],
       since: "",
     });

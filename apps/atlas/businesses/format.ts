@@ -39,15 +39,14 @@ export function shownYear(
   return best !== null && year - best <= SHOWN_YEARS_AFTER ? best : null;
 }
 
-/** "1995, 1997–2000" for an entry's years (a run of consecutive editions joined). */
+/** "1995, 1997–2000" for an entry's years (a run of consecutive years joined: 2000 and 2002 are not). */
 export function yearsLabel(mask: number): string {
   const ys = yearsOf(mask);
   const out: string[] = [];
   let i = 0;
   while (i < ys.length) {
     let j = i;
-    const at = (k: number) => BUSINESS_YEARS.indexOf(ys[k] ?? 1995);
-    while (j + 1 < ys.length && at(j + 1) === at(j) + 1) j++;
+    while (j + 1 < ys.length && (ys[j + 1] ?? 0) === (ys[j] ?? 0) + 1) j++;
     out.push(j > i ? `${String(ys[i])}–${String(ys[j])}` : String(ys[i]));
     i = j + 1;
   }

@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "317-SVK",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "nc-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "hu",
+    "sk"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -15,45 +21,68 @@
         "gisco"
       ],
       "searches": [
+        "dcw-original",
         "egm-old",
         "global-map-none",
-        "dcw-original",
+        "iscgm",
         "natural-earth"
       ],
       "note": "seeded sources"
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "gku-archive"
+      ],
       "searches": [
-        "nma-archive"
+        "nma-archive",
+        "sk-nma"
       ],
       "note": "seeded searches only; not yet searched"
     },
     "statistics": {
       "state": "not-searched",
       "sources": [],
-      "searches": []
+      "searches": [
+        "sk-stat"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "sk-uzemne-zmeny-obci"
+      ],
+      "searches": [
+        "en-hgis-cee"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-en-commercial",
+        "ia-hu-commercial",
+        "ia-sk-commercial"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-en-archive",
+        "ia-hu-archive",
+        "ia-sk-archive"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
   "sources": [
@@ -232,6 +261,94 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 GISCO"
       }
+    },
+    {
+      "id": "gku-archive",
+      "name": "GKÚ (Slovak geodesy office) archive: digital media, topographic and road maps",
+      "publisher": "Geodetický a kartografický ústav Bratislava",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://www.skgeodesy.sk/geoportal-en/archive",
+        "checked": "2026-11-24",
+        "method": "archive page read: ~1,000 digital media items; study room and requests by visit or e-mail; no online download described"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.skgeodesy.sk/geoportal-en/archive",
+          "note": "archive holdings page"
+        }
+      ],
+      "languages": [
+        "sk"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "The 1990s Slovak digital topographic model (DMÚ25 lineage; equipment moved to the Topografický ústav in 1994) is not described on the page."
+    },
+    {
+      "id": "sk-uzemne-zmeny-obci",
+      "name": "Územné zmeny obcí v SR od roku 1990 (Berčík, Lovecký, 2003)",
+      "publisher": "Ministerstvo vnútra SR",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2001,
+          "basis": "content"
+        }
+      ],
+      "detail": "none",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "PDF",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://minv.sk/swift_data/source/verejna_sprava/documents/publikacie/Uz_zmeny_obci.pdf",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 7,498,729 B application/pdf"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://minv.sk/swift_data/source/verejna_sprava/documents/publikacie/Uz_zmeny_obci.pdf",
+          "note": "PDF report with colour map appendices"
+        }
+      ],
+      "languages": [
+        "sk"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Report of municipal boundary changes with map appendices; not a GIS dataset."
     }
   ],
   "searches": [
@@ -304,8 +421,196 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmsk10 / gmsk20 or any ISCGM Global Map release for Slovakia",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "Slovakia digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "robots.txt: Disallow /search and /api (except record files); not queried."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "Slovakia GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "robots.txt answered HTTP 202 with an empty body on three tries (a bot challenge), so the robots rules could not be read. One search-API request was sent before this was noticed (200, not used); no more were made."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-24",
+      "where": "B2FIND (EUDAT) robots.txt and CKAN API",
+      "query": "Slovakia road map",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "HTTP 502 Bad Gateway on robots.txt and on the API."
+    },
+    {
+      "id": "sk-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Slovensko digitálna mapa CD-ROM 1990 Slovak autoatlas CD VKÚ Harmanec digitálny model územia Slovenskej republiky DMÚ25 história",
+      "language": "sk",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "gku-archive"
+      ],
+      "note": "Slovak archive page; DMÚ25 lineage; no CD autoatlas found."
+    },
+    {
+      "id": "sk-stat",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Štatistický úrad SR digitálne hranice obcí okresov SODB 1991 2001 historické územnoštatistické jednotky GIS údaje mapa obcí",
+      "language": "sk",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "sk-uzemne-zmeny-obci"
+      ],
+      "note": "Berčík/Lovecký 2003 report; INSPIRE statistical units record; no historical GIS files."
+    },
+    {
+      "id": "en-hgis-cee",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Poland Hungary Czechoslovakia historical GIS administrative boundaries 1980s 1990s dataset Czechoslovakia okres boundaries 1980 Hungary megye járás GIS history",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Czech Historický GIS excludes Slovakia."
+    },
+    {
+      "id": "ia-sk-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Slovensko\" AND (\"CD-ROM\" OR \"digitálna mapa\" OR \"plánovač trasy\") AND mediatype:(software OR cdrom OR data)",
+      "language": "sk",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-hu-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Slovensko\" AND (\"CD-ROM\" OR \"digitális térkép\" OR \"útvonaltervező\") AND mediatype:(software OR cdrom OR data)",
+      "language": "hu",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-sk-commercial",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Slovensko\" AND (\"autoatlas\" OR \"mapa ulíc\" OR \"plán mesta\") AND (\"CD-ROM\" OR \"digitálna mapa\")",
+      "language": "sk",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-hu-commercial",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Slovensko\" AND (\"autóatlasz\" OR \"utcatérkép\" OR \"várostérkép\") AND (\"CD-ROM\" OR \"digitális térkép\")",
+      "language": "hu",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Slovakia\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Slovakia\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in."
 }

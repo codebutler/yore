@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "x-FRO",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "nc-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "da",
+    "en",
+    "fo"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -14,14 +20,19 @@
       ],
       "searches": [
         "dcw-original",
+        "iscgm",
         "natural-earth"
       ],
       "note": "seeded sources"
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "fo-kms-20k"
+      ],
+      "searches": [
+        "fo-nma"
+      ]
     },
     "statistics": {
       "state": "not-searched",
@@ -34,19 +45,32 @@
       "searches": []
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-da-commercial",
+        "ia-en-commercial",
+        "ia-fo-commercial"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-da-archive",
+        "ia-en-archive",
+        "ia-fo-archive"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
   "sources": [
@@ -137,6 +161,51 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "fo-kms-20k",
+      "name": "Faroe Islands 1:20,000 topographic map series (KMS, 1992) and later Føroyakort geodata",
+      "publisher": "Kort & Matrikelstyrelsen / Umhvørvisstovan (Føroyakort)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1992,
+          "to": 1992,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://www.foroyakort.fo/",
+        "checked": "2026-11-24",
+        "method": "homepage HEAD 200; geodata said to be free there, 1992 series known only from a East View profile"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/faroe-islands/",
+          "note": "profile: new mapping compiled by analytical photogrammetry from 1:15,000/1:30,000 photos flown 1982–84; KMS 1:20,000 series 1992"
+        }
+      ],
+      "languages": [
+        "fo",
+        "da"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Digital status of the 1992 series is not stated; Føroyakort hosts current geodata and a 2019 new digital map."
     }
   ],
   "searches": [
@@ -167,8 +236,165 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmfo10 / gmfo20 or any ISCGM Global Map release for Faroe Islands",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "Faroe Islands digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "robots.txt: Disallow /search and /api (except record files); not queried."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "Faroe Islands GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "robots.txt answered HTTP 202 with an empty body on three tries (a bot challenge), so the robots rules could not be read. One search-API request was sent before this was noticed (200, not used); no more were made."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-24",
+      "where": "B2FIND (EUDAT) robots.txt and CKAN API",
+      "query": "Faroe Islands road map",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "HTTP 502 Bad Gateway on robots.txt and on the API."
+    },
+    {
+      "id": "fo-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Føroyar stafrøkt kort Landsverk Faroe Islands digital map data FOT 1990s Kort og Matrikelstyrelsen Færøerne kortdata",
+      "language": "fo",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "fo-kms-20k"
+      ],
+      "note": "KMS 1:20,000 series 1992; Føroyakort hosts current geodata."
+    },
+    {
+      "id": "ia-fo-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Føroyar\" AND (\"CD-ROM\" OR \"talgilt kort\" OR \"route\") AND mediatype:(software OR cdrom OR data)",
+      "language": "fo",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-fo-commercial",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Føroyar\" AND (\"vegakort\" OR \"gøtukort\" OR \"býarkort\") AND (\"CD-ROM\" OR \"talgilt kort\")",
+      "language": "fo",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-da-commercial",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Færøerne\" AND (\"vejatlas\" OR \"vejkort\" OR \"byplan\") AND (\"cd-rom\" OR \"digitalt kort\")",
+      "language": "da",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-da-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Færøerne\" AND (\"cd-rom\" OR \"digitalt kort\" OR \"ruteplanlægger\") AND mediatype:(software OR cdrom OR data)",
+      "language": "da",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Faroe Islands\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Faroe Islands\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in."
 }

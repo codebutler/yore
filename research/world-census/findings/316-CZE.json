@@ -1,10 +1,15 @@
 {
   "schema": 1,
   "entity": "316-CZE",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "nc-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "cs",
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -15,48 +20,71 @@
         "gisco"
       ],
       "searches": [
+        "dcw-original",
         "egm-old",
         "global-map-none",
-        "dcw-original",
+        "iscgm",
         "natural-earth"
       ],
       "note": "seeded sources"
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "zabaged"
+      ],
       "searches": [
+        "cs-nma",
         "nma-archive"
       ],
       "note": "seeded searches only; not yet searched"
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "csu-sldb-maps"
+      ],
+      "searches": [
+        "cs-stat"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "historickygis"
+      ],
+      "searches": [
+        "en-hgis-cee"
+      ]
     },
     "commercial": {
       "state": "found",
       "sources": [
         "arccr500"
       ],
-      "searches": [],
+      "searches": [
+        "ia-cs-commercial",
+        "ia-en-commercial"
+      ],
       "note": "seeded sources"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-cs-archive",
+        "ia-en-archive"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
   "sources": [
@@ -277,6 +305,138 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §'Before and after the Soviet Union' 2"
       }
+    },
+    {
+      "id": "zabaged",
+      "name": "ZABAGED (basic geographic database of the Czech Republic; raster then vector from the 1990s)",
+      "publisher": "Zeměměřický úřad (ČÚZK)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1996,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://geoportal.cuzk.gov.cz/Dokumenty/gako_2016_04_ZABAGED.pdf",
+        "checked": "2026-11-24",
+        "method": "description PDF HEAD 200, 1.8 MB (data itself not requested)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geoportal.cuzk.gov.cz/Dokumenty/gako_2016_04_ZABAGED.pdf",
+          "note": "ZABAGED description"
+        }
+      ],
+      "languages": [
+        "cs"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Detail level of ZM 10. A 1996 project start is cited for ZABAGED/1; the first generation was a raster model. Military DMÚ25 (work from 1993, filled 1995–2000) is a separate product. Archived 1990s ZABAGED vector releases not located."
+    },
+    {
+      "id": "historickygis",
+      "name": "Historický GIS: Czech state, region and district borders with census data 1921–2011",
+      "publisher": "Charles University (Kupková et al.)",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www.historickygis.cz/",
+        "checked": "2026-11-24",
+        "method": "homepage read: shapefiles offered for the territory of today's Czech Republic; district (okres) level; Prague to cadastral areas"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.historickygis.cz/",
+          "note": "project page"
+        }
+      ],
+      "languages": [
+        "cs"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Census years 1980 and 1991 are not explicitly listed on the page. Slovakia is not covered."
+    },
+    {
+      "id": "csu-sldb-maps",
+      "name": "ČSÚ census 1991 and 2001 maps and municipality boundary changes",
+      "publisher": "Český statistický úřad",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1991,
+          "to": 2001,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "PDF/image",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://csu.gov.cz/vys/mapy_a_grafy_sldb",
+        "checked": "2026-11-24",
+        "method": "page HEAD 200 (67 KB); map images/PDF pages, not downloads of boundary data"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://csu.gov.cz/vys/mapy_a_grafy_sldb",
+          "note": "SLDB maps and graphs index"
+        }
+      ],
+      "languages": [
+        "cs"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Cartograms and administrative maps of the 2001 census; the Historický lexikon obcí 1869–2011 is a publication. No digital boundary file confirmed."
     }
   ],
   "searches": [
@@ -349,8 +509,171 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmcz10 / gmcz20 or any ISCGM Global Map release for Czech Republic",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "Czech Republic digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "robots.txt: Disallow /search and /api (except record files); not queried."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "Czech Republic GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "robots.txt answered HTTP 202 with an empty body on three tries (a bot challenge), so the robots rules could not be read. One search-API request was sent before this was noticed (200, not used); no more were made."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-24",
+      "where": "B2FIND (EUDAT) robots.txt and CKAN API",
+      "query": "Czech Republic road map",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "HTTP 502 Bad Gateway on robots.txt and on the API."
+    },
+    {
+      "id": "cs-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "ZABAGED historie digitální geografický model ČR 1993 Zeměměřický úřad Czech data ArcČR 500 ArcČR 1999 verze",
+      "language": "cs",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "zabaged"
+      ],
+      "note": "ZABAGED raster first, vector later; ArcČR 500 built on Data200; no archived 1990s releases."
+    },
+    {
+      "id": "cs-stat",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "ČSÚ Český statistický úřad digitální hranice okresů obcí historické SLDB 1991 2001 sčítací obvody ulice RUIAN historie ČSÚ číselník ulic",
+      "language": "cs",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "csu-sldb-maps"
+      ],
+      "note": "SLDB 1991/2001 maps and territorial overviews; street code list not found."
+    },
+    {
+      "id": "en-hgis-cee",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Poland Hungary Czechoslovakia historical GIS administrative boundaries 1980s 1990s dataset Czechoslovakia okres boundaries 1980 Hungary megye járás GIS history",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "historickygis"
+      ],
+      "note": "Czech Historický GIS district borders; Slovakia not covered."
+    },
+    {
+      "id": "ia-cs-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Česká republika\" AND (\"CD-ROM\" OR \"digitální mapa\" OR \"plánovač trasy\") AND mediatype:(software OR cdrom OR data)",
+      "language": "cs",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-cs-commercial",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Česká republika\" AND (\"autoatlas\" OR \"plán ulic\" OR \"plán města\") AND (\"CD-ROM\" OR \"digitální mapa\")",
+      "language": "cs",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Czech Republic\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Czech Republic\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in."
 }

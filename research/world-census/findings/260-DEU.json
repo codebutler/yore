@@ -1,10 +1,15 @@
 {
   "schema": 1,
   "entity": "260-DEU",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "nc-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "de",
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -15,9 +20,10 @@
         "gisco"
       ],
       "searches": [
+        "dcw-original",
         "egm-old",
         "global-map-none",
-        "dcw-original",
+        "iscgm",
         "natural-earth"
       ],
       "note": "seeded sources"
@@ -29,41 +35,61 @@
         "dlm250",
         "vg-hist"
       ],
-      "searches": [],
+      "searches": [
+        "de-dlm"
+      ],
       "note": "seeded sources"
     },
     "statistics": {
       "state": "not-searched",
       "sources": [],
-      "searches": []
+      "searches": [
+        "de-stat"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "mpidr-de-districts"
+      ],
+      "searches": [
+        "en-hgis-de"
+      ]
     },
     "commercial": {
       "state": "found",
       "sources": [
         "mappoint-eu-2006",
         "berlin-routing-cd",
-        "route66-deutschland-2005"
+        "route66-deutschland-2005",
+        "falk-city-guide-1995"
       ],
-      "searches": [],
+      "searches": [
+        "de-falk",
+        "ia-de-commercial",
+        "ia-en-commercial"
+      ],
       "note": "seeded sources"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
+        "ia-de-archive",
+        "ia-en-archive",
         "map-and-guide"
       ],
       "note": "seeded searches only; not yet searched"
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
   "sources": [
@@ -502,6 +528,94 @@
         "kind": "seed",
         "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §2.4"
       }
+    },
+    {
+      "id": "mpidr-de-districts",
+      "name": "MPIDR Population History GIS Collection: German districts 1990–2009",
+      "publisher": "Max Planck Institute for Demographic Research",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: named in a search result summary, collection page not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://mosaic.ipums.org/historical-gis-datafiles",
+          "note": "IPUMS MOSAIC listing of historical GIS datafiles (search listing)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Annual administrative division of the Federal Republic at district level 1990–2009 (per search summary); the same collection holds Poland only to 1978."
+    },
+    {
+      "id": "falk-city-guide-1995",
+      "name": "Falk City-Guide Stadtplan Deutschland (52 Großstädte), 1995",
+      "publisher": "Falk-Verlag",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1995,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://www.ebay.de/itm/203790249204",
+        "checked": "2026-11-24",
+        "method": "eBay.de listing seen in a search result (HEAD returned HTTP 500); medium not confirmed (title only)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.ebay.de/itm/203790249204",
+          "note": "listing 'Falk City-Guide Stadtplan Deutschland ++ 1995 ++ 52 Großstädte'"
+        }
+      ],
+      "languages": [
+        "de"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Not confirmed to be a CD-ROM; could be a printed atlas. A lead only."
     }
   ],
   "searches": [
@@ -574,8 +688,190 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmde10 / gmde20 or any ISCGM Global Map release for Germany",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "Germany digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "robots.txt: Disallow /search and /api (except record files); not queried."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "Germany GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "robots.txt answered HTTP 202 with an empty body on three tries (a bot challenge), so the robots rules could not be read. One search-API request was sent before this was noticed (200, not used); no more were made."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-24",
+      "where": "B2FIND (EUDAT) robots.txt and CKAN API",
+      "query": "Germany road map",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "HTTP 502 Bad Gateway on robots.txt and on the API."
+    },
+    {
+      "id": "de-dlm",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Digitales Landschaftsmodell DLM250 BKG Geschichte ATKIS Basis-DLM 1990er Daten Vorläufer DDR digitale Karten",
+      "language": "de",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "dlm250",
+        "vg-hist"
+      ],
+      "note": "Product documentation only; nothing on the 1990s history of ATKIS or GDR precursors."
+    },
+    {
+      "id": "en-hgis-de",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "historical GIS boundaries Germany 1980 1990 Kreise East Germany GDR district boundaries dataset MPIDR Kreisgrenzen DDR Bezirke shapefile",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "vg-hist",
+        "mpidr-de-districts"
+      ],
+      "note": "VG-Hist is a 1990 snapshot; MPIDR district shapefiles 1990–2009. No 1980 GDR boundary file found."
+    },
+    {
+      "id": "de-stat",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Statistisches Bundesamt Gemeindeverzeichnis Straßenverzeichnis Regionaldatenbank Volkszählung 1987 Gebietsstand Karten Geodaten historisch Statistisches Amt der DDR Kreise Gemeinden",
+      "language": "de",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "vg-hist"
+      ],
+      "note": "GV-ISys lists current municipalities; older editions on request; no street directory found."
+    },
+    {
+      "id": "de-falk",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Falk Autoatlas Deutschland CD-ROM 1996 Marco Polo Routenplaner CD-ROM Map&Guide Euro Route Straßennetz",
+      "language": "de",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "falk-city-guide-1995"
+      ],
+      "note": "No 1996 Falk Autoatlas or Marco Polo CD found; a Falk City-Guide 1995 lead (medium unconfirmed); c't 2/97 'Von A nach B mit CD' is a review to find; Map&Guide 8 (2001) and Marco Polo 2006/07 DVD mentioned."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Germany\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-de-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Deutschland\" AND (\"CD-ROM\" OR \"digitale Karte\" OR \"Routenplaner\") AND mediatype:(software OR cdrom OR data)",
+      "language": "de",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-de-commercial",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Deutschland\" AND (\"Straßenatlas\" OR \"Straßenkarte\" OR \"Stadtplan\") AND (\"CD-ROM\" OR \"digitale Karte\")",
+      "language": "de",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Germany\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Gemeindeverzeichnis 1987 scan belongs to West Germany (see 260-FRG)."
 }

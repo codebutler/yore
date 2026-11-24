@@ -1,10 +1,15 @@
 {
   "schema": 1,
   "entity": "390-DNK",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "nc-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "da",
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -15,44 +20,70 @@
         "gisco"
       ],
       "searches": [
-        "egm-old",
         "dcw-original",
+        "egm-old",
+        "iscgm",
         "natural-earth"
       ],
       "note": "seeded sources"
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "top10dk",
+        "vejnetdk"
+      ],
+      "searches": [
+        "da-nma"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "da-stat"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "digdag"
+      ],
+      "searches": [
+        "da-digdag",
+        "en-hgis-nordic"
+      ]
     },
     "commercial": {
       "state": "found",
       "sources": [
-        "mappoint-eu-2006"
+        "mappoint-eu-2006",
+        "krak-cdrom"
       ],
-      "searches": [],
+      "searches": [
+        "da-vej",
+        "ia-da-commercial",
+        "ia-en-commercial"
+      ],
       "note": "seeded sources"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-da-archive",
+        "ia-en-archive"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
   "sources": [
@@ -274,6 +305,186 @@
         "kind": "seed",
         "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1 (NAS)"
       }
+    },
+    {
+      "id": "top10dk",
+      "name": "TOP10DK digital base map (from 1994) and KMS digital topographic mapping",
+      "publisher": "Kort & Matrikelstyrelsen (now SDFE / Geodatastyrelsen)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1994,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Kortforsyningen archive app reportedly holds historical maps but its page was not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://lex.dk/topografisk_kort",
+          "note": "Danish encyclopedia text: TOP10DK started 1994 with municipalities; KMS used digital methods for all maps by end 1997 (search snippet)"
+        }
+      ],
+      "languages": [
+        "da"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Since 2013 topographic data are free via Kortforsyningen / Dataforsyningen; whether 1990s TOP10DK versions are still downloadable was not confirmed. kortforsyningen.dk failed TLS verification from this host."
+    },
+    {
+      "id": "vejnetdk",
+      "name": "VejnetDK (national digital road network) version 1.0",
+      "publisher": "Vejdirektoratet with Kort- og Matrikelstyrelsen",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1994,
+          "to": 1994,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": "https://journals.aau.dk/index.php/td/article/download/3889/3352/13865",
+        "checked": "2026-11-24",
+        "method": "paper PDF HEAD 200 (describes the dataset; data not located)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://journals.aau.dk/index.php/td/article/download/3889/3352/13865",
+          "note": "Danish paper describing VejnetDK v1.0 based on a 1 Jan 1994 count"
+        }
+      ],
+      "languages": [
+        "da"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Only the paper was seen; no download of the 1994 network was found."
+    },
+    {
+      "id": "krak-cdrom",
+      "name": "Krak vector maps and CD-ROM applications",
+      "publisher": "Krak",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": "https://proceedings.esri.com/library/userconf/proc98/PROCEED/ABSTRACT/A914.HTM",
+        "checked": "2026-11-24",
+        "method": "ESRI user-conference abstract HEAD 200 (a 1998 abstract: Krak had vectorized all its maps by 1997 and used them for www.krak.dk and CD-ROM applications)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://proceedings.esri.com/library/userconf/proc98/PROCEED/ABSTRACT/A914.HTM",
+          "note": "abstract text on Krak's vectorized maps and CD-ROM products"
+        }
+      ],
+      "languages": [
+        "da"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Product titles, years and coverage of the CD-ROMs are not established; this is a lead only."
+    },
+    {
+      "id": "digdag",
+      "name": "DigDag – digital atlas of Denmark's historical-administrative geography",
+      "publisher": "Rigsarkivet / University of Copenhagen",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "web viewer (GIS polygons behind it)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://digdag.dk/",
+        "checked": "2026-11-24",
+        "method": "homepage read: map viewer ('Almindeligt kort', 'Dobbelt kort', 'Søg stednavne'); parts closed for technical problems; no download offered on the page"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://digdag.dk/",
+          "note": "homepage"
+        },
+        {
+          "url": "https://videnskab.dk/kultur-samfund/nyt-danmarkskort-rejser-tilbage-i-tiden/",
+          "note": "press story: maps 1660–2012, ~80 administrative units (search snippet)"
+        }
+      ],
+      "languages": [
+        "da"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "A viewer; whether polygons are downloadable is not stated."
     }
   ],
   "searches": [
@@ -318,8 +529,199 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmdk10 / gmdk20 or any ISCGM Global Map release for Denmark",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "Denmark digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "robots.txt: Disallow /search and /api (except record files); not queried."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "Denmark GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "robots.txt answered HTTP 202 with an empty body on three tries (a bot challenge), so the robots rules could not be read. One search-API request was sent before this was noticed (200, not used); no more were made."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-24",
+      "where": "B2FIND (EUDAT) robots.txt and CKAN API",
+      "query": "Denmark road map",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "HTTP 502 Bad Gateway on robots.txt and on the API."
+    },
+    {
+      "id": "da-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Geodatastyrelsen Kort10 Kort25 KMS historiske digitale kortdata 1990erne TOP10DK arkiv",
+      "language": "da",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "top10dk"
+      ],
+      "note": "TOP10DK from 1994, KMS fully digital by 1997; no confirmed archive of 1990s releases."
+    },
+    {
+      "id": "da-vej",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Danmark vejkort CD-ROM 1990erne Krak Kort CD-ROM Krak vejnet digitalt Kraks Landkort Danmark",
+      "language": "da",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "krak-cdrom"
+      ],
+      "note": "Krak vectorized all maps by 1997 (ESRI abstract); VejnetDK v1.0 (1994) paper found (nma source)."
+    },
+    {
+      "id": "da-stat",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Danmarks Statistik sognegrænser kommunegrænser historiske digitale kort GIS data adresseregister BBR 1990erne census Danmark",
+      "language": "da",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Only parish population series (from 1976), printed 'administrativ inddeling' publications with boundary maps (1981, 1986), and DigDag; no digital 1990s census geography or address register."
+    },
+    {
+      "id": "da-digdag",
+      "date": "2026-11-24",
+      "where": "digdag.dk page read",
+      "query": "digdag.dk homepage",
+      "language": "da",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "digdag"
+      ],
+      "note": "Viewer of historical-administrative geography; download not offered on the page."
+    },
+    {
+      "id": "en-hgis-nordic",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "historical GIS Sweden Norway Denmark Finland Iceland administrative boundaries 1980-2007 historical dataset municipality boundaries Nordic Historical GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "No Danish result."
+    },
+    {
+      "id": "ia-da-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Danmark\" AND (\"cd-rom\" OR \"digitalt kort\" OR \"ruteplanlægger\") AND mediatype:(software OR cdrom OR data)",
+      "language": "da",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-da-commercial",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Danmark\" AND (\"vejatlas\" OR \"vejkort\" OR \"byplan\") AND (\"cd-rom\" OR \"digitalt kort\")",
+      "language": "da",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Denmark\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Denmark\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in."
 }

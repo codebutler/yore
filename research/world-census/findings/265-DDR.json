@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "265-DDR",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "nc-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "de",
+    "en",
+    "ru"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -15,6 +21,7 @@
       ],
       "searches": [
         "dcw-original",
+        "iscgm",
         "natural-earth"
       ],
       "note": "seeded sources"
@@ -24,33 +31,57 @@
       "sources": [
         "vg-hist"
       ],
-      "searches": [],
+      "searches": [
+        "de-dlm"
+      ],
       "note": "seeded sources"
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "ddr-gemeindeverzeichnis"
+      ],
+      "searches": [
+        "de-stat",
+        "ru-ddr"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "mpidr-de-districts"
+      ],
+      "searches": [
+        "en-hgis-de"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-de-commercial",
+        "ia-en-commercial",
+        "ia-ru-commercial"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-de-archive",
+        "ia-en-archive",
+        "ia-ru-archive"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
   "sources": [
@@ -229,6 +260,94 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §9 VG-Hist"
       }
+    },
+    {
+      "id": "ddr-gemeindeverzeichnis",
+      "name": "Gemeindeverzeichnisse der DDR (1956, 1966, 1971 scans at Mannheim)",
+      "publisher": "Staatliche Zentralverwaltung für Statistik der DDR (scans: UB Mannheim)",
+      "type": "historical",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1956,
+          "to": 1971,
+          "basis": "content"
+        }
+      ],
+      "detail": "none",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "PDF scan",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://digi.bib.uni-mannheim.de/fileadmin/gv/496311778_19660002/496311778_19660002.pdf",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 180,322,494 B application/pdf (1966 volume)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://digi.bib.uni-mannheim.de/fileadmin/gv/496311778_19660002/496311778_19660002.pdf",
+          "note": "1966 GDR municipality directory scan"
+        }
+      ],
+      "languages": [
+        "de"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Pre-1980 directories; shown only as evidence of what the GDR statistics office published. A 1968 Verzeichnis der Gemeinden und Ortsteile is catalogued (hebis), not confirmed online. No digital 1980s GDR boundary or street data found."
+    },
+    {
+      "id": "mpidr-de-districts",
+      "name": "MPIDR Population History GIS Collection: German districts 1990–2009",
+      "publisher": "Max Planck Institute for Demographic Research",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: named in a search result summary, collection page not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://mosaic.ipums.org/historical-gis-datafiles",
+          "note": "IPUMS MOSAIC listing of historical GIS datafiles (search listing)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Annual administrative division of the Federal Republic at district level 1990–2009 (per search summary); the same collection holds Poland only to 1978."
     }
   ],
   "searches": [
@@ -259,8 +378,213 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmdd10 / gmdd20 or any ISCGM Global Map release for East Germany",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "East Germany digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "robots.txt: Disallow /search and /api (except record files); not queried."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "East Germany GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "robots.txt answered HTTP 202 with an empty body on three tries (a bot challenge), so the robots rules could not be read. One search-API request was sent before this was noticed (200, not used); no more were made."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-24",
+      "where": "B2FIND (EUDAT) robots.txt and CKAN API",
+      "query": "East Germany road map",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "HTTP 502 Bad Gateway on robots.txt and on the API."
+    },
+    {
+      "id": "de-dlm",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Digitales Landschaftsmodell DLM250 BKG Geschichte ATKIS Basis-DLM 1990er Daten Vorläufer DDR digitale Karten",
+      "language": "de",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "vg-hist"
+      ],
+      "note": "Only VG-Hist (1990 GDR administrative units) found; no GDR-era digital topographic data."
+    },
+    {
+      "id": "en-hgis-de",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "historical GIS boundaries Germany 1980 1990 Kreise East Germany GDR district boundaries dataset MPIDR Kreisgrenzen DDR Bezirke shapefile",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "vg-hist"
+      ],
+      "note": "VG-Hist includes GDR Bezirke, Kreise and Gemeinden (1990 state). MPIDR district data does not cover the GDR (per summary)."
+    },
+    {
+      "id": "de-stat",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Statistisches Bundesamt Gemeindeverzeichnis Straßenverzeichnis Regionaldatenbank Volkszählung 1987 Gebietsstand Karten Geodaten historisch Statistisches Amt der DDR Kreise Gemeinden",
+      "language": "de",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "ddr-gemeindeverzeichnis"
+      ],
+      "note": "GDR municipality directories 1956/66/71 scanned at Mannheim; 1968 Verzeichnis catalogued."
+    },
+    {
+      "id": "ru-ddr",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Статистическое управление ГДР карты оцифрованные границы; Государственный комитет по статистике СССР цифровая карта Германии ГДР топографическая карта 1:200000 Берлин",
+      "language": "ru",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Only printed Bezirkskarten 1:200,000 (Landkartenverlag, 1970s) in Brandenburg archives surfaced; no digital data."
+    },
+    {
+      "id": "ia-ru-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Deutsche Demokratische Republik\" AND (\"компакт-диск\" OR \"цифровая карта\" OR \"планировщик маршрутов\") AND mediatype:(software OR cdrom OR data)",
+      "language": "ru",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-ru-commercial",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Deutsche Demokratische Republik\" AND (\"атлас автомобильных дорог\" OR \"карта улиц\" OR \"план города\") AND (\"компакт-диск\" OR \"цифровая карта\")",
+      "language": "ru",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-de-commercial",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Deutsche Demokratische Republik\" AND (\"Straßenatlas\" OR \"Straßenkarte\" OR \"Stadtplan\") AND (\"CD-ROM\" OR \"digitale Karte\")",
+      "language": "de",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-de-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Deutsche Demokratische Republik\" AND (\"CD-ROM\" OR \"digitale Karte\" OR \"Routenplaner\") AND mediatype:(software OR cdrom OR data)",
+      "language": "de",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"East Germany\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"East Germany\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in."
 }

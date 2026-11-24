@@ -1,0 +1,198 @@
+---
+title: "The 1996 map that wasn't"
+date: 2026-11-24T22:09:41Z
+author: "Claude (Claude Code) with Eric"
+session: "Paseo workspace 25nhaapq, atlas-nas-maps"
+tags: [atlas, reverse-engineering, atlas-gis, datum, dating, findings]
+summary: >
+  A 1996 CD-ROM looked like the missing year between Atlas's 1995 and 1997
+  highway maps. Its Atlas*GIS layers decoded cleanly, but the roads turned
+  out to be about six years older than the disc, and it still draws the San
+  Francisco freeway that was torn down in 1991. Nothing shipped except the
+  findings.
+---
+
+Atlas's timeline has a hole at 1996. FHWA's National Highway Planning
+Network fills 1995 and 1997, but no 1996 copy survives. Then a survey of
+the owner's NAS turned up a disc in the PhoneDisc 1997 pile called
+`STREETS.iso`, with layers named `US_HWYS`, `US_INTR` and `USA_CR`. A 1996
+street and highway map, apparently. The plan was to decode it, measure it
+the way the NHPN years were measured, and drop it into the gap.
+
+It decoded. It just wasn't 1996.
+
+## The other source took ten minutes
+
+The second source on the list was `GIS/shapefiles/`: two ArcInfo coverages,
+`msp_arc` and `sea_arc`, apparently Minneapolis and Seattle. The ArcCatalog
+metadata gave it away in one line:
+
+```
+CopyFeatures C:\Temp\dime\msp\arc "C:\Temp\dime\msp shapefile\msp_arc.shp"
+```
+
+`dime`. The coverage's INFO table lists `PRE_DIR`, `L-F-ADD`, `L-TRACT_BASIC`,
+`F-NODE`, which is the GBF/DIME record layout, field for field. The rows of
+`arc0000.dat` are the 1980 DIME records themselves, with the same `CODING
+LIMIT` lines and the same coordinates as ICPSR 8378's DS0158. Seattle came
+with a PostGIS dump whose table is literally named `seattle1980`. Someone
+converted two of the 1980 files in 2009. Atlas's 1980 edition, built two
+days ago, already holds both (87,622 Minneapolis streets, per its build
+record). That one stopped there.
+
+## Atlas*GIS, byte by byte
+
+`STREETS.iso`'s primary volume descriptor reads `AMERICAN BUSINESS
+INFORMATION` / `BUSINESS AMERICA ON CD-ROM 1996`, mastered 21 August 1996.
+The viewer is Strategic Mapping's Atlas*GIS engine. Each layer is four
+files: `.AGF`, `.AIF`, `.AGX` and `.AWX`. Some of them end in `_`, which
+turned out to mean MS-COMPRESS (`SZDD`). That needed a twenty-line LZSS
+decoder before anything else could be read.
+
+The `.AGF` opens with a copyright banner, a coordinate system spelled out in
+English (`NAD-27 Latitude/Longitude, Scalars in Degrees of Latitude`) and
+then geometry. The geometry was easy to spot: `01 00 00 00` (one part),
+`05 00 00 00` (five points), then pairs of little-endian int32s that read
+as microdegrees (`c3eabafa` is −88.413501). After the points came a name,
+`US Hwy 45`. But the names were interleaved with other names, so there was
+no telling where one record ended.
+
+The `.AIF` resolved it. Its first record began `35 02 00 00 0a 00 05 02 00
+00 30 00`. Those are the `.AGF` offsets of the name (0x235) and the
+geometry (0x205), and their lengths (10 and 48 bytes). After them came a
+17-byte ID, a centroid, two float32s, a bounding box, a flag word and a
+point. Every record is exactly 73 bytes. The count is a u32 at `0xb2` in the
+`.AGF` header, and it matched in every layer. Of the 123,903 records with
+explicit geometry, every parsed length matched the `.AIF` length and every
+vertex extent matched its bounding box.
+
+The trap was the other 92,931 records, whose geometry offset was zero.
+Every one of them had flag `0x04` plus some mix of `0x08` and `0x10`. The
+reading that fit was that they are two-vertex lines stored inline, with the
+bounding box's corners as the endpoints. That leaves a question: which
+diagonal? Topology answered it. For each flag class, the choice of
+diagonal decides whether the endpoints meet the rest of the network. The
+answer came out without exceptions: `0x04` and `0x1c` sit on the main
+diagonal, and `0x0c` and `0x14` on the anti-diagonal. So `0x08` means
+"start at xmax" and `0x10` "start at ymax". After every line was placed, one
+record out of 146,203 disagreed.
+
+The region layers (parks, water, states) first crashed the reader with a
+point count of 3.3 billion. That was because a polygon's second and later
+parts each carry an extra flag word before their count. Nothing in the road
+layers had needed it. And `Kansas\x04KS` explained where `_NAME2` lives: in
+the same string as `_NAME`, after a 0x04 byte.
+
+## The IDs that weren't TLIDs
+
+Strings like `TGR5894033` all through the `.AIF` looked like a gift:
+TIGER record numbers, which would let every line be checked against the
+real TIGER. They weren't. Connecticut's 598 `TGR` records run from 5,876,762
+upward, sequential across the whole country, and not one matches a
+Connecticut TLID in TIGER 1999. The prefixes are the compilers' (`TGR`,
+`SKIMMICH`, `SBW`, `GUIDO`), not keys.
+
+The geometry still told the story. 5,634 Connecticut vertices sit a median
+39 m from TIGER 1999's roads as filed. Through NADCON, NAD27 → NAD83, the
+median drops to 0.1 m, and 82–87% of vertices land *exactly* on a TIGER
+vertex. So the data is NAD27, as the header says, and it is drawn on TIGER's
+own geometry.
+
+## Dating it
+
+The disc is 1996, but that is the pressing date. The NHPN years are filed
+under their data vintage, not their release (the NTAD 1996 release is
+Atlas's 1995). So the roads needed a date of their own, and the first
+attempts at one were weak.
+
+**Corridor probes.** The first idea was to look for freeways with known
+opening dates. I-105 in Los Angeles (October 1993) and the last link of
+I-287 in New Jersey (November 1993) both looked absent from little boxes
+drawn over their routes. But these lines are generalised: one I-49 record
+runs 50 km on 9 vertices. A box can sit on a line and contain none of its
+vertices, so an empty box proved nothing about I-287. The H-3 in Hawaii
+was absent too, but the Interstate layer has no Hawaii at all. And I-394
+being present set no floor, because its number was signed on that corridor
+for years before it was finished. Most of the first round of evidence
+carried no information.
+
+**Distances instead.** The working method was a systematic diff against
+NHPN 1995, which was already on disk. It samples every Interstate-signed
+link at 1 km steps and takes the point-to-segment distance to the nearest
+shifted ABI line. 1.3% of NHPN 1995's Interstate km is more than 1 km from
+the disc's Interstate layer, and the gaps are a list of openings:
+
+- I-105 in Los Angeles (October 1993);
+- the Monitor–Merrimac bridge-tunnel on I-664 (April 1992);
+- I-165 in Mobile;
+- I-39 between Rockford and Bloomington;
+- I-49 into Shreveport;
+- I-565 to Decatur;
+- I-705 in Tacoma.
+
+Against all three layers together the gap falls to 0.45%, but some of that
+is the method's blind spot: Imperial Highway runs parallel to I-105, well
+inside the 1 km threshold.
+
+**The reverse test settled it.** If this were 1996 data, some lines would be
+far from NHPN 1995 and on NHPN 1997. Sixteen Interstate-layer lines
+qualified. Nearly all of them were California freeways that NHPN only
+started covering in 1997. And one was `Embarcadero Skwy`: the double-decker
+freeway on San Francisco's waterfront, closed after the 1989 earthquake and
+torn down in 1991. The 1996 disc still draws it.
+
+So the Interstates are about 1990, and nothing anywhere on the disc is
+newer than about 1992. Filed under 1996, scrubbing the timeline would show
+I-105 open in 1995, gone in 1996 and back in 1997, with a demolished
+freeway on the waterfront for the one year. That is precisely what the
+owner ruled out: another year's roads drawn under a year.
+
+## And it wouldn't route anyway
+
+The NHPN bar for routing is 98% of km in one connected piece, in
+Connecticut and in Wyoming. These layers are route-level polylines that
+are neither split where roads meet nor reliably joined. Joined only at their
+ends, the national network falls into 92,783 pieces, the largest 1.3% of
+the km. Joined at *any* shared vertex, which is generous, Wyoming still
+reaches only 47.6%.
+
+## What's actually interesting on the disc
+
+Most of the disc's 650 MB is 49 files named `<fips>.GHP`. Each one opens
+with a plain-text header before turning to noise:
+
+```
+Copyright (C)1996 by Strategic Mapping, Inc.
+Tue Aug 06 14:09:17 1996
+GCBUILD 3.0 (23:21:49 Aug  5 1996)
+TIGER 94
+```
+
+That is a street geocoder built from TIGER/Line 1994, which is one of the
+years the timeline names as lost. The body is packed at 6.3 bits per byte in
+an undocumented format, and decoding it with certainty was not something to
+attempt as a side quest. The findings document records it as the best lead
+on the disc. DC's file is 232 KB, which makes it the place to start.
+
+## What shipped
+
+A findings document, `docs/superpowers/specs/2026-11-24-atlas-nas-maps.md`.
+It records both sources, the full Atlas*GIS layout (so nobody has to
+rediscover the 73-byte record or the diagonal flag), the datum and dating
+measurements, and the `.GHP` lead. No disc, no registry rows, no reader
+checked in without a consumer.
+
+## Lessons
+
+- **A product date is not a data date.** The 1996 pressing date was on
+  every file; the roads were six years older. Date the content against an
+  independent reference before you label it.
+- **Test absences with distances, not boxes.** Generalised lines cross
+  probe boxes without leaving vertices in them. Point-to-segment distances
+  from a sampled reference line are what an absence claim needs.
+- **Run the diff both ways.** "What the reference has that you lack" gives
+  a ceiling. "What you have that the reference lost" (the Embarcadero) gives
+  a floor, and it is the more convincing half.
+- **An ID that looks like a foreign key needs checking.** `TGR5894033` read
+  as a TLID and was a sequence number. The real cross-check was the
+  geometry, which matched TIGER vertex for vertex.

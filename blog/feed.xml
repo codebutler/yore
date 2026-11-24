@@ -5,7 +5,42 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-22T21:27:23Z</updated>
+  <updated>2026-11-24T17:11:13Z</updated>
+  <entry>
+    <title>Atlas&#39;s Layers panel becomes one checkbox tree</title>
+    <id>2026-11-24-atlas-layers-tree</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-24-atlas-layers-tree.md"/>
+    <published>2026-11-24T17:11:13Z</published>
+    <updated>2026-11-24T17:11:13Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="atlas"/>
+    <category term="toolkit"/>
+    <category term="tree"/>
+    <category term="layers"/>
+    <category term="design"/>
+    <summary>Atlas&#39;s Layers panel had grown six stacked sections that read like a modern settings page. The owner picked a period mockup instead: a Map row with ◀ ▶ over one checkbox tree with legend samples. Getting there meant tri-state check rows in the toolkit&#39;s Tree, folding each disc&#39;s on/off switch into its group, and finding a Select that could not be picked twice.</summary>
+    <link rel="related" href="2477" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-24-atlas-layers-tree.md"/>
+  </entry>
+  <entry>
+    <title>Thirty-one street maps and one Setup wizard</title>
+    <id>2026-11-24-installer-component-tree</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-24-installer-component-tree.md"/>
+    <published>2026-11-24T17:05:56Z</published>
+    <updated>2026-11-24T17:05:56Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="installer"/>
+    <category term="packages"/>
+    <category term="atlas"/>
+    <category term="toolkit"/>
+    <category term="tree"/>
+    <category term="nsis"/>
+    <summary>Atlas now offers a road map for almost every year from 1980 to 2025, each on its own disc, and the Setup wizard could only show one disc at a time. The Choose Components page became a period NSIS component tree: groups that fold, partly checked group boxes, a description box and a Space required line. Getting there took a checkbox row in the toolkit&#39;s Tree, a few manifest fields, and one rule about which discs open the whole tree.</summary>
+    <link rel="related" href="2476" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-24-installer-component-tree.md"/>
+  </entry>
   <entry>
     <title>Reading ABI&#39;s Yellow Pages discs with their own engine</title>
     <id>2026-11-22-atlas-yellow-pages-engine</id>

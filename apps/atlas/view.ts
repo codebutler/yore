@@ -60,6 +60,7 @@ import { NO_ROADS, editionById, type EditionDetail } from "./catalog.ts";
 import { editionInEffect, statusText, type MapChoice } from "./map-choice.ts";
 import { historyDrawYear } from "./timeline.ts";
 import { createPlayback, discPlayable, playYears, playableYears } from "./play.ts";
+import { compareChoices, createComparison } from "./compare.ts";
 import { batch, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { wireMapMenu } from "./map-menu.ts";
 import type { AtlasContext } from "./context.ts";
@@ -792,6 +793,42 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     offPlayEdit();
     playback.stop("quit");
   });
+  // ── Compare with, and Play's Changes (design 2026-11-22-atlas-time) ──
+  // A view like Play: the other year's route and the Changes rows, never
+  // written to the trip.
+  const compareDebug = storage.getBool("yore.atlas.compareDebug");
+  const comparison = createComparison({
+    plan,
+    request: directions.request,
+    playing: playback.playing,
+    client: routeClient,
+    log: compareDebug
+      ? (...a) => {
+          console.debug("[atlas-compare]", ...a);
+        }
+      : undefined,
+  });
+  onCleanup(() => {
+    comparison.dispose();
+  });
+  const compareOptions = computed(() => {
+    discs.statuses.get(); // follows installs
+    const shown = state.edition.get();
+    return editionById(shown)?.routable ? compareChoices(playable, playDetail(), shown) : [];
+  });
+  effect(() => {
+    const other = comparison.other.get();
+    untrack(() => {
+      engine.setOtherPlan(other);
+    });
+  });
+  effect(() => {
+    const i = comparison.selected.get();
+    const row = i === null ? undefined : comparison.changes.get()?.rows[i];
+    untrack(() => {
+      engine.setChangeHighlight(row?.path ?? null);
+    });
+  });
   // The year the history layers draw: Play's, else the thumb's while it
   // moves, else the trip's; none off a year's map (Built-in and Detailed
   // are modern maps). The Layers panel may be closed: then Undo, a peer or
@@ -865,6 +902,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     trip,
     play: playback,
     playBlocked,
+    comparison,
+    compareOptions,
   };
   for (const p of PANELS)
     dock.panel({

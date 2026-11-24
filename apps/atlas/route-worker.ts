@@ -30,6 +30,11 @@
 // (unanswered) drops everything held for a disc edition the map no longer
 // shows (ruling 7); it runs in order on the request chain, so work sent on
 // that edition before it — a script lane's plan included — finishes first.
+// { id, type: "changes", req, lane } (design 2026-11-22-atlas-time) compares
+// two years' routes (`ChangesRequest`: each side's edition, year, survey and
+// runs) against each other's chains, read through a match reader per
+// edition (match-store.ts: no graph, two at most), and answers
+// `RouteChanges`; queued ones of a lane are superseded by the newest.
 import { buildNetwork, NE_BRIDGE_METERS, NE_JOIN_METERS, NE_LINK_METERS } from "./network.ts";
 import type { Network } from "./network.ts";
 import { routingRoads, type RoutingFile } from "./router.ts";
@@ -54,6 +59,9 @@ import type { FormerPlace } from "./history/format.ts";
 import type { EditionData } from "./route-client.ts";
 import { searchAddress } from "./address-search.ts";
 import { editionRoutes } from "./editions.ts";
+import { changesBetween, openMatchReader } from "./match-store.ts";
+import type { ChangesRequest } from "./route-plan.ts";
+import type { TileReader } from "./tiger/format.ts";
 import { inflate, type AddressShard } from "./tiger/format.ts";
 import { openAddressShard } from "./tiger/address3.ts";
 import {
@@ -78,6 +86,7 @@ type Request =
   | { id: number; type: "index"; edition?: string }
   | { id: number; type: "address"; edition: string; query: string; lane: string; debug?: boolean }
   | { id: number; type: "former"; query: string; limit: number; lane: string }
+  | { id: number; type: "changes"; req: ChangesRequest; lane: string }
   | { type: "roads"; edition: string; data: EditionData; unreadable?: boolean }
   | { type: "release"; edition: string }
   | { type: "history"; places: Blob | null };
@@ -116,6 +125,36 @@ let former: FormerIndex | null = null;
 const shardReaders = new Map<string, Map<string, Promise<AddressShard>>>();
 /** How long each edition's network build took, reported with its answers. */
 const buildMs = new Map<string, number>();
+/**
+ * Editions' chains for Compare and Play's Changes (match-store.ts): streets
+ * or local tiles only, no graph, at most `MATCH_READERS` (design
+ * 2026-11-22-atlas-time ruling 12), the least recently used dropped first.
+ */
+const matchReaders = new Map<string, Promise<TileReader>>();
+const MATCH_READERS = 2;
+
+function matchReader(edition: string): Promise<TileReader> {
+  let p = matchReaders.get(edition);
+  if (p) {
+    matchReaders.delete(edition);
+    matchReaders.set(edition, p);
+    return p;
+  }
+  const d = editionData.get(edition);
+  if (d?.kind !== "tiger") return Promise.reject(new Error(`${edition}: no TIGER files`));
+  p = openMatchReader(d.files).catch((err: unknown) => {
+    matchReaders.delete(edition);
+    throw err;
+  });
+  matchReaders.set(edition, p);
+  while (matchReaders.size > MATCH_READERS) {
+    const oldest = matchReaders.keys().next().value;
+    if (oldest === undefined) break;
+    matchReaders.delete(oldest);
+  }
+  return p;
+}
+
 /** Year editions whose disc could not be read (here, or by the page): a plan
  *  or Optimize on one is refused, never routed on the built-in highways. */
 const unreadable = new Set<string>();
@@ -320,6 +359,7 @@ function release(edition: string): void {
   shardReaders.delete(edition);
   buildMs.delete(edition);
   editionFiles.delete(edition);
+  matchReaders.delete(edition);
 }
 
 async function answer(m: Request): Promise<void> {
@@ -351,6 +391,7 @@ async function answer(m: Request): Promise<void> {
       indexes.delete(m.edition);
       tigerSources.delete(m.edition);
       shardReaders.delete(m.edition);
+      matchReaders.delete(m.edition);
       if (m.unreadable) unreadable.add(m.edition);
       else unreadable.delete(m.edition);
       if (m.data) editionData.set(m.edition, m.data);
@@ -385,6 +426,20 @@ async function answer(m: Request): Promise<void> {
         ms: performance.now() - t0,
         ...(m.debug ? { addressTrace: lines } : {}),
       });
+      return;
+    }
+    if (m.type === "changes") {
+      const t0 = performance.now();
+      const { shown, other } = m.req;
+      const [shownReader, otherReader] = await Promise.all([
+        matchReader(shown.edition),
+        matchReader(other.edition),
+      ]);
+      const result = await changesBetween(
+        { ...shown, reader: shownReader },
+        { ...other, reader: otherReader },
+      );
+      scope.postMessage({ id: m.id, result, ms: performance.now() - t0 });
       return;
     }
     if (m.type === "index") {
@@ -491,7 +546,9 @@ function drain(): void {
   const lastPlan = new Map<string, number>();
   const lastAddress = new Map<string, number>();
   const lastFormer = new Map<string, number>();
+  const lastChanges = new Map<string, number>();
   batch.forEach((m, i) => {
+    if (m.type === "changes") lastChanges.set(m.lane, i);
     if (m.type === "plan") lastPlan.set(m.lane ?? "plan", i);
     if (m.type === "address") lastAddress.set(m.lane, i);
     if (m.type === "former") lastFormer.set(m.lane, i);
@@ -501,7 +558,8 @@ function drain(): void {
       (m.type === "plan" &&
         (lastPlan.get(m.lane ?? "plan") !== i || (m.lane && cancels.has(m.lane)))) ||
       (m.type === "address" && lastAddress.get(m.lane) !== i) ||
-      (m.type === "former" && lastFormer.get(m.lane) !== i)
+      (m.type === "former" && lastFormer.get(m.lane) !== i) ||
+      (m.type === "changes" && lastChanges.get(m.lane) !== i)
     ) {
       scope.postMessage({ id: m.id, result: { superseded: true } });
     } else if (m.type === "plan" && m.lane && m.lane !== "plan") {

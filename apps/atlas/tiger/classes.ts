@@ -156,15 +156,38 @@ export function isExpediaCode(cfcc: string): boolean {
 }
 
 /**
+ * The class codes of the chains on the 1994 disc (atlas-1994), read from
+ * Strategic Mapping's geocoder files built from TIGER/Line 1994
+ * (scripts/atlas/tiger94/assemble.ts `ghpDrawCode`). The files keep a
+ * drawing layer, not a road class (a ramp is filed as a street), so the
+ * codes set how a chain draws, never how it routes (the disc has no routing):
+ * "GHP-P" an Interstate, "GHP-S" a highway or a chain filed under an
+ * Interstate or US route, "GHP-A" one filed under a state route, "GHP" any
+ * other street.
+ */
+export const GHP_DRAW_CODES: Readonly<Record<string, "P" | "S" | "A" | "L">> = {
+  "GHP-P": "P",
+  "GHP-S": "S",
+  "GHP-A": "A",
+  GHP: "L",
+};
+
+/** Whether a class code is one of the 1994 disc's (`GHP_DRAW_CODES`). */
+export function isGhpCode(cfcc: string): boolean {
+  return Object.hasOwn(GHP_DRAW_CODES, cfcc);
+}
+
+/**
  * The tile `cls` a road draws as: A1 → P, A2 → S, A3 → A, A4 → L, anything
  * else (special roads, ramps, ferries, roads that do not route) → O. Classing
- * by effect puts a 1992 A0x numbered highway with its peers. A DIME or 1997
- * Expedia street (no routing class) draws as its code says
- * (`DIME_DRAW_CODES`, `EXPEDIA_DRAW_CODES`).
+ * by effect puts a 1992 A0x numbered highway with its peers. A DIME, 1994
+ * or 1997 Expedia chain (no routing class) draws as its code says
+ * (`DIME_DRAW_CODES`, `GHP_DRAW_CODES`, `EXPEDIA_DRAW_CODES`).
  */
 export function drawClass(c: TigerClass | null, cfcc: string): "P" | "S" | "A" | "L" | "O" {
   if (c === null && isDimeCode(cfcc)) return DIME_DRAW_CODES[cfcc] ?? "L";
   if (c === null && isExpediaCode(cfcc)) return EXPEDIA_DRAW_CODES[cfcc] ?? "L";
+  if (c === null && isGhpCode(cfcc)) return GHP_DRAW_CODES[cfcc] ?? "L";
   switch (c) {
     case "A1":
       return "P";

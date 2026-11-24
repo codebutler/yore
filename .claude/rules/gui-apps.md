@@ -987,7 +987,20 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   `beginRename`. `TreeNode.toggles` are
   closed on/off row buttons (`{ id, icon, offIcon?, label, on }` →
   `onRowToggle(id, toggle, on)`, which never selects the row); `muted` dims a
-  row. `sortable({ topLevel? })` + `onReorder({ id, ids, parent, index })`
+  row. **Checkbox rows:** `TreeNode.check` (`"on" | "off" | "mixed"`) draws a
+  box before the label (glyphs, so both renderers paint it; `checkDisabled`
+  greys it), and a click on it or Space on the selected row reports
+  `onCheck(id, on)` as a REQUEST (a partly checked row asks for on; the box
+  changes only when `nodes()` says so, and the press never selects the row).
+  The tree claims Space only while some row has a box. Derive a branch's
+  `"mixed"` from its children in the app's model (the Setup wizard's
+  component tree, `apps/installer/components.ts`): `treeCheckState(children)`
+  works it out over the changeable leaves, and `treeCheckTargets(nodes, id)`
+  names the leaves a branch's press sets (Atlas's Layers tree,
+  `apps/atlas/layers-tree.ts`). `detail` is dim text at the row's end (a
+  size); `tooltip` is the row's tooltip (why its box is greyed); `legend`
+  (TypeScript only) is a recorded 22×14 picture in place of the glyph, a
+  map legend's sample drawn by the map's own mark functions. `sortable({ topLevel? })` + `onReorder({ id, ids, parent, index })`
   drags a row between its siblings (a node marked `fixed` does not move; a
   drop lands only among the children of a node that `holds`, the default,
   or at the top level unless `topLevel: false`) (an insertion line; the lower half of an open
@@ -1145,7 +1158,9 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   `inverted` flag yet — add one with a caller that needs top-is-min. Wrench's
   VSlider is the first vertical consumer),
   `Progress` (+ `.chunky()`),
-  `Select` (it replaced ComboBox; two ways to fill it, no options face:
+  `Select` (`onChange` is a change; `onPick` is every pick from the open
+list, the value already shown included, for a choice that means "do it"
+again; it replaced ComboBox; two ways to fill it, no options face:
   `entries` — values with labels, headers and trailing icons, for
   TypeScript callers, whose popup is `openMenu` — or rows by key like a
   ListView's: `rowKeys`/`selectedKey`/`onRowNeeded`/`onRowReleased`/

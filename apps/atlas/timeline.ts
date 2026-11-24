@@ -1,93 +1,14 @@
 // apps/atlas/timeline.ts
-// The Layers timeline's model: the axis (slot years and the piecewise scale
-// the Slider takes), its marks, and the edition card under it. Pure and
+// What a year on the map means: the edition card (the Layers panel's Map
+// row tooltip says it) and the year the History layers draw. Pure and
 // headless — the catalog, the map choice and plain disc statuses come in —
-// so it runs under `bun test`. The panel (panels/layers.ts) only draws it.
+// so it runs under `bun test`.
 
-import type { SliderMark, SliderSegment } from "../../sdk/gui/values.ts";
-import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import { EDITIONS, MISSING_EDITIONS, type EditionSpec } from "./catalog.ts";
 import { editionInEffect, shownEdition, type MapChoice } from "./map-choice.ts";
 import { discPublished, formatBytes, type DiscStatus } from "./layers.ts";
 
-/** The axis: 1790 to 2025, split at 1980. Before the split one linear piece
- *  takes PRE_SHARE of the track (plan ruling 3); after it, every slot gap
- *  takes an equal share. */
-export const AXIS_MIN = 1790;
-export const AXIS_SPLIT = 1980;
-export const AXIS_MAX = 2025;
-export const PRE_SHARE = 0.2;
-/** The timeline's narrowest width on the Layers panel. The slider fills the
- *  panel's content — 274 px at the default 290 px column (8 px padding a
- *  side), 266 px once the slider's own 4 px margins are taken — and never
- *  goes below this, so the labels measured at it (1980 included,
- *  timeline.test.ts) always fit. */
-export const LAYERS_TRACK_PX = 254;
-
-/** The years labelled under the track (tone "none" marks): only those the
- *  Slider draws on the Layers track. At PRE_SHARE 0.20 there is room for one
- *  label before 1980, and 1990 is one slot after it; measured in the UI face
- *  (timeline.test.ts), 1850 and 1990 were always skipped and 1900 or 1950
- *  would make the first-drawn-wins rule drop 1980. */
-export const LABEL_YEARS: readonly number[] = Object.freeze([1790, 1980, 2000, 2010, 2020]);
-
-/** The slot years: the split, every edition or missing year at or after it,
- *  and the end of the axis — sorted and unique. A year with no slot (1993)
- *  lies inside its gap and stays reachable. */
-export function timelineSlots(
-  editions: readonly { year: number }[],
-  missing: readonly { year: number }[],
-): number[] {
-  const years = new Set<number>([AXIS_SPLIT, AXIS_MAX]);
-  for (const { year } of [...editions, ...missing])
-    if (year >= AXIS_SPLIT && year <= AXIS_MAX) years.add(year);
-  return [...years].sort((a, b) => a - b);
-}
-
-/** The Slider's piecewise scale over the slots: 1790–1980 at PRE_SHARE, then
- *  one equal share per gap between consecutive slots. */
-export function timelineScale(slots: readonly number[]): SliderSegment[] {
-  const gaps = Math.max(1, slots.length - 1);
-  const share = (1 - PRE_SHARE) / gaps;
-  const out: SliderSegment[] = [{ from: AXIS_MIN, to: AXIS_SPLIT, share: PRE_SHARE }];
-  for (let i = 1; i < slots.length; i++) {
-    const from = slots[i - 1];
-    const to = slots[i];
-    if (from !== undefined && to !== undefined) out.push({ from, to, share });
-  }
-  return out;
-}
-
-/** How wide one slot gap is on a track of `trackPx`. */
-export function slotWidthPx(trackPx: number, slots: readonly number[]): number {
-  return (trackPx * (1 - PRE_SHARE)) / Math.max(1, slots.length - 1);
-}
-
-/** The timeline's marks, ascending: each edition (solid when its disc is
- *  installed, current or stale, else hollow; a page stop), each missing year
- *  with no edition that year (hatched), and the labels (tone "none"). */
-export function timelineMarks(installed: (id: string) => boolean): SliderMark[] {
-  const editionYears = new Set(EDITIONS.map((e) => e.year));
-  const marks: SliderMark[] = [
-    ...EDITIONS.map(
-      (e): SliderMark => ({
-        value: e.year,
-        tone: installed(e.id) ? "solid" : "hollow",
-        pageStop: true,
-      }),
-    ),
-    ...MISSING_EDITIONS.filter((m) => !editionYears.has(m.year)).map(
-      (m): SliderMark => ({ value: m.year, tone: "hatched", pageStop: false }),
-    ),
-    ...LABEL_YEARS.map(
-      (y): SliderMark => ({ value: y, tone: "none", label: String(y), pageStop: false }),
-    ),
-  ];
-  // Stable: a tick and a label on one year keep tick-then-label order.
-  return marks.sort((a, b) => a.value - b.value);
-}
-
-/** The card under the timeline: what the cursor's year means. */
+/** What a map choice's year means (the Layers panel's Map row tooltip). */
 export interface EditionCard {
   /** "2000 Edition — TIGER/Line 2000 (Census)", "No road map before 1992",
    *  "Built-in highways — Natural Earth" or "Detailed — Natural Earth". */
@@ -112,16 +33,15 @@ export interface EditionCard {
 export const RAIL_LAST_YEAR = 1916;
 
 /**
- * The year the History layers draw: Play's year first, else the cursor's
- * (a drag in progress), else the trip's; none off a year's map (Built-in and
+ * The year the History layers draw: Play's year first, else the trip's;
+ * none off a year's map (Built-in and
  * Detailed are modern maps). The map and the railroad note both read this.
  */
 export function historyDrawYear(
   choice: { map: string; year: number },
   playYear: number | null,
-  liveYear: number | null,
 ): number | null {
-  return choice.map === "year" ? (playYear ?? liveYear ?? choice.year) : null;
+  return choice.map === "year" ? (playYear ?? choice.year) : null;
 }
 
 /** Said wherever a year past the railroad data is shown (the card, the legend). */
@@ -261,45 +181,5 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
     note: exact && missing ? missing.reason : spec.note,
     onMap: shownSpec ? `On the map: the ${shownSpec.label}.` : null,
     overlays: null,
-  };
-}
-
-/** The timeline's cursor: what the year label and the card follow while the
- *  thumb moves, and the one edit a settle makes. */
-export interface YearCursor {
-  /** The thumb moved (live): the cursor follows, nothing is written. */
-  input(year: number): void;
-  /** The thumb settled: the cursor follows, and `{ map: "year", year }` is
-   *  committed once, only when it differs from the last commit. */
-  settle(year: number): void;
-  /** The choice changed from outside (Undo, a peer, a trip opened): the
-   *  cursor follows and the year is the new baseline, without a commit. */
-  reset(year: number): void;
-  /** The cursor's year. */
-  readonly year: ReadSignal<number>;
-}
-
-export function createYearCursor(opts: {
-  start: number;
-  /** Writes the choice; false when it was refused (a read-only trip), so
-   *  the same year can be settled again later. */
-  commit(c: MapChoice): boolean;
-}): YearCursor {
-  const year = signal(opts.start);
-  let committed = opts.start;
-  return {
-    input: (y) => {
-      year.set(y);
-    },
-    settle: (y) => {
-      year.set(y);
-      if (y === committed) return;
-      if (opts.commit({ map: "year", year: y })) committed = y;
-    },
-    reset: (y) => {
-      committed = y;
-      year.set(y);
-    },
-    year,
   };
 }

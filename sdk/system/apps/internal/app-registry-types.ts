@@ -191,7 +191,7 @@ export interface AppManifest {
   schemes?: string[];
   trayIds?: string[];
   help?: string;
-  packages?: (string | { id: string; optional?: boolean })[];
+  packages?: (string | AppPackageSpec)[];
   verbs?: Record<string, unknown>;
   events?: Record<string, unknown>;
   scripting?: () => Promise<unknown>;
@@ -211,4 +211,21 @@ export interface AppContextItem {
   readonly label: string;
   readonly icon?: string;
   readonly action: () => void | Promise<void>;
+}
+
+/**
+ * One disc an app declares in its manifest `packages`. A bare string is a
+ * required one with nothing more to say.
+ */
+export interface AppPackageSpec {
+  /** The package id (a registry row). */
+  id: string;
+  /** The user may leave it out of the install. */
+  optional?: boolean;
+  /** Its row in the Setup wizard's component tree (the registry title by default). */
+  label?: string;
+  /** The folder it sits in on that tree; packages with no group sit at the top. */
+  group?: string;
+  /** What the wizard's description box says about it. */
+  description?: string;
 }

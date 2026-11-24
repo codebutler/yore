@@ -59,7 +59,13 @@ import { discMeta, editionData, getMapChoice } from "./data-source.ts";
 import { NO_ROADS, editionById, type EditionDetail } from "./catalog.ts";
 import { editionInEffect, statusText, type MapChoice } from "./map-choice.ts";
 import { historyDrawYear } from "./timeline.ts";
-import { createPlayback, discPlayable, playYears, playableYears } from "./play.ts";
+import {
+  createPlayback,
+  discPlayable,
+  playBlockedReason,
+  playYears,
+  playableYears,
+} from "./play.ts";
 import { compareChoices, createComparison } from "./compare.ts";
 import { batch, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { wireMapMenu } from "./map-menu.ts";
@@ -726,17 +732,16 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
         }
       : undefined,
   });
-  /** Why Play cannot start now, or null when it can. (The button shows
-   *  only under By year.) */
-  const playBlocked = computed((): string | null => {
-    if (!trip.editable.get()) return "This trip is read-only";
-    if (!directions.started.get()) return "Get directions first";
-    const r = directions.request.get();
-    if (r.kind === "blocked") return "Some stops aren't on this map";
-    if (r.kind !== "ready") return "Get directions first";
-    if (playableYears(playable, playDetail()).length < 2) return "Install a second edition first";
-    return null;
-  });
+  /** Why Play cannot start now, or null when it can (playBlockedReason). */
+  const playBlocked = computed((): string | null =>
+    playBlockedReason({
+      editable: trip.editable.get(),
+      byYear: mapChoice.get().map === "year",
+      started: directions.started.get(),
+      request: directions.request.get().kind,
+      playable: playableYears(playable, playDetail()).length,
+    }),
+  );
   // Play stops at once when the user acts: a map change (the Map pick, a
   // settle, Undo, a peer, a trip opening — each puts up its own map), an
   // edit of the stops (the user's, or an incoming value's), the route
@@ -829,14 +834,9 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       engine.setChangeHighlight(row?.path ?? null);
     });
   });
-  // The year the history layers draw: Play's, else the thumb's while it
-  // moves, else the trip's; none off a year's map (Built-in and Detailed
-  // are modern maps). The Layers panel may be closed: then Undo, a peer or
-  // an opened trip move it through `mapChoice` alone.
-  const liveYear = signal<number | null>(null);
-  const historyYear = computed(() =>
-    historyDrawYear(mapChoice.get(), playback.year.get(), liveYear.get()),
-  );
+  // The year the history layers draw: Play's, else the trip's; none off a
+  // year's map (Built-in and Detailed are modern maps).
+  const historyYear = computed(() => historyDrawYear(mapChoice.get(), playback.year.get()));
   effect(() => {
     const year = historyYear.get();
     untrack(() => {
@@ -887,7 +887,6 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     historyYear,
     edition: state.edition,
     mapChoice,
-    liveYear,
     editionRouting,
     recheckEditionRouting,
     discs,
@@ -1061,6 +1060,19 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       .onRun(() => {
         engine.fitRoute();
       }),
+    // Play Years: the map steps through the installed years, re-routing
+    // each; a view, not an edit (play.ts). It was the Layers timeline's
+    // play button; it is a window command now, in the title list.
+    new Command("atlas.play-years", "Play Years")
+      .icon("play")
+      .group("Map")
+      .bindLabel(computed(() => (playback.playing.get() ? "Stop Playing" : "Play Years")))
+      .bindIcon(computed(() => (playback.playing.get() ? "pause" : "play")))
+      .bindEnabled(computed(() => playback.playing.get() || playBlocked.get() === null))
+      .onRun(() => {
+        if (untrack(() => playback.playing.get())) playback.stop("button");
+        else playback.start();
+      }),
     new Command("atlas.find", "Find…")
       .icon("search")
       .group("Edit")
@@ -1078,6 +1090,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     "atlas.print",
     "atlas.add-to-calendar",
     "atlas.mail-directions",
+    "separator",
+    "atlas.play-years",
     "separator",
     "document.share",
   ]);

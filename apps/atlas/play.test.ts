@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test";
 import {
-  GESTURE_GAP_MS,
   PLAY_BEAT_MS,
-  createCursorGuard,
   createPlayback,
   createPlayer,
+  playBlockedReason,
   playNote,
   playYears,
   playableYears,
@@ -210,112 +209,16 @@ function harness(steps: number[]) {
   };
 }
 
-test("Play while the user acts: a drag mid-step stops it and commits where it was released", async () => {
+test("the Stop Playing command stops Play and the trip's year comes back", async () => {
   const h = harness([2006]);
-  const commits: number[] = [];
-  const cursorMoves: number[] = [];
-  let resets = 0;
-  const guard = createCursorGuard(
-    h.playback,
-    () => {
-      resets++;
-    },
-    { setTimer: h.timers.setTimer, clearTimer: h.timers.clearTimer },
-  );
-  // The slider as the panel wires it: the guard first, then the cursor.
-  const input = (y: number, cause: "pointer" | "key") => {
-    if (guard.input(y, cause)) cursorMoves.push(y);
-  };
-  const settle = (y: number, cause: "pointer" | "key") => {
-    if (guard.settle(y, cause)) commits.push(y);
-  };
   h.playback.start();
   await flush();
-  expect(h.playback.playing.get()).toBe(true);
   expect(h.cursor()).toBe(2006);
-  // The user drags while 2006's route is still on its way.
-  input(2007, "pointer");
-  expect(h.playback.playing.get()).toBe(false);
-  expect(h.cursor()).toBe(1992);
-  input(2000, "pointer");
-  settle(2000, "pointer");
-  h.land();
-  await flush();
-  h.timers.fire();
-  await flush();
-  // One step and one restore, never installing; the drag is the user's own:
-  // the cursor follows it and its release is the one commit.
-  expect(h.shows).toEqual([
-    { year: 2006, install: false },
-    { year: 1992, install: false },
-  ]);
-  expect(cursorMoves).toEqual([2007, 2000]);
-  expect(commits).toEqual([2000]);
-  expect(resets).toBe(0);
-  // A second stop is a no-op.
   h.playback.stop("button");
-  expect(h.shows).toHaveLength(2);
-});
-
-test("a key that stops Play is consumed whole (moves, repeats and settle)", async () => {
-  const h = harness([2006]);
-  const commits: number[] = [];
-  const moves: number[] = [];
-  let resets = 0;
-  const guard = createCursorGuard(
-    h.playback,
-    () => {
-      resets++;
-    },
-    { setTimer: h.timers.setTimer, clearTimer: h.timers.clearTimer },
-  );
-  h.playback.start();
   await flush();
-  // A held key: a press, repeats, then its settle.
-  for (const y of [2007, 2008, 2009]) if (guard.input(y, "key")) moves.push(y);
-  if (guard.settle(2009, "key")) commits.push(2009);
   expect(h.playback.playing.get()).toBe(false);
   expect(h.cursor()).toBe(1992);
-  expect(moves).toEqual([]);
-  expect(commits).toEqual([]);
-  expect(resets).toBe(1);
   expect(h.shows.map((s) => s.year)).toEqual([2006, 1992]);
-  // The next key is the user's own.
-  if (guard.settle(1993, "key")) commits.push(1993);
-  expect(commits).toEqual([1993]);
-});
-
-test("a key hold whose settle never comes does not eat the next gesture", async () => {
-  const h = harness([2006]);
-  const moves: number[] = [];
-  const guard = createCursorGuard(h.playback, () => {}, {
-    setTimer: h.timers.setTimer,
-    clearTimer: h.timers.clearTimer,
-  });
-  h.playback.start();
-  await flush();
-  guard.input(2007, "key");
-  expect(h.playback.playing.get()).toBe(false);
-  expect([...h.timers.pending.values()].some((t) => t.ms === GESTURE_GAP_MS)).toBe(true);
-  // The pause passes (the step's beat timer, if any, is long gone with Play).
-  h.timers.fire();
-  if (guard.input(1995, "key")) moves.push(1995);
-  // A pointer ends a swallowed key gesture at once.
-  guard.input(2008, "key");
-  if (guard.input(1996, "pointer")) moves.push(1996);
-  expect(moves).toEqual([1995, 1996]);
-  guard.dispose();
-  expect([...h.timers.pending.values()].filter((t) => t.ms === GESTURE_GAP_MS)).toEqual([]);
-});
-
-test("a programmatic move never stops Play", async () => {
-  const h = harness([2006]);
-  const guard = createCursorGuard(h.playback, () => {});
-  h.playback.start();
-  await flush();
-  expect(guard.input(2006, "program")).toBe(true);
-  expect(h.playback.playing.get()).toBe(true);
-  h.playback.stop("button");
 });
 
 test("Play ends by itself: the cursor returns and the trip's year is shown again", async () => {
@@ -357,4 +260,18 @@ test("nothing to step through: Play does not start", () => {
 
 test("the Directions note while Play shows a year", () => {
   expect(playNote(2006)).toBe("Driving the 2006 map — the trip keeps its own year.");
+});
+
+test("Play Years says why it cannot start, in order", () => {
+  const ok = { editable: true, byYear: true, started: true, request: "ready", playable: 3 };
+  expect(playBlockedReason(ok)).toBeNull();
+  expect(playBlockedReason({ ...ok, editable: false, byYear: false })).toBe(
+    "This trip is read-only",
+  );
+  // It steps years: on Built-in or Detailed it waits for a year's map.
+  expect(playBlockedReason({ ...ok, byYear: false })).toBe("Choose a year's map first");
+  expect(playBlockedReason({ ...ok, started: false })).toBe("Get directions first");
+  expect(playBlockedReason({ ...ok, request: "blocked" })).toBe("Some stops aren't on this map");
+  expect(playBlockedReason({ ...ok, request: "pending" })).toBe("Get directions first");
+  expect(playBlockedReason({ ...ok, playable: 1 })).toBe("Install a second edition first");
 });

@@ -109,6 +109,9 @@ describe("the atlas-places package", () => {
   });
 
   test("Atlas lists it, optional", () => {
-    expect(manifest.packages).toContainEqual({ id: "atlas-places", optional: true });
+    expect(manifest.packages.find((p) => p.id === "atlas-places")).toMatchObject({
+      optional: true,
+      group: "Extras",
+    });
   });
 });

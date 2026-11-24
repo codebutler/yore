@@ -573,6 +573,11 @@ export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
           fire({ e: { value: p0 } });
         });
       },
+      Pick: (fire) => {
+        o.onPick((p0) => {
+          fire({ e: { value: p0 } });
+        });
+      },
       RowNeeded: (fire) => {
         o.onRowNeeded((p0) => {
           fire({ e: { index: p0.index, key: p0.key, row: wrapRepeaterRow.wrap(p0.row) } });
@@ -681,6 +686,11 @@ export const membersTree = (o: M.Tree): ClassImpl<typeof D.Tree> => {
       Rename: (fire) => {
         o.onRename((p0, p1) => {
           fire({ e: { id: p0, name: p1 } });
+        });
+      },
+      Check: (fire) => {
+        o.onCheck((p0, p1) => {
+          fire({ e: { id: p0, on: p1 } });
         });
       },
       RowToggle: (fire) => {
@@ -896,6 +906,33 @@ export const bindings: readonly ServiceBinding[] = [
               r.toggles == null ? undefined : r.toggles.map((x) => ((r) => ({ ...compact(r) }))(x)),
           }))(x),
         ),
+      );
+      return [...r];
+    },
+    treeCheckState: (a, _c) =>
+      M.treeCheckState(
+        a.children.map((x) =>
+          ((r) => ({
+            ...compact(r),
+            glyph: r.glyph == null ? undefined : ((r) => ({ ...compact(r) }))(r.glyph),
+            children: r.children == null ? undefined : r.children.map((x) => nested<S_TreeNode>(x)),
+            toggles:
+              r.toggles == null ? undefined : r.toggles.map((x) => ((r) => ({ ...compact(r) }))(x)),
+          }))(x),
+        ),
+      ),
+    treeCheckTargets: (a, _c) => {
+      const r = M.treeCheckTargets(
+        a.nodes.map((x) =>
+          ((r) => ({
+            ...compact(r),
+            glyph: r.glyph == null ? undefined : ((r) => ({ ...compact(r) }))(r.glyph),
+            children: r.children == null ? undefined : r.children.map((x) => nested<S_TreeNode>(x)),
+            toggles:
+              r.toggles == null ? undefined : r.toggles.map((x) => ((r) => ({ ...compact(r) }))(x)),
+          }))(x),
+        ),
+        a.id,
       );
       return [...r];
     },

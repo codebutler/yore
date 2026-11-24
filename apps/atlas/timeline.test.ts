@@ -1,77 +1,10 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import init from "../../vendor/canvaskit/canvaskit.cjs";
-import { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
-import {
-  placeSliderLabels,
-  sliderMarkGeometry,
-  sliderScaleProblem,
-} from "../../sdk/platform/renderer/slider-scale.ts";
-import { sliderIntrinsicSize } from "../../sdk/platform/renderer/slider-defaults.ts";
-import { EDITIONS, MISSING_EDITIONS } from "./catalog.ts";
+import { EDITIONS } from "./catalog.ts";
 import { editionById } from "./editions.ts";
 import { discPublished, discPublishedForWrite, type DiscStatus } from "./layers.ts";
-import { editionInEffect, type MapChoice } from "./map-choice.ts";
+import { editionInEffect } from "./map-choice.ts";
 import { encodeMap } from "./trip-file.ts";
-import {
-  AXIS_MAX,
-  AXIS_MIN,
-  LABEL_YEARS,
-  createYearCursor,
-  LAYERS_TRACK_PX,
-  editionCard,
-  historyDrawYear,
-  RAIL_LAST_YEAR,
-  slotWidthPx,
-  supportsLine,
-  timelineMarks,
-  timelineScale,
-  timelineSlots,
-} from "./timeline.ts";
-
-const range = (from: number, to: number): number[] =>
-  Array.from({ length: to - from + 1 }, (_, i) => from + i);
-
-const PLANNED = [
-  1980,
-  1992,
-  1995,
-  1997,
-  1998,
-  1999,
-  2000,
-  2002,
-  2003,
-  2004,
-  2005,
-  2006,
-  ...range(2007, 2025),
-];
-const PLANNED_SLOTS = timelineSlots(
-  PLANNED.map((year) => ({ year })),
-  [{ year: 1990 }, { year: 1994 }],
-);
-
-test("the full catalog's slots and a scale that starts at 1790 and ends at 2025", () => {
-  // Every shapefile year 2007–2025 is a catalog edition, so the catalog's
-  // slots are the planned ones.
-  expect(timelineSlots(EDITIONS, MISSING_EDITIONS)).toEqual(PLANNED_SLOTS);
-  const s = timelineScale(timelineSlots(EDITIONS, MISSING_EDITIONS));
-  expect(s[0]).toEqual({ from: 1790, to: 1980, share: 0.2 });
-  expect(s.at(-1)?.to).toBe(2025);
-  expect(s).toHaveLength(PLANNED_SLOTS.length);
-});
-
-test("the toolkit accepts both scales", () => {
-  for (const slots of [timelineSlots(EDITIONS, MISSING_EDITIONS), PLANNED_SLOTS])
-    expect(sliderScaleProblem(timelineScale(slots), AXIS_MIN, AXIS_MAX)).toBeNull();
-});
-
-test("the full planned catalog keeps every slot at least 6 px on the Layers track", () => {
-  expect(PLANNED_SLOTS).toHaveLength(33);
-  expect(slotWidthPx(LAYERS_TRACK_PX, PLANNED_SLOTS)).toBeGreaterThanOrEqual(6);
-});
+import { editionCard, historyDrawYear, RAIL_LAST_YEAR, supportsLine } from "./timeline.ts";
 
 const missingAll = (): DiscStatus => ({ state: "missing", bytes: 4_800_000_000, published: true });
 
@@ -288,158 +221,6 @@ test("supports lines", () => {
   expect(supportsLine(e, false)).toBe("Streets; directions use the built-in highways");
 });
 
-test("marks: installed solid, not installed hollow, gaps hatched, labels none", () => {
-  const marks = timelineMarks((id) => id === "atlas-1992");
-  expect(marks.filter((m) => m.tone !== "none")).toEqual([
-    { value: 1980, tone: "hollow", pageStop: true },
-    { value: 1990, tone: "hatched", pageStop: false },
-    { value: 1992, tone: "solid", pageStop: true },
-    { value: 1994, tone: "hatched", pageStop: false },
-    { value: 1995, tone: "hollow", pageStop: true },
-    { value: 1997, tone: "hollow", pageStop: true },
-    { value: 1998, tone: "hollow", pageStop: true },
-    { value: 1999, tone: "hollow", pageStop: true },
-    { value: 2000, tone: "hollow", pageStop: true },
-    { value: 2002, tone: "hollow", pageStop: true },
-    { value: 2003, tone: "hollow", pageStop: true },
-    // The NHPN years are ticks: their missing TIGER copy is the card's note, not a hatch.
-    { value: 2004, tone: "hollow", pageStop: true },
-    // 2005's Second Edition is a tick; its missing First Edition adds no hatch.
-    { value: 2005, tone: "hollow", pageStop: true },
-    { value: 2006, tone: "hollow", pageStop: true },
-    ...range(2007, 2025).map((value) => ({ value, tone: "hollow", pageStop: true })),
-  ]);
-  expect(marks.filter((m) => m.tone === "none")).toEqual(
-    LABEL_YEARS.map((y) => ({ value: y, tone: "none", label: String(y), pageStop: false })),
-  );
-  const values = marks.map((m) => m.value);
-  expect(values).toEqual(values.slice().sort((a, b) => a - b));
-});
-
-// The labels the Slider actually draws on the Layers track, measured in the UI
-// face (VT323, 11 px) by the Skia text engine.
-const kit = await init({
-  locateFile: (name: string) =>
-    fileURLToPath(new URL(`../../vendor/canvaskit/${name}`, import.meta.url)),
-});
-const face = new Uint8Array(readFileSync(new URL("../../fonts/gf-22.woff2", import.meta.url)))
-  .buffer;
-
-function drawnLabels(slots: readonly number[], width = LAYERS_TRACK_PX): string[] {
-  const text = new SkiaText(kit, { ui: face });
-  try {
-    const marks = timelineMarks(() => false);
-    const height = sliderIntrinsicSize("horizontal", marks).height;
-    const rect = {
-      left: 0,
-      top: 0,
-      width,
-      height,
-      right: width,
-      bottom: height,
-    };
-    const placed = sliderMarkGeometry(
-      rect,
-      { min: AXIS_MIN, max: AXIS_MAX },
-      timelineScale(slots),
-      marks,
-      "horizontal",
-    );
-    return placeSliderLabels(
-      rect,
-      placed,
-      "horizontal",
-      (s) =>
-        text.measure(s, { family: "ui", size: 11, lineHeight: { unit: "px", value: 14 } }).width,
-    ).map((l) => l.text);
-  } finally {
-    text.dispose();
-  }
-}
-
-test("1980 is drawn on the Layers track (the full catalog)", () => {
-  // The full catalog spreads 2010 and 2020 apart, so both are drawn.
-  expect(drawnLabels(timelineSlots(EDITIONS, MISSING_EDITIONS))).toEqual([
-    "1790",
-    "1980",
-    "2000",
-    "2010",
-    "2020",
-  ]);
-});
-
-test("at the default column's real width (266 px) 1980 is still drawn", () => {
-  // The panel's content is 274 px; the slider's own 4 px margins leave 266.
-  for (const slots of [timelineSlots(EDITIONS, MISSING_EDITIONS), PLANNED_SLOTS])
-    expect(drawnLabels(slots, 266)).toContain("1980");
-});
-
-test("a settle commits one labelled edit; input does not", () => {
-  const commits: MapChoice[] = [];
-  const cursor = createYearCursor({
-    start: 1992,
-    commit: (c) => {
-      commits.push(c);
-      return true;
-    },
-  });
-  cursor.input(1993);
-  cursor.input(1994);
-  cursor.input(2000);
-  expect(cursor.year.get()).toBe(2000);
-  expect(commits).toEqual([]);
-  cursor.settle(2000);
-  expect(commits).toEqual([{ map: "year", year: 2000 }]);
-  // A second settle on the same year writes nothing.
-  cursor.settle(2000);
-  expect(commits).toHaveLength(1);
-});
-
-test("a cursor reset from outside (Undo, a peer) is the new baseline", () => {
-  const commits: MapChoice[] = [];
-  const cursor = createYearCursor({
-    start: 1992,
-    commit: (c) => {
-      commits.push(c);
-      return true;
-    },
-  });
-  cursor.settle(1993);
-  // Undo puts the trip back on 1992: the cursor follows, and settling on
-  // 1993 again is a new edit.
-  cursor.reset(1992);
-  expect(cursor.year.get()).toBe(1992);
-  cursor.settle(1993);
-  expect(commits).toEqual([
-    { map: "year", year: 1993 },
-    { map: "year", year: 1993 },
-  ]);
-  // Settling back where the cursor was reset to writes nothing.
-  cursor.reset(1993);
-  cursor.input(2000);
-  cursor.settle(1993);
-  expect(commits).toHaveLength(2);
-  expect(cursor.year.get()).toBe(1993);
-});
-
-test("a refused settle leaves the year uncommitted, so it can be settled again", () => {
-  const commits: MapChoice[] = [];
-  let editable = false;
-  const cursor = createYearCursor({
-    start: 1992,
-    commit: (c) => {
-      if (!editable) return false;
-      commits.push(c);
-      return true;
-    },
-  });
-  cursor.settle(2000);
-  expect(commits).toEqual([]);
-  editable = true;
-  cursor.settle(2000);
-  expect(commits).toEqual([{ map: "year", year: 2000 }]);
-});
-
 test("before the first edition the card says what History shows for the year", () => {
   const history =
     (state: DiscStatus["state"]) =>
@@ -482,10 +263,8 @@ test("the History layers and the 1916 railroad note draw the same year, Play's f
   const year = { map: "year", year: 1900 };
   // Play from a pre-1917 trip year through the later editions: the map is
   // at 1950 and the note (year > RAIL_LAST_YEAR) must show with it.
-  expect(historyDrawYear(year, 1950, null)).toBe(1950);
-  expect(historyDrawYear(year, 1950, 1910)).toBe(1950);
-  expect(historyDrawYear(year, 1950, null)).toBeGreaterThan(RAIL_LAST_YEAR);
-  expect(historyDrawYear(year, null, 1920)).toBe(1920);
-  expect(historyDrawYear(year, null, null)).toBe(1900);
-  expect(historyDrawYear({ map: "detailed", year: 1950 }, 1950, 1950)).toBeNull();
+  expect(historyDrawYear(year, 1950)).toBe(1950);
+  expect(historyDrawYear(year, 1950)).toBeGreaterThan(RAIL_LAST_YEAR);
+  expect(historyDrawYear(year, null)).toBe(1900);
+  expect(historyDrawYear({ map: "detailed", year: 1950 }, 1950)).toBeNull();
 });

@@ -3,6 +3,7 @@ title: "Opening MapPoint's .mad files, and the street names that got away"
 date: 2026-11-24T23:40:06Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, rich-turkey"
+pr: 2487
 tags: [atlas, reverse-engineering, r2ghidra, mappoint, huffman, europe]
 summary: >
   Atlas has no street map outside the US, and none of its own for 1993–98.

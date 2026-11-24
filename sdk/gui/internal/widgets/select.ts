@@ -113,6 +113,7 @@ export class Select extends Widget {
       })
       .onChangeEvent((event) => {
         this.#pick(event.value);
+        for (const handler of this.#pickHandlers) handler(event.value);
       });
     this.children([this.#label, this.#caret]);
     // A Select is a `box`, so the kernel's pointer-owning kinds

@@ -7,6 +7,7 @@
 
 import { Box, Button, Menu, Select, Text, Tree, type Widget } from "../../../sdk/gui/toolkit.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
+import { treeCheckTargets } from "../../../sdk/gui/lists.ts";
 import { environmentOf } from "../../../sdk/gui/environment.ts";
 import { Dash, Paint } from "../../../sdk/gui/drawing.ts";
 import type { Color } from "../../../sdk/std/color.ts";
@@ -224,20 +225,19 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     .minH(0)
     .ariaLabel("Map features")
     .nodes(untrack(() => layersTree(input.get())))
-    .onCheck(({ id, ids, checked }) => {
-      const effectOf = applyCheck(
-        untrack(() => input.get()),
-        ids,
-        checked,
-        id,
-      );
+    .onCheck((id, checked) => {
+      const now = untrack(() => input.get());
+      // A group stands for its rows: checking it sets each of them.
+      const ids = treeCheckTargets(layersTree(now), id);
+      if (ids.length === 0) return;
+      const effectOf = applyCheck(now, ids, checked, id);
       for (const [key, value] of Object.entries(effectOf.set) as [
         keyof LayerValues,
         LayerValues[keyof LayerValues],
       ][])
         (L[key] as Signal<typeof value>).set(value);
-      for (const [id, on] of effectOf.overlays) setOverlay(id, on, false);
-      for (const id of effectOf.install) setOverlay(id, true, true);
+      for (const [disc, on] of effectOf.overlays) setOverlay(disc, on, false);
+      for (const disc of effectOf.install) setOverlay(disc, true, true);
     })
     .onContext(({ id, x, y }) => {
       if (id !== "atlas-terrain") return;

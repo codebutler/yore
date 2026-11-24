@@ -6,25 +6,21 @@ a card, overlays with Install buttons and sizes, Show, Points of interest,
 Businesses and an opacity slider. It read like a settings page, not period
 software. The new panel is a `Map:` row and one checkbox tree.
 
-## 1. Toolkit: check rows in `Tree` (generic)
+## 1. Toolkit: check rows in `Tree`
 
-`installer-component-tree` (the Setup wizard's component tree) had not
-started when this began, so the check support lands here, generically, for
-both:
+Stacked on #2476 (`installer-component-tree`), which adds the check rows
+themselves for Setup's component tree: `TreeNode.check` ("on" / "off" /
+"mixed"), `checkDisabled`, `detail`, `onCheck(id, on)`, and Space to toggle.
+(This branch first added its own version before #2476 existed. When both
+appeared, it merged #2476 and kept #2476's API.) On top of it, generic and
+small:
 
-- `TreeNode.check?: "on" | "off" | "mixed"`: the row shows a check box (a
-  pixel glyph before the row's icon; `checkbox-mixed` is new in
-  `img/icons/yore/`).
-- `TreeNode.disabled?: boolean`: the check is inert and the row dims.
-- `TreeNode.tooltip?: string`: the row's tooltip (why it is disabled).
-- `TreeNode.legend?: PictureCommand[]` (`@wren-ts-only`): a small recorded
-  picture drawn in place of the icon (a map legend sample).
-- `onCheck({ id, checked, ids })`: a press on the check, or Space on the
-  focused row of a single-select tree. `ids` is the row itself for a leaf, or
-  every enabled checkable leaf under a branch. The tree never changes a check
-  itself; the program pushes new nodes.
-- `treeCheckState(children)`: pure, the "on"/"off"/"mixed" a branch shows
-  over its checkable leaves.
+- `TreeNode.tooltip`: the row's tooltip (why it is greyed).
+- `TreeNode.legend` (`@wren-ts-only`): a recorded 22×14 picture in place of
+  the glyph, for a map legend's sample.
+- `treeCheckState(children)` and `treeCheckTargets(nodes, id)`: what a
+  branch shows, and which leaves checking a row sets.
+- `Select.onPick`: every pick from the open list, the shown value included.
 
 ## 2. Atlas: a pure tree model (`apps/atlas/layers-tree.ts`)
 
@@ -47,8 +43,9 @@ Groups and what each holds (every old switch is mapped; none dropped):
 
 A disc's own on/off folds into its group: a child shows checked only while
 the overlay is on and its switch is set. Checking a child while the overlay
-is off turns the overlay on with only that child set; unchecking the last
-child turns the overlay off. A disc not installed is a grey leaf,
+is off turns the overlay on with only that child set; unchecking a
+child hides its marks only; the overlay stays attached (Find and the place
+cards read it). A disc not installed is a grey leaf,
 "<name> — not installed"; checking it runs the Setup wizard (the engine's
 `toggleOverlay`) and the row checks once the install succeeds. A status not
 known yet is a disabled "<name> — checking…"; unpublished, unreachable and

@@ -112,7 +112,7 @@ describe("the tree's rows", () => {
       muted: true,
     });
     expect(t.get("atlas-places")?.children).toBeUndefined();
-    expect(t.get("atlas-places")?.disabled).toBeUndefined();
+    expect(t.get("atlas-places")?.checkDisabled).toBeUndefined();
     expect(t.get("atlas-places")?.tooltip).toContain("41 MB");
     expect(t.get("atlas-terrain")?.label).toBe("Terrain — not installed");
     expect(t.get("atlas-hydro")?.label).toBe("US hydrography — not installed");
@@ -128,7 +128,7 @@ describe("the tree's rows", () => {
     ] satisfies (DiscStatus | null)[]) {
       const i = input({ overlays: allDiscs({ on: false, status }) });
       const r = row(i, "atlas-history");
-      expect(r.disabled).toBe(true);
+      expect(r.checkDisabled).toBe(true);
       expect(r.tooltip).toBeTruthy();
       expect(applyCheck(i, ["atlas-history"], true).install).toEqual([]);
     }
@@ -136,22 +136,22 @@ describe("the tree's rows", () => {
 
   test("rows that don't apply to the map are disabled and say why", () => {
     const i = input({ support: { interstates: false, ferries: false }, year: 1999 });
-    expect(row(i, "interstates")).toMatchObject({ disabled: true });
+    expect(row(i, "interstates")).toMatchObject({ checkDisabled: true });
     expect(row(i, "interstates").tooltip).toContain("Interstates");
     expect(row(i, "ferries").tooltip).toBe("This edition carries no ferry routes.");
     // Modern points of interest before 2021; historic sites stay.
-    expect(row(i, "parks").disabled).toBe(true);
+    expect(row(i, "parks").checkDisabled).toBe(true);
     expect(row(i, "parks").tooltip).toContain("2021");
-    expect(row(i, "historic").disabled).toBeUndefined();
-    expect(row(input({ year: 2024 }), "parks").disabled).toBeUndefined();
+    expect(row(i, "historic").checkDisabled).toBeUndefined();
+    expect(row(input({ year: 2024 }), "parks").checkDisabled).toBeUndefined();
   });
 
   test("history and businesses need a year's map; every row disabled disables the group", () => {
     const i = input({ byYear: false, year: null });
-    expect(row(i, "atlas-history")).toMatchObject({ disabled: true });
+    expect(row(i, "atlas-history")).toMatchObject({ checkDisabled: true });
     expect(row(i, "atlas-history").tooltip).toBe("History layers show on a year's map.");
-    expect(row(i, "rail").disabled).toBe(true);
-    expect(row(i, "businesses")).toMatchObject({ label: "Businesses", disabled: true });
+    expect(row(i, "rail").checkDisabled).toBe(true);
+    expect(row(i, "businesses")).toMatchObject({ label: "Businesses", checkDisabled: true });
     expect(businessesLabel(1999)).toBe("Businesses (1999)");
   });
 
@@ -166,7 +166,7 @@ describe("the tree's rows", () => {
     expect(row(input({}, { cityLabels: "all" }), "g:cities").check).toBe("on");
     const off = input({}, { cityLabels: "off" });
     expect(row(off, "g:cities").check).toBe("off");
-    expect(row(off, "towns").disabled).toBe(true);
+    expect(row(off, "towns").checkDisabled).toBe(true);
   });
 
   test("legends come from the panel, by row id", () => {
@@ -224,15 +224,14 @@ describe("what a check does", () => {
     expect(e.overlays.get("atlas-places")).toBe(true);
   });
 
-  test("unchecking an overlay's last row turns it off", () => {
+  test("unchecking every row of a disc hides its marks but keeps it attached for Find", () => {
     const i = input(
       {},
       { parks: true, restAreas: false, airports: false, campgrounds: false, historic: false },
     );
     const e = applyCheck(i, ["parks"], false);
     expect(e.set).toEqual({ parks: false });
-    expect(e.overlays.get("atlas-places")).toBe(false);
-    // Not the last one: the overlay stays on.
+    expect(e.overlays.size).toBe(0);
     expect(applyCheck(input(), ["parks"], false).overlays.size).toBe(0);
   });
 

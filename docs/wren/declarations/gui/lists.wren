@@ -131,12 +131,13 @@ record TreeNode {
   children as List(of Map) or Null
   muted as Bool or Null
   toggles as List(of TreeNodeToggle) or Null
+  check as "on" or "off" or "mixed" or Null
+  checkDisabled as Bool or Null
+  detail as String or Null
+  tooltip as String or Null
   renamable as Bool or Null
   fixed as Bool or Null
   holds as Bool or Null
-  check as "on" or "off" or "mixed" or Null
-  disabled as Bool or Null
-  tooltip as String or Null
 }
 
 record TreeNodeGlyph {
@@ -169,10 +170,16 @@ class Lists {
   // the way).
   static treeBranchIds(nodes as List(of TreeNode)) as List(of String)
 
-  // The state a branch shows over `children`: "on" when every enabled row
-  // with a check (at any depth, leaves only) is on, "off" when none is, else
-  // "mixed". A branch with no such rows is "off".
+  // The state a branch shows over `children`: "on" when every row with a
+  // checkbox that can be changed (at any depth, leaves only) is on, "off"
+  // when none is, else "mixed". A branch with no such rows is "off".
   static treeCheckState(children as List(of TreeNode)) as "on" or "off" or "mixed"
+
+  // What checking the row `id` (at any depth in `nodes`) sets: the row itself
+  // when it is a leaf, else the rows under it with a checkbox that can be
+  // changed (leaves only); none when there is no such row. A program whose
+  // branches stand for their rows applies `onCheck` to these.
+  static treeCheckTargets(nodes as List(of TreeNode), id as String) as List(of String)
 }
 
 // Miller columns: a row of lists, each the contents of the branch picked in
@@ -1161,13 +1168,13 @@ class Tree is Widget {
   // rejected name simply stays the old one.
   onRename(fn as Fn(TreeRenameEvent))
 
+  // A row's checkbox was pressed, or Space on the selected row: `on` is the
+  // state it asks for (a partly checked row asks for on). The tree does not
+  // change the box; give it the new `check` through `nodes`.
+  onCheck(fn as Fn(TreeCheckEvent))
+
   // A row toggle was pressed: `on` is the state it asks for.
   onRowToggle(fn as Fn(TreeRowToggleEvent))
-
-  // A row's check box was pressed (or Space with the row selected): `checked`
-  // is the state it asks for and `ids` the rows that means (a branch's
-  // leaves). Nothing changes until the program pushes new `nodes`.
-  onCheck(fn as Fn(TreeCheck))
 
   // A `sortable` drag landed: the rows, their new parent and place.
   onReorder(fn as Fn(TreeReorder))
@@ -1836,23 +1843,6 @@ class TreeKey(of T as Tree) {
   preventDefault()
 }
 
-// A check row was pressed (`onCheck`). `ids` is what the press means to set
-// to `checked`: the row itself for a leaf, and for a branch every enabled row
-// with a check under it that has no rows of its own.
-class TreeCheck(of T as Tree) {
-  // The row whose check was pressed.
-  id as String
-
-  // The state the press asks for: on, unless the row was on.
-  checked as Bool
-
-  // The rows to set: the row (a leaf), or the leaves under it (a branch).
-  ids as List(of String)
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
 // Where a sibling reorder drop lands: under `parent` (null = the top level)
 // at `index` among that parent's children once every moving row is taken out.
 // `id` is the row the drag started on; `ids` is the block that moves with it,
@@ -2163,6 +2153,22 @@ class TreeRenameEvent(of T as Tree) {
   // the row shows the node's label until `nodes()` says otherwise, so a
   // rejected name simply stays the old one.
   name as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Tree's Check event carries.
+class TreeCheckEvent(of T as Tree) {
+  // A row's checkbox was pressed, or Space on the selected row: `on` is the
+  // state it asks for (a partly checked row asks for on). The tree does not
+  // change the box; give it the new `check` through `nodes`.
+  id as String
+
+  // A row's checkbox was pressed, or Space on the selected row: `on` is the
+  // state it asks for (a partly checked row asks for on). The tree does not
+  // change the box; give it the new `check` through `nodes`.
+  on as Bool
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

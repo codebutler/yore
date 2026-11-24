@@ -7,8 +7,10 @@
 // A disc overlay's own on/off folds into its group: a row of a disc shows
 // checked only while the overlay is on AND its switch is set (the switches
 // all default to on while the overlays default to off). Checking a row of a
-// disc that is off turns the overlay on with only the rows checked set;
-// unchecking its last row turns the overlay off. A disc that is not
+// disc that is off turns the overlay on with only the rows checked set.
+// Unchecking rows never turns it off: Find's Places and Businesses groups,
+// place cards and the elevation profile read the attached disc, so hiding
+// the marks must not take those away. A disc that is not
 // installed is one grey row, "<name> — not installed": checking it installs
 // it (the Setup wizard).
 
@@ -126,7 +128,8 @@ function discRow(id: DiscId, st: DiscStatus | null): TreeNode {
       id,
       label: st === null ? name : `${name} — ${blockedWord(st)}`,
       check: "off",
-      disabled: true,
+      checkDisabled: true,
+      muted: true,
       tooltip: blocked,
     };
   return {
@@ -157,7 +160,7 @@ function leaf(input: LayersTreeInput, id: string, o: LeafOptions): TreeNode {
     id,
     label: o.label,
     check: o.on ? "on" : "off",
-    ...(disabled ? { disabled } : {}),
+    ...(disabled ? { checkDisabled: true, muted: true } : {}),
     ...(tooltip ? { tooltip } : {}),
     ...(legend ? { legend } : {}),
   };
@@ -167,14 +170,14 @@ function leaf(input: LayersTreeInput, id: string, o: LeafOptions): TreeNode {
  *  not installed) counts for nothing, and checking the group never installs
  *  it — and it is disabled (with their reason) when every one of them is. */
 function group(id: string, label: string, children: TreeNode[], tooltip?: string): TreeNode {
-  const all = children.length > 0 && children.every((c) => c.disabled);
+  const all = children.length > 0 && children.every((c) => c.checkDisabled);
   const why = all ? children[0]?.tooltip : tooltip;
   return {
     id,
     label,
     check: treeCheckState(children.filter((c) => !c.muted)),
     children,
-    ...(all ? { disabled: true } : {}),
+    ...(all ? { checkDisabled: true, muted: true } : {}),
     ...(why ? { tooltip: why } : {}),
   };
 }
@@ -405,7 +408,7 @@ export function applyCheck(
   const disabled = new Set<string>();
   const walk = (nodes: readonly TreeNode[]): void => {
     for (const n of nodes) {
-      if (n.disabled) disabled.add(n.id);
+      if (n.checkDisabled) disabled.add(n.id);
       if (n.children) walk(n.children);
     }
   };
@@ -422,10 +425,8 @@ export function applyCheck(
           else for (const k of keys) set[k] = true;
       if (!on) overlays.set(disc, true);
     } else {
+      // The overlay stays attached (Find and the place cards read it).
       for (const k of keys) set[k] = false;
-      // The last of its rows unchecked: the overlay goes off.
-      const anyLeft = leaves.some((k) => (k in set ? set[k] : input.values[k]));
-      if (on && !anyLeft) overlays.set(disc, false);
     }
   }
   return { set, overlays, install };

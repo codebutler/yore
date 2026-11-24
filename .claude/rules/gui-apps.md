@@ -987,7 +987,15 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   `beginRename`. `TreeNode.toggles` are
   closed on/off row buttons (`{ id, icon, offIcon?, label, on }` →
   `onRowToggle(id, toggle, on)`, which never selects the row); `muted` dims a
-  row. `sortable({ topLevel? })` + `onReorder({ id, ids, parent, index })`
+  row. **Checkbox rows:** `TreeNode.check` (`"on" | "off" | "mixed"`) draws a
+  box before the label (glyphs, so both renderers paint it; `checkDisabled`
+  greys it), and a click on it or Space on the selected row reports
+  `onCheck(id, on)` as a REQUEST (a partly checked row asks for on; the box
+  changes only when `nodes()` says so, and the press never selects the row).
+  The tree claims Space only while some row has a box. Derive a branch's
+  `"mixed"` from its children in the app's model (the Setup wizard's
+  component tree, `apps/installer/components.ts`). `detail` is dim text at
+  the row's end (a size). `sortable({ topLevel? })` + `onReorder({ id, ids, parent, index })`
   drags a row between its siblings (a node marked `fixed` does not move; a
   drop lands only among the children of a node that `holds`, the default,
   or at the top level unless `topLevel: false`) (an insertion line; the lower half of an open

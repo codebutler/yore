@@ -33,29 +33,32 @@ panel and becomes a window command, **Play Years**.
 ## A tree that checks
 
 The toolkit's `Tree` had rows, twisties, multi-select and row toggles, but no
-checkboxes. Another branch, `installer-component-tree`, was about to need
-them for Setup's component list. It had no commits yet, so the work landed
-here, generically, as the first commit on the branch:
+checkboxes. Another branch, `installer-component-tree`, needed them too, for
+Setup's component list. When this work began that branch had no commits, so
+this one added tri-state rows itself as its first commit and pushed it early
+for the other branch to stack on.
 
-- `TreeNode.check` is `"on" | "off" | "mixed"`, with `disabled` and
-  `tooltip` beside it.
-- `onCheck({ id, checked, ids })` reports a press. For a branch, `ids` lists
-  the enabled checkable leaves underneath.
-- `treeCheckState(children)` works out what a branch shows.
-- Space checks the selected row, but only in a tree that has checks, so no
-  other app's window commands lose the space bar.
+Within the hour the other branch had committed its own version and opened
+#2476. The two APIs were close but not compatible: `TreeCheck` meant the
+state on one side and the event on the other, and `disabled` on one was
+`checkDisabled` on the other. The other version also had a trailing `detail`
+for sizes that Setup needs. Asking the other branch to adopt this one would
+have meant real porting work for it. So this branch merged #2476, took its
+`Tree` whole, and re-applied only what it lacked: a row `tooltip`, a `legend`
+picture, and two helpers, `treeCheckState(children)` and
+`treeCheckTargets(nodes, id)`. The PR now stacks on #2476.
 
-The tree never changes a check itself. The program pushes new nodes, the same
-rule the selection already follows.
+One surprise along the way: the bindings generator refused
+`treeCheckTargets(node: TreeNode)`. A lone `TreeNode` parameter counts as a
+record of a different shape from the `TreeNode`s inside a list. Taking
+`(nodes, id)`, the shape `treeBranchIds` already uses, fixed it.
 
 The legend samples raised a typing question. The current panel drew them as
 small canvases with the map's own mark functions (`drawPoiMark`,
 `drawBizMark`), so a sample can't drift from what the map draws. A
 `TreeNode` is a value that Wren programs also get. So the new `legend` field
 is a recorded picture, tagged `@wren-ts-only` with its reason, and pinned in
-`not-generated.test.ts`. A mixed check needed a glyph of its own,
-`checkbox-mixed`, drawn in `img/icons/yore/` next to pixelarticons' empty
-and checked boxes.
+`not-generated.test.ts`. 
 
 ## Folding the overlay switch into its group
 
@@ -73,7 +76,11 @@ The pure model, `layers-tree.ts`, settles it like this:
 - Checking a row while the overlay is off turns the overlay on and sets only
   the checked rows. Its siblings are cleared, so they don't all light up at
   once.
-- Unchecking the last row turns the overlay off.
+- Unchecking rows never turns the overlay off. The first draft did, and a
+  second review caught what that would break. Find's Places and Businesses
+  groups, the place cards and the elevation profile all read the *attached*
+  disc (`syncPlaces` in `map-canvas.ts`). Hiding the park marks must not take
+  away "rest areas within 5 miles of the route".
 
 One more case: rows that can't be checked right now keep their switches. The
 modern points of interest are disabled on a 1999 map, and turning Places on
@@ -146,6 +153,6 @@ cursor guard, the live-year signal and their tests with it.
 - **Controls that only react to a change can strand an action.** Once one
   path (◀ ▶) moves the value without acting on it, a second pick of the
   same value has to mean something.
-- **Land a shared widget change as its own commit, early, and push it.**
-  Another branch needed tri-state rows too, and now it can stack on this
-  one.
+- **Two branches that need the same widget will each build it.** Pushing
+  early wasn't enough. Once a parallel version existed, the cheaper move was
+  to adopt it and add only the missing pieces, not to argue for my own.

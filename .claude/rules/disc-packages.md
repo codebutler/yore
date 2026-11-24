@@ -98,9 +98,28 @@ packages: [{ id: "omnia" }, { id: "omnia-extras", optional: true }]
 ```
 
 A bare string is a **required** component; `{ id, optional: true }` is a
-selectable optional one. Read it with `appPackages(appId)` (normalizes to
-`{ id, optional }[]`); reverse lookup is `ownerOfPackage(pkgId)` — both in
-`sdk/system/apps.ts`. The field drives two things: the `ensureApp` Choose
+selectable optional one. An entry may also say how the Setup wizard's
+component tree shows it: `label` (the row's text; the registry title by
+default), `group` (the folder it sits in; none = top level) and
+`description` (the description box). Read it with `appPackages(appId)`
+(normalizes to `{ id, optional, … }[]`, manifest order); reverse lookup is
+`ownerOfPackage(pkgId)` — both in `sdk/system/apps.ts`.
+
+**The component tree.** `installAppCore` shows the app itself first (greyed,
+checked), then its packages in manifest order, each group gathered where
+its first member sits (`apps/installer/components.ts`, the pure model).
+Required and installed rows start checked (installed-current ones greyed:
+removing is the control panel's), a group's box is partly checked when some
+members are, a package with nothing published is greyed ("Not published
+yet") and never installed, and Space required sums the checked rows that
+download. When the app that owns a disc **groups** its packages (Atlas),
+`ensureDisc` of that disc, when it needs a fetch, opens the owner's whole
+tree with the disc preselected and answers its path (CancelError when the
+user unchecked it); a current disc still mounts at once, and an owner with
+no groups (Omnia) keeps the single-disc page. Add/Remove Programs installs
+through `ensureDisc`, so it gets the same tree.
+
+The field drives two things: the `ensureApp` Choose
 Components page, and the **Add/Remove Programs** control panel
 (`apps/settings-packages/`, in `/System/Settings`), which lists every
 catalog package with its owning app / size / version / status and offers

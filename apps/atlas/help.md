@@ -524,8 +524,9 @@ map can show.
   - **Pushpins**, **Route** and **Scale bar**.
 - A disc that is not installed is one grey row, "Terrain — not installed".
   Checking it opens Setup for that disc, and the row is checked once it is
-  installed. Turning on any row of a disc turns the disc's layer on;
-  turning off its last row turns the layer off.
+  installed. Turning on any row of a disc turns the disc's layer on.
+  Turning its rows off hides their marks only: Find's Places and Businesses
+  groups, place cards and the elevation profile keep working.
 - A row that does not apply to the map is greyed out, and pointing at it
   says why: Interstates on an edition that does not mark them, the modern
   points of interest on a map before 2021, Businesses outside 1995–2003,

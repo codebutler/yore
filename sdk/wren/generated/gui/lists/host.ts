@@ -688,14 +688,14 @@ export const membersTree = (o: M.Tree): ClassImpl<typeof D.Tree> => {
           fire({ e: { id: p0, name: p1 } });
         });
       },
+      Check: (fire) => {
+        o.onCheck((p0, p1) => {
+          fire({ e: { id: p0, on: p1 } });
+        });
+      },
       RowToggle: (fire) => {
         o.onRowToggle((p0, p1, p2) => {
           fire({ e: { id: p0, toggle: p1, on: p2 } });
-        });
-      },
-      Check: (fire) => {
-        o.onCheck((p0) => {
-          fire({ e: { id: p0.id, checked: p0.checked, ids: [...p0.ids] } });
         });
       },
       Reorder: (fire) => {
@@ -921,6 +921,21 @@ export const bindings: readonly ServiceBinding[] = [
           }))(x),
         ),
       ),
+    treeCheckTargets: (a, _c) => {
+      const r = M.treeCheckTargets(
+        a.nodes.map((x) =>
+          ((r) => ({
+            ...compact(r),
+            glyph: r.glyph == null ? undefined : ((r) => ({ ...compact(r) }))(r.glyph),
+            children: r.children == null ? undefined : r.children.map((x) => nested<S_TreeNode>(x)),
+            toggles:
+              r.toggles == null ? undefined : r.toggles.map((x) => ((r) => ({ ...compact(r) }))(x)),
+          }))(x),
+        ),
+        a.id,
+      );
+      return [...r];
+    },
   }),
   constructorsOf(D.ColumnBrowser, {
     new: (_a, _c) => wrapColumnBrowser.wrap(new M.ColumnBrowser()),

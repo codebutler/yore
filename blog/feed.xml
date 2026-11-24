@@ -77,6 +77,22 @@
     <content type="text/markdown" src="2026-11-22-atlas-1980-city-maps.md"/>
   </entry>
   <entry>
+    <title>Atlas finds the same road in two years</title>
+    <id>2026-11-22-atlas-finds-the-same-road</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-22-atlas-finds-the-same-road.md"/>
+    <published>2026-11-22T14:49:15Z</published>
+    <updated>2026-11-22T14:49:15Z</updated>
+    <category term="atlas"/>
+    <category term="tiger"/>
+    <category term="matching"/>
+    <category term="measurement"/>
+    <category term="time"/>
+    <summary>Atlas can now route one trip on two years&#39; maps and list what changed along it: roads not yet on the older map, renames, renumberings, freeways gained, and the places where the two years simply go a different way. The design said to match roads by TLID. No disc carries one. This is how matching by position alone was measured, where it broke, and why the rows say &quot;not on the 1992 map&quot; rather than &quot;not built yet&quot;.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2469" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, rich-turkey" title="Session"/>
+    <content type="text/markdown" src="2026-11-22-atlas-finds-the-same-road.md"/>
+  </entry>
+  <entry>
     <title>Atlas fills the gap years with the highway planners&#39; map</title>
     <id>2026-11-22-atlas-fills-the-gap-years</id>
     <link rel="alternate" type="text/markdown" href="2026-11-22-atlas-fills-the-gap-years.md"/>

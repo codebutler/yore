@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 // This CPU-only subprocess owns its compatibility globals; it does not boot a guest engine.
 const proof = String.raw`
 const {strict:assert}=await import('node:assert');const {mock}=await import('bun:test');const {runInNewContext}=await import('node:vm');let factoryCalls=0;
-const loader=runInNewContext('(function(canvas,options){globalThis.loaded=[this===undefined,canvas===globalThis.keptCanvas,options.wdosboxUrl,typeof module,typeof process];const ci={ready(){},on(){},shell(){},exit(){}};globalThis.keptCi=ci;return ci;})',{globalThis,module:undefined,process:undefined});
+const loader=runInNewContext('(function(canvas,options){globalThis.loaded=[this===undefined,canvas===globalThis.keptCanvas,options.wdosboxUrl,typeof module,typeof process];const ci={ready(){}};globalThis.keptCi=ci;return ci;})',{globalThis,module:undefined,process:undefined});
 await mock.module(VENDOR,()=>({default:async(base)=>{factoryCalls++;assert.equal(base,'https://fixture.invalid/');return loader;}}));
 const bus=new EventTarget(),posts=[],received=[];
 Object.assign(globalThis,{self:globalThis,addEventListener:bus.addEventListener.bind(bus),removeEventListener:bus.removeEventListener.bind(bus),dispatchEvent:bus.dispatchEvent.bind(bus),postMessage(message,options){posts.push([message,options]);}});

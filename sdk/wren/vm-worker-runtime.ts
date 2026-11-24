@@ -165,7 +165,7 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
       return;
     }
     const started = wallMs();
-    // A VM request owns its drawing until it publishes the result. Starting
+    // An interpret owns its drawing until it publishes the result. Starting
     // the next interpret before the previous flush can end the next painter's
     // frame while it is suspended in a host call. Replies and surface
     // messages above must still run immediately to unblock the current job.
@@ -303,9 +303,14 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
         activeBridge = null;
       }
     };
-    requests = requests.then(run).catch((error: unknown) => {
-      // A failed surface flush must settle the request and release the queue.
+    const settle = (error: unknown) => {
+      // A failed surface flush must settle the request (and release the queue).
       scope.postMessage({ type: "result", id: data.id, error: errorMessage(error) });
-    });
+    };
+    // Only interprets draw, so only they wait their turn. Inspecting globals,
+    // replacing methods or seeding still answer while a program is parked in
+    // a host call, as Watches and Apply Code Changes need.
+    if (data.type === "interpret") requests = requests.then(run).catch(settle);
+    else void run().catch(settle);
   });
 }

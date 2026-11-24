@@ -143,7 +143,7 @@ test("the description box names the row and says what it is", () => {
   const checks = initialChecks(components);
   expect(describeRow(request, checks, "pkg:y1995")).toEqual({
     title: "1995",
-    text: "1995 · highways only. Downloads 14.0 MB.",
+    text: "1995 · highways only. Downloads 14 MB.",
   });
   expect(describeRow(request, checks, "pkg:y1999").text).toBe("An update is available.");
   expect(describeRow(request, checks, "group:Street maps").text).toBe("2 of 4 selected.");

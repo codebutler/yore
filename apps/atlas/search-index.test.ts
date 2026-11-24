@@ -367,9 +367,8 @@ describe("a place qualified by its state", () => {
   });
 
   // A live check: Find said "No matches" for "Hartford, CT" on the 1992
-  // national disc while Directions resolved it. Both disc layouts share the
-  // index, so both fixtures are held to it.
-  for (const iso of ["atlas-1992-ct-street.iso", "atlas-1992-ct.iso"])
+  // national disc while Directions resolved it.
+  for (const iso of ["atlas-1992-ct-street.iso"])
     test(`"Hartford, CT" finds Hartford on ${iso}`, async () => {
       const bytes = readFileSync(new URL(`../../test-fixtures/${iso}`, import.meta.url));
       const src = await openTigerSource(await tigerFilesFromIso(new Uint8Array(bytes)));

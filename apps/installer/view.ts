@@ -24,6 +24,7 @@ import {
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
+import { byteSize } from "../../sdk/std/number-format.ts";
 import {
   componentTree,
   describeRow,

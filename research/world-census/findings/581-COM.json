@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "581-COM",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "africa-es"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "ar",
     "en",
@@ -29,7 +29,11 @@
       "state": "none-found",
       "sources": [],
       "searches": [
-        "a002"
+        "a002",
+        "r005",
+        "r007",
+        "r008",
+        "r009"
       ]
     },
     "statistics": {
@@ -37,7 +41,8 @@
       "sources": [],
       "searches": [
         "a003",
-        "a029"
+        "a029",
+        "r003"
       ]
     },
     "historical-gis": {
@@ -46,7 +51,8 @@
       "searches": [
         "a026",
         "a027",
-        "a028"
+        "a028",
+        "r006"
       ]
     },
     "commercial": {
@@ -55,7 +61,8 @@
       "searches": [
         "a004",
         "a006",
-        "a008"
+        "a008",
+        "r004"
       ]
     },
     "archive": {
@@ -86,7 +93,9 @@
         "a022",
         "a023",
         "a024",
-        "a025"
+        "a025",
+        "r001",
+        "r002"
       ]
     }
   },
@@ -283,17 +292,17 @@
     },
     {
       "id": "a003",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "direct page / API read",
       "query": "WebFetch: https://www.inseed.km",
       "language": "fr",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "self-signed certificate; not read."
+      "note": "self-signed certificate; not read. | RETRY 2026-11-25: https://inseed.km 200, 55 KB, TLS certificate verification relaxed (curl -k) to read public pages; www.inseed.km serves a DreamHost 'Site not found' page; no map/GIS links on the apex page."
     },
     {
       "id": "a004",
@@ -437,17 +446,17 @@
     },
     {
       "id": "a014",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Comoros digital map",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a015",
@@ -465,17 +474,17 @@
     },
     {
       "id": "a016",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Comores données SIG",
       "language": "fr",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a017",
@@ -493,17 +502,17 @@
     },
     {
       "id": "a018",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Comores carte numérique",
       "language": "fr",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a019",
@@ -521,17 +530,17 @@
     },
     {
       "id": "a020",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "جزر القمر بيانات نظم المعلومات الجغرافية",
       "language": "ar",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a021",
@@ -549,17 +558,17 @@
     },
     {
       "id": "a022",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "جزر القمر خريطة رقمية",
       "language": "ar",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a023",
@@ -577,7 +586,7 @@
     },
     {
       "id": "a024",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse (dataverse.harvard.edu)",
       "query": "search for Comoros map / GIS data",
       "language": "en",
@@ -587,11 +596,11 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded."
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
     },
     {
       "id": "a025",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Zenodo (zenodo.org)",
       "query": "search for Comoros map / GIS data",
       "language": "en",
@@ -601,7 +610,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt: Disallow /search and /api; not fetched."
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
     },
     {
       "id": "a026",
@@ -647,19 +656,169 @@
     },
     {
       "id": "a029",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "https://www.inseed.km",
       "query": "statistics office home page scan",
       "language": "fr",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "could not read: robots=none/err <urlopen error [SSL: CERTIFICATE_VERIFY_, fetch=err <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate "
+      "note": "could not read: robots=none/err <urlopen error [SSL: CERTIFICATE_VERIFY_, fetch=err <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate  | RETRY 2026-11-25: same retry: apex https://inseed.km readable, no map/GIS links; www.inseed.km is an unconfigured DreamHost page."
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:(Comoros OR Comores) AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 DOI record(s) matched, relevance-ranked; first: . No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:(Comoros OR Comores) AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "34 DOI record(s) matched, relevance-ranked; first: Infrastructure Climate Resilience Assessment Data Starter Ki (2026); Infrastructure Climate Resilience Assessment Data Starter Ki (2026); Seasonal trends and population status of the highly threaten (2024). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd)",
+      "query": "Comoros year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "not listed in the first-, second- or third-level year-specific tables"
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Comores cédérom carte\"",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 0 record(s) for all words"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Comores carte numérique\"",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 5 record(s) for all words; first: Comores : tranches de vues, 2010-2013 / photographies d (2018); Archipel des Comores - Île de Mayotte - Baie de Longoni (2025); Archipel des Comores, Île de Mayotte - partie est (Éd.  (2025). Records are not map data for this entity (games, textbooks, nautical charts, paper maps)"
+    },
+    {
+      "id": "r006",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Comores système d'information géographique\"",
+      "language": "fr",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 0 record(s) for all words"
+    },
+    {
+      "id": "r007",
+      "date": "2026-11-25",
+      "where": "fr.wikipedia.org (article read, no /w/api.php)",
+      "query": "Comores_(pays) scanned for map/GIS/mapping-agency terms",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (43 term match(es) in 74,061 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r008",
+      "date": "2026-11-25",
+      "where": "ar.wikipedia.org (article read, no /w/api.php)",
+      "query": "%D8%AC%D8%B2%D8%B1_%D8%A7%D9%84%D9%82%D9%85%D8%B1 scanned for map/GIS/mapping-agency terms",
+      "language": "ar",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (26 term match(es) in 57,253 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r009",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "Comores carte numérique SIG base de données géographique cartographie Comores années 1990 2000 projet",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "Nothing for 1990-2007; oldest map found is a 1955 1:50,000 Anjouan sheet (RMCA geocatalogue); digital work is 2010s (UNDP risk database, AFD planning tools, drone imagery)."
     }
   ],
   "manual": [],
-  "notes": "africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run."
+  "notes": "africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Comoros map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Comoros map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    }
+  ]
 }

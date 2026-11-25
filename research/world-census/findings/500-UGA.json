@@ -5,7 +5,7 @@
   "researchedBy": [
     "africa-es"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en"
   ],
@@ -29,14 +29,19 @@
         "usmd-50k-vector"
       ],
       "searches": [
-        "a002"
+        "a002",
+        "r005"
       ]
     },
     "statistics": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "ipums-bnd"
+      ],
       "searches": [
-        "a014"
+        "a014",
+        "r003",
+        "r004"
       ]
     },
     "historical-gis": {
@@ -73,7 +78,9 @@
         "a009",
         "a010",
         "a011",
-        "a012"
+        "a012",
+        "r001",
+        "r002"
       ]
     }
   },
@@ -301,6 +308,63 @@
         "region": "africa-es",
         "date": "2026-11-24"
       }
+    },
+    {
+      "id": "ipums-bnd",
+      "name": "IPUMS-International year-specific administrative boundary files",
+      "publisher": "Minnesota Population Center, IPUMS International",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1991,
+          "to": 1991,
+          "basis": "content"
+        },
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "Shapefile (zip), one per census year and geography level",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo2_ug2002.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200 on every zip in window: geo1_ug1991.zip 3,875,947 B; geo1_ug2002.zip 5,872,192 B; geo2_ug1991.zip 6,781,226 B; geo2_ug2002.zip 8,333,078 B"
+      },
+      "licence": "IPUMS-International terms of use (free, cite IPUMS); the boundary zips download without a login",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
+          "note": "year-specific first-level boundary table (read 2026-11-25)"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_2nd.shtml",
+          "note": "second-level table"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_3rd.shtml",
+          "note": "third-level table"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-25"
+      },
+      "caveats": "Census-year polygons only (levels first level, second level), years 1991, 2002 within 1980-2007; no streets, no roads. Level and year come from IPUMS's listing; geometry quality not inspected."
     }
   ],
   "searches": [
@@ -452,17 +516,17 @@
     },
     {
       "id": "a009",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Uganda digital map",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: Remote end closed connection without response"
+      "note": "first pass: request failed: Remote end closed connection without response | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 1 dataset(s), e.g. Predictive mapping of tree species assemblages in an African montane r; none is map, boundary or road data"
     },
     {
       "id": "a010",
@@ -480,7 +544,7 @@
     },
     {
       "id": "a011",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse (dataverse.harvard.edu)",
       "query": "search for Uganda map / GIS data",
       "language": "en",
@@ -490,11 +554,11 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded."
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:54Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
     },
     {
       "id": "a012",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Zenodo (zenodo.org)",
       "query": "search for Uganda map / GIS data",
       "language": "en",
@@ -504,7 +568,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt: Disallow /search and /api; not fetched."
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
     },
     {
       "id": "a013",
@@ -533,6 +597,79 @@
         "region": "africa-es"
       },
       "note": "page read (HTTP 200, robots ok); link texts matching GIS/boundary/map: Legislation – -> https://www.ubos.org/about-us/legislation/"
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Uganda AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "22 DOI record(s) matched, relevance-ranked; first: Replication Data for: Incidence, Predictors and Management o (2026); Spatially downscaled future food demand for Uganda under cli (2026); Uganda (2013): MAP: Availability of Family planning, Reprodu (2013). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Uganda AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "633 DOI record(s) matched, relevance-ranked; first: Disability Inclusion in Climate Change Research and Advocacy (2026); Disability Inclusion in Climate Change Research and Advocacy (2026); Bioeconomic Modeling and Welfare Impact of Biological Contro (2026). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "https://www.ubos.org home page",
+      "query": "statistics office home page scan for GIS/census-map links",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "200, 258 KB; 2024 census pages and a 2014 census visualisation page only; no 1991/2002 boundary files."
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd) + HEAD of each zip",
+      "query": "Uganda year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "ipums-bnd"
+      ],
+      "note": "years [1991, 2002]; levels [1, 2]; robots.txt has only a commented-out rule"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "sw.wikipedia.org (article read, no /w/api.php)",
+      "query": "Uganda scanned for map/GIS/mapping-agency terms",
+      "language": "sw",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (5 term match(es) in 16,128 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
     }
   ],
   "manual": [
@@ -543,5 +680,29 @@
       "note": "Vendor listing; confirm detail and availability."
     }
   ],
-  "notes": "africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run."
+  "notes": "africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Uganda map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:54Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Uganda map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    }
+  ]
 }

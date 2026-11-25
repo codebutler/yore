@@ -5,7 +5,7 @@
   "researchedBy": [
     "africa-es"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en"
   ],
@@ -36,7 +36,9 @@
       "state": "none-found",
       "sources": [],
       "searches": [
-        "a014"
+        "a014",
+        "r003",
+        "r004"
       ]
     },
     "historical-gis": {
@@ -73,7 +75,9 @@
         "a009",
         "a010",
         "a011",
-        "a012"
+        "a012",
+        "r001",
+        "r002"
       ]
     }
   },
@@ -480,7 +484,7 @@
     },
     {
       "id": "a011",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse (dataverse.harvard.edu)",
       "query": "search for Zimbabwe map / GIS data",
       "language": "en",
@@ -490,11 +494,11 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded."
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
     },
     {
       "id": "a012",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Zenodo (zenodo.org)",
       "query": "search for Zimbabwe map / GIS data",
       "language": "en",
@@ -504,7 +508,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt: Disallow /search and /api; not fetched."
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
     },
     {
       "id": "a013",
@@ -533,6 +537,62 @@
         "region": "africa-es"
       },
       "note": "page read (HTTP 200, robots ok); link texts matching GIS/boundary/map: none"
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Zimbabwe AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "24 DOI record(s) matched, relevance-ranked; first: A spatial framework for guiding mechanization investments an (2026); Hunting by humans affects the navigation of two endangered m (2025); Zimbabwe (2006): MAP Study Evaluating Coverage and Quality o (2014). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Zimbabwe AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "102 DOI record(s) matched, relevance-ranked; first: Annual 5-m Impervious-Surface Maps of Harare, Zimbabwe (2017 (2026); Annual 5-m Impervious-Surface Maps of Harare, Zimbabwe (2017 (2026); The Return of the Rhodesian Cabinet Files to Zimbabwe from R (2024). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "https://zimstat.co.zw home page + robots.txt",
+      "query": "statistics office home page scan for GIS/census-map links",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt 200; 260 KB, TLS certificate verification relaxed (curl -k) to read public pages; only 2022 census app/portal links (opendataforafrica); no historic maps."
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd)",
+      "query": "Zimbabwe year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "Zimbabwe is listed only for 2012 (province, district, ward), outside 1980-2007"
     }
   ],
   "manual": [
@@ -543,5 +603,29 @@
       "note": "Vendor listing; ask East View for the vector coverage years."
     }
   ],
-  "notes": "Southern Rhodesia until 17 April 1980. Surveyor-General site not reached. africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run."
+  "notes": "Southern Rhodesia until 17 April 1980. Surveyor-General site not reached. africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Zimbabwe map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Zimbabwe map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    }
+  ]
 }

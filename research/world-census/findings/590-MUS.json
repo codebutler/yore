@@ -5,7 +5,7 @@
   "researchedBy": [
     "africa-es"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "fr"
@@ -29,14 +29,20 @@
       "state": "none-found",
       "sources": [],
       "searches": [
-        "a002"
+        "a002",
+        "r006",
+        "r008"
       ]
     },
     "statistics": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "ipums-bnd"
+      ],
       "searches": [
-        "a021"
+        "a021",
+        "r003",
+        "r004"
       ]
     },
     "historical-gis": {
@@ -44,7 +50,8 @@
       "sources": [],
       "searches": [
         "a019",
-        "a020"
+        "a020",
+        "r007"
       ]
     },
     "commercial": {
@@ -52,7 +59,8 @@
       "sources": [],
       "searches": [
         "a003",
-        "a005"
+        "a005",
+        "r005"
       ]
     },
     "archive": {
@@ -78,7 +86,9 @@
         "a015",
         "a016",
         "a017",
-        "a018"
+        "a018",
+        "r001",
+        "r002"
       ]
     }
   },
@@ -263,6 +273,63 @@
         "region": "africa-es",
         "date": "2026-11-24"
       }
+    },
+    {
+      "id": "ipums-bnd",
+      "name": "IPUMS-International year-specific administrative boundary files",
+      "publisher": "Minnesota Population Center, IPUMS International",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1990,
+          "to": 1990,
+          "basis": "content"
+        },
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "Shapefile (zip), one per census year and geography level",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo2_mu2000.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200 on every zip in window: geo1_mu1990.zip 82,112 B; geo1_mu2000.zip 82,112 B; geo2_mu1990.zip 171,678 B; geo2_mu2000.zip 161,815 B"
+      },
+      "licence": "IPUMS-International terms of use (free, cite IPUMS); the boundary zips download without a login",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
+          "note": "year-specific first-level boundary table (read 2026-11-25)"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_2nd.shtml",
+          "note": "second-level table"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_3rd.shtml",
+          "note": "third-level table"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-25"
+      },
+      "caveats": "Census-year polygons only (levels first level, second level), years 1990, 2000 within 1980-2007; no streets, no roads. Level and year come from IPUMS's listing; geometry quality not inspected."
     }
   ],
   "searches": [
@@ -410,17 +477,17 @@
     },
     {
       "id": "a009",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Mauritius GIS data",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a010",
@@ -438,17 +505,17 @@
     },
     {
       "id": "a011",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Mauritius digital map",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a012",
@@ -466,17 +533,17 @@
     },
     {
       "id": "a013",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Maurice données SIG",
       "language": "fr",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a014",
@@ -494,17 +561,17 @@
     },
     {
       "id": "a015",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Maurice carte numérique",
       "language": "fr",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a016",
@@ -522,7 +589,7 @@
     },
     {
       "id": "a017",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse (dataverse.harvard.edu)",
       "query": "search for Mauritius map / GIS data",
       "language": "en",
@@ -532,11 +599,11 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded."
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
     },
     {
       "id": "a018",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Zenodo (zenodo.org)",
       "query": "search for Mauritius map / GIS data",
       "language": "en",
@@ -546,7 +613,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt: Disallow /search and /api; not fetched."
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
     },
     {
       "id": "a019",
@@ -589,8 +656,147 @@
         "region": "africa-es"
       },
       "note": "page read (HTTP 200, robots none/err HTTP Error 404: NOT FOUND); link texts matching GIS/boundary/map: Legislations -> /Pages/Legislations.aspx; https://gis.govmu.org/Pages/Newsroom/Covid-19.aspx -> https://gis.govmu.org/Pages/Newsroom/Covid-19.aspx; Map -> /EN/Pages/MapFooter.aspx"
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Mauritius AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 DOI record(s) matched, relevance-ranked; first: . No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Mauritius AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "338 DOI record(s) matched, relevance-ranked; first: Infrastructure Climate Resilience Assessment Data Starter Ki (2026); Infrastructure Climate Resilience Assessment Data Starter Ki (2026); DATA SEEA-EA Extent & Condition MAURITIUS 2010 2020 2050SC1  (2026). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "https://statsmauritius.govmu.org home page + Map.aspx",
+      "query": "statistics office home page scan for GIS/census-map links",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "home 200 (120 KB), TLS certificate verification relaxed (curl -k) to read public pages; its Map.aspx is the ministry's generic page, not a map dataset; gis.govmu.org pages are Covid-era."
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd) + HEAD of each zip",
+      "query": "Mauritius year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "ipums-bnd"
+      ],
+      "note": "years [1990, 2000]; levels [1, 2]; robots.txt has only a commented-out rule"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Maurice cédérom carte\"",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 59 record(s) for all words; first: Orthographe-dictées, CE1 / Maurice Obadia, Alain Rausch (2003); Aventures bibliques en Genèse / Maurice Thybert, réalis (2001). Records are not map data for this entity (games, textbooks, nautical charts, paper maps)"
+    },
+    {
+      "id": "r006",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Maurice carte numérique\"",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 82 record(s) for all words; first: Bulletin de l'Association des amis de Maurice Noël (1978-198?); Aventures bibliques en Genèse / Maurice Thybert, réalis (2001); L'Art antique / Claire Desbois & François Michel, auteu (1997). Records are not map data for this entity (games, textbooks, nautical charts, paper maps)"
+    },
+    {
+      "id": "r007",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Maurice système d'information géographique\"",
+      "language": "fr",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 4 record(s) for all words; first: Champsaur : Vieux Chaillol - Parc National des Écrins ( (2018); Champsaur - Vieux Chaillol : Parc National des Écrins ( (2014); Champsaur - Vieux Chaillol : Parc National des Écrins ( (2013). Records are not map data for this entity (games, textbooks, nautical charts, paper maps)"
+    },
+    {
+      "id": "r008",
+      "date": "2026-11-25",
+      "where": "fr.wikipedia.org (article read, no /w/api.php)",
+      "query": "Maurice_(pays) scanned for map/GIS/mapping-agency terms",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (48 term match(es) in 77,463 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
     }
   ],
   "manual": [],
-  "notes": "africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run."
+  "notes": "africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Mauritius map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Mauritius map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    }
+  ]
 }

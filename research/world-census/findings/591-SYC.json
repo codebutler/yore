@@ -5,7 +5,7 @@
   "researchedBy": [
     "africa-es"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "fr"
@@ -27,7 +27,9 @@
       "state": "none-found",
       "sources": [],
       "searches": [
-        "a002"
+        "a002",
+        "r005",
+        "r007"
       ]
     },
     "statistics": {
@@ -35,7 +37,8 @@
       "sources": [],
       "searches": [
         "a003",
-        "a022"
+        "a022",
+        "r003"
       ]
     },
     "historical-gis": {
@@ -43,7 +46,8 @@
       "sources": [],
       "searches": [
         "a020",
-        "a021"
+        "a021",
+        "r006"
       ]
     },
     "commercial": {
@@ -51,7 +55,8 @@
       "sources": [],
       "searches": [
         "a004",
-        "a006"
+        "a006",
+        "r004"
       ]
     },
     "archive": {
@@ -77,7 +82,9 @@
         "a016",
         "a017",
         "a018",
-        "a019"
+        "a019",
+        "r001",
+        "r002"
       ]
     }
   },
@@ -328,17 +335,17 @@
     },
     {
       "id": "a010",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Seychelles GIS data",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a011",
@@ -356,17 +363,17 @@
     },
     {
       "id": "a012",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Seychelles digital map",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a013",
@@ -384,17 +391,17 @@
     },
     {
       "id": "a014",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Seychelles données SIG",
       "language": "fr",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a015",
@@ -412,17 +419,17 @@
     },
     {
       "id": "a016",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Seychelles carte numérique",
       "language": "fr",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a017",
@@ -440,7 +447,7 @@
     },
     {
       "id": "a018",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse (dataverse.harvard.edu)",
       "query": "search for Seychelles map / GIS data",
       "language": "en",
@@ -450,11 +457,11 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded."
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
     },
     {
       "id": "a019",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Zenodo (zenodo.org)",
       "query": "search for Seychelles map / GIS data",
       "language": "en",
@@ -464,7 +471,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt: Disallow /search and /api; not fetched."
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
     },
     {
       "id": "a020",
@@ -496,7 +503,7 @@
     },
     {
       "id": "a022",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "https://www.nbs.gov.sc",
       "query": "statistics office home page scan",
       "language": "en",
@@ -506,9 +513,142 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "could not read: robots=none/err HTTP Error 403: Forbidden, fetch=err HTTP Error 403: Forbidden"
+      "note": "could not read: robots=none/err HTTP Error 403: Forbidden, fetch=err HTTP Error 403: Forbidden | RETRY 2026-11-25: https://www.nbs.gov.sc returned HTTP 403 on 3 attempts (10-20 s backoff) and on robots.txt; no content readable."
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Seychelles AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 DOI record(s) matched, relevance-ranked; first: . No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Seychelles AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "247 DOI record(s) matched, relevance-ranked; first: Infrastructure Climate Resilience Assessment Data Starter Ki (2026); Infrastructure Climate Resilience Assessment Data Starter Ki (2026); Seychelles National Seagrass Monitoring and Restoration Prot (2026). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd)",
+      "query": "Seychelles year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "not listed in the first-, second- or third-level year-specific tables"
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Seychelles cédérom carte\"",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 2 record(s) for all words; first: Océan Indien : Maurice-Seychelles (Éd. prestige) Pierre (2006); Destination Seychelles (Version PC) François Puget, con (1997). Records are not map data for this entity (games, textbooks, nautical charts, paper maps)"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Seychelles carte numérique\"",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 4 record(s) for all words; first: Océan Indien : Maurice-Seychelles (Éd. prestige) Pierre (2006); Destination Seychelles (Version PC) François Puget, con (1997); Islas Canarias to Freetown (Éd. 4) Service hydrographiq (2025). Records are not map data for this entity (games, textbooks, nautical charts, paper maps)"
+    },
+    {
+      "id": "r006",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Seychelles système d'information géographique\"",
+      "language": "fr",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 0 record(s) for all words"
+    },
+    {
+      "id": "r007",
+      "date": "2026-11-25",
+      "where": "fr.wikipedia.org (article read, no /w/api.php)",
+      "query": "Seychelles scanned for map/GIS/mapping-agency terms",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (28 term match(es) in 42,879 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
     }
   ],
   "manual": [],
-  "notes": "africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run."
+  "notes": "africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Seychelles map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Seychelles map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "statistics",
+      "host": "www.nbs.gov.sc",
+      "query": "National Bureau of Statistics Seychelles home page scan",
+      "error": "HTTP 403 Forbidden on pages and robots.txt",
+      "attempts": [
+        "2026-11-24 first pass: HTTP 403",
+        "2026-11-25T01:49Z HTTP 403 x3 (75 KB error page)"
+      ],
+      "language": "en"
+    }
+  ]
 }

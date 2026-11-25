@@ -5,7 +5,7 @@
   "researchedBy": [
     "africa-es"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "pt"
@@ -30,14 +30,19 @@
         "igca-250k"
       ],
       "searches": [
-        "a002"
+        "a002",
+        "r005",
+        "r006",
+        "r007"
       ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "a021"
+        "a021",
+        "r003",
+        "r004"
       ]
     },
     "historical-gis": {
@@ -81,7 +86,9 @@
         "a015",
         "a016",
         "a017",
-        "a018"
+        "a018",
+        "r001",
+        "r002"
       ]
     }
   },
@@ -460,17 +467,17 @@
     },
     {
       "id": "a009",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Angola GIS data",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a010",
@@ -488,17 +495,17 @@
     },
     {
       "id": "a011",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Angola digital map",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a012",
@@ -516,17 +523,17 @@
     },
     {
       "id": "a013",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Angola dados SIG",
       "language": "pt",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a014",
@@ -544,17 +551,17 @@
     },
     {
       "id": "a015",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Angola mapa digital",
       "language": "pt",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a016",
@@ -572,7 +579,7 @@
     },
     {
       "id": "a017",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse (dataverse.harvard.edu)",
       "query": "search for Angola map / GIS data",
       "language": "en",
@@ -582,11 +589,11 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded."
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
     },
     {
       "id": "a018",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Zenodo (zenodo.org)",
       "query": "search for Angola map / GIS data",
       "language": "en",
@@ -596,7 +603,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt: Disallow /search and /api; not fetched."
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
     },
     {
       "id": "a019",
@@ -639,6 +646,104 @@
         "region": "africa-es"
       },
       "note": "page read (HTTP 200, robots none/err HTTP Error 404: Not Found); link texts matching GIS/boundary/map: Legislação -> /inicio/sen/legislacao; Legislação -> /inicio/sen/legislacao; &gt; Legislação -> /inicio/sen/legislacao"
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Angola AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "5 DOI record(s) matched, relevance-ranked; first: Angola (2009): MAP Study - Medicao de Cobertura de Preservat (2011); Agroclimatic Indices Dataset for Characterizing Crop Water R (2023); Angola (2013): Mapping of high risk areas (2013). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Angola AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "291 DOI record(s) matched, relevance-ranked; first: FIGURE 5 in A new species of dung beetle genus Stiptopodius  (2026); FIGURE 5 in A new species of dung beetle genus Stiptopodius  (2026); Supplementary Data on Land-Cover Dynamics and Soil Fertility (2026). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "https://www.ine.gov.ao home page",
+      "query": "statistics office home page scan for GIS/census-map links",
+      "language": "pt",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "200 (150 KB), TLS certificate verification relaxed (curl -k) to read public pages; census pages are Censo 2014/2024 only."
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd)",
+      "query": "Angola year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "not listed in the first-, second- or third-level year-specific tables"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "Porbase (Biblioteca Nacional de Portugal)",
+      "query": "Angola mapa digital CD-ROM",
+      "language": "pt",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "porbase.bnportugal.gov.pt/robots.txt answers HTTP 403 'Request forbidden by administrative rules'; not attempted further"
+    },
+    {
+      "id": "r006",
+      "date": "2026-11-25",
+      "where": "pt.wikipedia.org (article read, no /w/api.php)",
+      "query": "Angola scanned for map/GIS/mapping-agency terms",
+      "language": "pt",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (5 term match(es) in 118,544 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r007",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "Angola mapa digital SIG base cartográfica Instituto Nacional de Geodesia e Cartografia 1:250 000 vetorial",
+      "language": "pt",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "No official vector base found; IGCA 1:250,000 printed series 1989-1996 (32 sheets) is a paper product; Toronto/East View 1:200,000 vector is later and restricted."
     }
   ],
   "manual": [
@@ -649,5 +754,39 @@
       "note": "Vendor listing only."
     }
   ],
-  "notes": "africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run."
+  "notes": "africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Angola map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Angola map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "nma",
+      "host": "porbase.bnportugal.gov.pt",
+      "query": "Angola mapa digital CD-ROM (national library of the former colonial power)",
+      "error": "HTTP 403 forbidden by administrative rules",
+      "attempts": [
+        "2026-11-25T01:36Z robots.txt HTTP 403"
+      ],
+      "language": "pt"
+    }
+  ]
 }

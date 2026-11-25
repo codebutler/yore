@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "501-KEN",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "africa-es"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "sw"
@@ -29,15 +29,21 @@
       "state": "none-found",
       "sources": [],
       "searches": [
-        "a002"
+        "a002",
+        "r004",
+        "r006"
       ]
     },
     "statistics": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "ipums-bnd"
+      ],
       "searches": [
         "a006",
-        "a025"
+        "a025",
+        "r003",
+        "r005"
       ]
     },
     "historical-gis": {
@@ -89,7 +95,9 @@
         "a019",
         "a020",
         "a021",
-        "a022"
+        "a022",
+        "r001",
+        "r002"
       ]
     }
   },
@@ -458,6 +466,63 @@
         "region": "africa-es",
         "date": "2026-11-24"
       }
+    },
+    {
+      "id": "ipums-bnd",
+      "name": "IPUMS-International year-specific administrative boundary files",
+      "publisher": "Minnesota Population Center, IPUMS International",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1989,
+          "to": 1989,
+          "basis": "content"
+        },
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "Shapefile (zip), one per census year and geography level",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo2_ke1999.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200 on every zip in window: geo1_ke1989.zip 2,997,249 B; geo1_ke1999.zip 2,857,064 B; geo2_ke1989.zip 5,642,895 B; geo2_ke1999.zip 7,641,803 B"
+      },
+      "licence": "IPUMS-International terms of use (free, cite IPUMS); the boundary zips download without a login",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
+          "note": "year-specific first-level boundary table (read 2026-11-25)"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_2nd.shtml",
+          "note": "second-level table"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_3rd.shtml",
+          "note": "third-level table"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-25"
+      },
+      "caveats": "Census-year polygons only (levels first level, second level), years 1989, 1999 within 1980-2007; no streets, no roads. Level and year come from IPUMS's listing; geometry quality not inspected."
     }
   ],
   "searches": [
@@ -572,17 +637,17 @@
     },
     {
       "id": "a006",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "direct page / API read",
       "query": "WebFetch: https://www.knbs.or.ke",
       "language": "en",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "unable to verify the site certificate; not read."
+      "note": "unable to verify the site certificate; not read. | RETRY 2026-11-25: robots.txt 200 (only /wp-admin/ disallowed); home page and /reports/kenya-census-1999/ read, TLS certificate verification relaxed (curl -k) to read public pages. The 1999 census page lists report PDFs only (Counting Our People Vol 1-2, analytical reports): no enumeration-area maps or boundary files."
     },
     {
       "id": "a007",
@@ -673,17 +738,17 @@
     },
     {
       "id": "a013",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Kenya GIS data",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: Remote end closed connection without response"
+      "note": "first pass: request failed: Remote end closed connection without response | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 1 dataset(s), e.g. Data from: Beyond surrogacy: A multi-taxon approach to conservation bi; none is map, boundary or road data"
     },
     {
       "id": "a014",
@@ -785,7 +850,7 @@
     },
     {
       "id": "a021",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse (dataverse.harvard.edu)",
       "query": "search for Kenya map / GIS data",
       "language": "en",
@@ -795,11 +860,11 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded."
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:54Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
     },
     {
       "id": "a022",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Zenodo (zenodo.org)",
       "query": "search for Kenya map / GIS data",
       "language": "en",
@@ -809,7 +874,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt: Disallow /search and /api; not fetched."
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
     },
     {
       "id": "a023",
@@ -841,17 +906,104 @@
     },
     {
       "id": "a025",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "https://www.knbs.or.ke",
       "query": "statistics office home page scan",
       "language": "en",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "could not read: robots=none/err <urlopen error [SSL: CERTIFICATE_VERIFY_, fetch=err <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate "
+      "note": "could not read: robots=none/err <urlopen error [SSL: CERTIFICATE_VERIFY_, fetch=err <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate  | RETRY 2026-11-25: https://www.knbs.or.ke 200, 309 KB, TLS certificate verification relaxed (curl -k) to read public pages; links found: census report pages, an e-citizen maps page and an ArcGIS licence tender (modern); no 1999 EA files."
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Kenya AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "40 DOI record(s) matched, relevance-ranked; first: How Language Affects Survey Response: Experimental Evidence  (2026); Vulnerability and conservation and restoration priority area (2026); Replication Data for: A scoping review of antimalarial drug  (2026). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Kenya AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1666 DOI record(s) matched, relevance-ranked; first: Devolved Governance and Constitutional Realities: A Critical (2026); Devolved Governance and Constitutional Realities: A Critical (2026); Project Planning and Scheduling Systems, Monitoring and Repo (2026). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd) + HEAD of each zip",
+      "query": "Kenya year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "ipums-bnd"
+      ],
+      "note": "years [1989, 1999]; levels [1, 2]; robots.txt has only a commented-out rule"
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "sw.wikipedia.org (article read, no /w/api.php)",
+      "query": "Kenya scanned for map/GIS/mapping-agency terms",
+      "language": "sw",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (8 term match(es) in 71,044 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "Kenya census 1999 enumeration area digital maps KNBS GIS",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "No public release of 1999 EA maps. A UN workshop paper says the 1999 GIS project 'was not very successful' (late GIS facility); base maps were 1979 census maps plus topographic sheets; 2,457 EAs per a PMC table. IHSN lists only district and province GIS variables (IPUMS)."
+    },
+    {
+      "id": "r006",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "ramani za kidijitali Tanzania Kenya data ya GIS mipaka ya wilaya Idara ya Upimaji na Ramani",
+      "language": "sw",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "Swahili query returned Tanzanian items only; nothing official from Survey of Kenya."
     }
   ],
   "manual": [
@@ -862,5 +1014,29 @@
       "note": "Landing page only; licence and file size not checked."
     }
   ],
-  "notes": "Survey of Kenya and the Kenya National Geodata Centre websites were not reached. Kenya 1999 census enumeration-area GIS was not searched (web-search budget exhausted). africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run."
+  "notes": "The Survey of Kenya and Kenya National Geodata Centre websites were not reached in either pass. africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Kenya map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:54Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Kenya map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    }
+  ]
 }

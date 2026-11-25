@@ -5,7 +5,7 @@
   "researchedBy": [
     "africa-es"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "fr",
@@ -26,17 +26,25 @@
       ]
     },
     "nma": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "jica-tana-gis-1998"
+      ],
       "searches": [
-        "a002"
+        "a002",
+        "r006",
+        "r008",
+        "r009",
+        "r010"
       ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "a028"
+        "a028",
+        "r003",
+        "r004"
       ]
     },
     "historical-gis": {
@@ -45,7 +53,8 @@
       "searches": [
         "a025",
         "a026",
-        "a027"
+        "a027",
+        "r007"
       ]
     },
     "commercial": {
@@ -54,7 +63,8 @@
       "searches": [
         "a003",
         "a005",
-        "a007"
+        "a007",
+        "r005"
       ]
     },
     "archive": {
@@ -87,7 +97,9 @@
         "a021",
         "a022",
         "a023",
-        "a024"
+        "a024",
+        "r001",
+        "r002"
       ]
     }
   },
@@ -267,6 +279,51 @@
         "region": "africa-es",
         "date": "2026-11-24"
       }
+    },
+    {
+      "id": "jica-tana-gis-1998",
+      "name": "Antananarivo urban GIS database (JICA study with FTM)",
+      "publisher": "JICA / FTM (Foiben-Taosarintanin'i Madagasikara)",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1999,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "JICA report PDF found; text not extractable; no data download located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://openjicareport.jica.go.jp/pdf/11547551.pdf",
+          "note": "JICA report PDF with French outline: 'Système d'information géographique', 'Plan urbain de base au 1:10 000', meeting minutes of 14 September 1999. That it concerns Antananarivo and FTM comes from a web-search summary, not confirmed by the fetch."
+        }
+      ],
+      "languages": [
+        "fr"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-25"
+      },
+      "extentNote": "Antananarivo (the study zone)",
+      "caveats": "Dates inferred from the minutes (1998-1999). Whether the database was handed over, and to whom, is unknown."
     }
   ],
   "searches": [
@@ -611,7 +668,7 @@
     },
     {
       "id": "a023",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse (dataverse.harvard.edu)",
       "query": "search for Madagascar map / GIS data",
       "language": "en",
@@ -621,11 +678,11 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded."
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
     },
     {
       "id": "a024",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Zenodo (zenodo.org)",
       "query": "search for Madagascar map / GIS data",
       "language": "en",
@@ -635,7 +692,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt: Disallow /search and /api; not fetched."
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
     },
     {
       "id": "a025",
@@ -692,8 +749,187 @@
         "region": "africa-es"
       },
       "note": "page read (HTTP 200, robots ok); link texts matching GIS/boundary/map: none"
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Madagascar AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "8 DOI record(s) matched, relevance-ranked; first: Madagascar (2005): Enquete MAP sur la Couverture et la Quali (2014); Madagascar (2010-2011): MAP Study Evaluating the Availabilit (2014); Madagascar (2006): Coverage &amp; Quality of Coverage, Acces (2014). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Madagascar AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1052 DOI record(s) matched, relevance-ranked; first: A prototype of collaborative observatory of the octopus fish (2022); A prototype of collaborative observatory of the octopus fish (2022); Market-driven dynamics of mud crab value chain and its manag (2022). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "https://www.instat.mg (INSTAT Madagascar) home page",
+      "query": "statistics office home page scan",
+      "language": "fr",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "HTTP 403 on 3 attempts 10-20 s apart (5 KB error page); not read"
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd)",
+      "query": "Madagascar year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "not listed in the first-, second- or third-level year-specific tables"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Madagascar cédérom carte\"",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 5 record(s) for all words; first: Madagascar / Beenox, Toys for Bob ; original score by M (2005). Records are not map data for this entity (games, textbooks, nautical charts, paper maps)"
+    },
+    {
+      "id": "r006",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Madagascar carte numérique\"",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 18 record(s) for all words; first: Une enfance malgache / Christian Dumoux (2005); Madagascar 2 / Toys for Bob (2008); Madagascar 2 / Toys for bob (2008). Records are not map data for this entity (games, textbooks, nautical charts, paper maps)"
+    },
+    {
+      "id": "r007",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Madagascar système d'information géographique\"",
+      "language": "fr",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 2 record(s) for all words; first: [Fonds du Service de l'information aéronautique / Servi (1945-2018); [Atlas nautique du monde composé de sept cartes manuscr (1583). Records are not map data for this entity (games, textbooks, nautical charts, paper maps)"
+    },
+    {
+      "id": "r008",
+      "date": "2026-11-25",
+      "where": "fr.wikipedia.org (article read, no /w/api.php)",
+      "query": "Madagascar scanned for map/GIS/mapping-agency terms",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (133 term match(es) in 176,211 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r009",
+      "date": "2026-11-25",
+      "where": "mg.wikipedia.org (article read, no /w/api.php)",
+      "query": "Madagasikara scanned for map/GIS/mapping-agency terms",
+      "language": "mg",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (3 term match(es) in 86,458 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r010",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "Madagascar FTM Foiben-Taosarintanin'i Madagasikara base de données géographique BD500 numérique 1:500 000 SIG",
+      "language": "fr",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "jica-tana-gis-1998"
+      ],
+      "note": "FTM digital-product names were not found. Lead: a 1998-99 JICA study of a GIS database for Antananarivo with FTM (1:10,000 urban base plan; 1:2,000 and 1:500 data), PDF front matter unreadable by the fetch tool."
     }
   ],
   "manual": [],
-  "notes": "Global Map Madagascar (gmmg20, 2016) is a land-use raster only; no roads layer, so it is not listed as a road source. africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run."
+  "notes": "Global Map Madagascar (gmmg20, 2016) is a land-use raster only; no roads layer, so it is not listed as a road source. africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Madagascar map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Madagascar map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "statistics",
+      "host": "www.instat.mg",
+      "query": "INSTAT Madagascar home page scan (RGPH 1993/2018 cartography)",
+      "error": "HTTP 403 Forbidden",
+      "attempts": [
+        "2026-11-25T01:49Z HTTP 403",
+        "2026-11-25T01:49Z HTTP 403",
+        "2026-11-25T01:50Z HTTP 403"
+      ],
+      "language": "fr"
+    }
+  ]
 }

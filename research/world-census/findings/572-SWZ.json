@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "572-SWZ",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "africa-es"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en"
   ],
@@ -35,11 +35,15 @@
       ]
     },
     "statistics": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "swz-ea-1997"
+      ],
       "searches": [
         "a003",
-        "a015"
+        "a015",
+        "r003",
+        "r004"
       ]
     },
     "historical-gis": {
@@ -74,7 +78,9 @@
         "a010",
         "a011",
         "a012",
-        "a013"
+        "a013",
+        "r001",
+        "r002"
       ]
     }
   },
@@ -352,6 +358,50 @@
         "region": "africa-es",
         "date": "2026-11-24"
       }
+    },
+    {
+      "id": "swz-ea-1997",
+      "name": "Swaziland 1997 census enumeration-area boundaries (digitised in GIS)",
+      "publisher": "Central Statistical Office, Swaziland",
+      "type": "historical",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "mentioned in an IHSN slide deck; no download located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://catalog.ihsn.org/catalog/4274",
+          "note": "IHSN record for the 2007 census; a linked slide deck says the 1997 EAs (1,758) were manually digitised in GIS from maps some dating to 1976, plus sketch maps"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-25"
+      },
+      "caveats": "From a search summary of a PDF the fetch tool could not read as text. East View Geospatial says it is adding Swaziland census GIS data to its Global Census Archive (commercial lead, unconfirmed)."
     }
   ],
   "searches": [
@@ -419,7 +469,7 @@
     },
     {
       "id": "a003",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "direct page / API read",
       "query": "WebFetch: https://www.eswatinistats.org.sz",
       "language": "en",
@@ -429,7 +479,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "connection refused."
+      "note": "connection refused. | RETRY 2026-11-25: https://eswatinistats.org.sz and www. variant: connection timed out on 3 attempts each (25 s timeout, 10-30 s backoff)."
     },
     {
       "id": "a004",
@@ -545,7 +595,7 @@
     },
     {
       "id": "a012",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse (dataverse.harvard.edu)",
       "query": "search for Swaziland map / GIS data",
       "language": "en",
@@ -555,11 +605,11 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded."
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
     },
     {
       "id": "a013",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Zenodo (zenodo.org)",
       "query": "search for Swaziland map / GIS data",
       "language": "en",
@@ -569,7 +619,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt: Disallow /search and /api; not fetched."
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
     },
     {
       "id": "a014",
@@ -587,7 +637,7 @@
     },
     {
       "id": "a015",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "https://www.eswatinistats.org.sz",
       "query": "statistics office home page scan",
       "language": "en",
@@ -597,9 +647,104 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "could not read: robots=none/err <urlopen error timed out>, fetch=err <urlopen error timed out>"
+      "note": "could not read: robots=none/err <urlopen error timed out>, fetch=err <urlopen error timed out> | RETRY 2026-11-25: same host: 6 further attempts timed out; host unreachable from this network."
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:(Swaziland OR Eswatini) AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "8 DOI record(s) matched, relevance-ranked; first: Swaziland (2008): TRaC Study Evaluating Behavior Change in A (2014); A distribution model for Glossina brevipalpis and Glossina a (2021); SWAZILAND (2009): MAP STUDY EVALUATING THE AVAILABILITY OF C (2014). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:(Swaziland OR Eswatini) AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "29 DOI record(s) matched, relevance-ranked; first: The Ethnic Border as an Economic Asset, dynamising Small-Sca (2026); The Ethnic Border as an Economic Asset, dynamising Small-Sca (2026); Land Use Changes at Ezulwini Peri - Urban Area in Swaziland  (2015). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd)",
+      "query": "Swaziland year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "not listed in the first-, second- or third-level year-specific tables"
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "Swaziland Central Statistical Office census 1997 enumeration area maps GIS digital",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "swz-ea-1997"
+      ],
+      "note": "1997 EAs (1,758) were manually digitised in GIS; no public file found."
     }
   ],
   "manual": [],
-  "notes": "africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run."
+  "notes": "africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Swaziland map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Swaziland map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "statistics",
+      "host": "eswatinistats.org.sz",
+      "query": "Central Statistical Office site read (1997 census EA maps)",
+      "error": "connection timed out (curl 28) on every attempt",
+      "attempts": [
+        "2026-11-24 first pass: connection refused / urlopen timed out",
+        "2026-11-25T01:49Z www. and apex, 3 attempts each, curl 28 after 25 s",
+        "2026-11-25T01:55Z 15 s probe, curl 28"
+      ],
+      "language": "en"
+    }
+  ]
 }

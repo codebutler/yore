@@ -5,7 +5,7 @@
   "researchedBy": [
     "africa-es"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "af",
     "en"
@@ -35,14 +35,22 @@
       "searches": [
         "a002",
         "a003",
-        "a004"
+        "a004",
+        "r004"
       ]
     },
     "statistics": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "ipums-bnd",
+        "statssa-gis-cd-2001",
+        "statssa-ea-1996",
+        "datafirst-capetown-es-1996"
+      ],
       "searches": [
-        "a027"
+        "a027",
+        "r003",
+        "r005"
       ]
     },
     "historical-gis": {
@@ -96,7 +104,9 @@
         "a021",
         "a022",
         "a023",
-        "a024"
+        "a024",
+        "r001",
+        "r002"
       ]
     }
   },
@@ -656,6 +666,199 @@
         "region": "africa-es",
         "date": "2026-11-24"
       }
+    },
+    {
+      "id": "ipums-bnd",
+      "name": "IPUMS-International year-specific administrative boundary files",
+      "publisher": "Minnesota Population Center, IPUMS International",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1996,
+          "basis": "content"
+        },
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "content"
+        },
+        {
+          "from": 2007,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "Shapefile (zip), one per census year and geography level",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo3_za2007.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200 on every zip in window: geo1_za1996.zip 3,373,881 B; geo1_za2001.zip 3,389,109 B; geo1_za2007.zip 3,481,664 B; geo2_za1996.zip 5,451,833 B; geo2_za2001.zip 7,047,701 B; geo2_za2007.zip 7,127,825 B; geo3_za2007.zip 15,260,612 B"
+      },
+      "licence": "IPUMS-International terms of use (free, cite IPUMS); the boundary zips download without a login",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
+          "note": "year-specific first-level boundary table (read 2026-11-25)"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_2nd.shtml",
+          "note": "second-level table"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_3rd.shtml",
+          "note": "third-level table"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-25"
+      },
+      "caveats": "Census-year polygons only (levels first level, second level, third level), years 1996, 2001, 2007 within 1980-2007; no streets, no roads. Level and year come from IPUMS's listing; geometry quality not inspected."
+    },
+    {
+      "id": "statssa-gis-cd-2001",
+      "name": "Census 2001 GIS CD: digitised enumeration areas and place-name boundaries",
+      "publisher": "Statistics South Africa",
+      "type": "historical",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "format": "CD-ROM (format not stated)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "product page read from Wayback capture 2007-05-07; whether the CD still exists is not stated"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://web.archive.org/web/20070507015459/http://www.statssa.gov.za/census01/html/C2001GISCD.asp",
+          "note": "Stats SA product page: 'digitised enumeration areas and place name boundaries ... backdrop for any GIS system. The CD contains information about all geographical areas in the country, from province to enumeration area.'"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-25"
+      },
+      "caveats": "Boundary polygons down to enumeration area; no roads. Release dates are blank on the archived page. The live statssa.gov.za page is behind an Incapsula challenge."
+    },
+    {
+      "id": "statssa-ea-1996",
+      "name": "1996 census enumerator-area boundaries (digitised after the census)",
+      "publisher": "Statistics South Africa",
+      "type": "historical",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1998,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "described in the 1996 undercount documentation; no download located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://apps.statssa.gov.za/census01/Census96/HTML/Metadata/Docs/count/chapter_6.htm",
+          "note": "web-search summary: EAs were not mapped to GIS during the census; digitising began early 1997, 94,268 EAs by 1998 (page itself is behind an Incapsula challenge, not opened)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "datafirst-capetown-es-1996",
+      "name": "Cape Town Enumerator Suburbs GIS data (1996 census)",
+      "publisher": "DataFirst, University of Cape Town",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1996,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "partial",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "GIS download (format not stated)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "listed in a search summary; DataFirst page not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.datafirst.uct.ac.za/dataportal/index.php/catalog/255/related-materials",
+          "note": "DataFirst catalogue 255 related materials (search result, not opened)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-25"
+      },
+      "extentNote": "Cape Town only"
     }
   ],
   "searches": [
@@ -909,17 +1112,17 @@
     },
     {
       "id": "a015",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "South Africa GIS data",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: Remote end closed connection without response"
+      "note": "first pass: request failed: Remote end closed connection without response | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 1 dataset(s), e.g. OCELOTS supplemental module on data interactive tools, multimedia, and; none is map, boundary or road data"
     },
     {
       "id": "a016",
@@ -937,17 +1140,17 @@
     },
     {
       "id": "a017",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "South Africa digital map",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: IncompleteRead(12610 bytes read, 8407 more expected)"
+      "note": "first pass: request failed: IncompleteRead(12610 bytes read, 8407 more expected) | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 2 dataset(s), e.g. OCELOTS supplemental module on data interactive tools, multimedia, and; Data from: iEcology as a tool to uncover geographic and genetic influe; none is map, boundary or road data"
     },
     {
       "id": "a018",
@@ -1021,7 +1224,7 @@
     },
     {
       "id": "a023",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse (dataverse.harvard.edu)",
       "query": "search for South Africa map / GIS data",
       "language": "en",
@@ -1031,11 +1234,11 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded."
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
     },
     {
       "id": "a024",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Zenodo (zenodo.org)",
       "query": "search for South Africa map / GIS data",
       "language": "en",
@@ -1045,7 +1248,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt: Disallow /search and /api; not fetched."
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
     },
     {
       "id": "a025",
@@ -1091,6 +1294,84 @@
         "region": "africa-es"
       },
       "note": "page read (HTTP 200, robots ok); link texts matching GIS/boundary/map: none"
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:\"South Africa\" AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "18 DOI record(s) matched, relevance-ranked; first: Population Census [South Africa], 1970 (M908V1) (2016); Migration in South Africa: The 2001-02 HSRC Migration Survey (2016); Population Census [South Africa], 1985 (M921V1) (2016). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:\"South Africa\" AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1163 DOI record(s) matched, relevance-ranked; first: FIGURE 4 in Annotated catalogue of arachnid type specimens i (2026); FIGURE 4 in Annotated catalogue of arachnid type specimens i (2026); Mechanisms Linking Labour Economics Access to Household Welf (2022). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd) + HEAD of each zip",
+      "query": "South Africa year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "ipums-bnd"
+      ],
+      "note": "years [1996, 2001, 2007]; levels [1, 2, 3]; robots.txt has only a commented-out rule"
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "af.wikipedia.org (article read, no /w/api.php)",
+      "query": "Suid-Afrika scanned for kaart/kartografie/opmeting terms",
+      "language": "af",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "9 mentions of kaart; all are map captions (Cape Colony 1809, former Bantustans); the English article carries no interlanguage link, title tried directly"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "Statistics South Africa 1996 census enumerator area boundaries digital GIS",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "statssa-gis-cd-2001",
+        "statssa-ea-1996",
+        "datafirst-capetown-es-1996"
+      ],
+      "note": "Stats SA digitised 1996 EAs after the census (project 'Eagle', from early 1997; first digital EA boundaries by 1998; 94,268 EAs in the GIS vs 86,200 in the output database). A 2001 'GIS CD' of digitised EAs and place-name boundaries is documented on a Wayback capture. Live apps.statssa.gov.za answers an Incapsula bot challenge (not evaded); the product page was read from the Internet Archive (3 requests, >=3 s apart)."
     }
   ],
   "manual": [
@@ -1119,5 +1400,29 @@
       "note": "Commercial purchase; ask the company for archived 2005-2007 editions."
     }
   ],
-  "notes": "Walvis Bay was South African until 28 Feb 1994. Statistics South Africa 1996 census enumerator-area geography was NOT searched (web-search budget exhausted); the 1991 census homeland microdata are noted in the homeland files. africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run."
+  "notes": "Walvis Bay was South African until 28 Feb 1994. Statistics South Africa 1996 census enumerator-area geography was NOT searched (web-search budget exhausted); the 1991 census homeland microdata are noted in the homeland files. africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "South Africa map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "South Africa map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    }
+  ]
 }

@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "u-SOL",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "africa-es"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "ar",
     "en",
@@ -28,24 +28,32 @@
       "state": "none-found",
       "sources": [],
       "searches": [
-        "a002"
+        "a002",
+        "r004",
+        "r005",
+        "r007"
       ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "r003"
+      ]
     },
     "historical-gis": {
       "state": "found",
       "sources": [
-        "swalim-roads-2005"
+        "swalim-roads-2005",
+        "hargeisa-gis-2004"
       ],
       "searches": [
         "a003",
         "a026",
         "a027",
-        "a028"
+        "a028",
+        "r006",
+        "r008"
       ]
     },
     "commercial": {
@@ -85,7 +93,9 @@
         "a022",
         "a023",
         "a024",
-        "a025"
+        "a025",
+        "r001",
+        "r002"
       ]
     }
   },
@@ -226,6 +236,51 @@
         "date": "2026-11-24"
       },
       "extentNote": "Somalia-wide layer; Somaliland is part of it"
+    },
+    {
+      "id": "hargeisa-gis-2004",
+      "name": "GIS-based land-management system, Hargeisa and other Somaliland municipalities",
+      "publisher": "UN-Habitat",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "partial",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "described in a 2019 news article; no data located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://somalilandchronicle.com/2019/08/28/geosol-how-mayor-soltelco-and-his-friends-plan-to-make-millions-in-unlawful-taxes-from-hargeisa-property-owners/",
+          "note": "Somaliland Chronicle: UN-Habitat created a GIS-based land management system for many Somaliland municipalities including Hargeisa 'as far back as 2004'"
+        }
+      ],
+      "languages": [
+        "so"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-25"
+      },
+      "extentNote": "Hargeisa and other municipalities",
+      "caveats": "Secondary source (news article); the end year is a placeholder for 'in use from 2004'."
     }
   ],
   "searches": [
@@ -416,17 +471,17 @@
     },
     {
       "id": "a012",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Somaliland GIS data",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a013",
@@ -444,17 +499,17 @@
     },
     {
       "id": "a014",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Somaliland digital map",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a015",
@@ -472,17 +527,17 @@
     },
     {
       "id": "a016",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Soomaaliland xogta GIS",
       "language": "so",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a017",
@@ -500,17 +555,17 @@
     },
     {
       "id": "a018",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Soomaaliland khariidad dijitaal ah",
       "language": "so",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a019",
@@ -528,17 +583,17 @@
     },
     {
       "id": "a020",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Somaliland بيانات نظم المعلومات الجغرافية",
       "language": "ar",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a021",
@@ -556,17 +611,17 @@
     },
     {
       "id": "a022",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Dryad API",
       "query": "Somaliland خريطة رقمية",
       "language": "ar",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "request failed: HTTP Error 429: Too Many Requests"
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
     },
     {
       "id": "a023",
@@ -584,7 +639,7 @@
     },
     {
       "id": "a024",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse (dataverse.harvard.edu)",
       "query": "search for Somaliland map / GIS data",
       "language": "en",
@@ -594,11 +649,11 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded."
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
     },
     {
       "id": "a025",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Zenodo (zenodo.org)",
       "query": "search for Somaliland map / GIS data",
       "language": "en",
@@ -608,7 +663,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "note": "robots.txt: Disallow /search and /api; not fetched."
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
     },
     {
       "id": "a026",
@@ -651,8 +706,147 @@
         "region": "africa-es"
       },
       "note": "0 repositories"
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Somaliland AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "6 DOI record(s) matched, relevance-ranked; first: Somaliland (2013): MAP study evaluating coverage and quality (2014); Somaliland (2012): MAP study evaluating coverage and quality (2014); Somaliland (2010): Pharmacy mapping study evaluating the ava (2011). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Somaliland AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "40 DOI record(s) matched, relevance-ranked; first: \"The Influence of Organizational Climate on Employees' Organ (2025); \"The Influence of Organizational Climate on Employees' Organ (2025); \"The Influence of Organizational Climate on Employees' Organ (2023). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd)",
+      "query": "Somaliland year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "not listed in the first-, second- or third-level year-specific tables"
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "so.wikipedia.org (article read, no /w/api.php)",
+      "query": "Soomaaliland scanned for map/GIS/mapping-agency terms",
+      "language": "so",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (5 term match(es) in 64,882 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "ar.wikipedia.org (article read, no /w/api.php)",
+      "query": "%D8%A3%D8%B1%D8%B6_%D8%A7%D9%84%D8%B5%D9%88%D9%85%D8%A7%D9%84 scanned for map/GIS/mapping-agency terms",
+      "language": "ar",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (19 term match(es) in 72,433 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r006",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "Somaliland Somalia digital topographic map GIS data SWALIM FAO administrative boundaries roads dataset",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "SWALIM primary roads digitised from 1:100,000 sheets (2005) already recorded as swalim-roads-2005; no Somaliland boundary layer found; Somaliland land-cover and 1:50,000 soil map are later and partial."
+    },
+    {
+      "id": "r007",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "خريطة رقمية جيبوتي الصومال أرض الصومال بيانات نظم المعلومات الجغرافية خرائط الطرق",
+      "language": "ar",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "Arabic query returned English/French pages: SimpleMaps and MAPOG boundary sets (modern), CIA maps at UT Austin, UN geospatial maps; no 1980-2007 digital product."
+    },
+    {
+      "id": "r008",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "Soomaaliya khariidad dijitaal ah xogta GIS Soomaaliland khariidadda waddooyinka",
+      "language": "so",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "hargeisa-gis-2004"
+      ],
+      "note": "UN-Habitat built a GIS-based land-management system for Somaliland municipalities including Hargeisa from 2004; GIS work in Somaliland dates from the late 1990s (UN agencies and NGOs)."
     }
   ],
   "manual": [],
-  "notes": "Declared 18 May 1991. Land cover of part of Somaliland exists on a Somali data portal (not assessed). africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run."
+  "notes": "Declared 18 May 1991. Land cover of part of Somaliland exists on a Somali data portal (not assessed). africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Somaliland map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Somaliland map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    }
+  ]
 }

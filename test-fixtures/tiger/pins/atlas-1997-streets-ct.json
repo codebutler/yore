@@ -1,0 +1,119 @@
+{
+  "year": 1997,
+  "source": "expedia-streets-98",
+  "codes": "expedia",
+  "sources": {
+    "product": "Microsoft Expedia Streets 98 (ExpediaStreets98.iso, data/)",
+    "files": [
+      {
+        "file": "USS_CD.mad",
+        "bytes": 472027170,
+        "sha256": "6ba3689d03b789982dc393bda75285ec2f6b439c752e55a362566bf94b3f9e1a"
+      },
+      {
+        "file": "USS_HD.mad",
+        "bytes": 978453,
+        "sha256": "8c93527d871f44be5f6fb86eb700f961d732e729a257dfea1c3bda068315e057"
+      }
+    ]
+  },
+  "stateBoundaries": "Census TIGER/Line 2020 counties (tl_2020_us_county), polygons only",
+  "bbox": [
+    -73.73,
+    40.98,
+    -71.78,
+    42.05
+  ],
+  "state": "09",
+  "bytes": 1835008,
+  "sha256": "62d6c5b92e0db3382823e490005707673f0db646fc54baafeb13208205459d58",
+  "parts": {
+    "streets": 1268877,
+    "streetsNames": 367507,
+    "graph": 0,
+    "lines": 92773,
+    "address": 43,
+    "places": 63,
+    "highways": 22
+  },
+  "counts": {
+    "cells": 265903,
+    "roadParts": 73351,
+    "named": 64347,
+    "noState": 0,
+    "byCode": {
+      "EXP": 69070,
+      "EXP-P": 323,
+      "EXP-A": 3279,
+      "EXP-S": 679
+    },
+    "categories": {
+      "US Other - minor road": 69020,
+      "US Interstates of the World": 133,
+      "US Other - major road": 3222,
+      "US Highway - primary road without limited access": 13,
+      "US Other - primary road without limited access": 653,
+      "US Other Roads of the World": 15,
+      "US State Highway - primary road with limited access": 118,
+      "US highway - primary road with limited access": 28,
+      "US State Highway - major road": 56,
+      "US Other - primary road with limited access": 44,
+      "US State Highway - minor road": 28,
+      "US Highway - major road": 1,
+      "US Minor Local Roads of the World": 3,
+      "US State Highway - primary road without limited access": 13,
+      "US Highway - minor road": 4
+    },
+    "states": [
+      "09"
+    ],
+    "streetTiles": 618,
+    "drawnOnlyChains": 73351,
+    "duplicatesMerged": 0
+  },
+  "peakRssMb": 3325,
+  "stages": {
+    "county pass (bucket filing)": {
+      "wallMs": 84,
+      "cpuMs": 100,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.19
+    },
+    "street passes (merge + layer + home tiles)": {
+      "wallMs": 979,
+      "cpuMs": 1281,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1.31
+    },
+    "streets.bin encode": {
+      "wallMs": 13,
+      "cpuMs": 9,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 0.68
+    },
+    "places + highways": {
+      "wallMs": 0,
+      "cpuMs": 0,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1
+    },
+    "lines encode": {
+      "wallMs": 33,
+      "cpuMs": 47,
+      "childCpuMs": 0,
+      "calls": 2,
+      "cores": 1.4
+    },
+    "address shards": {
+      "wallMs": 1,
+      "cpuMs": 1,
+      "childCpuMs": 0,
+      "calls": 1,
+      "cores": 1
+    }
+  }
+}

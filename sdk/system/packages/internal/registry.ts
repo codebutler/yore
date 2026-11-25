@@ -257,7 +257,7 @@ const PACKAGES: Record<string, PackageEntry> = {
     bytes: 0,
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
     version: 1,
-    volumeName: "Atlas Data 1997 Streets",
+    volumeName: "Atlas Sts 1997",
   },
   "atlas-1998": {
     pkgId: "atlas-1998",

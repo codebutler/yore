@@ -16,7 +16,7 @@
 // the 2020 Census county polygon holding it (boundaries only).
 //
 //   bun scripts/atlas/build-expedia-edition.mjs --mad <dir with USS_CD.mad, USS_HD.mad> \
-//     --counties <dir/tl_2020_us_county> [--bbox w,s,e,n] [--out data/atlas/_dist/atlas-1997-streets.iso]
+//     --counties <dir/tl_2020_us_county> [--bbox w,s,e,n] [--state 09] [--out data/atlas/_dist/atlas-1997-streets.iso]
 //
 // The data lives on the owner's NAS (ExpediaStreets98.iso); CI cannot fetch
 // it. Never uploads anything.
@@ -25,7 +25,6 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
 import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
 import { STATE_FIPS } from "../../apps/atlas/states.ts";
 import { BUCKET_DEG } from "./tiger/buckets.ts";
@@ -55,6 +54,8 @@ function main() {
       ? /** @param {number} lon @param {number} lat */ (lon, lat) =>
           lon >= (bboxArg[0] ?? 0) && lat >= (bboxArg[1] ?? 0) && lon <= (bboxArg[2] ?? 0) && lat <= (bboxArg[3] ?? 0)
       : undefined;
+  // --state 09: only that state's roads (the CT fixture).
+  const onlyState = arg("--state");
   const keepWork = argv.includes("--keep-work");
   const work = arg("--work") ?? mkdtempSync(join(tmpdir(), "atlas-1997-streets-"));
   mkdirSync(work, { recursive: true });
@@ -78,7 +79,7 @@ function main() {
       states.add(b.state);
       console.log(`[1997] ${b.slot} state ${b.state}: ${String(b.assembled.chains.length)} parts; rss ${mb(sampleRss())}`);
     },
-    { ...(keep ? { keep } : {}) },
+    { ...(keep ? { keep } : {}), ...(onlyState !== undefined ? { state: onlyState } : {}) },
   );
   build.endCounties();
 
@@ -89,8 +90,10 @@ function main() {
   const r = build.buildStreets(disc, stateList, (m) => {
     console.log(`[1997] ${m}`);
   });
-  // Not "Atlas Data 1997": that is the NHPN 1997 disc, which may be mounted beside it.
-  const volumeLabel = `${VOLUME_LABEL} 1997 Streets`;
+  // Not "Atlas Data 1997": that is the NHPN 1997 disc, which may be mounted
+  // beside it. Joliet keeps 16 characters of a volume id, and the mount is
+  // named by it, so the label is short.
+  const volumeLabel = "Atlas Sts 1997";
   const meta = discMeta({
     format: "street",
     year: 1997,
@@ -116,6 +119,7 @@ function main() {
     sources: { product: "Microsoft Expedia Streets 98 (ExpediaStreets98.iso, data/)", files: sources },
     stateBoundaries: "Census TIGER/Line 2020 counties (tl_2020_us_county), polygons only",
     bbox: bboxArg ?? null,
+    state: onlyState ?? null,
     bytes,
     sha256,
     parts: r.parts,

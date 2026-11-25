@@ -33,12 +33,13 @@ describe("the edition catalog", () => {
   test("the catalog and the package registry agree, both ways", () => {
     for (const e of ALL_EDITIONS) {
       // A year's second map (1997 Streets) has its own title and volume.
-      const extra = e.id === `atlas-${String(e.year)}` ? "" : " Streets";
+      // (Joliet keeps 16 characters of a volume id, which names the mount.)
+      const second = e.id !== `atlas-${String(e.year)}`;
       expect(getPackage(e.id)).toMatchObject({
         channel: true,
         isoName: `${e.id}.iso`,
-        title: `Atlas USA ${String(e.year)}${extra}`,
-        volumeName: `Atlas Data ${String(e.year)}${extra}`,
+        title: `Atlas USA ${String(e.year)}${second ? " Streets" : ""}`,
+        volumeName: second ? `Atlas Sts ${String(e.year)}` : `Atlas Data ${String(e.year)}`,
       });
     }
     const ids = listPackages()

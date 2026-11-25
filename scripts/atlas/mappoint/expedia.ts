@@ -180,13 +180,14 @@ export interface ExpediaBatch {
 
 /**
  * Reads Expedia 98 and hands its roads out in per-state batches of up to
- * `batch` chains. `keep(lon, lat)` limits the build to an area (a fixture).
+ * `batch` chains. `keep(lon, lat)` and `state` limit the build to an area
+ * or one state (a fixture).
  */
 export function readExpedia(
   dir: string,
   counties: CountyStates,
   onBatch: (b: ExpediaBatch) => void,
-  opts: { batch?: number; keep?: (lon: number, lat: number) => boolean } = {},
+  opts: { batch?: number; keep?: (lon: number, lat: number) => boolean; state?: string } = {},
 ): ExpediaStats {
   const hd = readFileSync(`${dir}/USS_HD.mad`);
   const hdd: MadDirectory = readDirectory(hd.subarray(0, 0x10000));
@@ -332,6 +333,7 @@ export function readExpedia(
         stats.noState++;
         continue;
       }
+      if (opts.state !== undefined && state !== opts.state) continue;
       const primary = names.get(key)?.get(i) ?? null;
       const chain: TigerChain = {
         tlid: ++tlid,

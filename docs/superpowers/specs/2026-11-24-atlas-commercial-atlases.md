@@ -433,6 +433,12 @@ The build is `scripts/atlas/build-expedia-edition.mjs` over
 - **States:** the 2020 Census county polygon that holds each part's middle vertex (`tl_2020_us_county`). Boundaries only; no other year's roads.
 - **Routing:** none. The parts were not measured as a road network (their ends need not be intersections), so the edition is non-routable, like 1980. NHPN 1997 keeps its directions.
 - **Volume label:** "Atlas Sts 1997". Joliet keeps 16 characters of a volume id and the mount is named by it, so "Atlas Data 1997 Streets" mounted as "Atlas Data 1997", NHPN's mount.
+- **The national disc:** `atlas-1997-streets.iso` is 232,062,976 bytes, sha256 `7cfaad4350ae75049e8796ed6ce91e0aac46f0a6f6e50d6f0ba94d12a8df229a`.
+  - It holds 10,324,996 road parts in 50 states and DC, 6,121,423 of them named (59.3%).
+  - By draw code: EXP-P 23,633; EXP-S 88,635; EXP-A 361,316; EXP 9,851,412.
+  - 71 parts lie in no county (offshore, or over the border) and are left out.
+  - The disc fits a CD. The build peaked at 5.2 GB, so it runs locally, not on the 4.5 GB runners.
+  - It renders at national zoom and in Hartford and Denver on the DOM renderer, and in Hartford on Skia.
 - **Fixture and pin:** Connecticut, `test-fixtures/atlas-1997-streets-ct.iso` with `test-fixtures/tiger/pins/atlas-1997-streets-ct.json`. It holds 73,351 road parts, 64,347 of them named (88%), and is 1.8 MB. Two builds are byte-identical.
 
 ### 5.7 Earlier next steps (superseded by § 5.6)

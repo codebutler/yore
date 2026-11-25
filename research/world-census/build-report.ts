@@ -312,6 +312,12 @@ for (const e of entities)
   for (const p of findings.get(e.id)?.directories?.products ?? []) dirRows.push({ entity: e, p });
 const obtainable = (p: DirectorySource): boolean =>
   p.availability.state === "downloadable" || p.availability.state === "manual";
+/** A product a person can only consult where a library holds it. */
+const libraryOnly = (e: Entity, p: DirectorySource): boolean =>
+  p.availability.state === "manual" &&
+  (findings.get(e.id)?.directories?.manual ?? []).some(
+    (m) => m.source === p.id && /library copy|on-site|on site/i.test(m.note),
+  );
 const listedYears = (p: DirectorySource): string =>
   p.years.map((r) => `${r.from === r.to ? r.from : `${r.from}–${r.to}`} (${r.basis})`).join(", ");
 const coversDir = (p: DirectorySource, y: number): boolean =>
@@ -358,25 +364,27 @@ const DIR_HEAD = (withEntity: boolean): string =>
 function directoriesSection(): string {
   const byRegion = new Map<
     string,
-    { found: number; none: number; unres: number; products: number; obtainable: number; business: number }
+    { found: number; none: number; unres: number; products: number; obtainable: number; business: number; download: number; library: number }
   >();
   for (const e of entities) {
     const d = findings.get(e.id)?.directories;
-    const r = byRegion.get(e.region) ?? { found: 0, none: 0, unres: 0, products: 0, obtainable: 0, business: 0 };
+    const r = byRegion.get(e.region) ?? { found: 0, none: 0, unres: 0, products: 0, obtainable: 0, business: 0, download: 0, library: 0 };
     if (!d || d.state === "not-searched") r.unres++;
     else if (d.state === "found") r.found++;
     else r.none++;
     for (const p of d?.products ?? []) {
       r.products++;
       if (obtainable(p)) r.obtainable++;
+      if (p.availability.state === "downloadable") r.download++;
+      if (libraryOnly(e, p)) r.library++;
       if (p.listings !== "residential") r.business++;
     }
     byRegion.set(e.region, r);
   }
   const regionRows = Object.entries(REGIONS)
     .map(([k, name]) => {
-      const r = byRegion.get(k) ?? { found: 0, none: 0, unres: 0, products: 0, obtainable: 0, business: 0 };
-      return `<tr><td>${esc(name)}</td><td>${r.found}</td><td>${r.none}</td><td>${r.unres}</td><td>${r.products}</td><td>${r.business}</td><td>${r.obtainable}</td><td>${r.products - r.obtainable}</td></tr>`;
+      const r = byRegion.get(k) ?? { found: 0, none: 0, unres: 0, products: 0, obtainable: 0, business: 0, download: 0, library: 0 };
+      return `<tr><td>${esc(name)}</td><td>${r.found}</td><td>${r.none}</td><td>${r.unres}</td><td>${r.products}</td><td>${r.business}</td><td>${r.download}</td><td>${r.library}</td><td>${r.obtainable - r.download - r.library}</td><td>${r.products - r.obtainable}</td></tr>`;
     })
     .join("");
   const us = dirRows.filter(
@@ -385,8 +393,8 @@ function directoriesSection(): string {
   const disc = businessesDisc?.published
     ? `The published <code>atlas-businesses</code> disc is channel version ${esc(businessesDisc.published.version)} (${(businessesDisc.published.bytes / 1e6).toFixed(0)} MB, sha256 <code>${esc(businessesDisc.published.sha256.slice(0, 16))}…</code>). ${esc(businessesDisc.notes.join(" "))}`
     : "The atlas-businesses disc is not published.";
-  return `<p>Phone and business directories, 1980–2007: CD-ROM phone books, online and videotex directories, business directories and government business registers with addresses. They are a dimension of their own: they never colour the map matrix (a <span class="has-dir-key">☎ underline</span> marks an entity-year that a business or mixed directory covers). <b>Residential listings are personal data:</b> a residential or mixed product is recorded (that it exists, its published counts), but its records are never fetched, printed or stored. "Obtainable" means a copy can be fetched today (downloadable or by hand).</p>
-<table><thead><tr><th>Region</th><th>Entities with a product</th><th>Searched, none</th><th>Not searched</th><th>Products</th><th>Business or mixed</th><th>Obtainable</th><th>Not obtainable</th></tr></thead><tbody>${regionRows}</tbody></table>
+  return `<p>Phone and business directories, 1980–2007: CD-ROM phone books, online and videotex directories, business directories and government business registers with addresses. They are a dimension of their own: they never colour the map matrix (a <span class="has-dir-key">☎ underline</span> marks an entity-year that a business or mixed directory covers). <b>Residential listings are personal data:</b> a residential or mixed product is recorded (that it exists, its published counts), but its records are never fetched, printed or stored. "Downloadable" means a copy can be fetched today; "library copy only" means a library holds the disc for consultation on site; "other by hand" covers robots-blocked, challenged or purchasable copies.</p>
+<table><thead><tr><th>Region</th><th>Entities with a product</th><th>Searched, none</th><th>Not searched</th><th>Products</th><th>Business or mixed</th><th>Downloadable</th><th>Library copy only (on site)</th><th>Other by hand</th><th>Not obtainable</th></tr></thead><tbody>${regionRows}</tbody></table>
 <h3 id="directories-us">United States: the directories Atlas found, decoded or shipped</h3>
 <p>${disc} Geocoding precision is the build's own count per listing year: placed at the address (interpolated on a street map, or the disc's own address point), at the street, by fine postcode (ZIP+4), at the postcode's centre, or unplaced.</p>
 <div>${textFilterBar}<table class="sortable filterable dir-table"><thead>${DIR_HEAD(false)}</thead><tbody>${us.map((r) => dirRowHtml(r, false)).join("")}</tbody></table></div>

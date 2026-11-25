@@ -206,6 +206,41 @@ wrong or a better one exists, write it in `terms-notes/<region>.md`
 
 A search that still fails after retries is a `problems` entry: `{ category, language?, host, query, error, attempts[] }`. It may also stay in `searches` as `blocked` (most regions did) or live only in `problems` (w-europe did); either is valid. Blocked searches never count toward `complete`, which needs a non-blocked agent search in every category and in every listed language. The report's Problems section groups them by host and reads the reason (robots, bot challenge, 403, timeout, DNS/TLS, account) from the error.
 
+## Phone and business directories (the `directories` block)
+
+A second dimension, added 2026-11-25: phone-directory and business-directory
+products and data, 1980–2007 (CD-ROM phone books, online and videotex
+directories, business directories, business registers with addresses). It is
+an optional top-level `directories` block in each findings file, outside the
+map checklist: its own `state` (found / none-found / not-searched),
+`products` (`DirectorySource` in `types.ts`: medium, business / residential /
+mixed, edition and data vintage, record counts with a basis, fields, format,
+decode status, `atlasYears` for the listing years the published
+`atlas-businesses` disc takes from it, and a per-year geocoding split),
+`searches`, `manual` items and an optional `coveredBy`. `schema.ts`
+(`checkDirectories`) validates it. Directories never colour the map matrix;
+the report has a Phone directories section and marks covered entity-years
+with a ☎ underline.
+
+Binding on top of the rules above:
+
+- **Residential directory contents are personal data.** Record that a
+  residential or mixed product exists and its published counts; never fetch,
+  open, print, log or store a residential record. Catalogue records and file
+  listings only: no byte-range reads of disc images or data files (the rule 5
+  sample allowance does not apply here).
+- **No products from memory.** Each product cites a page fetched in the
+  session; an unconfirmed product is a note.
+- A disc a library holds for on-site consultation is `manual`, reason
+  `other`, with "library copy, on-site" in the note; the manual-downloads
+  manifest files it under institution.
+
+`directories-tools/` holds the session's clients (`ia.py`: archive.org
+through one lock, 2.5 s apart, with backoff; `wp.py`: Wikipedia article
+pages; `dirlib.py`: writes the block), the sweep scripts and the regional
+brief. They expect to run from `/tmp/claude/pbtools` and the worktree at
+`/tmp/claude/census-phonebooks`; adjust the paths at the top to reuse them.
+
 ## The findings schema
 
 `types.ts` is the authoritative definition and `schema.ts` the checker.

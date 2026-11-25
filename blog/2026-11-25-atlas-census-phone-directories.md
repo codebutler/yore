@@ -7,8 +7,8 @@ summary: >
   The world map-data census gains a second dimension: phone-directory and
   business-directory products for all 251 entities. The US part records
   every disc Atlas has read, with measured counts and the geocoding split.
-  The world part found 243 products in 72 entities. About two thirds can
-  still be had, and nearly all of the downloadable ones are on archive.org.
+  The census found 243 products in 72 entities: 81 can be downloaded
+  today, all from archive.org, and 76 more survive only as library copies.
 ---
 
 Atlas's Businesses layer puts 28 million US phone-book listings on the map,
@@ -82,7 +82,7 @@ about 10 s per query under the shared pacing, the per-entity sweep took over an
 hour.
 
 Western Europe went first as a pilot, alone, and its report changed the brief.
-Three of its problems were the tools' fault:
+Two of its problems were the tools' fault and one was the agent's:
 
 - **A sandboxed client with no network permission doesn't fail; it waits.**
   The first `ia.py` batch had no allowed domain, sat in backoff for ten
@@ -91,7 +91,7 @@ Three of its problems were the tools' fault:
   connection-level refusal; only 429 and 5xx back off.
 - **Python's urllib through the proxy** kept failing with IncompleteRead on
   chunked responses that curl fetched fine.
-- **robots.txt was read in the same command as the page.** Twice a page was
+- **The agent read robots.txt in the same command as the page.** Twice a page was
   requested from a host whose robots.txt said `Disallow: /`, or answered 403.
   No text from either was used, and the brief now says to read robots.txt
   first, in its own command.
@@ -108,18 +108,21 @@ reused the dump.
 
 ## What came back
 
-| Region | Entities with a product | Products | Obtainable | Downloadable |
-|---|---:|---:|---:|---:|
-| North America & Caribbean | 4 | 34 | 20 | 20 |
-| Latin America | 6 | 24 | 17 | 17 |
-| Western Europe | 11 | 30 | 18 | 14 |
-| Northern & Central Europe | 10 | 27 | 16 | 16 |
-| Balkans & former USSR | 7 | 20 | 12 | 11 |
-| Middle East & North Africa | 14 | 40 | 29 | 4 |
-| West & Central Africa | 3 | 5 | 0 | 0 |
-| East & Southern Africa | 1 | 4 | 1 | 0 |
-| Asia | 14 | 46 | 40 | 0 |
-| Oceania | 2 | 13 | 7 | 2 |
+| Region | Entities with a product | Products | Downloadable | Library copy only | Not obtainable |
+|---|---:|---:|---:|---:|---:|
+| North America & Caribbean | 4 | 34 | 17 | 0 | 17 |
+| Latin America | 6 | 24 | 17 | 0 | 7 |
+| Western Europe | 11 | 30 | 14 | 4 | 12 |
+| Northern & Central Europe | 10 | 27 | 16 | 0 | 11 |
+| Balkans & former USSR | 7 | 20 | 11 | 1 | 8 |
+| Middle East & North Africa | 14 | 40 | 4 | 25 | 11 |
+| West & Central Africa | 3 | 5 | 0 | 0 | 5 |
+| East & Southern Africa | 1 | 4 | 0 | 1 | 3 |
+| Asia | 14 | 46 | 0 | 40 | 6 |
+| Oceania | 2 | 13 | 2 | 5 | 6 |
+
+"Not obtainable" covers online services that are gone, and discs known only
+from an article or catalogue.
 
 Germany is the deep end, with D-Info from 1994 to 2007, KlickTel, Tele-Info,
 and DeTeMedien's Telefonbuch für Deutschland, most of it on archive.org.
@@ -134,8 +137,8 @@ database for the IBM PC in April 1990, and the MGTS 09 enquiry databank
 from Kommersant. South Africa had Beltel, a 1985 videotex service with an
 Electronic Yellow Pages, whose database was never moved to the web.
 
-Asia's result is unusual: 40 of 46 products are obtainable, but none can be
-downloaded. Almost every one is a library copy, consulted on site at MATRADE
+Asia's result is unusual: none of its 46 products can be downloaded, and 40
+are library copies. Almost every one is a library copy, consulted on site at MATRADE
 in Kuala Lumpur or at the National Diet Library. The manual-download manifest
 had no place for "a library holds the disc", so those entries now go to its
 institution section with a visit, not a sign-up, as the step. The manifest

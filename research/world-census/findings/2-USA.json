@@ -1697,10 +1697,10 @@
           }
         ],
         "availability": {
-          "state": "downloadable",
-          "url": "https://archive.org/details/PhoneDiscPowerFinder1995MarchWestern",
+          "state": "unknown",
+          "url": "https://archive.org/details/Digital_Directory_Assistance_PhoneDisc_Business_September_1995_Database_America",
           "checked": "2026-11-25",
-          "method": "IA advancedsearch: the March 1995 PowerFinder regional discs (Western, Midwest, Central, Southeast) are on archive.org; the September 1995 Business disc is Digital_Directory_Assistance_PhoneDisc_Business_September_1995_Database_America (646,144,000 B ISO)"
+          "method": "Owner's NAS copy of the five regional 9509 discs. archive.org has other 1995 PhoneDisc discs (the March 1995 PowerFinder regional discs; a September 1995 Business disc, 646,144,000 B ISO), not checked to be these"
         },
         "evidence": [
           {
@@ -1988,10 +1988,10 @@
           }
         ],
         "availability": {
-          "state": "downloadable",
+          "state": "unknown",
           "url": "https://archive.org/details/yellow-pages-usa-1998-1999.-7z",
           "checked": "2026-11-25",
-          "method": "IA metadata: 'Yellow Pages USA (1998-1999).7z', 439,208,031 B, creator 'CD USA, American Business Information'; which edition is inside was not checked"
+          "method": "Owner's NAS copy. archive.org has 'Yellow Pages USA (1998-1999).7z', 439,208,031 B, creator 'CD USA, American Business Information'; which edition is inside was not checked"
         },
         "evidence": [
           {
@@ -2342,10 +2342,10 @@
           2002
         ],
         "availability": {
-          "state": "downloadable",
+          "state": "unknown",
           "url": "https://archive.org/details/9-Digit_Zip_Code_Directory_American_Business_Information_ABIZIP-12",
           "checked": "2026-11-25",
-          "method": "IA metadata: ABIZIP-12 ISO, 468,688,896 B (edition not compared with the owner's)"
+          "method": "Owner's NAS copy. archive.org has an ABIZIP-12 ISO, 468,688,896 B; its edition was not compared with the owner's"
         },
         "evidence": [
           {

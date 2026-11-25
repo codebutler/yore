@@ -122,7 +122,7 @@ export function rowOf(st: string, r: EntryRow): BusinessRow {
     lon,
     lat,
     prec,
-    src: sp >= 0 ? 3 : source === 1992 ? 0 : source === 1999 ? 1 : 2,
+    src: sp >= 0 ? (source === 2002 ? 4 : 3) : source === 1992 ? 0 : source === 1999 ? 1 : 2,
     spc: sp,
     since,
   };

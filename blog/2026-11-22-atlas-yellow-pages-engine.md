@@ -67,6 +67,12 @@ high bit set, ordered by frequency. The first entries are `ST`, `AVE`,
 record is mostly numbers pointing into tables, and 0x2C0000 is page 1408,
 where the dense pages began.
 
+The viewer next to it, `AYP.exe`, was never needed for the decode. Later,
+with its own DLLs from `_SETUP.1` (`ENGSVR.DLL` among them), it ran in
+wine-assembly's runner as far as its opening screen:
+
+![Yellow Pages USA 1999 Edition's opening screen in the wine-assembly runner: "Over 14 Million Yellow Page Listings!", what the database searches by, and a Continue button.](assets/atlas-yellow-pages-engine/yellow-pages-usa-1999-start.png)
+
 ## The engine knows how
 
 Guessing a varint record layout against a 1.6-million-word dictionary is
@@ -181,6 +187,11 @@ Being honest about the rest is part of the deliverable:
   only be done on the business-only `BUSNLITE.DBS`. Now that ABI fills
   1998, it would add nothing to the map.
 
+PhoneDisc's viewer does run in the wine-assembly runner, up to its licence
+agreement:
+
+![PhoneDisc's License Agreement dialog drawn by the wine-assembly runner, with "I accept the agreement" and "I don't accept the agreement" radio buttons and a disabled OK.](assets/atlas-yellow-pages-engine/phonedisc-licence.png)
+
 ## Lessons
 
 - **Look for the definition file before the data.** The `.dbd` turned a
@@ -273,11 +284,17 @@ about this program, so each of those went to the fork as a generic commit.
   (`f898a2e64`). Then came two advertising screens, a "Register Later",
   and the search form.
 
+![Business Credit Ratings USA's "Please Read..." acknowledgement in the runner: the text box, the field for typing YES, and OK, Cancel and Print.](assets/atlas-yellow-pages-engine/cdusa-acknowledgement.png)
+
+![The Business Credit Ratings USA 2.1 search form in the runner, maximized: a Company field holding SMITH, State, City, County and ZIP Code below it, and the GO button.](assets/atlas-yellow-pages-engine/cdusa-search.png)
+
 `GO` is an owner-drawn button, and clicking it did nothing. Posting its
 command id, 32815, ran the search: "Record 1 of 21595". A `--trace-at` on
 `CIuRecordSpec::Set` dumped the engine's output for each record, 33
 NUL-separated fields from name to phone. A second dump from the nybble
 buffer in EBP gave the raw record beside it.
+
+![The viewer's Matching Listings for SMITH, record 1 of 21,595: SMITH & ADAMSON, 5645 Waterbury Way #D201, Salt Lake City UT 84121, credit rating Satisfactory. This record was one of the first the trace captured.](assets/atlas-yellow-pages-engine/cdusa-matching-listings.png)
 
 To get more than one page of records, the result list had to scroll. Its
 scrollbar was created `WS_DISABLED`, and the app later called
@@ -329,6 +346,35 @@ of 2002's listings land on their house number and 0.6% find no place at
 all. The rebuilt disc holds 28,141,426 entries, 4.4 million more than
 before, in 725 MiB. The years mask appends a bit, so an installed v2 disc
 reads exactly as before.
+
+### Its own points, after all
+
+That first 2002 build ignored the disc's coordinates and put every listing
+through our own TIGER geocoder, like the ABI years. The owner ruled the
+other way, as for Select Phone 2000: a directory that knows where a business
+is should be believed.
+
+The viewer was no help in saying how far to believe it. It shows a record's
+coordinates, but no precision. The answer was in the record itself. A record
+either carries a coordinate correction, a flag and two signed deltas off its
+ZIP's point, or it does not. Measured on Connecticut against our own TIGER
+interpolation:
+
+- Corrected records lie a median 120 to 132 m from it, whether or not other
+  records share their ZIP+4. Select Phone 2000's address points lie 138 m
+  away by the same measure.
+- Uncorrected records lie a median 4.2 km away. They sit at their ZIP's
+  centre.
+
+So a corrected record keeps its own point as an address point, and an
+uncorrected one goes through TIGER as before. On Middlesex County the
+disc's points lie a median 122 m from our interpolation (6,867 records,
+90th percentile 753 m).
+
+Nationally 91.7% of 2002's listings now sit at the disc's own points. With
+TIGER placing the rest, 92.3% of the year lands at an address, 1.7% at a
+street's middle, 5.7% at a ZIP's centre, and 0.4% finds no place. That is
+up from 79.6% at an address when everything went through TIGER.
 
 **Lesson: an oracle needs plumbing, and the plumbing belongs in the
 emulator.** Each obstacle looked like this app's quirk. Each was a missing

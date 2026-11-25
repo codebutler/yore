@@ -9,8 +9,9 @@
 // number with a telling word in common; or the same address with two); it
 // adds its year to the entry's years, a SIC when the entry has none (the
 // 1996 disc has none), and its point when that is more precise than the
-// entry's (a tie keeps the newer year's), unless the entry's point is
-// Select Phone 2000's own, which stays.
+// entry's (a tie keeps the newer year's), unless the entry's point is a
+// directory's own (Credit Ratings 2002's or Select Phone 2000's; years are
+// joined newest first, so 2002's wins), which stays.
 // A listing that cannot be placed at all is counted (`unmatched`); an entry
 // none of whose listings could be placed is not written.
 //
@@ -42,7 +43,7 @@ export function readGeo(work: string, year: number, st: string): GeoLine[] | nul
  * One entry as written: name, street, city, ZIP, phone (10 digits or ""),
  * SIC (6 digits or ""), years (bit i = LISTING_YEARS[i]), lon and lat
  * (1e-5 degrees), precision (0–2), the source year (the street disc's, or
- * 2000 for Select Phone's own point), Select Phone's raw code (−1: ours),
+ * the directory's year for its own point), the directory's raw code (−1: ours),
  * and Listed Since ("MM/YYYY" or "").
  */
 export type EntryRow = [
@@ -90,7 +91,7 @@ export interface StateCounts {
       street: number;
       zip: number;
       unmatched: number;
-      selectPhone: number;
+      ownPoint: number;
       byKind: Record<string, number>;
     }
   >;
@@ -193,14 +194,14 @@ export async function buildState(
       street: 0,
       zip: 0,
       unmatched: 0,
-      selectPhone: 0,
+      ownPoint: 0,
       byKind: {} as Record<string, number>,
     };
     counts.years[String(year)] = c;
     for (const [i, l] of listings.entries()) {
       const g = geo[i];
       if (g) c.byKind[g.kind] = (c.byKind[g.kind] ?? 0) + 1;
-      if (g?.sp !== undefined && g.sp >= 0) c.selectPhone++;
+      if (g?.sp !== undefined && g.sp >= 0) c.ownPoint++;
       const point = g && !Number.isNaN(g.lon) ? g : null;
       if (!point) c.unmatched++;
       else if (point.prec === 0) c.interpolated++;
@@ -248,7 +249,8 @@ export async function buildState(
           e.years |= yearBit(year);
           if (!e.sic && sic) e.sic = sic;
           if (!e.phone && l.phone) e.phone = l.phone;
-          // Select Phone 2000's own point is kept (an owner's ruling); else
+          // A directory's own point is kept (owner's rulings: Select Phone
+          // 2000's, Credit Ratings 2002's; the newest year comes first); else
           // the more precise point wins.
           if (point && e.sp < 0 && (point.sp >= 0 || point.prec < e.prec)) {
             e.lon = point.lon;

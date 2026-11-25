@@ -321,8 +321,10 @@ Credit Ratings USA (2002). Residential listings are not on it.
   placed on the map and, for the 2000 listings, the year it was first
   listed.
 
-How it was placed: Select Phone 2000 came with its own coordinates, which
-are used as they are. The other years' listings were placed on the TIGER
+How it was placed: Select Phone 2000 and Business Credit Ratings 2002 came
+with their own coordinates, which are used as they are. A 2002 listing the
+disc left at its ZIP code's centre is placed like the other years'. The
+other years' listings were placed on the TIGER
 street maps of the nearest years (1995 on 1992's then 1999's; 1996 to 1999
 on 1999's then 2000's or 1992's; 2002 on 2000's then 1999's): by the house
 number along the street when a range holds it, else at the middle of the

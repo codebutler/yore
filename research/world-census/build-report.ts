@@ -9,6 +9,7 @@
 
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { AtlasRecord, AtlasStatusFile, FeatureKey } from "./atlas-status.ts";
 import {
   CHECKLIST,
   CHECKLIST_LABEL,
@@ -31,6 +32,7 @@ for (const f of readdirSync(join(HERE, "findings")).filter((n) => n.endsWith(".j
   findings.set(json.entity, json);
 }
 const byId = new Map(entities.map((e) => [e.id, e]));
+const atlas = JSON.parse(readFileSync(join(HERE, "atlas-status.json"), "utf8")) as AtlasStatusFile;
 
 const REGIONS: Record<string, string> = {
   "nam-car": "North America & Caribbean",
@@ -112,7 +114,7 @@ const AV_LETTER: Record<string, string> = {
   unknown: "?",
   lost: "L",
 };
-function cellHtml(e: Entity, y: number): string {
+function plainCell(e: Entity, y: number): string {
   const c = cell(e, y);
   if (c.kind === "absent") return `<td class="c-absent" title="did not exist"></td>`;
   if (c.kind === "unresearched")
@@ -123,6 +125,17 @@ function cellHtml(e: Entity, y: number): string {
   const title = `${y}: ${s.name} — ${s.detail}${s.extent === "partial" ? " (partial)" : ""}, ${s.availability.state}`;
   const retro = s.years.some((r) => r.from <= y && y <= r.to && r.basis === "retro-filter");
   return `<td class="c-${s.detail} a-${s.availability.state}${s.extent === "partial" ? " partial" : ""}${s.verified ? "" : " unver"}" title="${esc(title)}${retro ? " (retro-filtered)" : ""}${s.verified ? "" : " (NOT VERIFIED)"}">${AV_LETTER[s.availability.state]}${s.extent === "partial" ? "½" : ""}${retro ? "r" : ""}${s.verified ? "" : "*"}</td>`;
+}
+
+function cellHtml(e: Entity, y: number): string {
+  const td = plainCell(e, y);
+  const m = atlasMarks.get(`${e.id}|${y}`);
+  if (!m) return td;
+  const tip = `In Atlas (${m.mark}): ${m.titles.join(", ")}`;
+  return td
+    .replace(/^<td class="/, `<td class="in-atlas ia-${m.mark} `)
+    .replace(/title="/, `title="${esc(tip)}. `)
+    .replace(/<\/td>$/, `<b class="star">${MARK_GLYPH[m.mark]}</b></td>`);
 }
 
 function bestOverall(e: Entity): Source | undefined {
@@ -142,6 +155,141 @@ const yearsText = (s: Source): string =>
 const statusOf = (e: Entity, date: string): string =>
   e.periods.find((p) => p.from <= date && (p.to === null || p.to >= date))?.status ?? "—";
 
+// ------------------------------------------------------------------ In Atlas
+
+type Mark = "published" | "staged" | "decoded";
+const MARK_GLYPH: Record<Mark, string> = { published: "★", staged: "☆", decoded: "◇" };
+const MARK_RANK: Record<Mark, number> = { published: 3, staged: 2, decoded: 1 };
+
+/** The strongest Atlas mark an entity-year carries: a map edition of that year (or a decode of it). */
+const atlasMarks = new Map<string, { mark: Mark; titles: string[] }>();
+for (const r of atlas.records) {
+  if (r.kind === "overlay" || !r.years) continue;
+  const mark: Mark =
+    r.status === "published" ? "published" : r.status === "staged" ? "staged" : "decoded";
+  for (const id of r.entities)
+    for (let y = r.years.from; y <= r.years.to; y++) {
+      const k = `${id}|${y}`;
+      const cur = atlasMarks.get(k);
+      if (!cur) atlasMarks.set(k, { mark, titles: [r.title] });
+      else {
+        cur.titles.push(r.title);
+        if (MARK_RANK[mark] > MARK_RANK[cur.mark]) cur.mark = mark;
+      }
+    }
+}
+
+/** A census source's badge: shipped (a published Atlas disc is built from it), staged, decoded, else researched. */
+type Badge = "shipped" | "staged" | "decoded" | "researched";
+const BADGE_RANK: Record<Badge, number> = { shipped: 3, staged: 2, decoded: 1, researched: 0 };
+const sourceBadges = new Map<string, { badge: Badge; discs: string[] }>();
+for (const r of atlas.records) {
+  if (!r.censusSource) continue;
+  const badge: Badge =
+    r.status === "published" ? "shipped" : r.status === "staged" ? "staged" : "decoded";
+  const cur = sourceBadges.get(r.censusSource.id) ?? { badge: "researched" as Badge, discs: [] };
+  cur.discs.push(r.id);
+  if (BADGE_RANK[badge] > BADGE_RANK[cur.badge]) cur.badge = badge;
+  sourceBadges.set(r.censusSource.id, cur);
+}
+const badgeOf = (sourceId: string): string => {
+  const b = sourceBadges.get(sourceId);
+  const kind: Badge = b?.badge ?? "researched";
+  const title = b
+    ? `In Atlas: ${b.discs.join(", ")}`
+    : "researched; nothing built from it in Atlas";
+  return `<span class="atlas-badge ab-${kind}" title="${esc(title)}">${kind}</span>`;
+};
+
+const FEATURE_LABEL: Record<FeatureKey, string> = {
+  draw: "Draw",
+  names: "Names",
+  addresses: "Addresses",
+  routing: "Routing",
+  pois: "POIs",
+};
+const TICK = { yes: "✓", partial: "◐", no: "✗", na: "–" } as const;
+const TICK_RANK = { yes: 3, partial: 2, no: 1, na: 0 } as const;
+const STATUS_RANK: Record<string, number> = {
+  published: 4,
+  staged: 3,
+  "built-not-published": 2,
+  "decoded-not-built": 1,
+  "researched-only": 0,
+};
+
+const featCell = (r: AtlasRecord, k: FeatureKey): string => {
+  const f = r.features[k];
+  return `<td class="ft ft-${f.state}" data-sort="${TICK_RANK[f.state]}" title="${esc(f.why ?? (f.state === "yes" ? "yes" : ""))}">${TICK[f.state]}</td>`;
+};
+const yearsOf = (r: AtlasRecord): string =>
+  r.years
+    ? r.years.from === r.years.to
+      ? String(r.years.from)
+      : `${r.years.from}–${r.years.to}`
+    : "—";
+const versionOf = (r: AtlasRecord): string =>
+  r.published
+    ? `v${r.published.version} · ${(r.published.bytes / 1e6).toFixed(r.published.bytes < 1e8 ? 1 : 0)} MB`
+    : r.staged
+      ? `staged${r.staged.version ? ` v${r.staged.version}` : ""} · ${(r.staged.bytes / 1e6).toFixed(0)} MB`
+      : "—";
+const sourceCell = (r: AtlasRecord): string => {
+  const cs = r.censusSource;
+  const link =
+    cs && byId.has(cs.entity) ? ` <a href="#${anchor(cs.entity)}">[census: ${esc(cs.id)}]</a>` : "";
+  return `${esc(r.source)}${link}`;
+};
+
+function atlasRow(r: AtlasRecord): string {
+  return `<tr><td data-sort="${esc(r.id)}"><b>${esc(r.title)}</b><br><small>${esc(r.id)}</small></td><td>${esc(r.kind)}</td><td>${esc(r.country)}</td><td data-sort="${r.years?.from ?? 0}">${yearsOf(r)}</td><td>${sourceCell(r)}</td><td data-sort="${STATUS_RANK[r.status]}"><span class="atlas-badge as-${r.status}">${esc(r.status)}</span></td><td>${esc(versionOf(r))}</td>${(["draw", "names", "addresses", "routing", "pois"] as const).map((k) => featCell(r, k)).join("")}<td><small>${esc(r.notes.join(" "))}</small></td></tr>`;
+}
+
+function atlasSection(): string {
+  const counts = new Map<string, number>();
+  for (const r of atlas.records) counts.set(r.status, (counts.get(r.status) ?? 0) + 1);
+  const summary = [...counts].map(([k, n]) => `${esc(k)} ${n}`).join(", ");
+  const head = `<tr><th>Package</th><th>Kind</th><th>Country</th><th>Years</th><th>Source</th><th>Status</th><th>Version · size</th>${(Object.keys(FEATURE_LABEL) as FeatureKey[]).map((k) => `<th>${FEATURE_LABEL[k]}</th>`).join("")}<th>Notes</th></tr>`;
+  return `<p>${atlas.records.length} packages and decodes (${summary}), generated ${esc(atlas.generated)} by <code>atlas-status.ts</code> from the edition catalogue, the live channel pointers, the staged <code>disc-*</code> prereleases and the decode spec. Features: ✓ yes · ◐ partial · ✗ no · – not applicable (hover a cell for the reason). Publication dates are not shown: the channel pointer carries none.</p>
+<div>${textFilterBar}<table class="sortable filterable atlas-table"><thead>${head}</thead><tbody>${atlas.records.map(atlasRow).join("")}</tbody></table></div>`;
+}
+
+function atlasGaps(): string {
+  const rows: string[] = [];
+  for (const r of atlas.records)
+    for (const k of Object.keys(FEATURE_LABEL) as FeatureKey[]) {
+      const f = r.features[k];
+      if (f.state === "yes" || f.state === "na") continue;
+      rows.push(
+        `<tr><td data-sort="${esc(r.id)}">${esc(r.title)}</td><td data-sort="${r.years?.from ?? 0}">${yearsOf(r)}</td><td>${esc(r.status)}</td><td>${FEATURE_LABEL[k]}</td><td class="ft ft-${f.state}">${TICK[f.state]} ${esc(f.state)}</td><td>${esc(f.why ?? "")}</td></tr>`,
+      );
+    }
+  for (const m of atlas.missingYears)
+    rows.push(
+      `<tr><td data-sort="year-${m.year}"><i>no edition</i></td><td data-sort="${m.year}">${m.year}</td><td>missing</td><td>Whole year</td><td class="ft ft-no">✗ no</td><td>${esc(m.reason)}${m.census ? ` Best census source: ${esc(m.census)}.` : ""}</td></tr>`,
+    );
+  return `<p>Every Atlas edition or decode that lacks a feature (✗) or has it only in part (◐), and every year of 1980–2007 with no map at all. ${rows.length} rows.</p>
+<div>${textFilterBar}<table class="sortable filterable"><thead><tr><th>Edition</th><th>Year</th><th>Status</th><th>Feature</th><th>State</th><th>Why</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+}
+
+function atlasBox(e: Entity): string {
+  const recs = atlas.records.filter((r) => r.entities.includes(e.id));
+  if (recs.length === 0)
+    return `<div class="atlas-box ab-none"><b>In Atlas:</b> nothing for ${esc(e.name)} yet (Atlas draws its built-in base map only).</div>`;
+  const head = `<tr><th>Package</th><th>Years</th><th>Status</th>${(Object.keys(FEATURE_LABEL) as FeatureKey[]).map((k) => `<th>${FEATURE_LABEL[k]}</th>`).join("")}</tr>`;
+  const rows = recs
+    .map(
+      (r) =>
+        `<tr><td>${esc(r.title)}</td><td>${yearsOf(r)}</td><td><span class="atlas-badge as-${r.status}">${esc(r.status)}</span></td>${(["draw", "names", "addresses", "routing", "pois"] as const).map((k) => featCell(r, k)).join("")}</tr>`,
+    )
+    .join("");
+  const missing =
+    e.id === "2-USA"
+      ? `<p><small>No map for: ${atlas.missingYears.map((m) => m.year).join(", ")} (see Gaps in Atlas).</small></p>`
+      : "";
+  return `<div class="atlas-box"><b>In Atlas:</b> ${recs.length} package${recs.length === 1 ? "" : "s"} <a href="#atlas">(all of Atlas)</a><table>${head}${rows}</table>${missing}</div>`;
+}
+
 // ------------------------------------------------------------------ sections
 
 function yearSection(y: Year): string {
@@ -154,7 +302,7 @@ function yearSection(y: Year): string {
       const c = cell(e, y.year);
       const best =
         c.kind === "source"
-          ? `<span class="badge c-${c.source.detail}">${esc(c.source.detail)}</span> ${esc(c.source.name)}`
+          ? `<span class="badge c-${c.source.detail}">${esc(c.source.detail)}</span> ${esc(c.source.name)} ${badgeOf(c.source.id)}`
           : c.kind === "nothing"
             ? "nothing found"
             : "not yet researched";
@@ -193,7 +341,7 @@ function bestTable(): string {
     .map((e) => {
       const s = bestOverall(e);
       const f = findings.get(e.id);
-      return `<tr data-region="${esc(e.region)}"><td>${entityLink(e.id)}</td><td>${esc(REGIONS[e.region])}</td><td>${esc(f?.status ?? "missing")}</td><td data-sort="${s ? rank(s) : -1}">${s ? `<span class="badge c-${s.detail}">${esc(s.detail)}</span>` : "—"}</td><td>${s ? esc(s.name) : "—"}</td><td>${s ? esc(yearsText(s)) : ""}</td><td>${s ? esc(s.availability.state) : ""}</td><td>${s ? (s.verified ? "yes" : '<span class="badge unver-badge">no</span>') : ""}</td><td>${s ? link(s.availability.url, "link") : ""}</td></tr>`;
+      return `<tr data-region="${esc(e.region)}"><td>${entityLink(e.id)}</td><td>${esc(REGIONS[e.region])}</td><td>${esc(f?.status ?? "missing")}</td><td data-sort="${s ? rank(s) : -1}">${s ? `<span class="badge c-${s.detail}">${esc(s.detail)}</span>` : "—"}</td><td>${s ? `${esc(s.name)} ${badgeOf(s.id)}` : "—"}</td><td>${s ? esc(yearsText(s)) : ""}</td><td>${s ? esc(s.availability.state) : ""}</td><td>${s ? (s.verified ? "yes" : '<span class="badge unver-badge">no</span>') : ""}</td><td>${s ? link(s.availability.url, "link") : ""}</td></tr>`;
     })
     .join("");
   return `<table class="sortable filterable"><thead><tr><th>Entity</th><th>Region</th><th>Research</th><th>Best detail</th><th>Source</th><th>Years</th><th>Availability</th><th>Verified</th><th>URL</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -304,7 +452,7 @@ function entityPage(e: Entity): string {
   const sources = (f?.sources ?? [])
     .map(
       (s) =>
-        `<tr class="${s.verified ? "" : "unver-row"}"><td><b>${esc(s.name)}</b>${s.verified ? "" : ' <span class="badge unver-badge">not verified</span>'}<br><small>${esc(s.publisher)} · ${esc(s.type)} · ${esc(CHECKLIST_LABEL[s.category])}</small></td><td>${esc(yearsText(s))}</td><td><span class="badge c-${s.detail}">${esc(s.detail)}</span>${s.extent === "partial" ? `<br><small>partial: ${esc(s.extentNote ?? "")}</small>` : ""}</td><td>routing ${esc(s.routing)}<br>names ${esc(s.names)}<br>ranges ${esc(s.addressRanges)}</td><td>${esc(s.format)}<br><small>${esc(s.datum ?? "")}</small></td><td>${esc(s.availability.state)}<br>${link(s.availability.url, "link")}<br><small>${esc(s.availability.checked ?? "not checked")}: ${esc(s.availability.method)}</small></td><td>${esc(s.licence ?? "—")}</td><td>${s.evidence.map((x) => `${link(x.url, "evidence")}: ${esc(x.note)}`).join("<br>")}${s.caveats ? `<br><small>${esc(s.caveats)}</small>` : ""}<br><small>${s.verified ? "verified" : "not verified"} · languages ${esc(s.languages.join(", "))} · ${esc(s.origin.kind === "seed" ? `seed: ${s.origin.ref}` : `agent: ${s.origin.region} ${s.origin.date}`)}</small></td></tr>`,
+        `<tr class="${s.verified ? "" : "unver-row"}"><td><b>${esc(s.name)}</b> ${badgeOf(s.id)}${s.verified ? "" : ' <span class="badge unver-badge">not verified</span>'}<br><small>${esc(s.publisher)} · ${esc(s.type)} · ${esc(CHECKLIST_LABEL[s.category])}</small></td><td>${esc(yearsText(s))}</td><td><span class="badge c-${s.detail}">${esc(s.detail)}</span>${s.extent === "partial" ? `<br><small>partial: ${esc(s.extentNote ?? "")}</small>` : ""}</td><td>routing ${esc(s.routing)}<br>names ${esc(s.names)}<br>ranges ${esc(s.addressRanges)}</td><td>${esc(s.format)}<br><small>${esc(s.datum ?? "")}</small></td><td>${esc(s.availability.state)}<br>${link(s.availability.url, "link")}<br><small>${esc(s.availability.checked ?? "not checked")}: ${esc(s.availability.method)}</small></td><td>${esc(s.licence ?? "—")}</td><td>${s.evidence.map((x) => `${link(x.url, "evidence")}: ${esc(x.note)}`).join("<br>")}${s.caveats ? `<br><small>${esc(s.caveats)}</small>` : ""}<br><small>${s.verified ? "verified" : "not verified"} · languages ${esc(s.languages.join(", "))} · ${esc(s.origin.kind === "seed" ? `seed: ${s.origin.ref}` : `agent: ${s.origin.region} ${s.origin.date}`)}</small></td></tr>`,
     )
     .join("");
   const searches = (f?.searches ?? [])
@@ -320,6 +468,7 @@ function entityPage(e: Entity): string {
   return `<section class="entity" id="${anchor(e.id)}">
 <p><a href="#entities">← all entities</a></p>
 <h2>${esc(e.name)} <small>${esc(REGIONS[e.region])} · research ${esc(f?.status ?? "missing")}${f?.researchedBy.length ? ` by ${esc(f.researchedBy.join(", "))}` : ""}</small></h2>
+${atlasBox(e)}
 <table class="strip"><tr>${Array.from({ length: RANGE.to - RANGE.from + 1 }, (_, i) => `<th class="yr">${String(RANGE.from + i).slice(2)}</th>`).join("")}</tr><tr>${strip}</tr></table>
 <dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}<dt>Periods</dt><dd><ul>${periods}</ul></dd></dl>
 <h3>Checklist</h3><table><thead><tr><th>Category</th><th>State</th><th>Sources</th><th>Note</th></tr></thead><tbody>${checklist}</tbody></table>
@@ -440,6 +589,8 @@ const filterBar = `<div class="filters"><input type="search" placeholder="Filter
   .map(([k, v]) => `<option value="${k}">${esc(v)}</option>`)
   .join("")}</select></div>`;
 
+const textFilterBar = `<div class="filters"><input type="search" placeholder="Filter rows…" class="f-text"></div>`;
+
 const statusCounts = new Map<string, number>();
 for (const f of findings.values())
   statusCounts.set(f.status, (statusCounts.get(f.status) ?? 0) + 1);
@@ -480,6 +631,22 @@ dl{display:grid;grid-template-columns:150px 1fr;gap:2px 12px}dt{font-weight:600}
 tr.r-none td,tr.r-blocked td{color:#666}
 tr.s-not-searched td{color:#999}
 small{color:#555}
+.in-atlas{position:relative;box-shadow:inset 0 0 0 2px #0a3d91;font-weight:700}
+.ia-staged{box-shadow:inset 0 0 0 2px #0a3d91;outline:0}.ia-decoded{box-shadow:inset 0 0 0 1px #8aa4d6}
+.star{position:absolute;right:0;top:-3px;font-size:10px;line-height:10px;color:#0a3d91;background:#fff;border-radius:3px}
+.ia-published .star,.ia-staged .star{text-shadow:0 0 1px #fff}
+.legend i.in-atlas{background:#fff}
+.atlas-badge{display:inline-block;padding:0 6px;border-radius:3px;font-size:11px;border:1px solid transparent}
+.ab-shipped,.as-published{background:#d9ecff;color:#0a3d91;border-color:#9cc3ef}
+.ab-staged,.as-staged{background:#fff1c9;color:#7a5200;border-color:#ebcf7a}
+.ab-decoded,.as-decoded-not-built,.as-built-not-published{background:#efe3fb;color:#5a2a86;border-color:#cdb1e8}
+.ab-researched,.as-researched-only{background:#eee;color:#555;border-color:#ccc}
+.atlas-box{border:2px solid #0a3d91;background:#f3f8ff;padding:6px 10px;margin:.6em 0 1em}
+.atlas-box.ab-none{border-color:#bbb;background:#f6f6f4;color:#555}
+.atlas-box table{margin:.4em 0}
+.ft{text-align:center;font-size:15px;min-width:28px;white-space:nowrap}
+.ft-yes{color:#1f7a3a}.ft-partial{color:#b06a00}.ft-no{color:#b00}.ft-na{color:#aaa}
+.atlas-table td small{color:#555}
 details{margin:.5em 0}
 `;
 
@@ -500,7 +667,7 @@ document.querySelectorAll("table.sortable").forEach(function(t){
   });
 });
 document.querySelectorAll(".filters").forEach(function(bar){
-  var scope=bar.parentElement;var text=bar.querySelector(".f-text");var region=bar.querySelector(".f-region");
+  var scope=bar.parentElement;var text=bar.querySelector(".f-text");var region=bar.querySelector(".f-region")||{value:"",addEventListener:function(){}};
   function run(){var q=text.value.toLowerCase();var r=region.value;
     scope.querySelectorAll("table.filterable tbody tr").forEach(function(tr){
       var ok=(!q||tr.textContent.toLowerCase().indexOf(q)>=0)&&(!r||tr.getAttribute("data-region")===r);
@@ -520,12 +687,18 @@ const html = `<!doctype html>
 <header>
 <h1>World census of digital map data, ${RANGE.from}–${RANGE.to}</h1>
 <p>${entities.length} entities (sovereign states, dependencies, occupied/administered territories and a few unrecognised states); ${Math.min(...anyCounts)}–${Math.max(...anyCounts)} existed in any one year. Research: ${[...statusCounts].map(([s, n]) => `${esc(s)} ${n}`).join(", ")}. No OpenStreetMap data.</p>
-<nav><a href="#years">Years</a><a href="#matrix">Coverage matrix</a><a href="#best">Best source</a><a href="#manual">Manual downloads</a><a href="#gaps">Biggest gaps</a><a href="#problems">Problems</a><a href="#related">Related surveys</a><a href="#entities">Entities</a></nav>
+<nav><a href="#atlas">In Atlas</a><a href="#atlas-gaps">Gaps in Atlas</a><a href="#years">Years</a><a href="#matrix">Coverage matrix</a><a href="#best">Best source</a><a href="#manual">Manual downloads</a><a href="#gaps">Biggest gaps</a><a href="#problems">Problems</a><a href="#related">Related surveys</a><a href="#entities">Entities</a></nav>
 </header>
 <main>
 <h2 id="legend">Legend</h2>
-<p class="legend"><span><i class="c-street"></i>street</span><span><i class="c-roads"></i>major roads</span><span><i class="c-boundaries"></i>boundaries only</span><span><i class="c-nothing"></i>searched, nothing</span><span><i class="c-unres"></i>not yet researched</span><span><i class="c-absent"></i>did not exist</span></p>
+<p class="legend"><span><i class="c-street"></i>street</span><span><i class="c-roads"></i>major roads</span><span><i class="c-boundaries"></i>boundaries only</span><span><i class="c-nothing"></i>searched, nothing</span><span><i class="c-unres"></i>not yet researched</span><span><i class="c-absent"></i>did not exist</span><span><i class="in-atlas ia-published"></i>★ in Atlas (published)</span><span><i class="in-atlas ia-staged"></i>☆ staged</span><span><i class="in-atlas ia-decoded"></i>◇ decoded, not built</span></p>
 <p>Letters: D downloadable · M manual (robots, challenge or by hand; orange frame) · A account (orange frame) · L lost (red dashed) · ? unknown. ½ = partial extent. * = the best source that year is <b>not verified</b> for this entity (shown dimmed and italic; such sources carry a "not verified" badge on entity pages). r = a later database cut back to that date (retro-filter), not a period edition. A cell shows the best source covering that year: highest detail, then national over partial, then the easiest to get. Sources whose years have an unknown basis and are not verified are listed on entity pages but do not colour the matrix.</p>
+
+<h2 id="atlas">In Atlas</h2>
+${atlasSection()}
+
+<h2 id="atlas-gaps">Gaps in Atlas</h2>
+${atlasGaps()}
 
 <h2 id="years">Year by year</h2>
 <p><label>Year <select id="year-select">${years.map((y) => `<option value="${y.year}">${y.year}</option>`).join("")}</select></label></p>

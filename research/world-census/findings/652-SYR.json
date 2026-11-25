@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "652-SYR",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "mena"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "ar",
+    "en",
+    "fr"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -15,39 +21,65 @@
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
+        "natural-earth",
+        "g1-global",
+        "g2-global"
       ],
-      "note": "seeded sources"
+      "note": "see searches; sources as listed"
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "eastview-sy-50k"
+      ],
+      "searches": [
+        "w15-nma"
+      ],
+      "note": "see searches; sources as listed"
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "w33-statistics",
+        "h1-statistics"
+      ],
+      "note": "nothing found in the searches listed"
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a4-historical-gis"
+      ],
+      "note": "nothing found in the searches listed"
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "w15-commercial"
+      ],
+      "note": "nothing found in the searches listed"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-en-archive",
+        "ia-ar-archive",
+        "ia-fr-archive"
+      ],
+      "note": "nothing found in the searches listed"
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a4-academic",
+        "dv-academic"
+      ],
+      "note": "nothing found in the searches listed"
     }
   },
   "sources": [
@@ -182,6 +214,51 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "eastview-sy-50k",
+      "name": "Syria 1:50,000 topographic series 1983-1996 (East View listing)",
+      "publisher": "Syrian military mapping (listed as \"MAM\"); sold by East View Geospatial",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1983,
+          "to": 1996,
+          "basis": "content"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "print, digital raster and digital vector GIS (per East View)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geospatial.com/country_profiles/syria/",
+        "checked": "2026-11-24",
+        "method": "East View Geospatial country profile; read as a search-result summary, page not fetched"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/syria/",
+          "note": "East View country profile listing the series and its dates"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-24"
+      },
+      "extentNote": "City plans and sheet series only; not a national street network",
+      "caveats": "Publisher given only as \"MAM\" in the profile; vector availability is East View's statement."
     }
   ],
   "searches": [
@@ -212,8 +289,182 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "w15-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Arabic and French: Syria General Establishment of Survey digital maps Damascus CD-ROM, carte numerique Syrie",
+      "language": "ar",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "eastview-sy-50k"
+      ],
+      "note": "Found only the East View 1:50,000 listing and print town plans"
+    },
+    {
+      "id": "w15-commercial",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Arabic and French: Syria General Establishment of Survey digital maps Damascus CD-ROM, carte numerique Syrie",
+      "language": "ar",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Found only the East View 1:50,000 listing and print town plans"
+    },
+    {
+      "id": "w33-statistics",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "census enumeration area maps digital 1996 CAPMAS Egypt census GIS; Jordan Department of Statistics 1994 census maps; Syria Lebanon Iraq census 1997 digital geography",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "No enumeration-area maps found; East View says Jordan/Syria census GIS \"contact us\""
+    },
+    {
+      "id": "a4-academic",
+      "date": "2026-11-24",
+      "where": "Web search (general engine) limited to dataverse.harvard.edu, zenodo.org, figshare.com, pangaea.de, datadryad.org",
+      "query": "Iraq Syria Lebanon Jordan Yemen Gulf historical GIS administrative boundaries roads dataset 1980s 1990s",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Nothing for the region (a 19th-century Cyprus dataset and unrelated cities appeared); \"Gulf\" was not itemised by state, so for the six Gulf states this is a weak negative"
+    },
+    {
+      "id": "a4-historical-gis",
+      "date": "2026-11-24",
+      "where": "Web search (general engine) limited to dataverse.harvard.edu, zenodo.org, figshare.com, pangaea.de, datadryad.org",
+      "query": "Iraq Syria Lebanon Jordan Yemen Gulf historical GIS administrative boundaries roads dataset 1980s 1990s",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Nothing for the region (a 19th-century Cyprus dataset and unrelated cities appeared); \"Gulf\" was not itemised by state, so for the six Gulf states this is a weak negative"
+    },
+    {
+      "id": "g1-global",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "ISCGM Global Map release list countries Turkey Israel Jordan Iran Saudi Arabia Egypt Oman Cyprus Global Map version 1",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "No per-country release list reached; 179 countries took part by 2008 (ISPRS paper). Coverage of each entity NOT confirmed"
+    },
+    {
+      "id": "g2-global",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "gROADS global roads open access data set v1 1980-2010 Middle East North Africa coverage CIESIN",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "groads"
+      ],
+      "note": "gROADSv1 dated 1980s-2010 by country, mostly unconfirmed; the per-country source table was not read"
+    },
+    {
+      "id": "h1-statistics",
+      "date": "2026-11-24",
+      "where": "IPUMS International year-specific boundary listings (fetched 2026-11-24)",
+      "query": "first-level and second-level year-specific boundary lists, read for every country in the region",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Egypt 1986/1996/2006, Iran 2006/2011, Iraq 1997, Israel 1972/1983/1995/2008, Jordan 2004, Morocco 1982/1994/2004/2014, Palestine 1997/2007/2017 (first level only), Sudan 2008. Not listed: Algeria, Tunisia, Libya, Syria, Lebanon, Yemen, Saudi Arabia, Kuwait, Bahrain, Qatar, UAE, Oman, Turkey, Cyprus"
+    },
+    {
+      "id": "dv-academic",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "robots.txt before any query",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "robots.txt came back behind an AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge); the challenge was not evaded. One search-API request had been sent before the challenge was seen; none of its output was used. Dataverse is otherwise unqueried."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "Syria map CD-ROM",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+    },
+    {
+      "id": "ia-ar-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "سوريا خريطة قرص مدمج",
+      "language": "ar",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+    },
+    {
+      "id": "ia-fr-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "Syrie carte cédérom",
+      "language": "fr",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written)."
 }

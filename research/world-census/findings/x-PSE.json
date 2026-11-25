@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "x-PSE",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "mena"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "ar",
+    "en",
+    "he"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -14,39 +20,64 @@
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
+        "natural-earth",
+        "g1-global",
+        "g2-global"
       ],
-      "note": "seeded sources"
+      "note": "see searches; sources as listed"
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "w23-nma"
+      ],
+      "note": "nothing found in the searches listed"
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "pcbs-census-1997",
+        "ipums-gis"
+      ],
+      "searches": [
+        "w23-statistics",
+        "h1-statistics"
+      ],
+      "note": "see searches; sources as listed"
     },
     "historical-gis": {
       "state": "not-searched",
       "sources": [],
-      "searches": []
+      "searches": [],
+      "note": "no search by a regional agent"
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "w23-commercial"
+      ],
+      "note": "nothing found in the searches listed"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-en-archive",
+        "ia-ar-archive",
+        "ia-he-archive"
+      ],
+      "note": "nothing found in the searches listed"
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a6-academic",
+        "dv-academic"
+      ],
+      "note": "nothing found in the searches listed"
     }
   },
   "sources": [
@@ -137,6 +168,103 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "pcbs-census-1997",
+      "name": "Palestinian Central Bureau of Statistics 1997 census maps (localities of the Palestinian territory)",
+      "publisher": "Palestinian Central Bureau of Statistics (PCBS)",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "not stated",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.pcbs.gov.ps/PCBS-Metadata-en-v5.2/index.php/catalog/662",
+          "note": "PCBS microdata catalogue: 1997 Population, Housing and Establishment Census; Localities manual 1997"
+        },
+        {
+          "url": "https://www.pcbs.gov.ps/Downloads/book1624/book1624_09.pdf",
+          "note": "PCBS Statistical Atlas of Palestine: map of localities 1997 (via search)"
+        }
+      ],
+      "languages": [
+        "en",
+        "ar"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-24"
+      },
+      "caveats": "A map of localities exists as a printed atlas figure; no boundary or enumeration-area file was found. Jerusalem households were excluded from the census."
+    },
+    {
+      "id": "ipums-gis",
+      "name": "IPUMS International GIS boundary files (year-specific census geography)",
+      "publisher": "IPUMS International, University of Minnesota",
+      "type": "historical",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (IPUMS boundary files)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
+          "note": "Palestine: Governorate 1997, 2007, 2017 (first level); second level not available"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_2nd.shtml",
+          "note": "second-level (district) listing, read in full on 2026-11-24"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-24"
+      },
+      "caveats": "Years read from IPUMS International's own year-specific listing pages (fetched 2026-11-24, robots.txt has no active Disallow). Whether the boundary download itself needs an IPUMS login was not checked. Census-unit boundaries only (governorates/districts), no roads."
     }
   ],
   "searches": [
@@ -167,8 +295,168 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "w23-statistics",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Palestinian Central Bureau of Statistics 1997 census GIS enumeration areas digital maps, Arabic PCBS",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "pcbs-census-1997"
+      ]
+    },
+    {
+      "id": "w23-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Palestinian Central Bureau of Statistics 1997 census GIS enumeration areas digital maps, Arabic PCBS",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      }
+    },
+    {
+      "id": "w23-commercial",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Palestinian Central Bureau of Statistics 1997 census GIS enumeration areas digital maps, Arabic PCBS",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      }
+    },
+    {
+      "id": "a6-academic",
+      "date": "2026-11-24",
+      "where": "Web search (general engine) limited to dataverse.harvard.edu, zenodo.org, figshare.com, pangaea.de, datadryad.org",
+      "query": "Yemen Palestine West Bank Gaza Western Sahara Sudan Libya road network boundaries GIS dataset 1990s repository",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Only recent global road datasets and a restricted commercial African road network"
+    },
+    {
+      "id": "g1-global",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "ISCGM Global Map release list countries Turkey Israel Jordan Iran Saudi Arabia Egypt Oman Cyprus Global Map version 1",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "No per-country release list reached; 179 countries took part by 2008 (ISPRS paper). Coverage of each entity NOT confirmed"
+    },
+    {
+      "id": "g2-global",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "gROADS global roads open access data set v1 1980-2010 Middle East North Africa coverage CIESIN",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "groads"
+      ],
+      "note": "gROADSv1 dated 1980s-2010 by country, mostly unconfirmed; the per-country source table was not read"
+    },
+    {
+      "id": "h1-statistics",
+      "date": "2026-11-24",
+      "where": "IPUMS International year-specific boundary listings (fetched 2026-11-24)",
+      "query": "first-level and second-level year-specific boundary lists, read for every country in the region",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "ipums-gis"
+      ],
+      "note": "Egypt 1986/1996/2006, Iran 2006/2011, Iraq 1997, Israel 1972/1983/1995/2008, Jordan 2004, Morocco 1982/1994/2004/2014, Palestine 1997/2007/2017 (first level only), Sudan 2008. Not listed: Algeria, Tunisia, Libya, Syria, Lebanon, Yemen, Saudi Arabia, Kuwait, Bahrain, Qatar, UAE, Oman, Turkey, Cyprus"
+    },
+    {
+      "id": "dv-academic",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "robots.txt before any query",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "robots.txt came back behind an AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge); the challenge was not evaded. One search-API request had been sent before the challenge was seen; none of its output was used. Dataverse is otherwise unqueried."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "Palestine map CD-ROM",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+    },
+    {
+      "id": "ia-ar-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "فلسطين خريطة قرص مدمج",
+      "language": "ar",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+    },
+    {
+      "id": "ia-he-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "פלסטין מפה תקליטור",
+      "language": "he",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written)."
 }

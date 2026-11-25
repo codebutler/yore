@@ -490,6 +490,11 @@ export async function resolveDllSet(opts: {
    *  system DLL it implements itself, never mapped from a file even when a
    *  program ships one beside it (Hexen II's opengl32.dll). */
   builtinOnly?: (name: string) => boolean;
+  /** Names the caller asked for by name (a catalog's `dlls`): always mapped. */
+  seeds?: ReadonlySet<string>;
+  /** When given, an imported DLL that is not a seed is mapped only when this
+   *  says so (lib/dll-registry.js isLoadableDll). */
+  loadable?: (name: string) => boolean;
 }): Promise<Map<string, Uint8Array>> {
   const resolved = new Map<string, Uint8Array>();
   const queue = Array.from(opts.wanted);
@@ -501,6 +506,7 @@ export async function resolveDllSet(opts: {
     if (name === undefined) throw new Error("Runtime DLL queue contains an empty slot");
     if (resolved.has(name)) continue;
     if (opts.builtinOnly?.(name)) continue;
+    if (opts.loadable && !opts.seeds?.has(name) && !opts.loadable(name)) continue;
     const bytes =
       opts.byBase.get(name) ??
       (BUNDLED_RUNTIME_DLLS.has(name)

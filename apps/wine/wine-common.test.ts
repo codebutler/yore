@@ -192,3 +192,20 @@ test("DLL discovery never maps a DLL the engine implements itself", async () => 
   });
   expect([...resolved.keys()]).toEqual(["game.dll"]);
 });
+
+test("with the engine's DLL rule, only named or loadable imports are mapped", async () => {
+  const bytes = (n: number): Uint8Array => new Uint8Array([n]);
+  const resolved = await resolveDllSet({
+    wanted: new Set(["mfc42.dll", "thipx32.dll", "named.dll"]),
+    byBase: new Map([
+      ["mfc42.dll", bytes(1)],
+      ["thipx32.dll", bytes(2)],
+      ["named.dll", bytes(3)],
+    ]),
+    runtimeDllBase: "/unused/",
+    detect: () => [],
+    seeds: new Set(["named.dll"]),
+    loadable: (name) => name === "mfc42.dll",
+  });
+  expect([...resolved.keys()].sort()).toEqual(["mfc42.dll", "named.dll"]);
+});

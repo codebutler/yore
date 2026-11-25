@@ -84,6 +84,13 @@ export interface WineLaunchSetup {
   win16Modules?: string[];
   desktopColorDepth?: 8;
   ansiCodePage?: number;
+  /** Map an imported DLL from the program's folder only when the engine's
+   *  registry lists it as loadable (lib/dll-registry.js), as berrry-wine's own
+   *  boot does; the engine's handlers answer the rest. The catalog's
+   *  programs were set up for that rule. Without it every sibling DLL an
+   *  import names is mapped, which a program opened from the user's own
+   *  files expects. */
+  registryDlls?: boolean;
 }
 
 export interface BootMessage {

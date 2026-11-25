@@ -272,7 +272,10 @@ interface DllLoaderApi {
 // referenced inside functions that run after bootGuest's importScripts).
 declare const WineAssembly: WineAssemblyCtor;
 declare const DllLoader: DllLoaderApi;
-declare const dllRegistry: { isBuiltinOnlyDll(name: string): boolean };
+declare const dllRegistry: {
+  isBuiltinOnlyDll(name: string): boolean;
+  isLoadableDll(name: string): boolean;
+};
 declare const StorageImports: InstallerStore;
 declare const processBoot: {
   setEnvironmentVariable(
@@ -1423,6 +1426,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         detect,
         runtimeDllBase: msg.runtimeDllBase,
         builtinOnly: (name) => dllRegistry.isBuiltinOnlyDll(name),
+        seeds: new Set((msg.dlls ?? []).map((n) => n.toLowerCase())),
+        ...(setup.registryDlls
+          ? { loadable: (name: string) => dllRegistry.isLoadableDll(name) }
+          : {}),
       });
       const dllConfigs = orderDllsByDeps(resolved, detect);
       // Non-system DLLs the program imports but we couldn't supply — kept for

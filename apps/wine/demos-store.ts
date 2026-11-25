@@ -234,5 +234,8 @@ export function demoSetup(demo: WineDemo): WineLaunchSetup {
   if (demo.win16Modules?.length) setup.win16Modules = demo.win16Modules;
   if (demo.desktopColorDepth) setup.desktopColorDepth = demo.desktopColorDepth;
   if (demo.ansiCodePage) setup.ansiCodePage = demo.ansiCodePage;
+  // berrry-wine's own programs follow its DLL rule; the desktop's own
+  // (catalog-local.ts, served from vendor/wine-demos/) predate it.
+  if (!demo.localBase) setup.registryDlls = true;
   return setup;
 }

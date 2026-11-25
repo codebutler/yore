@@ -54,10 +54,15 @@ describe("planFiles", () => {
 
 describe("demoSetup", () => {
   test("carries only what the entry declares", () => {
-    expect(demoSetup(base)).toEqual({});
+    expect(demoSetup(base)).toEqual({ registryDlls: true });
+    expect(demoSetup({ ...base, localBase: "/x/" })).toEqual({});
     expect(
       demoSetup({ ...base, win16Modules: ["FIELD100"], environment: { THRASH_DRIVER: "1" } }),
-    ).toEqual({ win16Modules: ["FIELD100"], environment: { THRASH_DRIVER: "1" } });
+    ).toEqual({
+      win16Modules: ["FIELD100"],
+      environment: { THRASH_DRIVER: "1" },
+      registryDlls: true,
+    });
   });
 });
 

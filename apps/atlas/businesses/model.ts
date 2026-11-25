@@ -254,6 +254,7 @@ const PLACED: Readonly<Record<string, string>> = {
   interpolated: "Placed by address",
   street: "Placed at the street's middle",
   zip: "Placed at the ZIP code's centre",
+  zip4: "Placed by its ZIP+4",
 };
 
 const OWN_PLACED: Readonly<Record<string, string>> = {

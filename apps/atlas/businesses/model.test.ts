@@ -128,6 +128,9 @@ describe("cards", () => {
     expect(cardOfBusiness(row({ prec: 0, src: 4 }), meta).placed).toBe(
       "Placed by Business Credit Ratings 2002, at the address",
     );
+    expect(cardOfBusiness(row({ prec: 3, src: 1 }), meta).placed).toBe(
+      "Placed by its ZIP+4 on the 1999 street map",
+    );
     expect(formatPhone("")).toBe("");
   });
 });

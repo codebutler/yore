@@ -207,8 +207,12 @@ export const SOURCES = [
   "Select Phone 2000",
   "Business Credit Ratings 2002",
 ] as const;
-/** Precision codes. */
-export const PRECISIONS = ["interpolated", "street", "zip"] as const;
+/**
+ * Precision codes. "zip4" (the house number interpolated on the street its
+ * ZIP+4 names in the 1996 ZIP+4 file) sits between "street" and "zip" in
+ * quality, but was added last so older discs keep their codes.
+ */
+export const PRECISIONS = ["interpolated", "street", "zip", "zip4"] as const;
 export type BusinessPrecision = (typeof PRECISIONS)[number];
 
 /** One business as the builder hands it to the writer. */

@@ -399,10 +399,12 @@ export interface BrusRecord {
 }
 
 /**
- * The raw precision code a 2002 listing's own point carries in the spill
- * (Listing.prec): the disc has one kind, the address point.
+ * The raw precision codes a 2002 listing's point carries in the spill
+ * (Listing.prec): an address point (a corrected record), or the ZIP's centre
+ * the disc leaves an uncorrected record at.
  */
 export const BRUS_ADDRESS_POINT = 1;
+export const BRUS_ZIP_POINT = 0;
 
 const LATLONG_SHIFT = 3; // the Name B-tree's LatLongPrecision
 
@@ -932,8 +934,10 @@ export async function readBrusDisc(
       since: "",
       // The disc's own point (an owner's ruling, as for Select Phone 2000).
       // A record without one is only at its ZIP's centre: the street discs
-      // place it instead.
-      ...(r.ownPoint ? { lon: r.lon, lat: r.lat, prec: BRUS_ADDRESS_POINT } : {}),
+      // place it instead, and its ZIP point is kept for when they cannot.
+      lon: r.lon,
+      lat: r.lat,
+      prec: r.ownPoint ? BRUS_ADDRESS_POINT : BRUS_ZIP_POINT,
     });
   }
   return { records, blocks: d.starts.length, malformed };

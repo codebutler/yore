@@ -5,7 +5,9 @@ import { getPackage, listPackages } from "../../sdk/system/packages/internal/reg
 import {
   BASE_MAPS,
   CT_PLANNING_REGIONS,
+  ALL_EDITIONS,
   DIME_1980,
+  EXPEDIA_1997,
   EDITIONS,
   editionById,
   MISSING_EDITIONS,
@@ -29,25 +31,32 @@ import { TIGER_MPH } from "./tiger/classes.ts";
 
 describe("the edition catalog", () => {
   test("the catalog and the package registry agree, both ways", () => {
-    for (const e of EDITIONS) {
+    for (const e of ALL_EDITIONS) {
+      // A year's second map (1997 Streets) has its own title and volume.
+      // (Joliet keeps 16 characters of a volume id, which names the mount.)
+      const second = e.id !== `atlas-${String(e.year)}`;
       expect(getPackage(e.id)).toMatchObject({
         channel: true,
         isoName: `${e.id}.iso`,
-        title: `Atlas USA ${String(e.year)}`,
-        volumeName: `Atlas Data ${String(e.year)}`,
+        title: `Atlas USA ${String(e.year)}${second ? " Streets" : ""}`,
+        volumeName: second ? `Atlas Sts ${String(e.year)}` : `Atlas Data ${String(e.year)}`,
       });
     }
     const ids = listPackages()
       .map((p) => p.pkgId)
-      .filter((id) => /^atlas-\d{4}$/.test(id));
-    expect(ids.sort()).toEqual(EDITIONS.map((e) => e.id).sort());
+      .filter((id) => /^atlas-\d{4}(-streets)?$/.test(id));
+    expect(ids.sort()).toEqual(ALL_EDITIONS.map((e) => e.id).sort());
   });
 
   test("the manifest offers every edition, optional, by year under Street maps", () => {
     const years = manifest.packages.filter((p) => p.group === "Street maps");
-    expect(years.map((p) => p.id)).toEqual(EDITIONS.map((e) => e.id));
-    for (const [i, e] of EDITIONS.entries())
-      expect(years[i]).toMatchObject({ id: e.id, optional: true, label: String(e.year) });
+    expect(years.map((p) => p.id)).toEqual(ALL_EDITIONS.map((e) => e.id));
+    for (const [i, e] of ALL_EDITIONS.entries())
+      expect(years[i]).toMatchObject({
+        id: e.id,
+        optional: true,
+        label: e.mapLabel ?? String(e.year),
+      });
     // Every other disc is an extra.
     expect(
       manifest.packages.filter((p) => p.group !== "Street maps").every((p) => p.group === "Extras"),
@@ -69,7 +78,7 @@ describe("the edition catalog", () => {
   test("every edition's note but 1992's is in Help verbatim", () => {
     // 1992's Hawaii note is Help's datum paragraph, reworded.
     const help = readFileSync(join(import.meta.dir, "help.md"), "utf8");
-    for (const e of EDITIONS) if (e.note && e.year !== 1992) expect(help).toContain(e.note);
+    for (const e of ALL_EDITIONS) if (e.note && e.year !== 1992) expect(help).toContain(e.note);
     expect(editionById("atlas-1999")?.note).toContain("Western Nebraska");
   });
 
@@ -81,9 +90,10 @@ describe("the edition catalog", () => {
     }
   });
 
-  test("ids are atlas-<year>, years ascend, one edition per year", () => {
+  test("ids are atlas-<year>, years ascend, one default edition per year", () => {
     let last = -Infinity;
     for (const e of EDITIONS) {
+      if (e === EXPEDIA_1997) continue;
       expect(e.id).toBe(`atlas-${String(e.year)}`);
       expect(e.label).toBe(`${String(e.year)} Edition`);
       expect(e.year).toBeGreaterThan(last);
@@ -170,6 +180,7 @@ describe("the edition catalog", () => {
         coverage: "Every county",
         note: notes[year] ?? null,
         noDirections: null,
+        mapLabel: null,
       });
       const dictionary = JSON.parse(
         readFileSync(
@@ -221,6 +232,7 @@ describe("the edition catalog", () => {
         coverage: "Every county",
         note: year >= 2022 ? CT_PLANNING_REGIONS : null,
         noDirections: null,
+        mapLabel: null,
       });
       expect(getPackage(`atlas-${String(year)}`)).toEqual({
         pkgId: `atlas-${String(year)}`,
@@ -307,7 +319,11 @@ describe("the edition catalog", () => {
     ];
     const nhpn = [1995, 1997, 1998, 2004];
     const years = [...tiger, ...nhpn].sort((a, b) => a - b);
-    const ids = (ys: number[]) => ys.map((y) => `atlas-${String(y)}`);
+    // 1997 has two maps: the Expedia streets (its default) before the NHPN highways.
+    const ids = (ys: number[]) =>
+      ys.flatMap((y) =>
+        y === 1997 ? ["atlas-1997-streets", "atlas-1997"] : [`atlas-${String(y)}`],
+      );
     const all = ids(years);
     expect(TIGER_EDITIONS).toEqual(ids(tiger));
     expect(STREET_FILE_EDITIONS).toEqual(["atlas-1980", ...all]);
@@ -319,9 +335,14 @@ describe("the edition catalog", () => {
       "atlas-1980",
     ]);
     expect(ROAD_ROWS.slice(2, -1).map((s) => [s.label, s.sub])).toEqual(
-      [...years]
-        .reverse()
-        .map((y) => [`${String(y)} Edition`, nhpn.includes(y) ? "NHPN" : "TIGER/Line"]),
+      [...years].reverse().flatMap((y) =>
+        y === 1997
+          ? [
+              ["1997 Highways (NHPN)", "NHPN"],
+              ["1997 Streets (Expedia)", "Expedia"],
+            ]
+          : [[`${String(y)} Edition`, nhpn.includes(y) ? "NHPN" : "TIGER/Line"]],
+      ),
     );
     expect(tigerEditionYear("atlas-2000")).toBe(2000);
     expect(tigerEditionYear("atlas-1997")).toBeNull();
@@ -336,7 +357,7 @@ describe("the NHPN editions", () => {
   ) as Record<string, { routable: boolean; reasons: string[] }>;
 
   test("the gap years, major roads, routable exactly where the measurement says", () => {
-    const nhpn = EDITIONS.filter((e) => e.kind === "nhpn");
+    const nhpn = ALL_EDITIONS.filter((e) => e.kind === "nhpn");
     expect(nhpn.map((e) => e.year)).toEqual([1995, 1997, 1998, 2004]);
     for (const e of nhpn) {
       expect(e).toMatchObject({
@@ -370,7 +391,11 @@ describe("the NHPN editions", () => {
 
 test("every atlas-<year> package the manifest lists is a catalog edition", () => {
   const years = manifest.packages.map((p) => p.id).filter((id) => /^atlas-\d{4}$/.test(id));
-  expect(years.sort()).toEqual(EDITIONS.map((e) => e.id).sort());
+  expect(years.sort()).toEqual(
+    ALL_EDITIONS.map((e) => e.id)
+      .filter((id) => /^atlas-\d{4}$/.test(id))
+      .sort(),
+  );
 });
 
 test("address search accepts every catalog edition with street files and nothing else", async () => {

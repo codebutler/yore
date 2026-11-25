@@ -9,7 +9,7 @@
 // directions and the stop triggers.
 
 import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
-import { EDITIONS, type EditionDetail } from "./catalog.ts";
+import { ALL_EDITIONS, type EditionDetail } from "./catalog.ts";
 import type { DiscStatus } from "./layers.ts";
 import type { PublishedLookup } from "./map-choice.ts";
 
@@ -43,7 +43,7 @@ export function discPlayable(discs: {
 
 /** The years of the playable editions of `detail`, ascending. */
 export function playableYears(current: Playable, detail: EditionDetail): number[] {
-  return EDITIONS.filter((e) => e.routable && e.detail === detail && current(e.id))
+  return ALL_EDITIONS.filter((e) => e.routable && e.detail === detail && current(e.id))
     .map((e) => e.year)
     .sort((a, b) => a - b);
 }

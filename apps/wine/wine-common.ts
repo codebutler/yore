@@ -486,6 +486,10 @@ export async function resolveDllSet(opts: {
   byBase: Map<string, Uint8Array>;
   detect: (bytes: Uint8Array) => string[] | null | undefined;
   runtimeDllBase: string;
+  /** The engine's own policy (lib/dll-registry.js isBuiltinOnlyDll): a
+   *  system DLL it implements itself, never mapped from a file even when a
+   *  program ships one beside it (Hexen II's opengl32.dll). */
+  builtinOnly?: (name: string) => boolean;
 }): Promise<Map<string, Uint8Array>> {
   const resolved = new Map<string, Uint8Array>();
   const queue = Array.from(opts.wanted);
@@ -496,6 +500,7 @@ export async function resolveDllSet(opts: {
     queue.shift();
     if (name === undefined) throw new Error("Runtime DLL queue contains an empty slot");
     if (resolved.has(name)) continue;
+    if (opts.builtinOnly?.(name)) continue;
     const bytes =
       opts.byBase.get(name) ??
       (BUNDLED_RUNTIME_DLLS.has(name)

@@ -176,3 +176,19 @@ test("DLL discovery retains empty detector results and dependency order", async 
     { name: "root.dll", bytes: root },
   ]);
 });
+
+test("DLL discovery never maps a DLL the engine implements itself", async () => {
+  const game = new Uint8Array([1]);
+  const shippedGl = new Uint8Array([2]);
+  const resolved = await resolveDllSet({
+    wanted: new Set(["game.dll", "opengl32.dll"]),
+    byBase: new Map([
+      ["game.dll", game],
+      ["opengl32.dll", shippedGl],
+    ]),
+    runtimeDllBase: "/unused/",
+    detect: () => ["opengl32.dll"],
+    builtinOnly: (name) => name === "opengl32.dll",
+  });
+  expect([...resolved.keys()]).toEqual(["game.dll"]);
+});

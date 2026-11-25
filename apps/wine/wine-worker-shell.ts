@@ -1357,6 +1357,7 @@ export function createWineWorkerDriver(
         args: input.args,
         winver: input.winver,
         dlls: input.dlls,
+        setup: input.setup,
         mirror: !!input.mirrorDir,
         sab,
         hostSab,

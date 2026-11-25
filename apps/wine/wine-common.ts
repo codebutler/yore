@@ -7,6 +7,7 @@
 import type { GuestFs } from "./mirror.ts";
 import type { WineDecorations } from "./settings.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { WineLaunchSetup } from "./worker/protocol.ts";
 
 // ── Shared driver surface (formerly in wine-window.ts) ──────────────────────
 // The runner's public types, kept DOM-free so both the worker driver
@@ -26,6 +27,8 @@ export interface WineBootInput {
   winver?: number;
   /** DLL basenames to force-load (beyond import-table detection). */
   dlls?: string[];
+  /** Installer state and mounts a catalog program needs. */
+  setup?: WineLaunchSetup;
   /** Writable YoreFS folder backing the guest C:\ — the program's own folder,
    *  when writable. Set → live write-through (guest writes/saves land here and
    *  persist, visible in Filer). Undefined → transient in-memory C:\ only

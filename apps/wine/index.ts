@@ -36,6 +36,7 @@ import {
 import { buildWineView } from "./view.ts";
 import { createWineWorkerDriver } from "./wine-worker-shell.ts";
 import { wineInstanceToken, type WineDriver, type WineBootInput } from "./wine-common.ts";
+import type { WineLaunchSetup } from "./worker/protocol.ts";
 import { sniffExeKind } from "./pe.ts";
 import { wineDecorations } from "./settings.ts";
 import { WINE_DEMOS, WINE_DEMO_GROUPS, type WineDemo } from "./catalog.ts";
@@ -46,6 +47,7 @@ import {
   removeDemo,
   exePath,
   demoDlls,
+  demoSetup,
   demoBaseUrl,
 } from "./demos-store.ts";
 import { EXE_COMPANION_REMOTES } from "./companions.ts";
@@ -70,13 +72,17 @@ export interface WineLaunchOptions {
   winver?: number;
   /** DLL basenames to force-load beyond import-table detection. */
   dlls?: string[];
+  /** A catalog program's installer state and engine mounts. */
+  setup?: WineLaunchSetup;
 }
 
 // Sibling-import budget: everything next to the exe becomes the guest's C:\,
 // but a user's folder shouldn't drag the whole disk in.
-const MAX_SIBLING_DEPTH = 4;
-const MAX_SIBLING_FILE = 64 * 1024 * 1024;
-const MAX_SIBLING_TOTAL = 192 * 1024 * 1024;
+// Sized for the biggest catalog programs (installed game demos nest data
+// several folders deep, and Half-Life: Uplink is ~92 MB).
+const MAX_SIBLING_DEPTH = 8;
+const MAX_SIBLING_FILE = 128 * 1024 * 1024;
+const MAX_SIBLING_TOTAL = 384 * 1024 * 1024;
 
 interface WineWindowInstance {
   driver: WineDriver;
@@ -351,6 +357,7 @@ export function create() {
           args: launchArgs ?? (/\.scr$/i.test(name) ? "/s" : undefined),
           winver: opts.winver,
           dlls: opts.dlls,
+          setup: opts.setup,
         })
         .catch(() => {
           /* surfaced by the driver */
@@ -428,6 +435,7 @@ export function create() {
         args: demo.args,
         winver: demo.winver,
         dlls: demoDlls(demo),
+        setup: demoSetup(demo),
       });
       view.setStatus(`Launched ${demo.label}`);
     } catch (err) {

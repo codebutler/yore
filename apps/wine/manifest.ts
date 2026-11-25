@@ -1,6 +1,6 @@
 // Wine — runs Windows 98 (Win32 PE) executables via the vendored
 // berrry-wine interpreter (vendor/berrry-wine/, MIT). One app: a catalog
-// window that browses ~60 demo programs (games, accessories, screensavers,
+// window that browses ~110 programs (games, accessories, screensavers,
 // DirectX samples) and downloads+runs them, plus an "Open…" for a local .exe,
 // plus the default opener for .exe/.scr/.hlp. openFile sniffs the PE header and
 // hands DOS-only MZ programs to DOSBox (which keeps .com/.bat), so

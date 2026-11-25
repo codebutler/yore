@@ -10,6 +10,7 @@
 // on main, webworker lib in the worker) and by bun tests — keep it free of
 // runtime code and DOM-only types (OffscreenCanvas exists in both libs).
 
+import type { WineIniValue, WineRegistryValue } from "../catalog.ts";
 import type { UplinkEvent, UplinkRequest } from "./uplink.ts";
 
 export type WineRunMode = "managed" | "native";
@@ -60,6 +61,31 @@ export type AudioOp =
 
 // ── main → worker ──────────────────────────────────────────────────────────
 
+/** A catalog file the engine mounts itself, beyond its place at c:\<rel>:
+ *  every alias it is installed at, and an image it decodes for the program. */
+export interface WineMount {
+  /** Its path in the program folder (= a BootSibling relPath). */
+  rel: string;
+  /** Every guest path, "c:\\…" (its own one included). */
+  guestPaths: string[];
+  decodeImage?: boolean;
+}
+
+/** What a program's installer would have left on the machine, applied
+ *  before the program starts (catalog launches; a plain Open… has none). */
+export interface WineLaunchSetup {
+  mounts?: WineMount[];
+  registry?: WineRegistryValue[];
+  /** A storage.js registry export the media's installer wrote. */
+  registryStore?: Record<string, string>;
+  ini?: WineIniValue[];
+  environment?: Record<string, string>;
+  /** Win16 modules an NE program links beside its own. */
+  win16Modules?: string[];
+  desktopColorDepth?: 8;
+  ansiCodePage?: number;
+}
+
 export interface BootMessage {
   type: "boot";
   /** Guest-visible exe name, e.g. "mspaint.exe". */
@@ -69,6 +95,7 @@ export interface BootMessage {
   args?: string;
   winver?: number;
   dlls?: string[];
+  setup?: WineLaunchSetup;
   /** Write guest C:\ mutations straight through to YoreFS (the exe's folder
    *  is writable). Paired with `sab` — the write-through servicer's SAB. */
   mirror: boolean;

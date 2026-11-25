@@ -51,6 +51,12 @@ import { loadClassicWorkerScripts } from "../../../sdk/lib/classic-worker-script
 import { SoftwareCanvas } from "../../../sdk/std/software-canvas2d.ts";
 import { createUplink, ROOM_LOCAL_IP, type Uplink } from "./uplink.ts";
 import { installWorkerShim } from "./shim.ts";
+import {
+  applyInstallerState,
+  mountRequest,
+  type InstallerStore,
+  type MountItem,
+} from "./launch-setup.ts";
 import { createWorkerAudio } from "./audio.ts";
 import {
   HEARTBEAT_MS,
@@ -213,7 +219,16 @@ interface WineInstance {
   readString(ptr: number): string;
   logToUI(msg: string): void;
   init(canvas?: unknown): Promise<void>;
-  loadExe(url: string, opts: { bytes: Uint8Array; args?: string }): Promise<number>;
+  loadExe(
+    url: string,
+    opts: { bytes: Uint8Array; args?: string; win16Modules?: string[] },
+  ): Promise<number>;
+  /** Mount files at their guest paths (aliases, decoded images, fonts). */
+  loadFiles(items: MountItem[], options: { transfer: { retained: Map<string, Uint8Array> } }): Promise<unknown>;
+  /** The process ANSI code page, read by init(). */
+  ansiCodePage?: number;
+  /** The desktop's colour depth (8 or 32), read by init(). */
+  desktopColorDepth?: number;
   loadDlls(dlls: Array<{ name: string; bytes: Uint8Array }>): Promise<void>;
   run(stepsPerSlice?: number): void;
   stop(options?: unknown): void;
@@ -254,6 +269,15 @@ interface DllLoaderApi {
 // referenced inside functions that run after bootGuest's importScripts).
 declare const WineAssembly: WineAssemblyCtor;
 declare const DllLoader: DllLoaderApi;
+declare const StorageImports: InstallerStore;
+declare const processBoot: {
+  setEnvironmentVariable(
+    exports: WineExports,
+    memory: ArrayBufferLike,
+    name: string,
+    value: string,
+  ): boolean;
+};
 declare const Win98Renderer: new (canvas: OffscreenCanvas) => Renderer;
 declare const surfaceLib: { CanvasSurface: new (canvas: OffscreenCanvas) => CanvasSurface };
 // One transferred Yore-window canvas presenting one guest top-level window.
@@ -1288,6 +1312,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
       const w = new W();
       wine = w;
+      const setup = msg.setup ?? {};
+      if (setup.desktopColorDepth) w.desktopColorDepth = setup.desktopColorDepth;
+      if (setup.ansiCodePage) w.ansiCodePage = setup.ansiCodePage;
       w.verbose = !!msg.verbose;
       cursorDebug = !!msg.cursorDebug;
       cdbg("cursor debug ON (worker runner)");
@@ -1316,6 +1343,11 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       post({ type: "status", text: "Loading PE…" });
       importSiblings(w, msg.siblings);
       seedExeImage(w, msg.bytes, msg.name);
+      // A catalog program's installation: what its installer wrote, and the
+      // files the engine mounts itself (aliases, decoded scene images).
+      applyInstallerState(StorageImports, setup);
+      const mounts = mountRequest(setup, msg.siblings);
+      if (mounts) await w.loadFiles(mounts.items, { transfer: { retained: mounts.retained } });
       w.computerName = hostname;
       uplink = createUplink({
         request: (req) => post(req),
@@ -1325,7 +1357,11 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       w.joinVlan(uplink.wire, ROOM_LOCAL_IP);
       // The exe's own folder is the guest C:\ (siblings above), so the engine
       // sees it launched from there.
-      await w.loadExe("c:\\" + msg.name.toLowerCase(), { bytes: msg.bytes, args: msg.args });
+      await w.loadExe("c:\\" + msg.name.toLowerCase(), {
+        bytes: msg.bytes,
+        args: msg.args,
+        win16Modules: setup.win16Modules,
+      });
 
       // #660: the exe's folder IS the guest C:\ (importSiblings bulk-seeds it as
       // a one-shot RO import; the fragile vendored read path — findFirstFile
@@ -1344,6 +1380,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         throw new TypeError("Wine loaded the EXE without creating a WebAssembly instance");
       const ex = instance.exports;
       if (msg.winver && ex.set_winver) ex.set_winver(msg.winver);
+      const memory = w.memory;
+      for (const [name, value] of Object.entries(setup.environment ?? {})) {
+        if (!memory || !processBoot.setEnvironmentVariable(ex, memory.buffer, name, value)) {
+          throw new Error(`Couldn't set the environment variable ${name}`);
+        }
+      }
 
       // DLLs: union of the import table's needs and the caller's list, from
       // sibling files + the bundled VC6/MFC4.2 runtime fallback (recursing

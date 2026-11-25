@@ -2,6 +2,7 @@
 // Run with bun; downloads use the same preview proxy as the catalog itself.
 import { createRequire } from "node:module";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PNG } from "pngjs";
@@ -43,6 +44,20 @@ const root = resolve(import.meta.dir, "..");
 const output = join(root, "apps/wine/icons");
 const previewBase = "https://pc-previews.eric-c6b.workers.dev/wine-assembly/";
 const demos = [...WINE_LOCAL_DEMOS, ...WINE_DEMOS];
+const only = process.argv.includes("--missing")
+  ? new Set(demos.map((d) => d.id).filter((id) => !existsSync(join(output, `${id}.png`))))
+  : null;
+
+/** The host publishes a path with spaces under its space-free name. */
+/** @param {string} path */
+async function remote(path) {
+  /** @param {string} p */
+  const url = (p) => previewBase + p.split("/").map(encodeURIComponent).join("/");
+  let response = await fetch(url(path));
+  if (response.status === 404 && path.includes(" ")) response = await fetch(url(path.replace(/ /g, "_")));
+  if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
 const stockIcon = extractIcoFileRgba(
   await readFile(join(root, "vendor/berrry-wine/icons/system/oic_sample.ico")),
 );
@@ -56,19 +71,18 @@ await Promise.all(
     for (;;) {
       const demo = pending.shift();
       if (!demo) return;
+      if (only && !only.has(demo.id)) continue;
       try {
-        const bytes = demo.localBase
-          ? await readFile(fileURLToPath(new URL(demo.exe, demo.localBase)))
-          : new Uint8Array(
-              await (async () => {
-                const response = await fetch(previewBase + demo.exe);
-                if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
-                return response.arrayBuffer();
-              })(),
+        // A catalog .ico wins; otherwise the exe's own RT_GROUP_ICON. An
+        // executable without one appears with the runtime's stock
+        // IDI_APPLICATION icon; keep that fallback for those demos.
+        const embeddedIcon = demo.iconFile
+          ? extractIcoFileRgba(await remote(demo.iconFile))
+          : extractIconRgba(
+              demo.localBase
+                ? await readFile(fileURLToPath(new URL(demo.exe, demo.localBase)))
+                : await remote(demo.exe),
             );
-        // An executable without RT_GROUP_ICON appears with the runtime's
-        // stock IDI_APPLICATION icon; keep that fallback for those demos.
-        const embeddedIcon = extractIconRgba(bytes);
         const icon = embeddedIcon ?? stockIcon;
         const png = new PNG({ width: icon.w, height: icon.h });
         png.data.set(icon.pixels);

@@ -1,6 +1,7 @@
 # Wine
 
-Wine runs real **Windows 98 programs** — unmodified Win32 `.exe` files — right
+Wine runs real **Windows 98 programs** — unmodified Win32 and 16-bit Windows
+`.exe` files — right
 on the desktop. There's no machine emulator underneath: an x86 interpreter
 written in WebAssembly ([berrry-wine](https://github.com/vgrichina/berrry-wine))
 decodes the program's machine code and services its Win32 API calls, drawing
@@ -9,8 +10,11 @@ authentic Win98 windows.
 ## The Wine window
 
 Launching **Wine** from the Start menu opens a catalog of classic Windows 98
-programs — games, accessories, screensavers, and DirectX samples from the
-berrry-wine demo collection. From here you can:
+programs — every program on the [berrry.wine](https://berrry.wine) desktop
+(accessories, Entertainment Pack games, Plus! 98 screen savers, freeware and
+game demos such as StarCraft, Quake II and Age of Empires), plus DirectX
+samples. Big demos are tens of megabytes; the first run downloads them once.
+From here you can:
 
 - **Browse by category** in the left rail, or sort the table by name/category/status.
 - **Double-click a program** (or select it and press **Run**): the first run
@@ -23,8 +27,8 @@ berrry-wine demo collection. From here you can:
 ## Running your own programs
 
 - **Double-click any `.exe`** (or `.scr` screensaver) in Filer — Wine runs it.
-  DOS-era programs are detected by their header and handed to DOSBox instead,
-  so the right machine always starts.
+  16-bit Windows programs run here too; DOS programs are detected by their
+  header and handed to DOSBox instead, so the right machine always starts.
 - **Double-click a `.hlp`** (classic WinHelp) — Wine opens it with Microsoft's
   `winhlp32.exe`.
 - Everything sitting next to the `.exe` in its folder is mapped into the

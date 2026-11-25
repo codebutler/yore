@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-25T03:40:00Z</updated>
+  <updated>2026-11-25T15:34:04Z</updated>
+  <entry>
+    <title>2,382 commits, one merge, and every berrry.wine program in Yore&#39;s Wine</title>
+    <id>2026-11-25-wine-every-berrry-program</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-25-wine-every-berrry-program.md"/>
+    <published>2026-11-25T15:34:04Z</published>
+    <updated>2026-11-25T15:34:04Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wine"/>
+    <category term="berrry-wine"/>
+    <category term="emulation"/>
+    <category term="vendoring"/>
+    <category term="merge"/>
+    <summary>The emulator under Yore&#39;s Wine app had been renamed berrry-wine and had moved 2,382 commits ahead of our fork. We merged it, renamed everything, and then put every program the berrry.wine desktop runs into Yore&#39;s Wine catalog: 16-bit Entertainment Pack games, the Plus! 98 screen savers, StarCraft, Quake III, Need for Speed III. Most of the work was in what the upstream page does at launch that an install-first catalog has to do ahead of time.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2497" title="Pull request"/>
+    <link rel="related" href="ce38351e-055b-4b24-8922-c7a9b42b0979" title="Session"/>
+    <content type="text/markdown" src="2026-11-25-wine-every-berrry-program.md"/>
+  </entry>
   <entry>
     <title>A census of every country&#39;s maps, 1980–2007, and the ten agents who shared one search box</title>
     <id>2026-11-25-atlas-world-census</id>

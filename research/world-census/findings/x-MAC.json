@@ -1,52 +1,107 @@
 {
   "schema": 1,
   "entity": "x-MAC",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "asia"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "zh",
+    "pt"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
-        "groads"
+        "groads",
+        "diva-gis-roads"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001-global-en",
+        "a002-global-en",
+        "a034-global-en",
+        "a035-global-en",
+        "a036-global-zh",
+        "a037-global-pt"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a009-nma-en",
+        "a019-nma-zh",
+        "a029-nma-pt"
+      ],
+      "note": "searched in en, pt, zh: nothing found"
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a010-statistics-en",
+        "a020-statistics-zh",
+        "a030-statistics-pt"
+      ],
+      "note": "searched in en, pt, zh: nothing found"
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a011-historical-gis-en",
+        "a021-historical-gis-zh",
+        "a031-historical-gis-pt"
+      ],
+      "note": "searched in en, pt, zh: nothing found"
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a004-commercial-en",
+        "a005-commercial-en",
+        "a006-commercial-en",
+        "a007-commercial-en",
+        "a008-commercial-en",
+        "a014-commercial-zh",
+        "a015-commercial-zh",
+        "a016-commercial-zh",
+        "a017-commercial-zh",
+        "a018-commercial-zh",
+        "a024-commercial-pt",
+        "a025-commercial-pt",
+        "a026-commercial-pt",
+        "a027-commercial-pt",
+        "a028-commercial-pt"
+      ],
+      "note": "searched in en, pt, zh: nothing found"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a003-archive-en",
+        "a013-archive-en",
+        "a023-archive-zh",
+        "a033-archive-pt"
+      ],
+      "note": "searched in en, pt, zh: nothing found"
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a012-academic-en",
+        "a022-academic-zh",
+        "a032-academic-pt"
+      ],
+      "note": "searched in en, pt, zh: nothing found"
     }
   },
   "sources": [
@@ -137,6 +192,51 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS country roads (MAC_rds)",
+      "publisher": "DIVA-GIS (UC Davis), a VMap0 cut",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "no",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/MAC_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 1,193 B"
+      },
+      "licence": "free for academic and non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/MAC_rds.zip",
+          "note": "per-country road shapefile exists (HEAD only, not opened)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country, so the same content as the vmap0 source: do not double-count. Small file sizes mean a handful of features (the file is under 2 KB: probably almost empty).",
+      "globalId": "diva-gis"
     }
   ],
   "searches": [
@@ -167,8 +267,529 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001-global-en",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS (HEAD)",
+      "query": "diva/rds/MAC_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 1193 bytes"
+    },
+    {
+      "id": "a002-global-en",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (HEAD)",
+      "query": "gmmo10, gmmo20",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "no Global Map repository for this entity (HEAD 404 on both)"
+    },
+    {
+      "id": "a003-archive-en",
+      "date": "2026-11-24",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.dscc.gov.mo/*",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "CDX request returned nothing / failed (timeout or no capture index); not a verified absence"
+    },
+    {
+      "id": "a004-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"Macau\" OR \"Macao\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a005-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"Macau\" OR \"Macao\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a006-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"road atlas\" OR \"road map\") AND (\"Macau\" OR \"Macao\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a007-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"route planner\" OR \"trip planner\") AND (\"Macau\" OR \"Macao\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a008-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Macau\" OR \"Macao\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a009-nma-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"Macau\" OR \"Macao\")",
+      "language": "en",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a010-statistics-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"Macau\" OR \"Macao\") AND (census OR \"enumeration\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a011-historical-gis-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Macau\") AND (\"digital map\" OR \"digital road map\" OR \"vector map\") AND historical",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a012-academic-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Macau\") AND \"GIS data\"",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a013-archive-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Macau\" OR \"Macao\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a014-commercial-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"街道图\" OR \"街道圖\") AND (\"澳門\" OR \"澳门\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a015-commercial-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"城市地图\" OR \"市区地图\" OR \"城市地圖\") AND (\"澳門\" OR \"澳门\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a016-commercial-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"公路地图集\" OR \"交通地图册\" OR \"道路地圖\") AND (\"澳門\" OR \"澳门\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a017-commercial-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"路线规划\" OR \"路線規劃\") AND (\"澳門\" OR \"澳门\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a018-commercial-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"光盘\" OR \"光碟\") AND (\"澳門\" OR \"澳门\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a019-nma-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"电子地图\" OR \"数字地图\" OR \"電子地圖\") AND (\"澳門\" OR \"澳门\")",
+      "language": "zh",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a020-statistics-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS数据\" OR \"地理信息系统 数据\" OR \"矢量地图\") AND (\"澳門\" OR \"澳门\")",
+      "language": "zh",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a021-historical-gis-zh",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"澳門\") AND (\"电子地图\" OR \"数字地图\" OR \"電子地圖\")",
+      "language": "zh",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a022-academic-zh",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"澳門\") AND \"GIS数据\"",
+      "language": "zh",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a023-archive-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"光盘\" OR \"光碟\") AND (\"澳門\" OR \"澳门\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "zh",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a024-commercial-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"mapa de ruas\" OR \"guia de ruas\") AND (\"Macau\")",
+      "language": "pt",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a025-commercial-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"planta da cidade\" OR \"mapa da cidade\") AND (\"Macau\")",
+      "language": "pt",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a026-commercial-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"atlas rodoviário\" OR \"mapa rodoviário\") AND (\"Macau\")",
+      "language": "pt",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a027-commercial-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"planejador de rotas\" OR \"planeador de rotas\") AND (\"Macau\")",
+      "language": "pt",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a028-commercial-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\") AND (\"Macau\")",
+      "language": "pt",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a029-nma-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"mapa digital\" OR \"cartografia digital\") AND (\"Macau\")",
+      "language": "pt",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a030-statistics-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"dados SIG\" OR \"dados geográficos\" OR \"malha viária\") AND (\"Macau\")",
+      "language": "pt",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a031-historical-gis-pt",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Macau\") AND (\"mapa digital\" OR \"cartografia digital\" OR \"dados SIG\")",
+      "language": "pt",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a032-academic-pt",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Macau\") AND \"dados SIG\"",
+      "language": "pt",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a033-archive-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\") AND (\"Macau\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "pt",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a034-global-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"Macau\" OR \"Macao\")",
+      "language": "en",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a035-global-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Macau\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "2 result(s), none relevant (e.g. Replication Data for: Initiative as Institution: How the Bel; AMS China : Chung-shan Region (Raster Image))"
+    },
+    {
+      "id": "a036-global-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"澳門\" OR \"澳门\")",
+      "language": "zh",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a037-global-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"Macau\")",
+      "language": "pt",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads."
 }

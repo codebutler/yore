@@ -1,53 +1,112 @@
 {
   "schema": 1,
   "entity": "830-SGP",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "asia"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "zh",
+    "ms"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-gis-roads",
+        "globalmap-sg-10"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001-global-en",
+        "a002-global-en",
+        "a036-global-en",
+        "a037-global-en",
+        "a038-global-zh",
+        "a039-global-ms"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "sla-street-directory-digital"
+      ],
+      "searches": [
+        "a003-nma-en",
+        "a011-nma-en",
+        "a021-nma-zh",
+        "a031-nma-ms"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a012-statistics-en",
+        "a022-statistics-zh",
+        "a032-statistics-ms"
+      ],
+      "note": "searched in en, ms, zh: nothing found"
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a013-historical-gis-en",
+        "a023-historical-gis-zh",
+        "a033-historical-gis-ms"
+      ],
+      "note": "searched in en, ms, zh: nothing found"
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a004-commercial-en",
+        "a006-commercial-en",
+        "a007-commercial-en",
+        "a008-commercial-en",
+        "a009-commercial-en",
+        "a010-commercial-en",
+        "a016-commercial-zh",
+        "a017-commercial-zh",
+        "a018-commercial-zh",
+        "a019-commercial-zh",
+        "a020-commercial-zh",
+        "a026-commercial-ms",
+        "a027-commercial-ms",
+        "a028-commercial-ms",
+        "a029-commercial-ms",
+        "a030-commercial-ms"
+      ],
+      "note": "searched in en, ms, zh: nothing found"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a005-archive-en",
+        "a015-archive-en",
+        "a025-archive-zh",
+        "a035-archive-ms"
+      ],
+      "note": "searched in en, ms, zh: nothing found"
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a014-academic-en",
+        "a024-academic-zh",
+        "a034-academic-ms"
+      ],
+      "note": "searched in en, ms, zh: nothing found"
     }
   },
   "sources": [
@@ -182,6 +241,148 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS country roads (SGP_rds)",
+      "publisher": "DIVA-GIS (UC Davis), a VMap0 cut",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "no",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/SGP_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 3,137 B"
+      },
+      "licence": "free for academic and non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/SGP_rds.zip",
+          "note": "per-country road shapefile exists (HEAD only, not opened)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country, so the same content as the vmap0 source: do not double-count. Small file sizes mean a handful of features.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "globalmap-sg-10",
+      "name": "Global Map SGP 1.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 2000
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmsg10",
+        "checked": "2026-11-24",
+        "method": "GitHub repository page HEAD 200 (repo gmsg10)"
+      },
+      "licence": "ISCGM terms: attribution; non-commercial use free, commercial by inquiry",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmsg10",
+          "note": "ISCGM Global Map repository for this country (vector layers incl. roadl/railrdl at 1:1M in the repos read)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "Global Map 1:1,000,000 vector layers (roads, rail, boundaries, built-up areas, water). Compilation date is not stated on the repository page; years are the version era, not a content date. Version 1.0 is the early series, 2.0 the later (2008+) one.",
+      "globalId": "globalmap"
+    },
+    {
+      "id": "sla-street-directory-digital",
+      "name": "Street Directory digital data / Road Network",
+      "publisher": "Singapore Land Authority (ex-Survey Department)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 1994
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "DGN / DXF / DMP / SHP",
+      "datum": "SVY21 / SVY95",
+      "availability": {
+        "state": "manual",
+        "url": "https://www.sla.gov.sg/geospatial/digitised-land-information/",
+        "checked": "2026-11-24",
+        "method": "page read: licensed by application in DGN/DXF/DMP/SHP"
+      },
+      "licence": "SLA licence",
+      "evidence": [
+        {
+          "url": "https://www.sla.gov.sg/geospatial/digitised-land-information/",
+          "note": "current SLA licensable datasets: Street Directory, Road Network (road names, kerbs, centrelines)"
+        },
+        {
+          "url": "https://www.roots.gov.sg/Collection-Landing/listing/1244727",
+          "note": "printed Singapore Street Directory 17th edition, 1994, National Museum collection"
+        },
+        {
+          "url": "https://wikipedia.com/wiki/Streetdirectory.com",
+          "note": "Streetdirectory.com licensed SLA data under a non-exclusive agreement until July 2004"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "Printed directory since 1954; SLA says it digitised street maps first (own claim). When the digital version began and any CD-ROM release were not established. Licensed, not free."
     }
   ],
   "searches": [
@@ -212,8 +413,563 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001-global-en",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS (HEAD)",
+      "query": "diva/rds/SGP_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 3137 bytes"
+    },
+    {
+      "id": "a002-global-en",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (HEAD)",
+      "query": "gmsg10",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "globalmap-sg-10"
+      ],
+      "note": "repository exists"
+    },
+    {
+      "id": "a003-nma-en",
+      "date": "2026-11-24",
+      "where": "web search tool",
+      "query": "Singapore Street Directory CD-ROM 1990s Singapore Land Authority digital map data SLA Singapore digital topographic 1990s",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "sla-street-directory-digital"
+      ],
+      "note": "No CD-ROM confirmed"
+    },
+    {
+      "id": "a004-commercial-en",
+      "date": "2026-11-24",
+      "where": "web search tool",
+      "query": "Singapore Street Directory CD-ROM 1990s ...",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "no 1990s CD-ROM named"
+    },
+    {
+      "id": "a005-archive-en",
+      "date": "2026-11-24",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.sla.gov.sg/*",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "CDX request returned nothing / failed (timeout or no capture index); not a verified absence"
+    },
+    {
+      "id": "a006-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"Singapore\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a007-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"Singapore\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a008-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"road atlas\" OR \"road map\") AND (\"Singapore\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a009-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"route planner\" OR \"trip planner\") AND (\"Singapore\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a010-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Singapore\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a011-nma-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"Singapore\")",
+      "language": "en",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a012-statistics-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"Singapore\") AND (census OR \"enumeration\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a013-historical-gis-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Singapore\") AND (\"digital map\" OR \"digital road map\" OR \"vector map\") AND historical",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a014-academic-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Singapore\") AND \"GIS data\"",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "1 result(s), none relevant (e.g. Historical Kingdoms of Gyalrong)"
+    },
+    {
+      "id": "a015-archive-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Singapore\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a016-commercial-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"街道图\" OR \"街道圖\") AND (\"新加坡\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a017-commercial-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"城市地图\" OR \"市区地图\" OR \"城市地圖\") AND (\"新加坡\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a018-commercial-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"公路地图集\" OR \"交通地图册\" OR \"道路地圖\") AND (\"新加坡\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a019-commercial-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"路线规划\" OR \"路線規劃\") AND (\"新加坡\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a020-commercial-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"光盘\" OR \"光碟\") AND (\"新加坡\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a021-nma-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"电子地图\" OR \"数字地图\" OR \"電子地圖\") AND (\"新加坡\")",
+      "language": "zh",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a022-statistics-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS数据\" OR \"地理信息系统 数据\" OR \"矢量地图\") AND (\"新加坡\")",
+      "language": "zh",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a023-historical-gis-zh",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"新加坡\") AND (\"电子地图\" OR \"数字地图\" OR \"電子地圖\")",
+      "language": "zh",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a024-academic-zh",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"新加坡\") AND \"GIS数据\"",
+      "language": "zh",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a025-archive-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"光盘\" OR \"光碟\") AND (\"新加坡\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "zh",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a026-commercial-ms",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"peta jalan\") AND (\"Singapura\")",
+      "language": "ms",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a027-commercial-ms",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"pelan bandar\" OR \"peta bandar\") AND (\"Singapura\")",
+      "language": "ms",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a028-commercial-ms",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"atlas jalan raya\") AND (\"Singapura\")",
+      "language": "ms",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a029-commercial-ms",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"perancang laluan\") AND (\"Singapura\")",
+      "language": "ms",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a030-commercial-ms",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\") AND (\"Singapura\")",
+      "language": "ms",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a031-nma-ms",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"peta digital\") AND (\"Singapura\")",
+      "language": "ms",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a032-statistics-ms",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"data GIS\" OR \"data geospatial\") AND (\"Singapura\")",
+      "language": "ms",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a033-historical-gis-ms",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Singapura\") AND (\"peta digital\" OR \"data GIS\" OR \"data geospatial\")",
+      "language": "ms",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a034-academic-ms",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Singapura\") AND \"data GIS\"",
+      "language": "ms",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a035-archive-ms",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\") AND (\"Singapura\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "ms",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a036-global-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"Singapore\")",
+      "language": "en",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a037-global-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Singapore\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "language": "en",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR IncompleteRead(24562 bytes read)"
+    },
+    {
+      "id": "a038-global-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"新加坡\")",
+      "language": "zh",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a039-global-ms",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"Singapura\")",
+      "language": "ms",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads."
 }

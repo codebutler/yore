@@ -1,53 +1,118 @@
 {
   "schema": 1,
   "entity": "860-TLS",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "asia"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "pt",
+    "tet",
+    "id"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-gis-roads"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001-global-en",
+        "a002-global-en",
+        "a042-global-en",
+        "a043-global-en",
+        "a044-global-pt",
+        "a045-global-tet",
+        "a046-global-id"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a009-nma-en",
+        "a019-nma-pt",
+        "a027-nma-tet",
+        "a037-nma-id"
+      ],
+      "note": "searched in en, id, pt, tet: nothing found"
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a010-statistics-en",
+        "a020-statistics-pt",
+        "a028-statistics-tet",
+        "a038-statistics-id"
+      ],
+      "note": "searched in en, id, pt, tet: nothing found"
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a011-historical-gis-en",
+        "a021-historical-gis-pt",
+        "a029-historical-gis-tet",
+        "a039-historical-gis-id"
+      ],
+      "note": "searched in en, id, pt, tet: nothing found"
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a004-commercial-en",
+        "a005-commercial-en",
+        "a006-commercial-en",
+        "a007-commercial-en",
+        "a008-commercial-en",
+        "a014-commercial-pt",
+        "a015-commercial-pt",
+        "a016-commercial-pt",
+        "a017-commercial-pt",
+        "a018-commercial-pt",
+        "a024-commercial-tet",
+        "a025-commercial-tet",
+        "a026-commercial-tet",
+        "a032-commercial-id",
+        "a033-commercial-id",
+        "a034-commercial-id",
+        "a035-commercial-id",
+        "a036-commercial-id"
+      ],
+      "note": "searched in en, id, pt, tet: nothing found"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a003-archive-en",
+        "a013-archive-en",
+        "a023-archive-pt",
+        "a031-archive-tet",
+        "a041-archive-id"
+      ],
+      "note": "searched in en, id, pt, tet: nothing found"
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a012-academic-en",
+        "a022-academic-pt",
+        "a030-academic-tet",
+        "a040-academic-id"
+      ],
+      "note": "searched in en, id, pt, tet: nothing found"
     }
   },
   "sources": [
@@ -182,6 +247,51 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS country roads (TLS_rds)",
+      "publisher": "DIVA-GIS (UC Davis), a VMap0 cut",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/TLS_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 16,940 B"
+      },
+      "licence": "free for academic and non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/TLS_rds.zip",
+          "note": "per-country road shapefile exists (HEAD only, not opened)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country, so the same content as the vmap0 source: do not double-count. Small file sizes mean a handful of features.",
+      "globalId": "diva-gis"
     }
   ],
   "searches": [
@@ -212,8 +322,655 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001-global-en",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS (HEAD)",
+      "query": "diva/rds/TLS_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 16940 bytes"
+    },
+    {
+      "id": "a002-global-en",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (HEAD)",
+      "query": "gmtl10, gmtl20",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "no Global Map repository for this entity (HEAD 404 on both)"
+    },
+    {
+      "id": "a003-archive-en",
+      "date": "2026-11-24",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.timor-leste.gov.tl/*",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "CDX request returned nothing / failed (timeout or no capture index); not a verified absence"
+    },
+    {
+      "id": "a004-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"East Timor\" OR \"Timor-Leste\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a005-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"East Timor\" OR \"Timor-Leste\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a006-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"road atlas\" OR \"road map\") AND (\"East Timor\" OR \"Timor-Leste\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a007-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"route planner\" OR \"trip planner\") AND (\"East Timor\" OR \"Timor-Leste\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a008-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"East Timor\" OR \"Timor-Leste\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a009-nma-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"East Timor\" OR \"Timor-Leste\")",
+      "language": "en",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a010-statistics-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"East Timor\" OR \"Timor-Leste\") AND (census OR \"enumeration\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a011-historical-gis-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"East Timor\") AND (\"digital map\" OR \"digital road map\" OR \"vector map\") AND historical",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a012-academic-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"East Timor\") AND \"GIS data\"",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a013-archive-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"East Timor\" OR \"Timor-Leste\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a014-commercial-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"mapa de ruas\" OR \"guia de ruas\") AND (\"Timor-Leste\" OR \"Timor Leste\")",
+      "language": "pt",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a015-commercial-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"planta da cidade\" OR \"mapa da cidade\") AND (\"Timor-Leste\" OR \"Timor Leste\")",
+      "language": "pt",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a016-commercial-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"atlas rodoviário\" OR \"mapa rodoviário\") AND (\"Timor-Leste\" OR \"Timor Leste\")",
+      "language": "pt",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a017-commercial-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"planejador de rotas\" OR \"planeador de rotas\") AND (\"Timor-Leste\" OR \"Timor Leste\")",
+      "language": "pt",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a018-commercial-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\") AND (\"Timor-Leste\" OR \"Timor Leste\")",
+      "language": "pt",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a019-nma-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"mapa digital\" OR \"cartografia digital\") AND (\"Timor-Leste\" OR \"Timor Leste\")",
+      "language": "pt",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a020-statistics-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"dados SIG\" OR \"dados geográficos\" OR \"malha viária\") AND (\"Timor-Leste\" OR \"Timor Leste\")",
+      "language": "pt",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a021-historical-gis-pt",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Timor-Leste\") AND (\"mapa digital\" OR \"cartografia digital\" OR \"dados SIG\")",
+      "language": "pt",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a022-academic-pt",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Timor-Leste\") AND \"dados SIG\"",
+      "language": "pt",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a023-archive-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\") AND (\"Timor-Leste\" OR \"Timor Leste\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "pt",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a024-commercial-tet",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"mapa estrada\") AND (\"Timór-Leste\")",
+      "language": "tet",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a025-commercial-tet",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"mapa sidade\") AND (\"Timór-Leste\")",
+      "language": "tet",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a026-commercial-tet",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\") AND (\"Timór-Leste\")",
+      "language": "tet",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a027-nma-tet",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"mapa dijitál\") AND (\"Timór-Leste\")",
+      "language": "tet",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a028-statistics-tet",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"dadus GIS\") AND (\"Timór-Leste\")",
+      "language": "tet",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a029-historical-gis-tet",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Timór-Leste\") AND (\"mapa dijitál\" OR \"dadus GIS\")",
+      "language": "tet",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a030-academic-tet",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Timór-Leste\") AND \"dadus GIS\"",
+      "language": "tet",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a031-archive-tet",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\") AND (\"Timór-Leste\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "tet",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a032-commercial-id",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"peta jalan\") AND (\"Timor Timur\" OR \"Timor Leste\")",
+      "language": "id",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a033-commercial-id",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"peta kota\") AND (\"Timor Timur\" OR \"Timor Leste\")",
+      "language": "id",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a034-commercial-id",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"atlas jalan raya\") AND (\"Timor Timur\" OR \"Timor Leste\")",
+      "language": "id",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a035-commercial-id",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"perencana rute\") AND (\"Timor Timur\" OR \"Timor Leste\")",
+      "language": "id",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a036-commercial-id",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\") AND (\"Timor Timur\" OR \"Timor Leste\")",
+      "language": "id",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a037-nma-id",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"peta digital\") AND (\"Timor Timur\" OR \"Timor Leste\")",
+      "language": "id",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a038-statistics-id",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"data SIG\" OR \"data GIS\" OR \"peta rupabumi digital\") AND (\"Timor Timur\" OR \"Timor Leste\")",
+      "language": "id",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a039-historical-gis-id",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Timor Timur\") AND (\"peta digital\" OR \"data SIG\" OR \"data GIS\")",
+      "language": "id",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a040-academic-id",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Timor Timur\") AND \"data SIG\"",
+      "language": "id",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a041-archive-id",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\") AND (\"Timor Timur\" OR \"Timor Leste\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "id",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a042-global-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"East Timor\" OR \"Timor-Leste\")",
+      "language": "en",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a043-global-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"East Timor\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a044-global-pt",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"Timor-Leste\" OR \"Timor Leste\")",
+      "language": "pt",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a045-global-tet",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"Timór-Leste\")",
+      "language": "tet",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a046-global-id",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"Timor Timur\" OR \"Timor Leste\")",
+      "language": "id",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads."
 }

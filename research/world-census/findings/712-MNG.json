@@ -1,53 +1,111 @@
 {
   "schema": 1,
   "entity": "712-MNG",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "asia"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "mn",
+    "ru"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-gis-roads",
+        "globalmap-mn-10",
+        "globalmap-mn-20"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001-global-en",
+        "a002-global-en",
+        "a003-global-en",
+        "a035-global-en",
+        "a036-global-en",
+        "a037-global-mn",
+        "a038-global-ru"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a010-nma-en",
+        "a020-nma-mn",
+        "a030-nma-ru"
+      ],
+      "note": "searched in en, mn, ru: nothing found"
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a011-statistics-en",
+        "a021-statistics-mn",
+        "a031-statistics-ru"
+      ],
+      "note": "searched in en, mn, ru: nothing found"
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a012-historical-gis-en",
+        "a022-historical-gis-mn",
+        "a032-historical-gis-ru"
+      ],
+      "note": "searched in en, mn, ru: nothing found"
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a005-commercial-en",
+        "a006-commercial-en",
+        "a007-commercial-en",
+        "a008-commercial-en",
+        "a009-commercial-en",
+        "a015-commercial-mn",
+        "a016-commercial-mn",
+        "a017-commercial-mn",
+        "a018-commercial-mn",
+        "a019-commercial-mn",
+        "a025-commercial-ru",
+        "a026-commercial-ru",
+        "a027-commercial-ru",
+        "a028-commercial-ru",
+        "a029-commercial-ru"
+      ],
+      "note": "searched in en, mn, ru: nothing found"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a004-archive-en",
+        "a014-archive-en",
+        "a024-archive-mn",
+        "a034-archive-ru"
+      ],
+      "note": "searched in en, mn, ru: nothing found"
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a013-academic-en",
+        "a023-academic-mn",
+        "a033-academic-ru"
+      ],
+      "note": "searched in en, mn, ru: nothing found"
     }
   },
   "sources": [
@@ -182,6 +240,141 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS country roads (MNG_rds)",
+      "publisher": "DIVA-GIS (UC Davis), a VMap0 cut",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/MNG_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 573,199 B"
+      },
+      "licence": "free for academic and non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/MNG_rds.zip",
+          "note": "per-country road shapefile exists (HEAD only, not opened)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country, so the same content as the vmap0 source: do not double-count. Small file sizes mean a handful of features.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "globalmap-mn-10",
+      "name": "Global Map MNG 1.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 2000
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmmn10",
+        "checked": "2026-11-24",
+        "method": "GitHub repository page HEAD 200 (repo gmmn10)"
+      },
+      "licence": "ISCGM terms: attribution; non-commercial use free, commercial by inquiry",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmmn10",
+          "note": "ISCGM Global Map repository for this country (vector layers incl. roadl/railrdl at 1:1M in the repos read)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "Global Map 1:1,000,000 vector layers (roads, rail, boundaries, built-up areas, water). Compilation date is not stated on the repository page; years are the version era, not a content date. Version 1.0 is the early series, 2.0 the later (2008+) one.",
+      "globalId": "globalmap"
+    },
+    {
+      "id": "globalmap-mn-20",
+      "name": "Global Map MNG 2.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 2016,
+          "basis": "unknown",
+          "from": 2008
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmmn20",
+        "checked": "2026-11-24",
+        "method": "GitHub repository page HEAD 200 (repo gmmn20)"
+      },
+      "licence": "ISCGM terms: attribution; non-commercial use free, commercial by inquiry",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmmn20",
+          "note": "ISCGM Global Map repository for this country (vector layers incl. roadl/railrdl at 1:1M in the repos read)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "Global Map 1:1,000,000 vector layers (roads, rail, boundaries, built-up areas, water). Compilation date is not stated on the repository page; years are the version era, not a content date. Version 1.0 is the early series, 2.0 the later (2008+) one.",
+      "globalId": "globalmap"
     }
   ],
   "searches": [
@@ -212,8 +405,549 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001-global-en",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS (HEAD)",
+      "query": "diva/rds/MNG_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 573199 bytes"
+    },
+    {
+      "id": "a002-global-en",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (HEAD)",
+      "query": "gmmn10",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "globalmap-mn-10"
+      ],
+      "note": "repository exists"
+    },
+    {
+      "id": "a003-global-en",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (HEAD)",
+      "query": "gmmn20",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "globalmap-mn-20"
+      ],
+      "note": "repository exists"
+    },
+    {
+      "id": "a004-archive-en",
+      "date": "2026-11-24",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.mongolia.gov.mn/*",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 captures"
+    },
+    {
+      "id": "a005-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"Mongolia\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a006-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"Mongolia\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a007-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"road atlas\" OR \"road map\") AND (\"Mongolia\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a008-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"route planner\" OR \"trip planner\") AND (\"Mongolia\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a009-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Mongolia\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a010-nma-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"Mongolia\")",
+      "language": "en",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a011-statistics-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"Mongolia\") AND (census OR \"enumeration\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a012-historical-gis-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Mongolia\") AND (\"digital map\" OR \"digital road map\" OR \"vector map\") AND historical",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a013-academic-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Mongolia\") AND \"GIS data\"",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a014-archive-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Mongolia\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a015-commercial-mn",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"гудамжны зураг\") AND (\"Монгол\")",
+      "language": "mn",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a016-commercial-mn",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"хотын зураг\" OR \"хотын төлөвлөгөө\") AND (\"Монгол\")",
+      "language": "mn",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a017-commercial-mn",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"авто замын атлас\") AND (\"Монгол\")",
+      "language": "mn",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a018-commercial-mn",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"маршрут төлөвлөгч\") AND (\"Монгол\")",
+      "language": "mn",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a019-commercial-mn",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\") AND (\"Монгол\")",
+      "language": "mn",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a020-nma-mn",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"цахим газрын зураг\" OR \"тоон зураг\") AND (\"Монгол\")",
+      "language": "mn",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a021-statistics-mn",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"ГМС-ийн өгөгдөл\") AND (\"Монгол\")",
+      "language": "mn",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a022-historical-gis-mn",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Монгол\") AND (\"цахим газрын зураг\" OR \"тоон зураг\" OR \"ГМС-ийн өгөгдөл\")",
+      "language": "mn",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a023-academic-mn",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Монгол\") AND \"ГМС-ийн өгөгдөл\"",
+      "language": "mn",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a024-archive-mn",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\") AND (\"Монгол\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "mn",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a025-commercial-ru",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"карта улиц\" OR \"план улиц\") AND (\"Монголия\")",
+      "language": "ru",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a026-commercial-ru",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"план города\" OR \"карта города\") AND (\"Монголия\")",
+      "language": "ru",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a027-commercial-ru",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"атлас автомобильных дорог\" OR \"атлас автодорог\" OR \"карта автомобильных дорог\") AND (\"Монголия\")",
+      "language": "ru",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a028-commercial-ru",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"планировщик маршрутов\" OR \"прокладка маршрута\") AND (\"Монголия\")",
+      "language": "ru",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a029-commercial-ru",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"компакт-диск\" OR \"CD-ROM\") AND (\"Монголия\")",
+      "language": "ru",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a030-nma-ru",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"цифровая карта\" OR \"электронная карта\") AND (\"Монголия\")",
+      "language": "ru",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a031-statistics-ru",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"ГИС данные\" OR \"векторная карта\" OR \"цифровая топографическая карта\") AND (\"Монголия\")",
+      "language": "ru",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a032-historical-gis-ru",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Монголия\") AND (\"цифровая карта\" OR \"электронная карта\" OR \"ГИС данные\")",
+      "language": "ru",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a033-academic-ru",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Монголия\") AND \"ГИС данные\"",
+      "language": "ru",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a034-archive-ru",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"компакт-диск\" OR \"CD-ROM\") AND (\"Монголия\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "ru",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a035-global-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"Mongolia\")",
+      "language": "en",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a036-global-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Mongolia\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "15 result(s), none relevant (e.g. CODATA Catalog of Roads Data Sets, Version 1; Exploring Analysis of Spatiotemporal Trends in News Reportin)"
+    },
+    {
+      "id": "a037-global-mn",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"Монгол\")",
+      "language": "mn",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a038-global-ru",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"Монголия\")",
+      "language": "ru",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads."
 }

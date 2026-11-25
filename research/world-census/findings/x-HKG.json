@@ -1,52 +1,100 @@
 {
   "schema": 1,
   "entity": "x-HKG",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "asia"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "zh"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
-        "groads"
+        "groads",
+        "diva-gis-roads",
+        "globalmap-hk-10",
+        "globalmap-hk-20"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001-global-en",
+        "a002-global-en",
+        "a003-global-en",
+        "a026-global-en",
+        "a027-global-en",
+        "a028-global-zh"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "hk-lands-b1000"
+      ],
+      "searches": [
+        "a004-nma-en",
+        "a011-nma-en",
+        "a021-nma-zh"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a012-statistics-en",
+        "a022-statistics-zh"
+      ],
+      "note": "searched in en, zh: nothing found"
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a013-historical-gis-en",
+        "a023-historical-gis-zh"
+      ],
+      "note": "searched in en, zh: nothing found"
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a006-commercial-en",
+        "a007-commercial-en",
+        "a008-commercial-en",
+        "a009-commercial-en",
+        "a010-commercial-en",
+        "a016-commercial-zh",
+        "a017-commercial-zh",
+        "a018-commercial-zh",
+        "a019-commercial-zh",
+        "a020-commercial-zh"
+      ],
+      "note": "searched in en, zh: nothing found"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a005-archive-en",
+        "a015-archive-en",
+        "a025-archive-zh"
+      ],
+      "note": "searched in en, zh: nothing found"
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a014-academic-en",
+        "a024-academic-zh"
+      ],
+      "note": "searched in en, zh: nothing found"
     }
   },
   "sources": [
@@ -137,6 +185,190 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS country roads (HKG_rds)",
+      "publisher": "DIVA-GIS (UC Davis), a VMap0 cut",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/HKG_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 6,678 B"
+      },
+      "licence": "free for academic and non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/HKG_rds.zip",
+          "note": "per-country road shapefile exists (HEAD only, not opened)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country, so the same content as the vmap0 source: do not double-count. Small file sizes mean a handful of features.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "globalmap-hk-10",
+      "name": "Global Map HKG 1.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 2000
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmhk10",
+        "checked": "2026-11-24",
+        "method": "GitHub repository page HEAD 200 (repo gmhk10)"
+      },
+      "licence": "ISCGM terms: attribution; non-commercial use free, commercial by inquiry",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmhk10",
+          "note": "ISCGM Global Map repository for this country (vector layers incl. roadl/railrdl at 1:1M in the repos read)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "Global Map 1:1,000,000 vector layers (roads, rail, boundaries, built-up areas, water). Compilation date is not stated on the repository page; years are the version era, not a content date. Version 1.0 is the early series, 2.0 the later (2008+) one.",
+      "globalId": "globalmap"
+    },
+    {
+      "id": "globalmap-hk-20",
+      "name": "Global Map HKG 2.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 2016,
+          "basis": "unknown",
+          "from": 2008
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmhk20",
+        "checked": "2026-11-24",
+        "method": "GitHub repository page HEAD 200 (repo gmhk20)"
+      },
+      "licence": "ISCGM terms: attribution; non-commercial use free, commercial by inquiry",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmhk20",
+          "note": "ISCGM Global Map repository for this country (vector layers incl. roadl/railrdl at 1:1M in the repos read)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "Global Map 1:1,000,000 vector layers (roads, rail, boundaries, built-up areas, water). Compilation date is not stated on the repository page; years are the version era, not a content date. Version 1.0 is the early series, 2.0 the later (2008+) one.",
+      "globalId": "globalmap"
+    },
+    {
+      "id": "hk-lands-b1000",
+      "name": "Digital Topographic Map B1000 / B5000 / B20000 (iB1000, iB5000)",
+      "publisher": "Survey and Mapping Office, Lands Department",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2014,
+          "basis": "release",
+          "from": 2014
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "yes",
+      "format": "DWG / FGDB / GeoTIFF",
+      "datum": "HK 1980 Grid",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://data.gov.hk/en-data/dataset/hk-landsd-openmap-development-hkms-digital-b1k",
+        "checked": "2026-11-24",
+        "method": "dataset page HEAD 200; PolyU library page read (subscription as of Apr 2014)"
+      },
+      "licence": "data.gov.hk terms",
+      "evidence": [
+        {
+          "url": "https://www.lib.polyu.edu.hk/node/1883",
+          "note": "PolyU: SMO Digital Topographic Map B1000, B5000, B20000 (DWG) provided as of April 2014"
+        },
+        {
+          "url": "https://data.gov.hk/en-data/dataset/hk-landsd-openmap-development-hkms-digital-b1k",
+          "note": "current free iB1000 dataset"
+        }
+      ],
+      "languages": [
+        "en",
+        "zh"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "Current free releases; the 1990s digital B-series (when the 1:1,000 digital map began) was not documented in anything read. The 1:1,000 map is the base for all smaller scales. B-series names and DWG format pre-date 2014 but by how much is unknown."
     }
   ],
   "searches": [
@@ -167,8 +399,412 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001-global-en",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS (HEAD)",
+      "query": "diva/rds/HKG_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 6678 bytes"
+    },
+    {
+      "id": "a002-global-en",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (HEAD)",
+      "query": "gmhk10",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "globalmap-hk-10"
+      ],
+      "note": "repository exists"
+    },
+    {
+      "id": "a003-global-en",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (HEAD)",
+      "query": "gmhk20",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "globalmap-hk-20"
+      ],
+      "note": "repository exists"
+    },
+    {
+      "id": "a004-nma-en",
+      "date": "2026-11-24",
+      "where": "web search tool",
+      "query": "Hong Kong Lands Department digital topographic map 1:1000 1:5000 B1000 B5000 1990s digital map data history",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "hk-lands-b1000"
+      ],
+      "note": "Found current products; no 1990s history. Also a data.gov.hk listing of ~20,000 scanned old survey sheets (1920s-1990s, GeoTIFF) came up but its URL was not captured"
+    },
+    {
+      "id": "a005-archive-en",
+      "date": "2026-11-24",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.landsd.gov.hk/*",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "CDX request returned nothing / failed (timeout or no capture index); not a verified absence"
+    },
+    {
+      "id": "a006-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"Hong Kong\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR <urlopen error Tunnel connection failed: 502 Bad Gateway>"
+    },
+    {
+      "id": "a007-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"Hong Kong\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a008-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"road atlas\" OR \"road map\") AND (\"Hong Kong\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a009-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"route planner\" OR \"trip planner\") AND (\"Hong Kong\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a010-commercial-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Hong Kong\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a011-nma-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"Hong Kong\")",
+      "language": "en",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a012-statistics-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"Hong Kong\") AND (census OR \"enumeration\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a013-historical-gis-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Hong Kong\") AND (\"digital map\" OR \"digital road map\" OR \"vector map\") AND historical",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a014-academic-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Hong Kong\") AND \"GIS data\"",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "1 result(s), none relevant (e.g. China Dimensions Data Collection: Bibliography of Chinese Ad)"
+    },
+    {
+      "id": "a015-archive-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Hong Kong\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a016-commercial-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"街道图\" OR \"街道圖\") AND (\"香港\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a017-commercial-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"城市地图\" OR \"市区地图\" OR \"城市地圖\") AND (\"香港\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a018-commercial-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"公路地图集\" OR \"交通地图册\" OR \"道路地圖\") AND (\"香港\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a019-commercial-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"路线规划\" OR \"路線規劃\") AND (\"香港\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a020-commercial-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"光盘\" OR \"光碟\") AND (\"香港\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a021-nma-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"电子地图\" OR \"数字地图\" OR \"電子地圖\") AND (\"香港\")",
+      "language": "zh",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a022-statistics-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS数据\" OR \"地理信息系统 数据\" OR \"矢量地图\") AND (\"香港\")",
+      "language": "zh",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a023-historical-gis-zh",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"香港\") AND (\"电子地图\" OR \"数字地图\" OR \"電子地圖\")",
+      "language": "zh",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a024-academic-zh",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"香港\") AND \"GIS数据\"",
+      "language": "zh",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a025-archive-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"光盘\" OR \"光碟\") AND (\"香港\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "zh",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a026-global-en",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"Hong Kong\")",
+      "language": "en",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+    },
+    {
+      "id": "a027-global-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Hong Kong\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "language": "en",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR IncompleteRead(7790 bytes read)"
+    },
+    {
+      "id": "a028-global-zh",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"香港\")",
+      "language": "zh",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads."
 }

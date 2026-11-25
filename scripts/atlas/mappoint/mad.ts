@@ -1409,6 +1409,39 @@ export function readLabelCell97(data: Uint8Array): LabelGroup97[] {
   return out;
 }
 
+/**
+ * `GeoTagDirType` of the 0x2711 container (2004+): the same layout as MOBB
+ * 3.0's (`readTagDirType97`), but the words block is a u16 word count and
+ * NUL-terminated UTF-16 words. The trailing table is again one (u32 object,
+ * u16 sub) per label group: the geometry a group's references index.
+ */
+export function readTagDirType(b: Uint8Array): TagDirType97 {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b.length < 9) throw new MadError("GeoTagDirType too short");
+  const len = v.getUint16(4, true);
+  const end = 6 + len;
+  const count = v.getUint16(6, true);
+  const words: string[] = [];
+  let p = 8;
+  for (let i = 0; i < count; i++) {
+    let w = "";
+    for (;;) {
+      if (p + 2 > end) throw new MadError("GeoTagDirType word runs past its block");
+      const c = v.getUint16(p, true);
+      p += 2;
+      if (!c) break;
+      w += String.fromCharCode(c);
+    }
+    words.push(w);
+  }
+  if (p !== end) throw new MadError(`GeoTagDirType words end at ${String(p)}, block at ${String(end)}`);
+  const n = b[p++] ?? 0;
+  const groups: TagDirType97["groups"] = [];
+  for (let i = 0; i < n; i++, p += 6) groups.push({ object: v.getUint32(p, true), sub: v.getUint16(p + 4, true) });
+  if (p !== b.length) throw new MadError(`GeoTagDirType ends at ${String(p)} of ${String(b.length)}`);
+  return { words, groups };
+}
+
 // ---------------------------------------------------------------- street names (GeoStreetBody)
 
 export interface StreetName {

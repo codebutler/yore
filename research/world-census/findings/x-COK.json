@@ -624,5 +624,82 @@
         "2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Kūki 'Āirani\" OR \"Cook Islands\") OR subject:(\"Kūki 'Āirani\" OR \"Cook Islands\") OR description:(\"Kūki 'Āirani\" OR \"Cook Islands\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "0 items reviewed; no items."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-matrade-cd-sweep",
+        "where": "MATRADE library (seal.matrade.gov.my VuFind), full 'CD' call-number sweep made by the MENA agent (/tmp/claude-501/mena/cnall.tsv, 516 titles), grepped for this entity's names",
+        "query": "CallNumber:CD (all pages) | grep Australia/New Zealand/Pacific island names",
+        "result": "none",
+        "note": "MATRADE holds many directory CD-ROMs; reused dump, then each hit read as MARC (Details tab)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-ia-pacific",
+        "where": "archive.org advancedsearch (all media)",
+        "query": "(Fiji OR \"Papua New Guinea\" OR Samoa OR Tonga OR Tahiti OR \"Nouvelle-Calédonie\" OR Guam OR Pacific) AND (\"telephone directory\" OR \"yellow pages\" OR annuaire OR \"phone book\")",
+        "result": "none",
+        "note": "195 items: US print directories, broadcasts; nothing Pacific-island"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-web-pacific",
+        "where": "WebSearch",
+        "query": "Pacific islands telephone directory online CD-ROM 1990s 2000s Fiji Directories OR \"PNG Telikom\" OR \"Guam phone book\" yellow pages history",
+        "result": "none",
+        "note": "only print: Cook Islands Telephone and Business Directory 2002 (TCI, SPREP library), Fiji first directory launch (Fiji Times history piece)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-matrade-1",
+        "where": "MATRADE library catalogue (seal.matrade.gov.my VuFind, AllFields)",
+        "query": "Pacific islands",
+        "result": "none",
+        "note": "264 hits: importer directories covering 'South Pacific Islands' (print, 2007+), travel guides"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "oceania-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Print Cook Islands Telephone and Business Directory (TCI, 2002) seen in search results only; no digital edition."
+  }
 }

@@ -5,6 +5,10 @@ script reads the four locally bundled executables and fetches the remaining
 catalog executables through Yore's Wine preview proxy. It uses the vendored
 Wine resource extractor to preserve each program's own icon.
 
-59 catalog executables contain embedded icons. Six DirectX SDK samples do not
-contain an icon resource, so their PNGs use the runtime's stock
-`IDI_APPLICATION` icon from `vendor/wine-assembly/icons/system/oic_sample.ico`.
+Every catalog executable contains an embedded icon except six DirectX SDK
+samples (DDraw Sample 1 and 2, Palette, Stretch, Wormhole, Donut). A program
+without an icon of its own shows its group's fallback: the DirectX SDK
+samples use the SDK's own sample icon, `sources/directx.ico` (see
+`sources/README.md`). A program in any other group would fall back to the
+runtime's stock `IDI_APPLICATION` icon,
+`vendor/berrry-wine/icons/system/oic_sample.ico`.

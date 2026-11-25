@@ -1,5 +1,5 @@
 // audio.ts — the worker half of Wine's audio bridge (issue #594 phase 3).
-// Dedicated workers have no AudioContext, but the vendored wine-assembly
+// Dedicated workers have no AudioContext, but the vendored berrry-wine
 // audio code (host-imports' voice manager, the MIDI oscillator synth, beeps,
 // PlaySound's decodeAudioData) only uses a narrow WebAudio slice — so the
 // shim installs THIS proxy as the worker-global `AudioContext`. Every graph

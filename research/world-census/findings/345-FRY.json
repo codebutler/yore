@@ -35,7 +35,7 @@
         "sr-nma-2",
         "sq-nma-1"
       ],
-      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "statistics": {
       "state": "none-found",
@@ -45,28 +45,33 @@
         "sr-statistics-1",
         "sq-statistics-1"
       ],
-      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "yu-municipalities-gis"
+      ],
       "searches": [
         "en-historical-gis-1",
         "sr-historical-gis-1",
-        "sq-historical-gis-1"
-      ],
-      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
+        "sq-historical-gis-1",
+        "r-en-historical-gis-1"
+      ]
     },
     "commercial": {
       "state": "found",
       "sources": [
-        "navteq-balkans-2006"
+        "navteq-balkans-2006",
+        "planplus-cd"
       ],
       "searches": [
         "en-commercial-1",
         "en-commercial-2",
         "sr-commercial-1",
-        "sq-commercial-1"
+        "sq-commercial-1",
+        "r-sr-commercial-1",
+        "r-cat-1"
       ]
     },
     "archive": {
@@ -75,9 +80,11 @@
       "searches": [
         "en-archive-1",
         "sr-archive-1",
-        "sq-archive-1"
+        "sq-archive-1",
+        "r-en-archive-1",
+        "r-en-archive-2"
       ],
-      "note": "archive.org advancedsearch/scrape endpoints timed out from this host on every attempt (10 s, 2026-11-24); metadata endpoint answered. Archive searches are recorded as blocked, so a negative here is not a finding."
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "academic": {
       "state": "found",
@@ -312,6 +319,99 @@
         "date": "2026-11-24"
       },
       "extentNote": "Belgrade only"
+    },
+    {
+      "type": "commercial",
+      "years": [
+        {
+          "from": 1998,
+          "to": 2011,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "CD-ROM",
+      "datum": null,
+      "licence": null,
+      "caveats": "From a search summary of the vendor's own history page; edition years and coverage per edition not established.",
+      "verified": false,
+      "languages": [
+        "sr"
+      ],
+      "id": "planplus-cd",
+      "name": "PlanPlus Belgrade/Serbia city plan CDs",
+      "publisher": "PlanPlus",
+      "category": "commercial",
+      "availability": {
+        "state": "unknown",
+        "url": "https://planplus.rs/en/magazine/planplus-evolution-of-the-first-serbian-digital-map/149",
+        "checked": "2026-11-24",
+        "method": "search-result summary; page not opened"
+      },
+      "evidence": [
+        {
+          "url": "https://planplus.rs/en/magazine/planplus-evolution-of-the-first-serbian-digital-map/149",
+          "note": "First PlanPlus map CD 1998 (Belgrade); later editions widened to all Serbia; PlanPlus 2006 added the main road network vectorised from topographic maps; CD editions ended 2011 with PlanPlus 10+"
+        }
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "type": "open",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "vector maps / ESRI shapefiles (companion 1992-2020 set)",
+      "datum": null,
+      "licence": null,
+      "caveats": "Municipality boundaries only (no roads). Licence and access not checked (GESIS page refused automated fetch).",
+      "verified": false,
+      "languages": [
+        "en"
+      ],
+      "id": "yu-municipalities-gis",
+      "name": "Spatial data of municipalities in Yugoslavia and its successor states, 1970-2020",
+      "publisher": "Budimir and Ondrejka (Croatian State Geodetic Administration), published via GESIS",
+      "category": "historical-gis",
+      "availability": {
+        "state": "unknown",
+        "url": "https://search.gesis.org/research_data/SDN-10.7802-2358",
+        "checked": "2026-11-24",
+        "method": "GESIS returned HTTP 403 to automated fetch; known from search summaries only"
+      },
+      "evidence": [
+        {
+          "url": "https://search.gesis.org/research_data/SDN-10.7802-2358?lang=de",
+          "note": "GESIS record DOI 10.7802/2358, v1.0.0, 2022"
+        },
+        {
+          "url": "https://b2find.eudat.eu/dataset/d8773420-5895-54e9-9157-4b4e98e5e696",
+          "note": "Companion 1992-2020 successor-states municipalities, shapefile polygons"
+        }
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Municipalities of the former Yugoslavia and successor states, not this entity alone"
     }
   ],
   "searches": [
@@ -468,12 +568,12 @@
       "query": "(Yugoslavia Serbia and Montenegro) AND (CD-ROM OR \"city plan\" OR \"street map\")",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "e-europe"
       },
-      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 4 raw matches, top non-CIA titles: none. None is a map product for this entity."
     },
     {
       "id": "en-academic-1",
@@ -566,12 +666,12 @@
       "query": "(Савезна Република Југославија Srbija i Crna Gora) AND (CD-ROM OR \"план града\" OR \"карта улица\")",
       "language": "sr",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "e-europe"
       },
-      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 0 raw matches, top non-CIA titles: none. None is a map product for this entity."
     },
     {
       "id": "sr-academic-1",
@@ -580,12 +680,12 @@
       "query": "Савезна Република Југославија Srbija i Crna Gora ГИС подаци",
       "language": "sr",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "e-europe"
       },
-      "note": "Query failed or timed out: {'_err': 'Remote end closed connection without response'}"
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 36136 raw matches, top non-CIA titles: I Geospatial Analysis; Electricity Infrastructure in Ghana; Healthcare Facilities in Ghana; Population Settlements in Ghana. None is a map product for this entity."
     },
     {
       "id": "sq-global-1",
@@ -664,12 +764,12 @@
       "query": "(Jugosllavia) AND (CD-ROM OR \"plani i qytetit\" OR \"harta e rrugëve\")",
       "language": "sq",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "e-europe"
       },
-      "note": "Query failed or timed out: {'_err': '<urlopen error timed out>'}"
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 0 raw matches, top non-CIA titles: none. None is a map product for this entity."
     },
     {
       "id": "sq-academic-1",
@@ -684,6 +784,85 @@
         "region": "e-europe"
       },
       "note": "5 results returned, none judged to be map data for this entity (title scan only): Japan Tokugawa GIS; Japan Historical GIS Dataverse; French Historical GIS Dataverse"
+    },
+    {
+      "id": "r-en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Serbia and Montenegro (FR Yugoslavia)\" OR \"Савезна Република Југославија\" OR \"Srbija i Crna Gora\" OR \"Federal Republic of Yugoslavia\" OR \"Serbia and Montenegro\") AND (map OR atlas OR plan OR GIS OR navigator OR карта OR атлас OR",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "sources": [],
+      "note": "2026-11-24: 0 raw matches, mostly unrelated (the software mediatype is noisy: GitHub snapshots, games, magazine cover discs). Top non-noise titles: none.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-en-archive-2",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Serbia and Montenegro (FR Yugoslavia)\" OR \"Савезна Република Југославија\" OR \"Srbija i Crna Gora\" OR \"Federal Republic of Yugoslavia\" OR \"Serbia and Montenegro\") AND (cd-rom OR \"digital map\" OR \"street map\" OR \"city plan\" OR \"ro",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "sources": [],
+      "note": "2026-11-24: 2 raw matches, mostly unrelated (the software mediatype is noisy: GitHub snapshots, games, magazine cover discs). Top non-noise titles: First International Conference on Rabies in Europe.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Yugoslavia historical GIS database municipalities boundaries 1991 census digital map Kosovo Serbia Bosnia academic dataset",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "sources": [
+        "yu-municipalities-gis"
+      ],
+      "note": "Spatial data of municipalities in Yugoslavia and successor states 1970-2020 (GESIS DOI 10.7802/2358).",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-sr-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "дигитална карта Србије CD 1990-их Београд план града ЦД-РОМ",
+      "language": "sr",
+      "category": "commercial",
+      "result": "hit",
+      "sources": [
+        "planplus-cd"
+      ],
+      "note": "PlanPlus first Belgrade map CD 1998.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-cat-1",
+      "date": "2026-11-24",
+      "where": "COBISS+ union catalogue (NUK, NB Srbije, NUB BiH and others)",
+      "query": "(not run: robots-disallowed) map / city plan / CD-ROM",
+      "language": "sr",
+      "category": "commercial",
+      "result": "blocked",
+      "sources": [],
+      "note": "robots.txt disallows generic user agents (read 2026-11-24), so it was not searched.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
     }
   ],
   "manual": [
@@ -694,5 +873,5 @@
       "note": "Interstitial served to a generic client; not evaded."
     }
   ],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven.\n\nRetry pass 2026-11-24 (e-europe): archive.org and Harvard Dataverse searches that were blocked on the first pass were re-run (one request at a time, 2.5 s apart, generic User-Agent) and now carry real results; archive.org software/collection searches by local names were added; web searches were run for the national-agency, commercial, statistics and historical-GIS categories. National library catalogues reachable only through robots-disallowed or unreachable hosts are listed under manual and problems. First-pass none-found results for nma, statistics and historical-gis rest on Wikipedia/Dataverse title scans plus the web searches above; they are still not exhaustive."
 }

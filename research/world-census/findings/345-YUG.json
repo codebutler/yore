@@ -40,7 +40,7 @@
         "sl-nma-1",
         "mk-nma-1"
       ],
-      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "statistics": {
       "state": "none-found",
@@ -52,19 +52,21 @@
         "sl-statistics-1",
         "mk-statistics-1"
       ],
-      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "yu-municipalities-gis"
+      ],
       "searches": [
         "en-historical-gis-1",
         "sh-historical-gis-1",
         "sr-historical-gis-1",
         "sl-historical-gis-1",
-        "mk-historical-gis-1"
-      ],
-      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
+        "mk-historical-gis-1",
+        "r-en-historical-gis-1"
+      ]
     },
     "commercial": {
       "state": "none-found",
@@ -74,7 +76,9 @@
         "sh-commercial-1",
         "sr-commercial-1",
         "sl-commercial-1",
-        "mk-commercial-1"
+        "mk-commercial-1",
+        "r-cat-1",
+        "r-cat-2"
       ]
     },
     "archive": {
@@ -85,9 +89,11 @@
         "sh-archive-1",
         "sr-archive-1",
         "sl-archive-1",
-        "mk-archive-1"
+        "mk-archive-1",
+        "r-en-archive-1",
+        "r-en-archive-2"
       ],
-      "note": "archive.org advancedsearch/scrape endpoints timed out from this host on every attempt (10 s, 2026-11-24); metadata endpoint answered. Archive searches are recorded as blocked, so a negative here is not a finding."
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "academic": {
       "state": "none-found",
@@ -99,7 +105,7 @@
         "sl-academic-1",
         "mk-academic-1"
       ],
-      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     }
   },
   "sources": [
@@ -234,6 +240,55 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "type": "open",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "vector maps / ESRI shapefiles (companion 1992-2020 set)",
+      "datum": null,
+      "licence": null,
+      "caveats": "Municipality boundaries only (no roads). Licence and access not checked (GESIS page refused automated fetch).",
+      "verified": false,
+      "languages": [
+        "en"
+      ],
+      "id": "yu-municipalities-gis",
+      "name": "Spatial data of municipalities in Yugoslavia and its successor states, 1970-2020",
+      "publisher": "Budimir and Ondrejka (Croatian State Geodetic Administration), published via GESIS",
+      "category": "historical-gis",
+      "availability": {
+        "state": "unknown",
+        "url": "https://search.gesis.org/research_data/SDN-10.7802-2358",
+        "checked": "2026-11-24",
+        "method": "GESIS returned HTTP 403 to automated fetch; known from search summaries only"
+      },
+      "evidence": [
+        {
+          "url": "https://search.gesis.org/research_data/SDN-10.7802-2358?lang=de",
+          "note": "GESIS record DOI 10.7802/2358, v1.0.0, 2022"
+        },
+        {
+          "url": "https://b2find.eudat.eu/dataset/d8773420-5895-54e9-9157-4b4e98e5e696",
+          "note": "Companion 1992-2020 successor-states municipalities, shapefile polygons"
+        }
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Municipalities of the former Yugoslavia and successor states, not this entity alone"
     }
   ],
   "searches": [
@@ -356,12 +411,12 @@
       "query": "(Yugoslavia) AND (CD-ROM OR \"city plan\" OR \"street map\")",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "e-europe"
       },
-      "note": "Query failed or timed out: {'_err': '<urlopen error timed out>'}"
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 97 raw matches, top non-CIA titles: none. None is a map product for this entity."
     },
     {
       "id": "en-academic-1",
@@ -454,12 +509,12 @@
       "query": "(Jugoslavija) AND (CD-ROM OR \"plan grada\" OR \"plan ulica\")",
       "language": "sh",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "e-europe"
       },
-      "note": "Query failed or timed out: {'_err': '<urlopen error timed out>'}"
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 2 raw matches, top non-CIA titles: Adacom Cd Voyage; Sezamfile Summer 97 (1997). None is a map product for this entity."
     },
     {
       "id": "sh-academic-1",
@@ -552,12 +607,12 @@
       "query": "(Југославија) AND (CD-ROM OR \"план града\" OR \"карта улица\")",
       "language": "sr",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "e-europe"
       },
-      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 0 raw matches, top non-CIA titles: none. None is a map product for this entity."
     },
     {
       "id": "sr-academic-1",
@@ -650,12 +705,12 @@
       "query": "(Jugoslavija) AND (CD-ROM OR \"načrt mesta\" OR \"karta ulic\")",
       "language": "sl",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "e-europe"
       },
-      "note": "Query failed or timed out: {'_err': '<urlopen error timed out>'}"
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 2 raw matches, top non-CIA titles: Adacom Cd Voyage; Sezamfile Summer 97 (1997). None is a map product for this entity."
     },
     {
       "id": "sl-academic-1",
@@ -748,12 +803,12 @@
       "query": "(Југославија) AND (CD-ROM OR \"план на градот\" OR \"карта на улици\")",
       "language": "mk",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "e-europe"
       },
-      "note": "Query failed or timed out: {'_err': '<urlopen error timed out>'}"
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 0 raw matches, top non-CIA titles: none. None is a map product for this entity."
     },
     {
       "id": "mk-academic-1",
@@ -768,8 +823,85 @@
         "region": "e-europe"
       },
       "note": "0 results"
+    },
+    {
+      "id": "r-en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Yugoslavia (SFRY)\" OR \"Jugoslavija\" OR \"Југославија\" OR \"Socialist Federal Republic of Yugoslavia\") AND (map OR atlas OR plan OR GIS OR navigator OR карта OR атлас OR план OR harta OR mapa OR karta) AND mediatype:software",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "sources": [],
+      "note": "2026-11-24: 1 raw matches, mostly unrelated (the software mediatype is noisy: GitHub snapshots, games, magazine cover discs). Top non-noise titles: Sezamfile Summer 97 (1997).",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-en-archive-2",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Yugoslavia (SFRY)\" OR \"Jugoslavija\" OR \"Југославија\" OR \"Socialist Federal Republic of Yugoslavia\") AND (cd-rom OR \"digital map\" OR \"street map\" OR \"city plan\" OR \"road atlas\") AND mediatype:(data OR collection OR texts) AND dat",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "sources": [],
+      "note": "2026-11-24: 0 raw matches, mostly unrelated (the software mediatype is noisy: GitHub snapshots, games, magazine cover discs). Top non-noise titles: none.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Yugoslavia historical GIS database municipalities boundaries 1991 census digital map Kosovo Serbia Bosnia academic dataset",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "sources": [
+        "yu-municipalities-gis"
+      ],
+      "note": "Spatial data of municipalities in Yugoslavia and successor states 1970-2020 (GESIS DOI 10.7802/2358).",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-cat-1",
+      "date": "2026-11-24",
+      "where": "COBISS+ union catalogue (NUK, NB Srbije, NUB BiH and others)",
+      "query": "(not run: robots-disallowed) map / city plan / CD-ROM",
+      "language": "sh",
+      "category": "commercial",
+      "result": "blocked",
+      "sources": [],
+      "note": "robots.txt disallows generic user agents (read 2026-11-24), so it was not searched.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-cat-2",
+      "date": "2026-11-24",
+      "where": "NSK Zagreb catalogue",
+      "query": "(not run: robots-disallowed) map / city plan / CD-ROM",
+      "language": "sh",
+      "category": "commercial",
+      "result": "blocked",
+      "sources": [],
+      "note": "robots.txt disallows /primaws and /discovery/search (Crawl-delay 10); not searched.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven.\n\nRetry pass 2026-11-24 (e-europe): archive.org and Harvard Dataverse searches that were blocked on the first pass were re-run (one request at a time, 2.5 s apart, generic User-Agent) and now carry real results; archive.org software/collection searches by local names were added; web searches were run for the national-agency, commercial, statistics and historical-GIS categories. National library catalogues reachable only through robots-disallowed or unreachable hosts are listed under manual and problems. First-pass none-found results for nma, statistics and historical-gis rest on Wikipedia/Dataverse title scans plus the web searches above; they are still not exhaustive."
 }

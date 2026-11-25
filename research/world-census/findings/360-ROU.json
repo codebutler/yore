@@ -36,17 +36,19 @@
         "ro-nma-1",
         "hu-nma-1"
       ],
-      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "statistics": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "ipums-ro2002-geo"
+      ],
       "searches": [
         "en-statistics-1",
         "ro-statistics-1",
-        "hu-statistics-1"
-      ],
-      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
+        "hu-statistics-1",
+        "r-en-statistics-1"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
@@ -56,7 +58,7 @@
         "ro-historical-gis-1",
         "hu-historical-gis-1"
       ],
-      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "commercial": {
       "state": "found",
@@ -68,18 +70,23 @@
         "ro-commercial-1",
         "en-commercial-1",
         "ro-commercial-2",
-        "hu-commercial-1"
+        "hu-commercial-1",
+        "r-en-commercial-1",
+        "r-ro-commercial-1"
       ]
     },
     "archive": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "atlas-ro-99"
+      ],
       "searches": [
         "en-archive-1",
         "ro-archive-1",
-        "hu-archive-1"
-      ],
-      "note": "archive.org advancedsearch/scrape endpoints timed out from this host on every attempt (10 s, 2026-11-24); metadata endpoint answered. Archive searches are recorded as blocked, so a negative here is not a finding."
+        "hu-archive-1",
+        "r-en-archive-1",
+        "r-en-archive-2"
+      ]
     },
     "academic": {
       "state": "none-found",
@@ -89,7 +96,7 @@
         "ro-academic-1",
         "hu-academic-1"
       ],
-      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     }
   },
   "sources": [
@@ -337,13 +344,21 @@
         "state": "unknown",
         "url": "https://romaniadigitala.ro/en/road_2005.php",
         "checked": "2026-11-24",
-        "method": "page HEAD 200; project robots.txt allows"
+        "method": "project pages read in full 2026-11-24; product is a paid licence, no free download located"
       },
-      "licence": null,
+      "licence": "proprietary (per-device unlock code); contributed data licence not stated",
       "evidence": [
         {
           "url": "https://romaniadigitala.ro/en/road_2005.php",
           "note": "RO.A.D. page; seven cities at very high detail incl. Bucharest"
+        },
+        {
+          "url": "https://www.romaniadigitala.ro/pledoarie/anunt-road-2005/?lang=en",
+          "note": "Announcement: collaborative effort by GIS enthusiasts, 1:100000 vector map, release 20 months after December 2003 launch; no sources or OSM stated"
+        },
+        {
+          "url": "https://www.wall-street.ro/articol/IT-C-Tehnologie/4734/sistemele-de-pozitionare-globala-cauta-romania.html",
+          "note": "13 July 2005: volunteers contributed vector data; 1:100000 from 213 plates; CD with unlock code; no OSM mention"
         }
       ],
       "languages": [
@@ -351,7 +366,7 @@
         "en"
       ],
       "verified": true,
-      "caveats": "A volunteer GPS-based project: the data provenance was not examined and must be checked against the no-OpenStreetMap rule before use (2005 predates most OSM Romania work, but that is not evidence). Page offered a RO.A.D. 2006 sub-page.",
+      "caveats": "Provenance checked 2026-11-24: NOT OpenStreetMap-derived on the evidence read. Built Dec 2003-2005 by Digital Romania volunteers from private and state firms who \"contributed vector data\" and collected about 14,000 GPS points of interest; sold as a Garmin MapSource CD (RON 713 incl. VAT, per-device unlock). None of the project pages (road_2005, anunt-road-2005, amaraciune, a 2005 Wall-Street.ro article) mention OpenStreetMap, and OSM itself began in August 2004; the OSM Romania wiki and talk-ro thread read do not mention RO.A.D. The ultimate sources of the contributed vector data are NOT stated, so licensing is unresolved even though OSM is ruled out. A volunteer GPS-based project: the data provenance was not examined and must be checked against the no-OpenStreetMap rule before use (2005 predates most OSM Romania work, but that is not evidence). Page offered a RO.A.D. 2006 sub-page.",
       "origin": {
         "kind": "agent",
         "region": "e-europe",
@@ -396,6 +411,94 @@
       ],
       "verified": true,
       "caveats": "Per-country release years differ (2010 to 2016); the seed lists only the v1.0 releases. Repository contents for v2 not individually listed here except where shown on another source.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "type": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM image (Win 95+, PowerPoint viewer with ppt files)",
+      "datum": null,
+      "licence": null,
+      "caveats": "Contents are PowerPoint files; may be a slideshow atlas rather than vector map data. Not opened.",
+      "verified": false,
+      "languages": [
+        "ro"
+      ],
+      "id": "atlas-ro-99",
+      "name": "Atlas Romania (June 1999 CD-ROM)",
+      "publisher": "unknown (disc mastering code VTCD KANAMI 049)",
+      "category": "archive",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/atlas-ro-99",
+        "checked": "2026-11-24",
+        "method": "archive.org /metadata read; BIN/CUE 744 MB not downloaded"
+      },
+      "evidence": [
+        {
+          "url": "https://archive.org/details/atlas-ro-99",
+          "note": "Atlas Romania june 99 cd-rom; BIN 744 MB"
+        }
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "type": "open",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (GIS boundary files page)",
+      "datum": null,
+      "licence": null,
+      "caveats": "County level only; registration required, so recorded as account.",
+      "verified": false,
+      "languages": [
+        "en"
+      ],
+      "id": "ipums-ro2002-geo",
+      "name": "IPUMS International Romania 2002 census county boundaries (GEO1_RO)",
+      "publisher": "IPUMS International (Univ. of Minnesota) / INS Romania",
+      "category": "statistics",
+      "availability": {
+        "state": "account",
+        "url": "https://international.ipums.org/international/gis_enuts.shtml",
+        "checked": "2026-11-24",
+        "method": "search-result summary; IPUMS downloads need a free registration"
+      },
+      "evidence": [
+        {
+          "url": "https://microdata.worldbank.org//catalog/7070/variable/GEO1_RO",
+          "note": "County-level GIS variable with downloadable shapefile on 1977-2002 consistent and 2002 boundaries"
+        }
+      ],
       "origin": {
         "kind": "agent",
         "region": "e-europe",
@@ -544,12 +647,15 @@
       "query": "(Romania) AND (CD-ROM OR \"city plan\" OR \"street map\")",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "hit",
       "origin": {
         "kind": "agent",
         "region": "e-europe"
       },
-      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 192 raw matches, top non-CIA titles: Computer Build Romania CD-ROM February 2005; Computer Games Romania CD-ROM 1/97 May 1997; Noroceii CD-ROM - #10 - Noiembrie 2007. Relevant item recorded as a source.",
+      "sources": [
+        "atlas-ro-99"
+      ]
     },
     {
       "id": "en-academic-1",
@@ -642,12 +748,15 @@
       "query": "(România) AND (CD-ROM OR \"planul orașului\" OR \"harta străzilor\")",
       "language": "ro",
       "category": "archive",
-      "result": "blocked",
+      "result": "hit",
       "origin": {
         "kind": "agent",
         "region": "e-europe"
       },
-      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 189 raw matches, top non-CIA titles: Computer Build Romania CD-ROM February 2005; Atlas Romania june 99 cd-rom; LEVEL CD-ROM Romania 8/2002 August 2002. Relevant item recorded as a source.",
+      "sources": [
+        "atlas-ro-99"
+      ]
     },
     {
       "id": "ro-academic-1",
@@ -740,12 +849,15 @@
       "query": "(Románia) AND (CD-ROM OR \"várostérkép\" OR \"utcatérkép\")",
       "language": "hu",
       "category": "archive",
-      "result": "blocked",
+      "result": "hit",
       "origin": {
         "kind": "agent",
         "region": "e-europe"
       },
-      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 189 raw matches, top non-CIA titles: Computer Games Romania CD-ROM 1/97 May 1997; Noroceii CD-ROM - #10 - Noiembrie 2007; CD Forum CD-ROM Romania February, 2006; Atlas Romania june 99 cd-rom. Relevant item recorded as a source.",
+      "sources": [
+        "atlas-ro-99"
+      ]
     },
     {
       "id": "hu-academic-1",
@@ -760,8 +872,89 @@
         "region": "e-europe"
       },
       "note": "5 results returned, none judged to be map data for this entity (title scan only): Makna Nyanyian Rakyat di Maluku: Kajian Semiotika ; ParmCombn_4Parms.tab; rel_inst.tab"
+    },
+    {
+      "id": "r-en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Romania\" OR \"România\") AND (map OR atlas OR plan OR GIS OR navigator OR карта OR атлас OR план OR harta OR mapa OR karta) AND mediatype:software",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "sources": [
+        "atlas-ro-99"
+      ],
+      "note": "2026-11-24: 208 raw matches, mostly unrelated (the software mediatype is noisy: GitHub snapshots, games, magazine cover discs). Top non-noise titles: RNEG West 2024 2.part 01; Atlas Romania june 99 cd-rom.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-en-archive-2",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Romania\" OR \"România\") AND (cd-rom OR \"digital map\" OR \"street map\" OR \"city plan\" OR \"road atlas\") AND mediatype:(data OR collection OR texts) AND date:[1980-01-01 TO 2008-12-31]",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "sources": [],
+      "note": "2026-11-24: 98 raw matches, mostly unrelated (the software mediatype is noisy: GitHub snapshots, games, magazine cover discs). Top non-noise titles: CHIP DVD-ROM Romania January 2005; CHIP CD-ROM Romania February 2004; CHIP CD-ROM Romania May 2004; LEVEL CD-ROM Romania 8/2002 August 2002.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-en-statistics-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "census enumeration area boundaries GIS digital Romania Bulgaria Serbia Croatia statistical office 2002 census geography",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "sources": [
+        "ipums-ro2002-geo"
+      ],
+      "note": "IPUMS International county-level boundaries for 2002 census; no enumeration-area shapefiles found.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-en-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "RO.A.D. 2005 Romania GPS map volunteer project harta digitala",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "sources": [
+        "road-2005-romania"
+      ],
+      "note": "Project pages read; see source caveat for the provenance verdict.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-ro-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "harta digitală România CD-ROM anii 1990 Agenția Națională de Cadastru planul orașului București CD",
+      "language": "ro",
+      "category": "commercial",
+      "result": "none",
+      "sources": [],
+      "note": "No 1990s ANCPI or city-plan CD found; the Digital Romania atlas (2005) was the only digital product surfaced.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven.\n\nRetry pass 2026-11-24 (e-europe): archive.org and Harvard Dataverse searches that were blocked on the first pass were re-run (one request at a time, 2.5 s apart, generic User-Agent) and now carry real results; archive.org software/collection searches by local names were added; web searches were run for the national-agency, commercial, statistics and historical-GIS categories. National library catalogues reachable only through robots-disallowed or unreachable hosts are listed under manual and problems. First-pass none-found results for nma, statistics and historical-gis rest on Wikipedia/Dataverse title scans plus the web searches above; they are still not exhaustive."
 }

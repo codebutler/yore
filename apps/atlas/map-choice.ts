@@ -52,11 +52,16 @@ export function defaultChoice(): MapChoice {
   return { map: "base", year: latestYear() };
 }
 
-/** The latest published catalog edition with `year ≤ year`, or null. */
+/**
+ * The latest catalog edition with `year ≤ year` that passes `ok`, or null.
+ * A year's alternates stand in for its default (in `yearMaps` order) before
+ * an earlier year does: a user with only NHPN 1997 installed keeps 1997.
+ */
 function latestAtOrBefore(year: number, ok: (id: string) => boolean): string | null {
   for (let i = EDITIONS.length - 1; i >= 0; i--) {
     const e = EDITIONS[i];
-    if (e && e.year <= year && ok(e.id)) return e.id;
+    if (!e || e.year > year) continue;
+    for (const m of yearMaps(e.year)) if (ok(m.id)) return m.id;
   }
   return null;
 }

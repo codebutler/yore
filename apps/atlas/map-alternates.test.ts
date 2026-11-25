@@ -50,6 +50,18 @@ describe("a year's alternate maps", () => {
     expect(editionInEffect(nhpn, (id) => id !== "atlas-1997")).toBe("atlas-1997-streets");
   });
 
+  test("the alternate stands in for an unpublished or missing default before an earlier year", () => {
+    const notStreets = (id: string) => id !== "atlas-1997-streets";
+    // Default unpublished: 1997 is NHPN, not 1995.
+    expect(editionInEffect(y1997, notStreets)).toBe("atlas-1997");
+    // Default published but not installed, NHPN installed: the map shows NHPN.
+    expect(shownEdition(y1997, (id) => id === "atlas-1997", all)).toBe("atlas-1997");
+    // Neither installed: an older installed edition stands in, as for any year.
+    expect(shownEdition(y1997, (id) => id === "atlas-1995", all)).toBe("atlas-1995");
+    // A later year with no map of its own (2001) reaches back to 2000, not 1997.
+    expect(editionInEffect({ map: "year", year: 2001 }, all)).toBe("atlas-2000");
+  });
+
   test("stored choices keep a valid alternate and drop anything else", () => {
     expect(parseChoice({ map: "year", year: 1997, edition: "atlas-1997" })).toEqual(nhpn);
     expect(parseChoice({ map: "year", year: 1997, edition: "atlas-1997-streets" })).toEqual(y1997);

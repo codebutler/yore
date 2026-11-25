@@ -629,5 +629,175 @@
         "2026-11-25T00:47Z robots.txt HTTP 200"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "pl"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/ksiazka-tel-tpsa",
+          "checked": "2026-11-25",
+          "method": "IA metadata: ksiazka tel tpsa.iso, 203495424 B"
+        },
+        "decode": "not-decoded",
+        "id": "pl-tp-ksiazka-telefoniczna-cd",
+        "name": "Książka Telefoniczna TP na CD-ROM (regional editions; TP DITEL software)",
+        "publisher": "Telekomunikacja Polska SA / Ditel SA (Process)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 2003,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "per voivodeship (Małopolska 2003/04, Pomorska 2005, Lubelska 2005, śląskie 2007 on IA); an undated all-voivodeship Access database (c. 2009 per the uploader) is outside the window",
+        "format": "disc images; one MS Access .mdb extract",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/ksiazka-tel-tpsa",
+            "note": "IA item: Książka Telefoniczna 2003 / 2004r. Małopolska Telekomunikacja Polska (no date)"
+          },
+          {
+            "url": "https://archive.org/details/pomorska-ksiazka-telefoniczna-tpsa",
+            "note": "IA item: Pomorska Ksiazka Telefoniczna TPsa 2005 (2004-11-26)"
+          },
+          {
+            "url": "https://archive.org/details/tpditelclb4",
+            "note": "IA item: Lubelska Książka Telefoniczna TP 2005 (2005)"
+          },
+          {
+            "url": "https://archive.org/details/ksiazka-telefoniczna-slaskie-2007-ditel",
+            "note": "IA item: śląskie 2007 by Ditel SA with TPSA and Netia: TP subscribers, Netia customers and a base of firms and institutions"
+          },
+          {
+            "url": "https://archive.org/details/ksiazka-telefoniczna-tp-ostatnia-edycja-edycja-wszystkie-wojewodztwa-access",
+            "note": "IA item: TP phone book, all voivodeships, as an Access .mdb (year unknown, c. 2009 per uploader)"
+          }
+        ]
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Polska\" OR \"Poland\") OR subject:(\"Polska\" OR \"Poland\") OR description:(\"Polska\" OR \"Poland\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"książka telefoniczna\" OR \"panorama firm\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"książka telefoniczna\" OR \"panorama firm\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "numFound 13; 4 relevant",
+        "sources": [
+          "pl-tp-ksiazka-telefoniczna-cd"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "pl",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "pl-ia-ksiazka",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"książka telefoniczna\") OR subject:(\"książka telefoniczna\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "pl-tp-ksiazka-telefoniczna-cd"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "pl",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "pl-ia-ksiazka-ascii",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"ksiazka telefoniczna\") OR subject:(\"ksiazka telefoniczna\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "pl-tp-ksiazka-telefoniczna-cd"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "pl",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "pl-ia-panorama",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"panorama firm\") OR subject:(\"panorama firm\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "pl",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "pl-ia-spis",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"spis abonentów\") OR subject:(\"spis abonentów\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "pl",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "pl-bn-1",
+        "where": "Biblioteka Narodowa API (data.bn.org.pl bibs.json)",
+        "query": "title=Panorama firm; title=książka telefoniczna & kind=Dokument elektroniczny; subject=Książki telefoniczne",
+        "result": "none",
+        "note": "Panorama firm only as an event catalogue and press articles; no electronic phone books"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "TP regional CD-ROM phone books 2003–2007 on IA. Panorama Firm (business directory) on disc not found. PKT Kujawsko-Pomorskie 2011 on IA is outside the window."
+  }
 }

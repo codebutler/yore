@@ -756,5 +756,192 @@
         "2026-11-25T00:47Z robots.txt HTTP 200"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "da"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "dk-degulesider-dk",
+        "name": "degulesider.dk (De Gule Sider internet directory)",
+        "publisher": "TDC Forlag (De Gule Sider A/S from 2005)",
+        "medium": "online",
+        "listings": "mixed",
+        "edition": 1998,
+        "years": [
+          {
+            "from": 1998,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "vintage": "online from 14 March 1998",
+        "format": "web service",
+        "evidence": [
+          {
+            "url": "https://da.wikipedia.org/wiki/De_Gule_Sider",
+            "note": "da.wikipedia De Gule Sider: TDC's directory publisher; ran the internet service degulesider.dk since 14 March 1998 (number enquiry on the internet); company until 2011"
+          }
+        ],
+        "caveats": "Listings type not stated beyond 'telefonbøger og nummeroplysningstjenester'; recorded as mixed."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Denmark\" OR \"Danmark\") OR subject:(\"Denmark\" OR \"Danmark\") OR description:(\"Denmark\" OR \"Danmark\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbog OR \"gule sider\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbog OR \"gule sider\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "da",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dk-ia-telefonbog",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(telefonbog) OR subject:(telefonbog)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "da",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dk-ia-gule",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"de gule sider\") OR subject:(\"de gule sider\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "da",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dk-ia-krak",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(krak) OR subject:(krak)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep; 15 hits; the 'Krak 1.x' items are Android APKs of an unrelated 'Kraken' app (ia.py meta), the rest are games and 3D models"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "da",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dk-ia-krak-cd",
+        "where": "archive.org advancedsearch (software and data items) via ia.py",
+        "query": "title:(telefonbog OR \"de gule sider\" OR \"kraks vejviser\" OR \"krak\") AND title:(cd OR cdrom OR \"cd-rom\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "da",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dk-web-1",
+        "where": "WebSearch (shared budget)",
+        "query": "Krak telefonbog CD-ROM 1990'erne \"Krak\" \"CD-ROM\" Danmark virksomheder",
+        "result": "none",
+        "note": "Only the 1998 ESRI abstract on Krak's map CD-ROMs (already the map source krak-cdrom) and a Bogvennen review of the printed Kraks Vejviser (1992)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "da",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dk-wp-gule",
+        "where": "da.wikipedia: De Gule Sider",
+        "query": "De Gule Sider",
+        "result": "hit",
+        "sources": [
+          "dk-degulesider-dk"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "da",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dk-wp-krak",
+        "where": "da.wikipedia: Krak",
+        "query": "Krak (disambiguation)",
+        "result": "none",
+        "note": "disambiguation page only"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "da",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dk-datamuseum",
+        "where": "datamuseum.dk/bits/30002248 (from WebSearch dk-web-1)",
+        "query": "Krak CD-ROM lead",
+        "result": "none",
+        "note": "robots allowed; the URL served a PDF with no readable title in the HTML extraction; not identified as a directory and the fetched copy was deleted"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "degulesider.dk online directory from 1998 (da.wikipedia). No Danish CD-ROM directory confirmed; Krak's CD-ROMs (map source krak-cdrom) are maps."
+  }
 }

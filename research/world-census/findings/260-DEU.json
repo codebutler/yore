@@ -1220,6 +1220,1470 @@
         "2026-11-24 three tries HTTP 202 (first pass)",
         "2026-11-25T00:46Z HTTP 202 challenge"
       ]
+    },
+    {
+      "category": "directories",
+      "host": "services.dnb.de",
+      "query": "tit=Telefaxbuch",
+      "error": "IncompleteRead / RemoteDisconnected",
+      "attempts": [
+        "2026-11-25 IncompleteRead(16384 bytes read)"
+      ],
+      "language": "de"
+    },
+    {
+      "category": "directories",
+      "host": "services.dnb.de",
+      "query": "tit=\"Das Telefonbuch\" and tit=CD-ROM and jhr<2008",
+      "error": "RemoteDisconnected (Remote end closed connection without response)",
+      "attempts": [
+        "2026-11-25 RemoteDisconnected"
+      ],
+      "language": "de"
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 34000000,
+          "business": null,
+          "residential": null,
+          "basis": "stated",
+          "note": "D-Info 2.0 (Jan 1996): 'über 34 Millionen Einträge' (IA item description); D-Info 1.0 (June 1995) 'über 30 Mio.'; D-Info 99 'über 36 Mio.'; the 1994 first edition 'ca. 38 Mio. Datensätze' (de.wikipedia). No business/residential split published."
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/d-info-3.0-juli-1996",
+          "checked": "2026-11-25",
+          "method": "IA metadata: D-Info 3.0_Juli_1996.iso, 679784448 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-dinfo",
+        "name": "D-Info Telefonauskunft (CD-ROM series)",
+        "publisher": "TopWare (1994–1999); Buhl Data Service (2000–)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1994,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "vintage": "editions on IA: June 1995, Jan 1996, July 1996, May 1999, Oct 2000, 2002–2003, spring 2007",
+        "format": "disc image (proprietary D-Info database)",
+        "evidence": [
+          {
+            "url": "https://de.wikipedia.org/wiki/D-Info",
+            "note": "de.wikipedia D-Info: first edition 1994 (TopWare), yearly editions; Buhl until 2018"
+          },
+          {
+            "url": "https://archive.org/details/d-info_1.0",
+            "note": "IA item: D-Info 1.0 - Telefonauskunft (1995-06)"
+          },
+          {
+            "url": "https://archive.org/details/d-info-2-0",
+            "note": "IA item: D-Info 2.0 Telefonauskunft (1996-02-02)"
+          },
+          {
+            "url": "https://archive.org/details/d-info-3.0-juli-1996",
+            "note": "IA item: D-Info v3.00 – Ausgabe Juli 1996 (1996-07-16)"
+          },
+          {
+            "url": "https://archive.org/details/d-info_99",
+            "note": "IA item: D-Info 99 - Telefonauskunft (1999-06)"
+          },
+          {
+            "url": "https://archive.org/details/d-info-99",
+            "note": "IA item: D Info 99 (no date)"
+          },
+          {
+            "url": "https://archive.org/details/dinfo99-sp1-1661",
+            "note": "IA item: D-Info 99 Service Release 1 cd-rom (1999)"
+          },
+          {
+            "url": "https://archive.org/details/dinfo2000cd1",
+            "note": "IA item: D-Info 2000 + Route (no date)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_555",
+            "note": "IA item: D-Info 2002 Herbst (2002-10-02)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_557",
+            "note": "IA item: D-Info 2003 Sommer (2003-03-06)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_556",
+            "note": "IA item: D-Info 2003 Herbst (2003-06-05)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_558",
+            "note": "IA item: D-Info 2007 Frühjahr (2007-02)"
+          }
+        ],
+        "caveats": "Includes reverse search (Rückwärtssuche); D-Info 2.0's data was keyed from printed Telekom directories (court case, de.wikipedia). One series recorded once; every listed IA item is a separate edition."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Branchenbuch (trade headings) per the 2006 IA description 'Telefon- und Branchenbuch'"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/kultcds_563",
+          "checked": "2026-11-25",
+          "method": "IA metadata: KLICKTEL.ISO, 676298752 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-klicktel",
+        "name": "KlickTel digitale Telefonauskunft / Telefon- und Branchenbuch (CD-ROM series)",
+        "publisher": "KlickTel (Dorsten/Essen); some editions via Tandem Verlag",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1999,
+            "to": 2006,
+            "basis": "release"
+          }
+        ],
+        "vintage": "editions on IA: May 1999, Oct 2000 (2. Ausgabe 2000/2001), April 2001, 2001 (Tandem), spring 2004, spring 2005, 2006 (spring, July, OEM kompakt)",
+        "format": "disc images (2-CD sets)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/kultcds_563",
+            "note": "IA item: KlickTel 1999 Mai (1999-04-25)"
+          },
+          {
+            "url": "https://archive.org/details/klicktel-digitale-telefonauskunft",
+            "note": "IA item: klicktel-digitale-telefonauskunft (2000-10-08)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_564",
+            "note": "IA item: KlickTel 2001 April (2001-04-08)"
+          },
+          {
+            "url": "https://archive.org/details/telefonauskunft-fuer-deutschland-2001-klicktel-tandem",
+            "note": "IA item: Telefonauskunft für Deutschland 2001 (klickTel / Tandem Verlag, 2001) [PC CD-ROM] (2001)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_565",
+            "note": "IA item: KlickTel 2004 Frühjahr (2004-01-08)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_566",
+            "note": "IA item: KlickTel 2005 Frühjahr (2005-01-06)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_567",
+            "note": "IA item: KlickTel OEM kompakt 2006 Frühjahr (2006-01-05)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_568",
+            "note": "IA item: KlickTel OEM kompakt 2006 Juli (2006-07-06)"
+          },
+          {
+            "url": "https://archive.org/details/kjan-06-cd-1",
+            "note": "IA item: KlickTel 2006 Frühjahr 2006 (2006)"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=25&query=tit%3DKlickTel",
+            "note": "DNB: KlickTel Kombi-Paket (2006–2010), Telefon- und Branchenbuch, Routenplaner [IDN 979400686]"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "yes",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "yes"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/kultcds_559",
+          "checked": "2026-11-25",
+          "method": "IA metadata: TICD_09_95.ISO, 623976448 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-teleinfo",
+        "name": "Tele-Info CD / Telefon- und Faxauskunft Deutschland (CD-ROM series)",
+        "publisher": "Tele-Info Verlag / Tele-Info Digital Publishing (Garbsen)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1994,
+            "to": 2000,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "the October 1994 disc covers postcode region 5 only; later editions are national",
+        "format": "disc images",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/kultcds_1793",
+            "note": "IA item: TeleInfo-CD PLZ-Region 5 - 10/1994 (1994-10)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_559",
+            "note": "IA item: Tele-Info CD 1995 09 (1995-09)"
+          },
+          {
+            "url": "https://archive.org/details/xi_20221231",
+            "note": "IA item: Tele-Info Deutschland Xi 1996 (1996)"
+          },
+          {
+            "url": "https://archive.org/details/tele-info-1",
+            "note": "IA item: Tele-Info 1 (1996)"
+          },
+          {
+            "url": "https://archive.org/details/tele-info-2",
+            "note": "IA item: Tele-Info Vol. 2 (1997), Amiga: contact information for German businesses and residences"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=25&query=tit%3D%22Tele-Info%22%20and%20jhr%3C2008",
+            "note": "DNB SRU result: Tele-Info ... Deutschland (1996–1997): 'Geo-Kodierung, Deutschlandkarte, Telefon- u. Faxauskunft, Wirtschaftsinformationen' [IDN 950069477]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=25&query=tit%3D%22Tele-Info%22%20and%20jhr%3C2008",
+            "note": "DNB SRU result: Tele-Info ... Deutschland aktuell (1999–2000) [IDN 957090617]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=25&query=tit%3D%22Tele-Info%22%20and%20jhr%3C2008",
+            "note": "DNB SRU result: Fax-Office Deutschland: Tele-Info Faxauskunft (1996) [IDN 950832065]"
+          }
+        ],
+        "caveats": "geocodes 'yes' rests on the DNB title words 'Geo-Kodierung' for the 1996–97 edition; not checked on a disc."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 36500000,
+          "business": null,
+          "residential": null,
+          "basis": "stated",
+          "note": "'36,5 Mio. Telefon- und Faxeinträge' (DNB title)"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "yes"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "de-11880-service-auskunft-2000",
+        "name": "11880 – die Service-Auskunft, jetzt auf CD",
+        "publisher": "telegate / Tele-Info (Garbsen)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 2000,
+        "years": [
+          {
+            "from": 2000,
+            "to": 2000,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM application",
+        "evidence": [
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=5&query=tit%3D11880%20and%20tit%3DService-Auskunft",
+            "note": "DNB SRU result: 11880: die Service-Auskunft - jetzt auf CD; 36,5 Mio. Telefon- und Faxeinträge (2000) [IDN 958793107]"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/TELDAINFO",
+          "checked": "2026-11-25",
+          "method": "IA metadata: TELDAINFO.bin, 801347568 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-teldainfo-1999",
+        "name": "TelDaInfo '99: Die Telefonauskunft-CD",
+        "publisher": "TelDaFax AG",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 1999,
+            "basis": "release"
+          }
+        ],
+        "format": "disc image (BIN/CUE)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/TELDAINFO",
+            "note": "IA item: TelDalInfo '99: Die Telefonauskunft-CD (1999)"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "yes"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/kultcds_561",
+          "checked": "2026-11-25",
+          "method": "IA metadata: TBCD_FEB_97.ISO, 668768256 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-detemedien-telefonbuch",
+        "name": "Das Telefonbuch für Deutschland (CD-ROM)",
+        "publisher": "DeTeMedien (Deutsche Telekom Medien); later TVG Telefon- und Verzeichnisverlag",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1996,
+            "to": 2003,
+            "basis": "release"
+          }
+        ],
+        "vintage": "editions on IA: Feb 1997, Aug 1997 (Herbst), Jan 1998 (Frühjahr), Aug 1998 (Herbst), spring 2002",
+        "format": "disc images",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/kultcds_561",
+            "note": "IA item: Telefonbuch für Deutschland 1997 Frühjahr (1997-02)"
+          },
+          {
+            "url": "https://archive.org/details/tbcd1997fall",
+            "note": "IA item: Telefonbuch für Deutschland Herbst 1997 (1997-10)"
+          },
+          {
+            "url": "https://archive.org/details/telefonbuch-cd_01-1998",
+            "note": "IA item: Telefonbuch für Deutschland - Frühjahr 1998 (1998)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_570",
+            "note": "IA item: Telefonbuch für Deutschland 1998 Herbst (1998-08)"
+          },
+          {
+            "url": "https://archive.org/details/tb-13a",
+            "note": "IA item: Das Telefonbuch Für Deutschland Frühjahr 2002 Telekom (no date)"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=25&query=tit%3D%22Telefonbuch%20f%C3%BCr%20Deutschland%22",
+            "note": "DNB SRU result: Das Telefonbuch für Deutschland: Telefon, Telefax, E-Mail- & Homepage-Adressen (1996–2003) [IDN 953512320]"
+          },
+          {
+            "url": "https://de.wikipedia.org/wiki/Das_Telefonbuch",
+            "note": "de.wikipedia: Deutsche Postreklame renamed DeTeMedien in 1994; Telefonbuch online since 1997"
+          }
+        ],
+        "caveats": "Sold also with Gelbe Seiten für Deutschland and as 'Das Telefonbuch, Map & Route' (DNB, 1998–2003)."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "yes"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/fax-0897",
+          "checked": "2026-11-25",
+          "method": "IA metadata: FAX0897.iso, 294526976 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-telefaxbuch-1997",
+        "name": "Telefaxbuch für Deutschland, Herbst 1997",
+        "publisher": "Deutsche Telekom Medien GmbH",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "vintage": "September 1997",
+        "format": "disc image (ISO, MDF/MDS)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/fax-0897",
+            "note": "IA item: Telefaxbuch für Deutschland Herbst 1997 (1997-10)"
+          }
+        ]
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Gelbe Seiten trade headings (Branchen)"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/kultcds_554",
+          "checked": "2026-11-25",
+          "method": "IA metadata: Image.iso, 589381632 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-gelbeseiten-regional-cd",
+        "name": "Gelbe Seiten … das Branchentelefonbuch auf CD-ROM (regional editions)",
+        "publisher": "DeTeMedien with the regional directory publishers (BFB Berlin, Dumrath & Fassnacht Hamburg, Müller Nürnberg, Keller München, …)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 1995,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "per directory region (Berlin, Hamburg, München/Oberbayern, Frankfurt, Franken, Mittelfranken, Leipzig/Halle/Dessau, Chemnitz/Dresden, Düsseldorf, Hannover, Münsterland, Thüringen …); the national disc is de-gelbeseiten-deutschland-cd",
+        "format": "disc images",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/kultcds_554",
+            "note": "IA item: GelbeSeiten Berlin 1995 1996 (1995)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_553",
+            "note": "IA item: GelbeSeiten Berlin 2002 2003 (2002)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_552",
+            "note": "IA item: GelbeSeiten Berlin 2003 2004 (2003)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_384",
+            "note": "IA item: GelbeSeiten Berlin 2004 2005 (2004)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_385",
+            "note": "IA item: GelbeSeiten Berlin 2007 2008 (2007)"
+          },
+          {
+            "url": "https://archive.org/details/gelbeseiten-20032004-fur-hamburg",
+            "note": "IA item: GelbeSeiten 2003/2004 Für Hamburg (no date)"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=30&query=tit%3DGelbe%20and%20tit%3DSeiten%20and%20tit%3DCD-ROM",
+            "note": "DNB SRU result: Gelbe Seiten für Hamburg: das Branchentelefonbuch auf CD-ROM (1997–2005) [IDN 018850596]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=30&query=tit%3DGelbe%20and%20tit%3DSeiten%20and%20tit%3DCD-ROM",
+            "note": "DNB SRU result: Gelbe Seiten für München (CD-ROM), ISSN 1431-7575 (1996–2009) [IDN 018817645]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=30&query=tit%3DGelbe%20and%20tit%3DSeiten%20and%20tit%3DCD-ROM",
+            "note": "DNB SRU result: Gelbe Seiten für Frankfurt am Main, Offenbach: CD-ROM inkl. Stadtpläne (1996–1999) [IDN 950493252]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=30&query=tit%3DGelbe%20and%20tit%3DSeiten%20and%20tit%3DCD-ROM",
+            "note": "DNB SRU result: Gelbe Seiten für Mittelfranken (1996) [IDN 019151853]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=30&query=tit%3DGelbe%20and%20tit%3DSeiten%20and%20tit%3DCD-ROM",
+            "note": "DNB SRU result: Gelbe Seiten für Thüringen (1999–2008) [IDN 019625472]"
+          }
+        ],
+        "caveats": "Business listings only (yellow pages). Several editions carry interactive city maps. IA also holds GelbeSeiten Berlin 2008 (kultcds_386), outside the window."
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/kultcds_380",
+          "checked": "2026-11-25",
+          "method": "IA metadata: WSB99.ISO, 565782528 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-telefonbuch-berlin-cd",
+        "name": "Das Telefonbuch Berlin (CD-ROM)",
+        "publisher": "Deutsche Telekom / TVG Verlag",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1999,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "Berlin only",
+        "format": "disc images",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/kultcds_380",
+            "note": "IA item: Das Telefonbuch Berlin 1999 2000 (1999)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_550",
+            "note": "IA item: Das Telefonbuch Berlin 2003 2004 (2003)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_381",
+            "note": "IA item: Das Telefonbuch Berlin 2004 2005 (2004)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_382",
+            "note": "IA item: Das Telefonbuch Berlin 2007 (2007)"
+          }
+        ],
+        "caveats": "Also 2008 on IA (kultcds_383), outside the window."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/2000-2001_202603",
+          "checked": "2026-11-25",
+          "method": "IA metadata: 2000_2001.iso, 498100224 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-compages-telefonbuch-2000",
+        "name": "compages Telefonbuch 2000/2001 and 2001/2002",
+        "publisher": "compages (Deutsche Telekom data, per IA creator)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 2000,
+        "years": [
+          {
+            "from": 2000,
+            "to": 2001,
+            "basis": "release"
+          }
+        ],
+        "format": "disc images (two ISO)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/2000-2001_202603",
+            "note": "IA item: compages Telefonbuch 2000, 2001 (no date)"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/telefonverzeichnis-deutschland-2002",
+          "checked": "2026-11-25",
+          "method": "IA metadata: telefonverzeichnis deutschland 2002/data/KochMedia.7z, 679065326 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-telefonverzeichnis-2002",
+        "name": "Telefonverzeichnis Deutschland 2002",
+        "publisher": "Koch Media",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 2002,
+        "years": [
+          {
+            "from": 2002,
+            "to": 2002,
+            "basis": "release"
+          }
+        ],
+        "format": "7z archive of disc contents",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/telefonverzeichnis-deutschland-2002",
+            "note": "IA item: Telefonverzeichnis Deutschland 2002 (2002)"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "yes",
+          "classificationNote": "Branchen (trade headings), per DNB title"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/kultcds_562",
+          "checked": "2026-11-25",
+          "method": "IA metadata: CD1/PowerInfoProfes.iso, 476327936 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-gdata-powerinfo",
+        "name": "PowerInfo Auskunft / PowerInfo & Route: Telefon, Telefax, Branchen",
+        "publisher": "G Data Software (Bochum)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1999,
+            "to": 2004,
+            "basis": "release"
+          }
+        ],
+        "format": "disc images (CD; professional edition on DVD)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/kultcds_562",
+            "note": "IA item: PowerInfo & Route 2004 Sommer/Herbst (2004-04)"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=10&query=tit%3DPowerInfo",
+            "note": "DNB SRU result: PowerInfo Auskunft: Telefon, Telefax, Branchen, AdressManager (1999–2001) [IDN 958421366]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=10&query=tit%3DPowerInfo",
+            "note": "DNB SRU result: PowerInfo: D-Telefonauskunft (1999) [IDN 957201109]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=10&query=tit%3DPowerInfo",
+            "note": "DNB SRU result: PowerInfo ... professional, DVD-ROMs (1999–2001) [IDN 958419558]"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "shareware",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/infoboard-teleinfo-winhelp",
+          "checked": "2026-11-25",
+          "method": "IA metadata: INFOBRD.zip, 18293 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-infoboard-teleinfo-1995",
+        "name": "Info-Board TeleInfo v1.0 (WinHelp directory of German service numbers)",
+        "publisher": "EP Soft (Ernst Pullnig)",
+        "medium": "data-file",
+        "listings": "business",
+        "edition": 1995,
+        "years": [
+          {
+            "from": 1995,
+            "to": 1995,
+            "basis": "release"
+          }
+        ],
+        "format": "WinHelp file (zip, 18 KB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/infoboard-teleinfo-winhelp",
+            "note": "IA item: Winhelp hypertext telephone directory of German numbers for businesses and interests"
+          }
+        ],
+        "caveats": "A small hand-made list of information/business numbers, not a full directory."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Gelbe Seiten trade headings"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "de-gelbeseiten-deutschland-cd",
+        "name": "Gelbe Seiten für Deutschland (national CD-ROM)",
+        "publisher": "TVG Telefon- und Verzeichnisverlag with DeTeMedien (Deutsche Telekom Medien)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 1996,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "vintage": "serial 1996–2009 (DNB); Herbst 2000 edition sold with Das Telefonbuch für Deutschland",
+        "format": "CD-ROM (Windows, Mac, Linux)",
+        "decodeNote": "no copy located",
+        "evidence": [
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=20&query=tit%3D%22Gelbe%20Seiten%20f%C3%BCr%20Deutschland%22",
+            "note": "DNB SRU result: Gelbe Seiten für Deutschland, CD-ROMs, 1996–2009 [IDN 018212689]; Gelbe Seiten für Deutschland Herbst 2000, DeTeMedien, 1 CD-ROM"
+          }
+        ]
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Germany\" OR \"Deutschland\") OR subject:(\"Germany\" OR \"Deutschland\") OR description:(\"Germany\" OR \"Deutschland\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "de-teleinfo",
+          "de-teldainfo-1999",
+          "de-telefonverzeichnis-2002",
+          "de-gelbeseiten-regional-cd",
+          "de-dinfo",
+          "de-telefaxbuch-1997",
+          "de-detemedien-telefonbuch",
+          "de-klicktel"
+        ],
+        "note": "numFound 39; most hits are phone accessories"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-telefonbuch",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(telefonbuch) OR subject:(telefonbuch)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "de-detemedien-telefonbuch",
+          "de-telefonbuch-berlin-cd",
+          "de-compages-telefonbuch-2000",
+          "de-teldainfo-1999",
+          "de-teleinfo"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-gelbe",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"gelbe seiten\") OR subject:(\"gelbe seiten\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "de-gelbeseiten-regional-cd"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-oertliche",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"das örtliche\") OR subject:(\"das örtliche\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-dinfo",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"d-info\") OR subject:(\"d-info\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "de-dinfo"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-klicktel",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(klicktel) OR subject:(klicktel)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "de-klicktel"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-telverz",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(telefonverzeichnis) OR subject:(telefonverzeichnis)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "de-telefonverzeichnis-2002"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-branchenbuch",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(branchenbuch) OR subject:(branchenbuch)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-teleinfo",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"tele-info\") OR subject:(\"tele-info\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "de-teleinfo"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-telefon-cd",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"telefon-cd\") OR subject:(\"telefon-cd\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-teleauskunft",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(teleauskunft) OR subject:(teleauskunft)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-meta",
+        "where": "archive.org metadata (ia.py meta)",
+        "query": "item metadata for every German candidate in sweep/candidates.tsv (37 items)",
+        "result": "hit",
+        "sources": [
+          "de-dinfo",
+          "de-klicktel",
+          "de-teleinfo",
+          "de-teldainfo-1999",
+          "de-detemedien-telefonbuch",
+          "de-telefaxbuch-1997",
+          "de-gelbeseiten-regional-cd",
+          "de-telefonbuch-berlin-cd",
+          "de-compages-telefonbuch-2000",
+          "de-telefonverzeichnis-2002",
+          "de-gdata-powerinfo",
+          "de-infoboard-teleinfo-1995"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-wp-dinfo",
+        "where": "de.wikipedia: D-Info",
+        "query": "D-Info",
+        "result": "hit",
+        "sources": [
+          "de-dinfo"
+        ],
+        "note": "also names the 1990 Deutsche Postreklame CD-ROM (recorded under 260-FRG)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-wp-klicktel",
+        "where": "de.wikipedia: KlickTel",
+        "query": "KlickTel",
+        "result": "hit",
+        "sources": [
+          "de-klicktel"
+        ],
+        "note": "11880 Internet Services AG, CD-ROM phone and business books"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-wp-telefonbuch",
+        "where": "de.wikipedia: Das Telefonbuch; Gelbe Seiten; Das Örtliche",
+        "query": "Das Telefonbuch / Gelbe Seiten / Das Örtliche",
+        "result": "hit",
+        "sources": [
+          "de-detemedien-telefonbuch"
+        ],
+        "note": "no CD-ROM editions named in Gelbe Seiten or Das Örtliche articles"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-dinfo",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=\"D-Info\"",
+        "result": "hit",
+        "sources": [
+          "de-dinfo"
+        ],
+        "note": "128 records, mostly 2008–2018 editions"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-klicktel",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=KlickTel",
+        "result": "hit",
+        "sources": [
+          "de-klicktel"
+        ],
+        "note": "31 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-teleinfo",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=\"Tele-Info\" and jhr<2008",
+        "result": "hit",
+        "sources": [
+          "de-teleinfo"
+        ],
+        "note": "12 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-11880",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=11880 and tit=Service-Auskunft",
+        "result": "hit",
+        "sources": [
+          "de-11880-service-auskunft-2000"
+        ],
+        "note": "1 record"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-powerinfo",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=PowerInfo",
+        "result": "hit",
+        "sources": [
+          "de-gdata-powerinfo"
+        ],
+        "note": "7 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-gelbe",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=Gelbe and tit=Seiten and tit=CD-ROM",
+        "result": "hit",
+        "sources": [
+          "de-gelbeseiten-regional-cd"
+        ],
+        "note": "15 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-tbfd",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=\"Telefonbuch für Deutschland\"",
+        "result": "hit",
+        "sources": [
+          "de-detemedien-telefonbuch"
+        ],
+        "note": "19 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-maproute",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=\"Map & Route\"",
+        "result": "hit",
+        "sources": [
+          "de-detemedien-telefonbuch"
+        ],
+        "note": "58 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-gs-de",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=\"Gelbe Seiten für Deutschland\"",
+        "result": "hit",
+        "sources": [
+          "de-gelbeseiten-deutschland-cd",
+          "de-detemedien-telefonbuch"
+        ],
+        "note": "4 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-tb-cd",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=\"Das Telefonbuch\" and tit=CD-ROM and jhr<2008",
+        "result": "blocked",
+        "note": "RemoteDisconnected; covered by the 'Telefonbuch für Deutschland' query"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-elektel",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=elektronisches and tit=Telefonbuch",
+        "result": "none",
+        "note": "1 record: a 1989 teaching unit ('Unterrichtseinheiten: Schulinformationssystem, Elektronisches Telefonbuch'), not a directory"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-cd-pre96",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=Telefonbuch and tit=CD-ROM and jhr<1996",
+        "result": "none",
+        "note": "1 unrelated record (a 1994 postcode CD)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-misc",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=Telefon* and jhr<1993 and mat=?",
+        "result": "none",
+        "note": "malformed query, 0 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-wp-404",
+        "where": "de.wikipedia: Klicktel; Tele-Info; Elektronisches Telefonbuch",
+        "query": "Klicktel / Tele-Info / Elektronisches Telefonbuch",
+        "result": "none",
+        "note": "HTTP 404 (no such articles); KlickTel found under its capitalised title"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-telefax",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=Telefaxbuch",
+        "result": "blocked",
+        "note": "IncompleteRead; Telefaxbuch 1997 found on IA instead"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Dense market: D-Info, KlickTel, Tele-Info, DeTeMedien Das Telefonbuch and Telefaxbuch, regional Gelbe Seiten and Berlin discs, G Data PowerInfo; most series have editions on archive.org (one product per series, editions listed in evidence). Later post-2007 editions (D-Info to 2018, KlickTel to 2026) exist in the DNB."
+  }
 }

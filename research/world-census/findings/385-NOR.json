@@ -834,5 +834,210 @@
         "2026-11-25T00:46Z HTTP 202 challenge"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "nb"
+        ],
+        "verified": false,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "no-telefonkatalogen-cd-1997",
+        "name": "Telefonkatalogen på CD-ROM",
+        "publisher": "unknown (presumably Telenor; not named in the listing)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "decodeNote": "no copy located",
+        "evidence": [
+          {
+            "url": "https://www.finn.no/446455038",
+            "note": "FINN.no listing (sold): 'Telefonkatalogen på CD-ROM … Fra 1997. Inneholder alle telefonnummer i hele Norge'"
+          }
+        ],
+        "caveats": "Known only from a second-hand sale listing; publisher and edition details unconfirmed."
+      },
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "nb"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Gule Sider trade headings"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "no-gulesider-internet",
+        "name": "Gule Sider på Internett (online yellow pages search)",
+        "publisher": "Telenor (Telenor Media AS; Findexa from 2001)",
+        "medium": "online",
+        "listings": "business",
+        "edition": 1995,
+        "years": [
+          {
+            "from": 1995,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "web service",
+        "evidence": [
+          {
+            "url": "https://no.wikipedia.org/wiki/Gule_Sider",
+            "note": "no.wikipedia Gule Sider: the search service 'Gule Sider' on the Internet launched 1995; Telenor Media, Findexa (2001), Eniro (2005)"
+          }
+        ]
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Noreg\" OR \"Norway\" OR \"Norge\") OR subject:(\"Noreg\" OR \"Norway\" OR \"Norge\") OR description:(\"Noreg\" OR \"Norway\" OR \"Norge\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonkatalog OR \"gule sider\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonkatalog OR \"gule sider\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 10, all unrelated"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "nb",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "no-ia-1",
+        "where": "archive.org advancedsearch (software and data items) via ia.py",
+        "query": "title:(telefonkatalog OR \"gule sider\" OR telefonkatalogen) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "nb",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "no-nb-1",
+        "where": "Nasjonalbiblioteket API (api.nb.no/catalog/v1/items)",
+        "query": "telefonkatalogen cd-rom; gule sider cd-rom; telefonkatalog cd; Gule sider",
+        "result": "none",
+        "note": "printed Telefonkatalogen / Gule sider volumes only"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "nb",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "no-web-1",
+        "where": "WebSearch (shared budget)",
+        "query": "\"Telefonkatalogen\" \"CD-ROM\" Telenor Gule Sider 1997 OR 1998 OR 1999 OR 2001 norsk",
+        "result": "hit",
+        "sources": [
+          "no-telefonkatalogen-cd-1997"
+        ],
+        "note": "snl.no is robots-disallowed for this UA class (anthropic-ai/ClaudeBot) and was not fetched"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "nb",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "no-wp-gule",
+        "where": "no.wikipedia: Gule Sider",
+        "query": "Gule Sider",
+        "result": "hit",
+        "sources": [
+          "no-gulesider-internet"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "nb",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "no-wp-tk",
+        "where": "nb.wikipedia: Telefonkatalogen",
+        "query": "Telefonkatalogen",
+        "result": "none",
+        "note": "HTTP 404"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Gule Sider online (1995, no.wikipedia) and a 1997 'Telefonkatalogen på CD-ROM' known from a sale listing (verified false)."
+  }
 }

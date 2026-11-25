@@ -624,5 +624,68 @@
         "2026-11-25T00:46Z HTTP 202 challenge"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"East Germany\" OR \"German Democratic Republic\" OR \"Deutsche Demokratische Republik\") OR subject:(\"East Germany\" OR \"German Democratic Republic\" OR \"Deutsche Demokratische Republik\") OR description:(\"East Germany\" OR \"German Democratic Republic\" OR \"Deutsche Demokratische Republik\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch OR \"телефонный справочник\" OR справочник) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch OR \"телефонный справочник\" OR справочник)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "ddr-dnb-fernsprechbuch",
+        "where": "DNB SRU",
+        "query": "tit=Fernsprechbuch and tit=DDR",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "ddr-dnb-telefon-cd",
+        "where": "DNB SRU",
+        "query": "tit=Telefonbuch and tit=CD-ROM and jhr<1996",
+        "result": "none",
+        "note": "1 unrelated record (a 1994 postcode CD)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "ddr-ia-ru",
+        "where": "archive.org advancedsearch (software and data items) via ia.py",
+        "query": "title:(\"ГДР\" OR \"Восточная Германия\") AND title:(телефон* OR справочник) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No digital phone or business directory found for the GDR (1980–Oct 1990); its directories were printed (Fernsprechbuch). Post-1990 eastern regional discs (Gelbe Seiten Leipzig/Halle/Dessau, Chemnitz/Dresden, Thüringen) are recorded under 260-DEU."
+  }
 }

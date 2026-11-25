@@ -660,5 +660,69 @@
         "2026-11-25T00:47Z robots.txt HTTP 200 text/html"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Slovensko\" OR \"Slovakia\") OR subject:(\"Slovensko\" OR \"Slovakia\") OR description:(\"Slovensko\" OR \"Slovakia\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"telefónny zoznam\" OR telefonkönyv) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"telefónny zoznam\" OR telefonkönyv)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 1, unrelated (a weather app)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sk",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "sk-ia-zoznam",
+        "where": "archive.org advancedsearch (software and data items) via ia.py",
+        "query": "title:(\"telefónny zoznam\" OR \"zlaté stránky\" OR \"telefonny zoznam\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sk",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "sk-web-1",
+        "where": "WebSearch (shared budget)",
+        "query": "\"telefónny zoznam\" CD-ROM Slovak Telecom 1998 OR 2000 OR 2003 \"na CD\"",
+        "result": "none",
+        "note": "Slovak Telekom annual reports and contracts only; the SNK catalogue shows an article 'Elektronický telefónny zoznam' (Baroňák, Kobza), undated and not fetched — a lead, not a product."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "hu",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "sk-ia-hu",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(telefonkönyv) OR subject:(telefonkönyv)) AND mediatype:(software OR data); (title:(\"arany oldalak\") OR subject:(\"arany oldalak\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep; every hit is a Hungarian regional disc (310-HUN), none for Slovakia"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No Slovak CD-ROM or online directory product confirmed for 1993–2007. Hungarian-language Arany Oldalak discs are Hungary's own."
+  }
 }

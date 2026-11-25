@@ -761,6 +761,190 @@
         "2026-11-25T00:47Z robots.txt HTTP 403 challenge",
         "2026-11-25T00:48Z api.finna.fi/robots.txt HTTP 403 challenge"
       ]
+    },
+    {
+      "category": "directories",
+      "host": "finna.fi",
+      "query": "robots.txt / api.finna.fi",
+      "error": "Cloudflare managed challenge ('Just a moment...')",
+      "attempts": [
+        "2026-11-25 Cloudflare challenge on finna.fi/robots.txt",
+        "2026-11-25 Cloudflare challenge on api.finna.fi/robots.txt"
+      ],
+      "language": "fi"
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "fi"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "fi-sonera-finder",
+        "name": "Fonecta Finder / Zed Finder (electronic directory services of Sonera Info Communications)",
+        "publisher": "Sonera Info Communications Oy (Fonecta Oy from 2002)",
+        "medium": "online",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 2002,
+            "to": 2002,
+            "basis": "release"
+          }
+        ],
+        "vintage": "named as the company's electronic directory services at the 2002 sale",
+        "format": "online service",
+        "evidence": [
+          {
+            "url": "https://fi.wikipedia.org/wiki/Fonecta",
+            "note": "fi.wikipedia Fonecta: founded 2002 when Sonera sold Sonera Info Communications; main products then printed directories, number services (118, 020202, 020208) and electronic directory services Fonecta Finder and Zed Finder"
+          }
+        ],
+        "caveats": "Start year before 2002 not stated."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Finland\" OR \"Suomi\") OR subject:(\"Finland\" OR \"Suomi\") OR description:(\"Finland\" OR \"Suomi\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR puhelinluettelo OR telefonkatalog OR \"gula sidorna\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR puhelinluettelo OR telefonkatalog OR \"gula sidorna\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 6, all unrelated"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fi",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "fi-ia-puhelinluettelo",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(puhelinluettelo) OR subject:(puhelinluettelo)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fi",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "fi-ia-keltaiset",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"keltaiset sivut\") OR subject:(\"keltaiset sivut\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fi",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "fi-ia-2",
+        "where": "archive.org advancedsearch (software and data items) via ia.py",
+        "query": "title:(puhelinluettelo OR \"keltaiset sivut\" OR fonecta OR \"numeropalvelu\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fi",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "fi-finna",
+        "where": "finna.fi / api.finna.fi",
+        "query": "robots.txt (before a catalogue search for puhelinluettelo CD-ROM)",
+        "result": "blocked",
+        "note": "Cloudflare managed challenge on robots.txt; not evaded"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fi",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "fi-web-1",
+        "where": "WebSearch (shared budget)",
+        "query": "puhelinluettelo CD-ROM 1990-luvulla Suomen numeropalvelu Fonecta CD",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "fi-libris-sv",
+        "where": "LIBRIS xsearch",
+        "query": "telefonkatalogen cd-rom; gula sidorna cd-rom",
+        "result": "none",
+        "note": "Swedish-language searches found Swedish products only"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fi",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "fi-wp-fonecta",
+        "where": "fi.wikipedia: Fonecta",
+        "query": "Fonecta",
+        "result": "hit",
+        "sources": [
+          "fi-sonera-finder"
+        ]
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Only the online Fonecta/Zed Finder services (by 2002, fi.wikipedia). No Finnish directory CD-ROM found; Finna is behind a bot challenge (problem recorded)."
+  }
 }

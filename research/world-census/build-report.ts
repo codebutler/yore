@@ -14,6 +14,7 @@ import {
   CHECKLIST,
   CHECKLIST_LABEL,
   RANGE,
+  type DirectorySource,
   type Entity,
   type Findings,
   type Source,
@@ -128,7 +129,13 @@ function plainCell(e: Entity, y: number): string {
 }
 
 function cellHtml(e: Entity, y: number): string {
-  const td = plainCell(e, y);
+  const dirs = existsIn(e, y) ? dirCover(e, y) : [];
+  const td0 = plainCell(e, y);
+  const td = dirs.length
+    ? td0
+        .replace(/^<td class="/, '<td class="has-dir ')
+        .replace(/title="/, `title="☎ ${esc(dirs.map((p) => p.name).join("; "))}. `)
+    : td0;
   const m = atlasMarks.get(`${e.id}|${y}`);
   if (!m) return td;
   const tip = `In Atlas (${m.mark}): ${m.titles.join(", ")}`;
@@ -290,6 +297,122 @@ function atlasBox(e: Entity): string {
   return `<div class="atlas-box"><b>In Atlas:</b> ${recs.length} package${recs.length === 1 ? "" : "s"} <a href="#atlas">(all of Atlas)</a><table>${head}${rows}</table>${missing}</div>`;
 }
 
+// ------------------------------------------------------------------ directories
+
+/** The published Businesses overlay, read from atlas-status.json (itself from the live channel pointer). */
+const businessesDisc = atlas.records.find((r) => r.id === "atlas-businesses") ?? null;
+interface DirRow {
+  entity: Entity;
+  p: DirectorySource;
+}
+const dirRows: DirRow[] = [];
+for (const e of entities)
+  for (const p of findings.get(e.id)?.directories?.products ?? []) dirRows.push({ entity: e, p });
+const obtainable = (p: DirectorySource): boolean =>
+  p.availability.state === "downloadable" || p.availability.state === "manual";
+const listedYears = (p: DirectorySource): string =>
+  p.years.map((r) => `${r.from === r.to ? r.from : `${r.from}–${r.to}`} (${r.basis})`).join(", ");
+const coversDir = (p: DirectorySource, y: number): boolean =>
+  p.listings !== "residential" &&
+  (p.years.some((r) => r.from <= y && y <= r.to) || p.edition === y);
+const num = (n: number | null): string => (n === null ? "?" : n.toLocaleString("en-US"));
+const TRI_MARK = { yes: "✓", no: "✗", unknown: "?" } as const;
+
+function inAtlasOf(p: DirectorySource): string {
+  if (!p.atlasYears?.length || !businessesDisc) return "—";
+  const pub = businessesDisc.published;
+  const v = pub
+    ? `atlas-businesses v${String(pub.version)} (published, sha256 ${pub.sha256.slice(0, 8)}…)`
+    : `atlas-businesses (${businessesDisc.status})`;
+  return `<span class="atlas-badge ${pub ? "ab-shipped" : "ab-staged"}">${esc(v)}</span><br><small>${esc(p.atlasYears.join(", "))}</small>`;
+}
+
+function recordsText(p: DirectorySource): string {
+  const r = p.records;
+  const parts = [`total ${num(r.total)}`, `business ${num(r.business)}`];
+  if (p.listings !== "business") parts.push(`residential ${num(r.residential)}`);
+  return `${esc(parts.join(" · "))}<br><small>${esc(r.basis)}${r.note ? `: ${esc(r.note)}` : ""}</small>`;
+}
+const fieldsText = (p: DirectorySource): string =>
+  `class. ${TRI_MARK[p.fields.classification]} · geocodes ${TRI_MARK[p.fields.geocodes]} · fine postcode ${TRI_MARK[p.fields.finePostcode]} · house no. ${TRI_MARK[p.fields.houseNumbers]} · fax ${TRI_MARK[p.fields.fax]}${p.fields.classificationNote ? `<br><small>${esc(p.fields.classificationNote)}</small>` : ""}`;
+function geocodingText(p: DirectorySource): string {
+  if (!p.geocoding?.length) return "—";
+  const pc = (n: number, d: number): string => `${((100 * n) / d).toFixed(1)}%`;
+  return p.geocoding
+    .map(
+      (g) =>
+        `${num(g.listings)}: address ${pc(g.interpolated, g.listings)} · street ${pc(g.street, g.listings)} · fine postcode ${pc(g.finePostcode, g.listings)} · postcode ${pc(g.postcode, g.listings)} · unplaced ${pc(g.unmatched, g.listings)}<br><small>${esc(g.scope)}</small>`,
+    )
+    .join("<br>");
+}
+
+function dirRowHtml(r: DirRow, withEntity: boolean): string {
+  const p = r.p;
+  return `<tr data-region="${esc(r.entity.region)}">${withEntity ? `<td>${entityLink(r.entity.id)}</td>` : ""}<td><b>${esc(p.name)}</b>${p.verified ? "" : ' <span class="badge unver-badge">not verified</span>'}<br><small>${esc(p.publisher)}</small></td><td>${esc(p.medium)}</td><td class="dl-${esc(p.listings)}">${esc(p.listings)}</td><td data-sort="${p.edition ?? 0}">${esc(p.edition ?? "?")}<br><small>${esc(listedYears(p))}${p.vintage ? `; ${esc(p.vintage)}` : ""}</small></td><td>${esc(p.extent)}${p.extentNote ? `<br><small>${esc(p.extentNote)}</small>` : ""}</td><td data-sort="${p.records.business ?? p.records.total ?? -1}">${recordsText(p)}</td><td>${fieldsText(p)}</td><td>${esc(p.format)}</td><td>${esc(p.decode)}${p.decodeNote ? `<br><small>${esc(p.decodeNote)}</small>` : ""}</td><td>${inAtlasOf(p)}</td><td>${geocodingText(p)}</td><td>${esc(p.availability.state)}<br>${link(p.availability.url, "link")}<br><small>${esc(p.availability.method)}</small></td><td>${esc(p.licence ?? "—")}</td><td>${p.evidence.map((x) => `${link(x.url, "evidence")}: ${esc(x.note)}`).join("<br>")}${p.caveats ? `<br><small>${esc(p.caveats)}</small>` : ""}</td></tr>`;
+}
+const DIR_HEAD = (withEntity: boolean): string =>
+  `<tr>${withEntity ? "<th>Entity</th>" : ""}<th>Product</th><th>Medium</th><th>Listings</th><th>Edition · data</th><th>Extent</th><th>Records</th><th>Fields</th><th>Format</th><th>Decode</th><th>In Atlas</th><th>Geocoding precision</th><th>Availability</th><th>Licence</th><th>Evidence</th></tr>`;
+
+function directoriesSection(): string {
+  const byRegion = new Map<
+    string,
+    { found: number; none: number; unres: number; products: number; obtainable: number; business: number }
+  >();
+  for (const e of entities) {
+    const d = findings.get(e.id)?.directories;
+    const r = byRegion.get(e.region) ?? { found: 0, none: 0, unres: 0, products: 0, obtainable: 0, business: 0 };
+    if (!d || d.state === "not-searched") r.unres++;
+    else if (d.state === "found") r.found++;
+    else r.none++;
+    for (const p of d?.products ?? []) {
+      r.products++;
+      if (obtainable(p)) r.obtainable++;
+      if (p.listings !== "residential") r.business++;
+    }
+    byRegion.set(e.region, r);
+  }
+  const regionRows = Object.entries(REGIONS)
+    .map(([k, name]) => {
+      const r = byRegion.get(k) ?? { found: 0, none: 0, unres: 0, products: 0, obtainable: 0, business: 0 };
+      return `<tr><td>${esc(name)}</td><td>${r.found}</td><td>${r.none}</td><td>${r.unres}</td><td>${r.products}</td><td>${r.business}</td><td>${r.obtainable}</td><td>${r.products - r.obtainable}</td></tr>`;
+    })
+    .join("");
+  const us = dirRows.filter(
+    (r) => r.entity.id === "2-USA" && (r.p.atlasYears?.length || r.p.decode !== "not-decoded"),
+  );
+  const disc = businessesDisc?.published
+    ? `The published <code>atlas-businesses</code> disc is channel version ${esc(businessesDisc.published.version)} (${(businessesDisc.published.bytes / 1e6).toFixed(0)} MB, sha256 <code>${esc(businessesDisc.published.sha256.slice(0, 16))}…</code>). ${esc(businessesDisc.notes.join(" "))}`
+    : "The atlas-businesses disc is not published.";
+  return `<p>Phone and business directories, 1980–2007: CD-ROM phone books, online and videotex directories, business directories and government business registers with addresses. They are a dimension of their own: they never colour the map matrix (a <span class="has-dir-key">☎ underline</span> marks an entity-year that a business or mixed directory covers). <b>Residential listings are personal data:</b> a residential or mixed product is recorded (that it exists, its published counts), but its records are never fetched, printed or stored. "Obtainable" means a copy can be fetched today (downloadable or by hand).</p>
+<table><thead><tr><th>Region</th><th>Entities with a product</th><th>Searched, none</th><th>Not searched</th><th>Products</th><th>Business or mixed</th><th>Obtainable</th><th>Not obtainable</th></tr></thead><tbody>${regionRows}</tbody></table>
+<h3 id="directories-us">United States: the directories Atlas found, decoded or shipped</h3>
+<p>${disc} Geocoding precision is the build's own count per listing year: placed at the address (interpolated on a street map, or the disc's own address point), at the street, by fine postcode (ZIP+4), at the postcode's centre, or unplaced.</p>
+<div>${textFilterBar}<table class="sortable filterable dir-table"><thead>${DIR_HEAD(false)}</thead><tbody>${us.map((r) => dirRowHtml(r, false)).join("")}</tbody></table></div>
+<h3 id="directories-all">Every directory product (${dirRows.length})</h3>
+<div>${filterBar}<table class="sortable filterable dir-table"><thead>${DIR_HEAD(true)}</thead><tbody>${dirRows.map((r) => dirRowHtml(r, true)).join("")}</tbody></table></div>`;
+}
+
+function directoriesBox(e: Entity): string {
+  const d = findings.get(e.id)?.directories;
+  if (!d) return "<h3>Phone directories</h3><p>Not searched yet.</p>";
+  const rows = d.products.map((p) => dirRowHtml({ entity: e, p }, false)).join("");
+  const searches = d.searches
+    .map(
+      (q) =>
+        `<tr class="r-${q.result}"><td>${esc(q.date)}</td><td>${esc(q.language)}</td><td>${esc(q.where)}</td><td>${esc(q.query)}</td><td>${esc(q.result)}</td><td>${esc(q.note ?? "")}</td></tr>`,
+    )
+    .join("");
+  return `<h3>Phone directories: ${esc(d.state)} (${d.products.length} product${d.products.length === 1 ? "" : "s"})</h3>
+${d.coveredBy?.length ? `<p>Covered by the directories of: ${d.coveredBy.map(entityLink).join(", ")}.</p>` : ""}${d.note ? `<p><small>${esc(d.note)}</small></p>` : ""}
+${rows ? `<table class="dir-table"><thead>${DIR_HEAD(false)}</thead><tbody>${rows}</tbody></table>` : ""}
+${searches ? `<details><summary>${d.searches.length} directory searches</summary><table><thead><tr><th>Date</th><th>Lang</th><th>Where</th><th>Query</th><th>Result</th><th>Note</th></tr></thead><tbody>${searches}</tbody></table></details>` : ""}
+${d.manual.length ? `<p>Manual: ${d.manual.map((m) => `${esc(m.source)} (${esc(m.reason)}) ${link(m.url)}`).join("; ")}</p>` : ""}`;
+}
+
+/** The directory products of an entity that cover a year (business or mixed). */
+const dirCover = (e: Entity, y: number): DirectorySource[] =>
+  (findings.get(e.id)?.directories?.products ?? []).filter((p) => coversDir(p, y));
+
 // ------------------------------------------------------------------ sections
 
 function yearSection(y: Year): string {
@@ -323,14 +446,18 @@ ${borders.length ? `<details><summary>${borders.length} border or capital change
 }
 
 function matrix(): string {
-  const head = `<tr><th>Entity</th><th>Region</th>${Array.from({ length: RANGE.to - RANGE.from + 1 }, (_, i) => `<th class="yr">${String(RANGE.from + i).slice(2)}</th>`).join("")}</tr>`;
+  const head = `<tr><th>Entity</th><th>Region</th><th title="Phone-directory products: obtainable / all">☎</th>${Array.from({ length: RANGE.to - RANGE.from + 1 }, (_, i) => `<th class="yr">${String(RANGE.from + i).slice(2)}</th>`).join("")}</tr>`;
   const body = [...entities]
     .sort((a, b) => a.region.localeCompare(b.region) || a.name.localeCompare(b.name))
     .map((e) => {
       const cells = Array.from({ length: RANGE.to - RANGE.from + 1 }, (_, i) =>
         cellHtml(e, RANGE.from + i),
       ).join("");
-      return `<tr data-region="${esc(e.region)}"><td class="name">${entityLink(e.id)}</td><td class="name" title="${esc(REGIONS[e.region])}">${esc(e.region)}</td>${cells}</tr>`;
+      const dp = findings.get(e.id)?.directories?.products ?? [];
+      const dirCell = dp.length
+        ? `<td class="name dir-count" data-sort="${dp.length}" title="${esc(`${dp.filter(obtainable).length} obtainable of ${dp.length} directory products`)}">${dp.filter(obtainable).length}/${dp.length}</td>`
+        : `<td class="name" data-sort="0">${findings.get(e.id)?.directories?.state === "none-found" ? "·" : ""}</td>`;
+      return `<tr data-region="${esc(e.region)}"><td class="name">${entityLink(e.id)}</td><td class="name" title="${esc(REGIONS[e.region])}">${esc(e.region)}</td>${dirCell}${cells}</tr>`;
     })
     .join("");
   return `<table class="matrix sortable filterable"><thead>${head}</thead><tbody>${body}</tbody></table>`;
@@ -473,6 +600,7 @@ ${atlasBox(e)}
 <dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}<dt>Periods</dt><dd><ul>${periods}</ul></dd></dl>
 <h3>Checklist</h3><table><thead><tr><th>Category</th><th>State</th><th>Sources</th><th>Note</th></tr></thead><tbody>${checklist}</tbody></table>
 <h3>Sources (${f?.sources.length ?? 0})</h3>${sources ? `<table class="sources"><thead><tr><th>Source</th><th>Years</th><th>Detail</th><th>Content</th><th>Format</th><th>Availability</th><th>Licence</th><th>Evidence</th></tr></thead><tbody>${sources}</tbody></table>` : "<p>None.</p>"}
+${directoriesBox(e)}
 <h3>Searches (${f?.searches.length ?? 0}), including those with no result</h3>${searches ? `<table class="sortable"><thead><tr><th>Date</th><th>Category</th><th>Lang</th><th>Where</th><th>Query</th><th>Result</th><th>Note</th></tr></thead><tbody>${searches}</tbody></table>` : "<p>None.</p>"}
 ${f?.manual.length ? `<h3>Manual downloads (${f.manual.length})</h3><table><thead><tr><th>Source</th><th>Reason</th><th>URL</th><th>Note</th></tr></thead><tbody>${f.manual.map((m) => `<tr><td>${esc(f.sources.find((x) => x.id === m.source)?.name ?? m.source)}</td><td>${esc(m.reason)}</td><td>${link(m.url)}</td><td>${esc(m.note)}</td></tr>`).join("")}</tbody></table>` : ""}${f?.problems?.length ? `<h3>Problems: searches still failing (${f.problems.length})</h3><table><thead><tr><th>Category</th><th>Lang</th><th>Host</th><th>Query</th><th>Reason</th><th>Error</th><th>Attempts</th></tr></thead><tbody>${f.problems.map((p) => `<tr><td>${esc(p.category)}</td><td>${esc(p.language ?? "")}</td><td>${esc(p.host)}</td><td>${esc(p.query)}</td><td>${esc(reasonOf(p.error))}</td><td>${esc(p.error)}</td><td>${esc(p.attempts.join("; "))}</td></tr>`).join("")}</tbody></table>` : ""}
 <p>Languages searched: ${esc(f?.languagesSearched.join(", ") || "none yet")}. ${f?.notes ? esc(f.notes) : ""}</p>
@@ -648,6 +776,12 @@ small{color:#555}
 .ft-yes{color:#1f7a3a}.ft-partial{color:#b06a00}.ft-no{color:#b00}.ft-na{color:#aaa}
 .atlas-table td small{color:#555}
 details{margin:.5em 0}
+td.has-dir{box-shadow:inset 0 -3px 0 #8a2be2}
+.in-atlas.has-dir{box-shadow:inset 0 0 0 2px #0a3d91,inset 0 -4px 0 #8a2be2}
+.has-dir-key{border-bottom:3px solid #8a2be2}
+.dir-count{font-size:11px;color:#5a2a86}
+.dir-table td{font-size:12px}
+.dl-residential{color:#8a1c1c}.dl-mixed{color:#7a5200}
 `;
 
 const JS = `
@@ -687,11 +821,11 @@ const html = `<!doctype html>
 <header>
 <h1>World census of digital map data, ${RANGE.from}–${RANGE.to}</h1>
 <p>${entities.length} entities (sovereign states, dependencies, occupied/administered territories and a few unrecognised states); ${Math.min(...anyCounts)}–${Math.max(...anyCounts)} existed in any one year. Research: ${[...statusCounts].map(([s, n]) => `${esc(s)} ${n}`).join(", ")}. No OpenStreetMap data.</p>
-<nav><a href="#atlas">In Atlas</a><a href="#atlas-gaps">Gaps in Atlas</a><a href="#years">Years</a><a href="#matrix">Coverage matrix</a><a href="#best">Best source</a><a href="#manual">Manual downloads</a><a href="#gaps">Biggest gaps</a><a href="#problems">Problems</a><a href="#related">Related surveys</a><a href="#entities">Entities</a></nav>
+<nav><a href="#atlas">In Atlas</a><a href="#atlas-gaps">Gaps in Atlas</a><a href="#years">Years</a><a href="#matrix">Coverage matrix</a><a href="#directories">Phone directories</a><a href="#best">Best source</a><a href="#manual">Manual downloads</a><a href="#gaps">Biggest gaps</a><a href="#problems">Problems</a><a href="#related">Related surveys</a><a href="#entities">Entities</a></nav>
 </header>
 <main>
 <h2 id="legend">Legend</h2>
-<p class="legend"><span><i class="c-street"></i>street</span><span><i class="c-roads"></i>major roads</span><span><i class="c-boundaries"></i>boundaries only</span><span><i class="c-nothing"></i>searched, nothing</span><span><i class="c-unres"></i>not yet researched</span><span><i class="c-absent"></i>did not exist</span><span><i class="in-atlas ia-published"></i>★ in Atlas (published)</span><span><i class="in-atlas ia-staged"></i>☆ staged</span><span><i class="in-atlas ia-decoded"></i>◇ decoded, not built</span></p>
+<p class="legend"><span><i class="c-street"></i>street</span><span><i class="c-roads"></i>major roads</span><span><i class="c-boundaries"></i>boundaries only</span><span><i class="c-nothing"></i>searched, nothing</span><span><i class="c-unres"></i>not yet researched</span><span><i class="c-absent"></i>did not exist</span><span><i class="in-atlas ia-published"></i>★ in Atlas (published)</span><span><i class="in-atlas ia-staged"></i>☆ staged</span><span><i class="in-atlas ia-decoded"></i>◇ decoded, not built</span><span><i class="c-nothing has-dir"></i>☎ a business or mixed phone directory covers the year</span></p>
 <p>Letters: D downloadable · M manual (robots, challenge or by hand; orange frame) · A account (orange frame) · L lost (red dashed) · ? unknown. ½ = partial extent. * = the best source that year is <b>not verified</b> for this entity (shown dimmed and italic; such sources carry a "not verified" badge on entity pages). r = a later database cut back to that date (retro-filter), not a period edition. A cell shows the best source covering that year: highest detail, then national over partial, then the easiest to get. Sources whose years have an unknown basis and are not verified are listed on entity pages but do not colour the matrix.</p>
 
 <h2 id="atlas">In Atlas</h2>
@@ -706,6 +840,9 @@ ${atlasGaps()}
 
 <h2 id="matrix">Coverage matrix (entity × year)</h2>
 <div>${filterBar}${matrix()}</div>
+
+<h2 id="directories">Phone directories</h2>
+${directoriesSection()}
 
 <h2 id="best">Best source per entity</h2>
 <div>${filterBar}${bestTable()}</div>

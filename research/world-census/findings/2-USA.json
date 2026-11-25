@@ -1634,5 +1634,1799 @@
       "note": "Data extracts need a free registration; not attempted."
     }
   ],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false.",
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-phonedisc-1995",
+        "name": "PhoneDisc PowerFinder, September 1995 (PDxx9509, five regional discs)",
+        "publisher": "Digital Directory Assistance (data: Database America)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1995,
+        "years": [
+          {
+            "from": 1995,
+            "to": 1995,
+            "basis": "release"
+          }
+        ],
+        "vintage": "September 1995 edition",
+        "records": {
+          "total": 101250017,
+          "business": 9985001,
+          "residential": 91264547,
+          "basis": "measured",
+          "note": "Rows of the owner's 2009 CSV export of the five discs; 469 malformed. Residential rows are counted and dropped at the first read, never stored."
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "no",
+          "finePostcode": "no",
+          "houseNumbers": "yes",
+          "fax": "no",
+          "classificationNote": "SIC, 6-digit"
+        },
+        "format": "PhoneDisc .DBS (proprietary); read through the owner's CSV export (9 columns)",
+        "decode": "text-export",
+        "decodeNote": "The .DBS format is not decoded; the export is read by scripts/atlas/businesses/read.ts.",
+        "atlasYears": [
+          1995
+        ],
+        "geocoding": [
+          {
+            "scope": "national, atlas-businesses build",
+            "listings": 9985001,
+            "interpolated": 7112676,
+            "street": 693417,
+            "finePostcode": 106152,
+            "postcode": 2010056,
+            "unmatched": 62700
+          }
+        ],
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/PhoneDiscPowerFinder1995MarchWestern",
+          "checked": "2026-11-25",
+          "method": "IA advancedsearch: the March 1995 PowerFinder regional discs (Western, Midwest, Central, Southeast) are on archive.org; the September 1995 Business disc is Digital_Directory_Assistance_PhoneDisc_Business_September_1995_Database_America (646,144,000 B ISO)"
+        },
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
+            "note": "ruling 1: rows, business, residential and malformed counts"
+          },
+          {
+            "url": "https://archive.org/details/Digital_Directory_Assistance_PhoneDisc_Business_September_1995_Database_America",
+            "note": "IA item: PhoneDisc Business September 1995 (Database America)"
+          },
+          {
+            "url": "https://github.com/codebutler/pc/releases/tag/disc-atlas-businesses",
+            "note": "build metadata: 1995 placement counts"
+          }
+        ],
+        "caveats": "The regional discs mix residential listings; Atlas reads only B rows of the export."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-procd-business-phone-1996",
+        "name": "Pro CD Business Phone, 2nd edition 1996 (BP296)",
+        "publisher": "Pro CD",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1996,
+        "years": [
+          {
+            "from": 1996,
+            "to": 1996,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": 15118768,
+          "business": 15117574,
+          "residential": 0,
+          "basis": "measured",
+          "note": "1,194 malformed rows."
+        },
+        "fields": {
+          "classification": "no",
+          "geocodes": "no",
+          "finePostcode": "yes",
+          "houseNumbers": "yes",
+          "fax": "no"
+        },
+        "format": "Pro CD database; read through the owner's 16-column CSV export (listing date MM/YY)",
+        "decode": "text-export",
+        "atlasYears": [
+          1996
+        ],
+        "geocoding": [
+          {
+            "scope": "national, atlas-businesses build",
+            "listings": 15117574,
+            "interpolated": 9598925,
+            "street": 963054,
+            "finePostcode": 22121,
+            "postcode": 3904914,
+            "unmatched": 628560
+          }
+        ],
+        "availability": {
+          "state": "unknown",
+          "url": "https://archive.org/details/business-phone-book-1996-edition-one-1995-pro-cd",
+          "checked": "2026-11-25",
+          "method": "IA has the 1st edition only (Business Phone Book 1996 Edition One, 3-CD set with a disc missing); the 2nd edition is the owner's NAS copy"
+        },
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
+            "note": "ruling 1: counts and format"
+          },
+          {
+            "url": "https://archive.org/details/business-phone-book-1996-edition-one-1995-pro-cd",
+            "note": "IA item: Pro CD Business Phone Book 1996 Edition One"
+          }
+        ],
+        "caveats": "No SIC, so 1996 listings take a heading only from another year."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-phonedisc-1997-business",
+        "name": "PhoneDisc Business, 2nd edition 1997 (PDLT9702, with BUSNLITE.DBS)",
+        "publisher": "Digital Directory Assistance",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": 10793113,
+          "business": 10793113,
+          "residential": 0,
+          "basis": "measured"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "no",
+          "finePostcode": "no",
+          "houseNumbers": "yes",
+          "fax": "no",
+          "classificationNote": "SIC, 6-digit"
+        },
+        "format": "PhoneDisc .DBS; read through the owner's tab-separated export (8 columns)",
+        "decode": "text-export",
+        "decodeNote": "BUSNLITE.DBS: header, open routine and record decoders located in PDWIN.EXE; records not read (spec, 'PhoneDisc .DBS').",
+        "atlasYears": [
+          1997
+        ],
+        "geocoding": [
+          {
+            "scope": "national, atlas-businesses build",
+            "listings": 10793113,
+            "interpolated": 8424347,
+            "street": 763950,
+            "finePostcode": 93550,
+            "postcode": 1442292,
+            "unmatched": 68974
+          }
+        ],
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/PhoneDisc_Business_2nd_Edition_1997_-_Windows_Eng",
+          "checked": "2026-11-25",
+          "method": "IA metadata: PDLT9702.bin, 740,430,768 B (same volume label as the owner's disc)"
+        },
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
+            "note": "ruling 1"
+          },
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "note": "the .DBS format, how far it got"
+          },
+          {
+            "url": "https://archive.org/details/PhoneDisc_Business_2nd_Edition_1997_-_Windows_Eng",
+            "note": "IA item"
+          }
+        ]
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-phonedisc-1998",
+        "name": "PhoneDisc 1998 (PDxx9801: NE, MW, MA exported; SE, WR, CN not)",
+        "publisher": "Digital Directory Assistance",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1998,
+        "years": [
+          {
+            "from": 1998,
+            "to": 1998,
+            "basis": "release"
+          }
+        ],
+        "vintage": "NERDISC.DBS dated August 1997",
+        "extentNote": "The export covers 22 states and DC (NE, MW, MA discs); the SE, WR and CN discs were never exported.",
+        "records": {
+          "total": 5177648,
+          "business": 5172625,
+          "residential": null,
+          "basis": "measured",
+          "note": "Business export rows (5,023 malformed). The regional discs also hold residential listings, never read."
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "no",
+          "finePostcode": "no",
+          "houseNumbers": "yes",
+          "fax": "no",
+          "classificationNote": "SIC, 6-digit"
+        },
+        "format": "PhoneDisc .DBS; owner's tab-separated _B.txt exports",
+        "decode": "text-export",
+        "decodeNote": "SE, WR, CN .DBS not decoded.",
+        "atlasYears": [
+          1998
+        ],
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "owner's NAS copy, /Volumes/mediaz/Data/Phonebooks/Sources; not found on archive.org (advancedsearch title:phonedisc, 2026-11-25)"
+        },
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
+            "note": "rulings 1 and 2: one 1998 source per state"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-abi-ypusa-1998",
+        "name": "Yellow Pages USA 1998 (AY32738B)",
+        "publisher": "American Business Information (CD USA)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1998,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "content"
+          }
+        ],
+        "vintage": "June 1997 (data files)",
+        "records": {
+          "total": 10566913,
+          "business": 10566912,
+          "residential": 0,
+          "basis": "measured",
+          "note": "1 record has no name and is dropped. Supplies 1998 in the 28 states the PhoneDisc export lacks (5,463,926 listings)."
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "no",
+          "finePostcode": "no",
+          "houseNumbers": "yes",
+          "fax": "yes",
+          "classificationNote": "SIC 1987 plus 6-digit Yellow Pages headings (ABI)"
+        },
+        "format": "ABI engine: 2,048-byte data pages, LEB128 word ids, Word/City/Sic logical files (AYP98.dbd)",
+        "decode": "decoded",
+        "decodeNote": "scripts/atlas/businesses/abi.ts; every printout in Exports/YP9706 (36,844 listings) is on the disc by phone with the same name and ZIP.",
+        "atlasYears": [
+          1998
+        ],
+        "geocoding": [
+          {
+            "scope": "national, atlas-businesses build: PhoneDisc 1998 export plus this disc in the other 28 states",
+            "listings": 10636551,
+            "interpolated": 8210392,
+            "street": 732818,
+            "finePostcode": 53407,
+            "postcode": 1573523,
+            "unmatched": 66411
+          }
+        ],
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/yellow-pages-usa-1998-1999.-7z",
+          "checked": "2026-11-25",
+          "method": "IA metadata: 'Yellow Pages USA (1998-1999).7z', 439,208,031 B, creator 'CD USA, American Business Information'; which edition is inside was not checked"
+        },
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "note": "the ABI engine and its certainty checks"
+          },
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/blog/2026-11-22-atlas-yellow-pages-engine.md",
+            "note": "blog: the yellow pages engine"
+          },
+          {
+            "url": "https://archive.org/details/yellow-pages-usa-1998-1999.-7z",
+            "note": "IA item"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-abi-ypusa-1999",
+        "name": "Yellow Pages USA 1999 (YPPAN98)",
+        "publisher": "American Business Information (CD USA)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1998,
+            "to": 1998,
+            "basis": "content"
+          }
+        ],
+        "vintage": "May 1998",
+        "records": {
+          "total": 10699624,
+          "business": 10699622,
+          "residential": 0,
+          "basis": "measured",
+          "note": "2 malformed records dropped."
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "no",
+          "finePostcode": "yes",
+          "houseNumbers": "yes",
+          "fax": "yes",
+          "classificationNote": "SIC 1987 plus 6-digit Yellow Pages headings (ABI); toll-free numbers; contact names (never read out)"
+        },
+        "format": "ABI engine (1999 record layout)",
+        "decode": "decoded",
+        "decodeNote": "scripts/atlas/businesses/abi.ts",
+        "atlasYears": [
+          1999
+        ],
+        "geocoding": [
+          {
+            "scope": "national, atlas-businesses build",
+            "listings": 10699622,
+            "interpolated": 8552189,
+            "street": 766829,
+            "finePostcode": 54614,
+            "postcode": 1267762,
+            "unmatched": 58228
+          }
+        ],
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/YellowPagesUSA1999",
+          "checked": "2026-11-25",
+          "method": "IA metadata: 'Yellow Pages USA 1999.iso', 659,759,104 B"
+        },
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "note": "format and checks against PhoneDisc 1998 and Select Phone 2000"
+          },
+          {
+            "url": "https://archive.org/details/YellowPagesUSA1999",
+            "note": "IA item"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-selectphone-2000",
+        "name": "Select Phone 2000",
+        "publisher": "Pro CD (Select Phone)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 2000,
+        "years": [
+          {
+            "from": 1999,
+            "to": 2000,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": 11308696,
+          "residential": null,
+          "basis": "measured",
+          "note": "Business rows of the owner's Businesses.txt export (11,308,698 rows, 2 malformed). The ISO's seven regional .MST databases also hold residential listings: never read."
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "yes",
+          "finePostcode": "no",
+          "houseNumbers": "yes",
+          "fax": "no",
+          "classificationNote": "SIC, up to four codes; Listed Since; precision code 0-3"
+        },
+        "format": "ProCD .MST databases; owner's 27-column CSV export",
+        "decode": "text-export",
+        "decodeNote": "The ISO is not decoded (mixed residential).",
+        "atlasYears": [
+          2000
+        ],
+        "geocoding": [
+          {
+            "scope": "national, atlas-businesses build (Select Phone's own points)",
+            "listings": 11308696,
+            "interpolated": 9835647,
+            "street": 404135,
+            "finePostcode": 22285,
+            "postcode": 1046571,
+            "unmatched": 58
+          }
+        ],
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "owner's NAS copy, /Volumes/mediaz/Data/Phonebooks/Sources; no Select Phone 2000 item on archive.org (advancedsearch, 2026-11-25)"
+        },
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
+            "note": "rulings 1 and 5: counts and the precision codes"
+          },
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "note": "Select Phone 2000 ISO: not decoded"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-abi-credit-ratings-2002",
+        "name": "Business Credit Ratings USA 2002 (BrUsV21)",
+        "publisher": "CD USA (American Business Information's disc brand; viewer CDUSA.EXE)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2002,
+        "years": [
+          {
+            "from": 2001,
+            "to": 2001,
+            "basis": "content"
+          }
+        ],
+        "vintage": "December 2001",
+        "records": {
+          "total": 12494531,
+          "business": 12494531,
+          "residential": 0,
+          "basis": "measured",
+          "note": "Equals the Name B-tree's Records and, per state, the disc's StatesByType table."
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "yes",
+          "finePostcode": "yes",
+          "houseNumbers": "yes",
+          "fax": "no",
+          "classificationNote": "SIC (14-bit index, 6-digit), franchise, ad size, years in database, credit rating, sales and employee codes"
+        },
+        "format": "CD USA .iu pack: B-trees of front-coded nybble records (DATAR.dll / ENGINER.dll)",
+        "decode": "decoded",
+        "decodeNote": "scripts/atlas/businesses/brus.ts; 205 viewer-traced records decode exactly.",
+        "atlasYears": [
+          2002
+        ],
+        "geocoding": [
+          {
+            "scope": "national, atlas-businesses build (disc's own address points for 91.7%)",
+            "listings": 12494531,
+            "interpolated": 11530757,
+            "street": 206291,
+            "finePostcode": 130,
+            "postcode": 757353,
+            "unmatched": 0
+          }
+        ],
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "owner's NAS copy, /Volumes/mediaz/Data/Phonebooks/Sources; not found on archive.org (title search 'business credit', 2026-11-25)"
+        },
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "note": "third round: decoded"
+          },
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/blog/2026-11-22-atlas-yellow-pages-engine.md",
+            "note": "blog"
+          }
+        ],
+        "caveats": "Publisher inferred from the viewer's name and ABI's CD USA brand on its other discs."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-abi-16m-businesses-1996",
+        "name": "16 Million Businesses (American Business Phone Book, 11/95 update; 16MBUS96)",
+        "publisher": "American Business Information (CD USA)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1996,
+        "years": [
+          {
+            "from": 1995,
+            "to": 1995,
+            "basis": "content"
+          }
+        ],
+        "vintage": "November 1995 update",
+        "records": {
+          "total": 11367936,
+          "business": 10206954,
+          "residential": 0,
+          "basis": "measured",
+          "note": "Offsets in PHONED.96: 10,206,954 US, 1,160,505 Canadian, 477 table fill."
+        },
+        "fields": {
+          "classification": "no",
+          "geocodes": "no",
+          "finePostcode": "no",
+          "houseNumbers": "no",
+          "fax": "yes"
+        },
+        "format": "ABI field decoder ABPBFLD.DLL: order-0 arithmetic coder (Witten, Neal and Cleary)",
+        "decode": "decoded",
+        "decodeNote": "Text decoded; no SIC and no house numbers, so not shipped.",
+        "availability": {
+          "state": "unknown",
+          "url": "https://archive.org/details/CD_USA_16_Million_Businesses_PhoneBook_Win31_1997_Eng",
+          "checked": "2026-11-25",
+          "method": "IA has the 1997 and 1998 editions, not the 1996 one"
+        },
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "note": "second round: text decoded, not shipped"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-abi-9digit-zip",
+        "name": "9-Digit ZIP Code Directory (PhoneDisc 1997 companion; ABI Mailer's+4, USPS ZIP+4 file of 1996)",
+        "publisher": "American Business Information",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1996,
+            "to": 1996,
+            "basis": "content"
+          }
+        ],
+        "records": {
+          "total": 33362026,
+          "business": null,
+          "residential": null,
+          "basis": "measured",
+          "note": "ZIP+4 address ranges, not listings; firm records name a firm at an address and their names are not kept."
+        },
+        "fields": {
+          "classification": "no",
+          "geocodes": "no",
+          "finePostcode": "yes",
+          "houseNumbers": "yes",
+          "fax": "no"
+        },
+        "format": "Mailer's+4 MP4.DAT / NATIONAL.STR / NATIONAL.DAT",
+        "decode": "decoded",
+        "decodeNote": "scripts/atlas/businesses/ninedigit.ts; Atlas uses it to place ZIP-level listings by ZIP+4 (352,259 moved).",
+        "atlasYears": [
+          1995,
+          1996,
+          1997,
+          1998,
+          1999,
+          2000,
+          2002
+        ],
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/9-Digit_Zip_Code_Directory_American_Business_Information_ABIZIP-12",
+          "checked": "2026-11-25",
+          "method": "IA metadata: ABIZIP-12 ISO, 468,688,896 B (edition not compared with the owner's)"
+        },
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "note": "fourth round"
+          }
+        ],
+        "caveats": "An address-reference disc: atlasYears are the listing years whose placement it improves."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-phonedisc-healthcare-1997",
+        "name": "PhoneDisc 1997 companion: Healthcare (HMYP786B)",
+        "publisher": "American Business Information",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": 0,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "ABI .dbd (HMD.DBD), engine inside HMD.EXE",
+        "decode": "partial",
+        "decodeNote": "Neither ENGSVR record layout decodes it (6,318 of 20,001 records with the 1998 layout).",
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "owner's NAS copy, /Volumes/mediaz/Data/Phonebooks/Sources"
+        },
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "note": "Sources not decoded"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-phonedisc-fax97",
+        "name": "PhoneDisc 1997 companion: FAX97",
+        "publisher": "Digital Directory Assistance",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "yes"
+        },
+        "format": "unknown",
+        "decode": "not-decoded",
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "owner's NAS copy, /Volumes/mediaz/Data/Phonebooks/Sources"
+        },
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "note": "Sources not decoded"
+          }
+        ],
+        "caveats": "Assumed business-only (fax numbers); not opened."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-phonedisc-homes-1997",
+        "name": "PhoneDisc 1997 companions: Homes, Eastern and Western States",
+        "publisher": "Digital Directory Assistance",
+        "medium": "cd-rom",
+        "listings": "residential",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": 0,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "no",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "PhoneDisc .DBS",
+        "decode": "not-applicable",
+        "decodeNote": "Residential: out of scope by rule; never opened.",
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "owner's NAS copy, /Volumes/mediaz/Data/Phonebooks/Sources"
+        },
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "note": "Out of scope"
+          }
+        ]
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-yp9706-printouts",
+        "name": "Yellow Pages USA printouts, June 1997 (Exports/YP9706)",
+        "publisher": "American Business Information (Seattle area)",
+        "medium": "data-file",
+        "listings": "business",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "content"
+          }
+        ],
+        "extentNote": "Seattle area only.",
+        "records": {
+          "total": 36844,
+          "business": 36844,
+          "residential": 0,
+          "basis": "measured"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "no",
+          "finePostcode": "no",
+          "houseNumbers": "yes",
+          "fax": "yes",
+          "classificationNote": "SIC 1987 plus 6-digit Yellow Pages headings (ABI); ad size; years"
+        },
+        "format": "text printouts",
+        "decode": "text-export",
+        "decodeNote": "Ground truth for the ABI decode and the source of Atlas's 3,245 six-digit headings (sic-headings.json).",
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "owner's NAS, /Volumes/mediaz/Data/Phonebooks/Exports/YP9706"
+        },
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
+            "note": "ruling 10: headings"
+          },
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "note": "AY32738B against YP9706"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-abi-business-phone-book-1991",
+        "name": "The American Business Phone Book (1991)",
+        "publisher": "American Business Information",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1991,
+        "years": [
+          {
+            "from": 1991,
+            "to": 1991,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "disc image",
+        "decode": "not-decoded",
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/The_American_Business_Phone_Book_American_Business_Information_1991",
+          "checked": "2026-11-25",
+          "method": "IA advancedsearch + metadata: item 600,032,521 B"
+        },
+        "evidence": [
+          {
+            "url": "https://archive.org/details/The_American_Business_Phone_Book_American_Business_Information_1991",
+            "note": "IA item"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-procd-prophone-1993",
+        "name": "ProPhone: The National Telephone Directory on CD-ROM, 1993 v2.2 (six regional discs and a Business disc)",
+        "publisher": "ProCD New Media Publishing",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1993,
+        "years": [
+          {
+            "from": 1993,
+            "to": 1993,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "disc image",
+        "decode": "not-decoded",
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/ProPhone_1993_v2.2",
+          "checked": "2026-11-25",
+          "method": "IA advancedsearch + metadata: item 4,100,646,554 B"
+        },
+        "evidence": [
+          {
+            "url": "https://archive.org/details/ProPhone_1993_v2.2",
+            "note": "IA item"
+          }
+        ],
+        "caveats": "Regional discs are residential and business; never opened."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-phonedisc-business-1993",
+        "name": "PhoneDisc USA Business, Fall 1993",
+        "publisher": "Digital Directory Assistance",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1993,
+        "years": [
+          {
+            "from": 1993,
+            "to": 1993,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "disc image",
+        "decode": "not-decoded",
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/cdrinc_PhoneDisc_USA_Business_Fall_1993",
+          "checked": "2026-11-25",
+          "method": "IA advancedsearch + metadata: item 898,520,540 B"
+        },
+        "evidence": [
+          {
+            "url": "https://archive.org/details/cdrinc_PhoneDisc_USA_Business_Fall_1993",
+            "note": "IA item"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-abi-11m-businesses-1994",
+        "name": "11 Million Businesses Phone Directory / Phone Book, 1993-94 and 1994 editions",
+        "publisher": "American Business Information",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1994,
+        "years": [
+          {
+            "from": 1994,
+            "to": 1994,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": 11000000,
+          "residential": 0,
+          "basis": "stated",
+          "note": "'11 Million' in the title."
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "disc image",
+        "decode": "not-decoded",
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/cdrinc_11_Million_Businesses_Phone_Book_1994_Edition_American_Business_Information",
+          "checked": "2026-11-25",
+          "method": "IA advancedsearch + metadata: item 751,364,306 B"
+        },
+        "evidence": [
+          {
+            "url": "https://archive.org/details/cdrinc_11_Million_Businesses_Phone_Book_1994_Edition_American_Business_Information",
+            "note": "IA item"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-procd-selectphone-1994",
+        "name": "ProPhone SelectPhone 1994, 1st quarter",
+        "publisher": "Pro CD",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1994,
+        "years": [
+          {
+            "from": 1994,
+            "to": 1994,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "disc image",
+        "decode": "not-decoded",
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/ProPhone_SelectPhone_1994_Edition_1st_Quarter",
+          "checked": "2026-11-25",
+          "method": "IA advancedsearch + metadata: item 2,647,506,335 B"
+        },
+        "evidence": [
+          {
+            "url": "https://archive.org/details/ProPhone_SelectPhone_1994_Edition_1st_Quarter",
+            "note": "IA item"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-phonedisc-business-1994",
+        "name": "PhoneDisc USA Business, Spring 1994 (pdbr-9406)",
+        "publisher": "Digital Directory Assistance, Database America",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1994,
+        "years": [
+          {
+            "from": 1994,
+            "to": 1994,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "disc image",
+        "decode": "not-decoded",
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/pdbr-9406",
+          "checked": "2026-11-25",
+          "method": "IA advancedsearch + metadata: item 1,891,398,670 B"
+        },
+        "evidence": [
+          {
+            "url": "https://archive.org/details/pdbr-9406",
+            "note": "IA item"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-abi-11m-businesses-1995",
+        "name": "11 Million Businesses Phonebook, 1995 edition",
+        "publisher": "American Business Information",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1995,
+        "years": [
+          {
+            "from": 1995,
+            "to": 1995,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": 11000000,
+          "residential": 0,
+          "basis": "stated",
+          "note": "'11 Million' in the title."
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "disc image",
+        "decode": "not-decoded",
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/11_Million_Businesses_Phonebook_1995_Edition_Win31_1995_Eng",
+          "checked": "2026-11-25",
+          "method": "IA advancedsearch + metadata: item 642,756,557 B"
+        },
+        "evidence": [
+          {
+            "url": "https://archive.org/details/11_Million_Businesses_Phonebook_1995_Edition_Win31_1995_Eng",
+            "note": "IA item"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-american-yellow-pages-1995",
+        "name": "American Yellow Pages 1995",
+        "publisher": "American Business Information (presumed; not stated by the item)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1995,
+        "years": [
+          {
+            "from": 1995,
+            "to": 1995,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "disc image",
+        "decode": "not-decoded",
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/AmericanYellowPages1995",
+          "checked": "2026-11-25",
+          "method": "IA advancedsearch + metadata: item 589,800,830 B"
+        },
+        "evidence": [
+          {
+            "url": "https://archive.org/details/AmericanYellowPages1995",
+            "note": "IA item"
+          }
+        ],
+        "caveats": "Publisher not named in the IA metadata."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-phonedisc-business-pro-1996",
+        "name": "PhoneDisc Business Pro 1996 (2nd edition) and Business PowerFinder '96",
+        "publisher": "Digital Directory Assistance",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1996,
+        "years": [
+          {
+            "from": 1996,
+            "to": 1996,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "disc image",
+        "decode": "not-decoded",
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/PhoneDiscBusinessPro19962ndEdition",
+          "checked": "2026-11-25",
+          "method": "IA advancedsearch + metadata: item 685,334,959 B"
+        },
+        "evidence": [
+          {
+            "url": "https://archive.org/details/PhoneDiscBusinessPro19962ndEdition",
+            "note": "IA item"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-delorme-phone-search-1996",
+        "name": "Phone Search USA 2.0 (East, Central, West)",
+        "publisher": "DeLorme",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1996,
+        "years": [
+          {
+            "from": 1996,
+            "to": 1996,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "disc image",
+        "decode": "not-decoded",
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/phone-search-usa-2.0-eastern-de-lorme",
+          "checked": "2026-11-25",
+          "method": "IA advancedsearch + metadata: item 684,549,276 B"
+        },
+        "evidence": [
+          {
+            "url": "https://archive.org/details/phone-search-usa-2.0-eastern-de-lorme",
+            "note": "IA item"
+          }
+        ],
+        "caveats": "Same product as the map census source phone-search-usa (archive category).",
+        "sameAs": "phone-search-usa"
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-procd-phonebook-america-1997",
+        "name": "Phonebook America 1997 (PBAEAST, PBAWEST)",
+        "publisher": "Pro CD",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "disc image",
+        "decode": "not-decoded",
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/phonebook-america-1997",
+          "checked": "2026-11-25",
+          "method": "IA advancedsearch + metadata: item 2,667,289,317 B"
+        },
+        "evidence": [
+          {
+            "url": "https://archive.org/details/phonebook-america-1997",
+            "note": "IA item"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-abi-16m-businesses-1997",
+        "name": "16 Million Businesses Phone Book, 1997 and 1998 editions",
+        "publisher": "CD USA (American Business Information)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": 16000000,
+          "residential": 0,
+          "basis": "stated",
+          "note": "'16 Million' in the title."
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "disc image",
+        "decode": "not-decoded",
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/CD_USA_16_Million_Businesses_PhoneBook_Win31_1997_Eng",
+          "checked": "2026-11-25",
+          "method": "IA advancedsearch + metadata: item 508,303,170 B"
+        },
+        "evidence": [
+          {
+            "url": "https://archive.org/details/CD_USA_16_Million_Businesses_PhoneBook_Win31_1997_Eng",
+            "note": "IA item"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "id": "us-abi-88m-households-1996",
+        "name": "88 Million Households Phone Book, 1996 and 1998 editions",
+        "publisher": "American Business Information / CD USA",
+        "medium": "cd-rom",
+        "listings": "residential",
+        "edition": 1996,
+        "years": [
+          {
+            "from": 1996,
+            "to": 1996,
+            "basis": "release"
+          }
+        ],
+        "records": {
+          "total": null,
+          "business": 0,
+          "residential": 88000000,
+          "basis": "stated",
+          "note": "'88 Million' in the title."
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "disc image",
+        "decode": "not-decoded",
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/88-million-households-phone-book-1996-american-business-association-3-cd-set",
+          "checked": "2026-11-25",
+          "method": "IA advancedsearch + metadata: item 2,241,168,111 B"
+        },
+        "evidence": [
+          {
+            "url": "https://archive.org/details/88-million-households-phone-book-1996-american-business-association-3-cd-set",
+            "note": "IA item"
+          }
+        ],
+        "caveats": "Residential: recorded only; never opened."
+      }
+    ],
+    "searches": [
+      {
+        "id": "us-dir-1",
+        "date": "2026-11-25",
+        "where": "Atlas repository: businesses design and phone-book sources specs",
+        "query": "every phone-directory disc Atlas read or surveyed",
+        "language": "en",
+        "result": "hit",
+        "origin": {
+          "kind": "agent",
+          "region": "directories"
+        },
+        "sources": [
+          "us-phonedisc-1995",
+          "us-procd-business-phone-1996",
+          "us-phonedisc-1997-business",
+          "us-phonedisc-1998",
+          "us-abi-ypusa-1998",
+          "us-abi-ypusa-1999",
+          "us-selectphone-2000",
+          "us-abi-credit-ratings-2002",
+          "us-abi-16m-businesses-1996",
+          "us-abi-9digit-zip",
+          "us-phonedisc-healthcare-1997",
+          "us-phonedisc-fax97",
+          "us-phonedisc-homes-1997",
+          "us-yp9706-printouts"
+        ]
+      },
+      {
+        "id": "us-dir-2",
+        "date": "2026-11-25",
+        "where": "archive.org advancedsearch",
+        "query": "title:(phonedisc)",
+        "language": "en",
+        "result": "hit",
+        "origin": {
+          "kind": "agent",
+          "region": "directories"
+        },
+        "sources": [
+          "us-phonedisc-1995",
+          "us-phonedisc-1997-business",
+          "us-phonedisc-business-1993",
+          "us-phonedisc-business-1994",
+          "us-phonedisc-business-pro-1996"
+        ],
+        "note": "21 items, residential, reverse and Australian discs included"
+      },
+      {
+        "id": "us-dir-3",
+        "date": "2026-11-25",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"pro cd\" OR procd OR prophone)",
+        "language": "en",
+        "result": "hit",
+        "origin": {
+          "kind": "agent",
+          "region": "directories"
+        },
+        "sources": [
+          "us-procd-prophone-1993",
+          "us-procd-selectphone-1994",
+          "us-procd-business-phone-1996"
+        ]
+      },
+      {
+        "id": "us-dir-4",
+        "date": "2026-11-25",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"yellow pages usa\" OR \"american business information\" OR \"business credit ratings\")",
+        "language": "en",
+        "result": "hit",
+        "origin": {
+          "kind": "agent",
+          "region": "directories"
+        },
+        "sources": [
+          "us-abi-ypusa-1999",
+          "us-abi-ypusa-1998",
+          "us-abi-11m-businesses-1994",
+          "us-abi-9digit-zip",
+          "us-abi-business-phone-book-1991"
+        ]
+      },
+      {
+        "id": "us-dir-5",
+        "date": "2026-11-25",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"phone search usa\" OR \"11 million businesses\" OR \"16 million businesses\" OR \"american business phone book\")",
+        "language": "en",
+        "result": "hit",
+        "origin": {
+          "kind": "agent",
+          "region": "directories"
+        },
+        "sources": [
+          "us-delorme-phone-search-1996",
+          "us-abi-16m-businesses-1997",
+          "us-abi-11m-businesses-1995"
+        ]
+      },
+      {
+        "id": "us-dir-6",
+        "date": "2026-11-25",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"phone book\" OR phonebook) AND mediatype:software",
+        "language": "en",
+        "result": "hit",
+        "origin": {
+          "kind": "agent",
+          "region": "directories"
+        },
+        "sources": [
+          "us-procd-phonebook-america-1997",
+          "us-abi-88m-households-1996"
+        ]
+      },
+      {
+        "id": "us-dir-7",
+        "date": "2026-11-25",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"yellow pages\" OR \"white pages\") AND mediatype:software",
+        "language": "en",
+        "result": "hit",
+        "origin": {
+          "kind": "agent",
+          "region": "directories"
+        },
+        "sources": [
+          "us-american-yellow-pages-1995"
+        ]
+      },
+      {
+        "id": "us-dir-8",
+        "date": "2026-11-25",
+        "where": "archive.org advancedsearch",
+        "query": "title:(selectphone OR \"select-phone\" OR freephone OR infousa)",
+        "language": "en",
+        "result": "none",
+        "origin": {
+          "kind": "agent",
+          "region": "directories"
+        },
+        "note": "Select Phone 2000 and later infoUSA discs are not on archive.org; only the 1994 SelectPhone and court records."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "directories"
+    ],
+    "updated": "2026-11-25",
+    "note": "Phase 1 records every phone-directory disc Atlas found, decoded or shipped (atlas-businesses). Atlas's published channel version 4 is build v5 (sha256 eee27c29…; 761,004,032 B; 28,182,155 entries). Residential products are recorded only; their records are never read."
+  }
 }

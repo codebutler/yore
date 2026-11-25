@@ -16,7 +16,7 @@
 
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Findings, Source } from "./types.ts";
+import type { DirectorySource, Findings, Source } from "./types.ts";
 
 const HERE = dirname(new URL(import.meta.url).pathname);
 const MANIFEST = join(HERE, "../../docs/superpowers/specs/atlas-manual-downloads.json");
@@ -148,18 +148,56 @@ interface Cand {
   notes: string[];
   reasons: string[];
   url: string;
+  directory: boolean;
 }
+/**
+ * A phone-directory product read as a source, so it goes through the same
+ * dedupe and sectioning. Its "detail" is the words the entry's `adds` uses.
+ */
+function directoryAsSource(p: DirectorySource): Source {
+  return {
+    id: p.id,
+    name: p.name,
+    publisher: p.publisher,
+    type: "commercial",
+    category: "commercial",
+    ...(p.globalId ? { globalId: p.globalId } : {}),
+    years: p.years,
+    detail: "none",
+    extent: p.extent,
+    routing: "no",
+    names: "no",
+    addressRanges: "no",
+    format: p.format,
+    datum: null,
+    availability: p.availability,
+    licence: p.licence,
+    evidence: p.evidence,
+    languages: p.languages,
+    verified: p.verified,
+    caveats: `Phone directory (${p.listings} listings${p.listings === "business" ? "" : "; residential records are never fetched or stored"}). ${p.caveats ?? ""}`.trim(),
+    origin: p.origin,
+  };
+}
+const DETAIL_WORDS = (s: Source, directory: boolean): string =>
+  directory ? "phone-directory" : s.detail;
+const isDirectory = new Set<string>();
+
 const cands = new Map<string, Cand>();
 for (const f of findings) {
   const pick = new Map<string, { url: string; notes: string[]; reasons: string[] }>();
-  for (const s of f.sources) {
+  const dirs = (f.directories?.products ?? []).map(directoryAsSource);
+  for (const d of dirs) isDirectory.add(`${f.entity}|${d.id}`);
+  const all = [...f.sources, ...dirs];
+  const manual = [...f.manual, ...(f.directories?.manual ?? [])];
+  for (const s of all) {
     if (s.availability.state === "manual" || s.availability.state === "account") {
       const url = s.availability.url ?? s.evidence[0]?.url;
       if (url) pick.set(s.id, { url, notes: [], reasons: [] });
     }
   }
-  for (const m of f.manual) {
-    const s = f.sources.find((x) => x.id === m.source);
+  for (const m of manual) {
+    const s = all.find((x) => x.id === m.source);
     if (!s || s.availability.state === "lost") continue;
     const p = pick.get(m.source) ?? { url: m.url, notes: [], reasons: [] };
     p.notes.push(m.note);
@@ -168,9 +206,17 @@ for (const f of findings) {
     pick.set(m.source, p);
   }
   for (const [id, p] of pick) {
-    const s = f.sources.find((x) => x.id === id)!;
+    const s = all.find((x) => x.id === id)!;
     const key = `${p.url}|${s.name.toLowerCase()}`;
-    const c = cands.get(key) ?? { key, src: s, entities: [], notes: [], reasons: [], url: p.url };
+    const c: Cand = cands.get(key) ?? {
+      key,
+      src: s,
+      entities: [],
+      notes: [],
+      reasons: [],
+      url: p.url,
+      directory: isDirectory.has(`${f.entity}|${id}`),
+    };
     c.entities.push(f.entity);
     for (const n of p.notes) if (!c.notes.includes(n)) c.notes.push(n);
     for (const r of p.reasons) if (!c.reasons.includes(r)) c.reasons.push(r);
@@ -254,7 +300,7 @@ for (const c of cands.values()) {
     source: slug(s.globalId ?? s.id),
     edition: slug(years || "all"),
     title: `${s.name} (${ents(c.entities)})`,
-    adds: `${MARK}: ${s.detail} data, ${years || "years not stated"}, for ${ents(c.entities)}. ${s.caveats ?? ""}`.trim(),
+    adds: `${MARK}: ${DETAIL_WORDS(s, !!c.directory)} data, ${years || "years not stated"}, for ${ents(c.entities)}. ${s.caveats ?? ""}`.trim(),
     page: s.evidence[0]?.url && !isFile(s.evidence[0].url) ? s.evidence[0].url : c.url,
     steps:
       section === "blocked"

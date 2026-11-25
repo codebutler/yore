@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "375-FIN",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "nc-europe"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "fi",
+    "sv"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -15,44 +21,72 @@
         "gisco"
       ],
       "searches": [
-        "egm-old",
         "dcw-original",
+        "egm-old",
+        "iscgm",
         "natural-earth"
       ],
       "note": "seeded sources"
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "mml-historical-topo",
+        "digiroad-2005"
+      ],
+      "searches": [
+        "fi-funet",
+        "fi-nma"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "stat-fi-ruututietokanta-2004"
+      ],
+      "searches": [
+        "r2-web-fi-tilasto"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-hgis-nordic"
+      ]
     },
     "commercial": {
       "state": "found",
       "sources": [
         "mappoint-eu-2006"
       ],
-      "searches": [],
+      "searches": [
+        "fi-comm",
+        "ia-en-commercial",
+        "ia-fi-commercial",
+        "ia-sv-commercial",
+        "r2-libris-finland"
+      ],
       "note": "seeded sources"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-en-archive",
+        "ia-fi-archive",
+        "ia-sv-archive"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
   "sources": [
@@ -274,6 +308,146 @@
         "kind": "seed",
         "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1 (NAS)"
       }
+    },
+    {
+      "id": "mml-historical-topo",
+      "name": "Historical topographic databases (harmonised, via Paituli / Geoportti)",
+      "publisher": "Maanmittauslaitos (National Land Survey of Finland) / CSC",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://paituli.csc.fi/download.html",
+        "checked": "2026-11-24",
+        "method": "Paituli front page HEAD 200 (664 B); dataset list not read"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://paituli.csc.fi/",
+          "note": "CSC Paituli spatial data service"
+        },
+        {
+          "url": "https://syke.fi/download/noname/{2E5FE9FB-39CB-4E34-9650-BC6CFEFC530D}/173203",
+          "note": "SYKE document: MML older topographic-database versions harmonised for Geoportti (found in a search listing)"
+        }
+      ],
+      "languages": [
+        "fi"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Which years the harmonised historical topographic databases cover was not established; MML also released 30,000 georeferenced old maps in 2024 (printed maps, not vector)."
+    },
+    {
+      "id": "digiroad-2005",
+      "name": "Digiroad (national road and street network) 2005 release",
+      "publisher": "Finnish Road Administration / Väylävirasto (funet mirror)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown (Digiroad_R folder not opened)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www.nic.funet.fi/index/geodata/vayla/digiroad/2005/",
+        "checked": "2026-11-24",
+        "method": "directory listing read: Digiroad_R/ (2018-05-16), Dokumentit/, Digiroad_dokumentit_2005.zip (2.1 MB)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.nic.funet.fi/index/geodata/vayla/digiroad/2005/",
+          "note": "Apache index of the 2005 release folder"
+        }
+      ],
+      "languages": [
+        "fi"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Centreline geometry of the national road and street network (about 432,000 km today). The project started c. 2000 (pre-study 1999, Digiroad 1.0 c. 2004 per VTT/FTIA history). Folder contents were not opened."
+    },
+    {
+      "id": "stat-fi-ruututietokanta-2004",
+      "name": "Ruututietokanta 2004 (grid database: statistics on 250 m / 1 km grid cells)",
+      "publisher": "Statistics Finland (Tilastokeskus)",
+      "type": "commercial",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "none",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "MapInfo TAB / ArcView shapefile",
+      "datum": "KKJ (assumed; not confirmed)",
+      "availability": {
+        "state": "manual",
+        "url": "https://stat.fi/fi/palvelut/tilastodatapalvelut/paikkatietoaineistot/ruututietokanta",
+        "checked": "2026-11-25",
+        "method": "search-result summaries only; pages and PDFs not opened (sold by Statistics Finland)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.oulu.fi/oulugis/doc/Ruututietokanta2004_250m.pdf",
+          "note": "documentation of the 2004 edition, 250 m grid"
+        },
+        {
+          "url": "https://www.oulu.fi/oulugis/doc/Ruututietokanta2004_1km.pdf",
+          "note": "documentation of the 2004 edition, 1 km grid"
+        }
+      ],
+      "languages": [
+        "fi"
+      ],
+      "verified": false,
+      "caveats": "Population and housing statistics by grid cell, not a street map; known from search summaries. Earlier grid editions (1990s) not confirmed. Today's edition is sold; the 2004 one may be obtainable on request.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
     }
   ],
   "searches": [
@@ -318,8 +492,275 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmfi10 / gmfi20 or any ISCGM Global Map release for Finland",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "Finland digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still disallows /search and /api (record pages only are allowed), so no query was made. Recorded as a problem, not a negative."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "Finland GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still answers with a WAF challenge (HTTP 202, empty body). Not evaded; recorded as a problem."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-25",
+      "where": "B2FIND (EUDAT) /dataset/ search page (robots.txt: /api/ disallowed, Crawl-Delay 60)",
+      "query": "Finland road map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25: the CKAN /api/ the first pass used is robots-disallowed, so this reads the HTML search page, one request per entity 61 s apart. 15 datasets matched 'road map'; top titles are surveys and climate data (e.g. International Energy Agency World Energy; Eurobarometer 79.2 (2013)  Internal mark). No map or road data for this entity."
+    },
+    {
+      "id": "fi-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Maanmittauslaitos arkisto vanhat maastotietokanta 1990-luku Karttatietokanta ladattavat historia",
+      "language": "fi",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "mml-historical-topo"
+      ],
+      "note": "Historical topographic databases harmonised for Paituli/Geoportti; years not stated."
+    },
+    {
+      "id": "fi-comm",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Suomi tiekartta CD-ROM 1990-luku Karttakeskus Tiehallinto Digiroad historia Suomen digitaalinen tieverkko ensimmäinen",
+      "language": "fi",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "No 1990s road-map CD-ROM found; Digiroad history begins c. 1999–2000."
+    },
+    {
+      "id": "fi-funet",
+      "date": "2026-11-24",
+      "where": "nic.funet.fi geodata mirror (directory listing)",
+      "query": "index/geodata/vayla/digiroad/2005/",
+      "language": "fi",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "digiroad-2005"
+      ],
+      "note": "Listing: Digiroad_R/, Dokumentit/, documents zip (2.1 MB)."
+    },
+    {
+      "id": "en-hgis-nordic",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "historical GIS Sweden Norway Denmark Finland Iceland administrative boundaries 1980-2007 historical dataset municipality boundaries Nordic Historical GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "No Finnish result."
+    },
+    {
+      "id": "ia-fi-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Suomi\" AND (\"tiekartasto\" OR \"katukartta\" OR \"kaupunkikartta\") AND (\"CD-ROM\" OR \"digitaalinen kartta\")",
+      "language": "fi",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-fi-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Suomi\" AND (\"CD-ROM\" OR \"digitaalinen kartta\" OR \"reittiopas\") AND mediatype:(software OR cdrom OR data)",
+      "language": "fi",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 22 full-text matches). None is a map-data or map-software product for this entity (top matches: plastris (Plastris, 1996); disney-blast-suomi (Disney Blast Suomi, None); mostwanted3 (Most Wanted III, 1996); oki_mc883 (OKI MC843,MC853,MC863,MC873,MC883,ES8453, 2022))."
+    },
+    {
+      "id": "ia-sv-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Finland\" AND (\"cd-rom\" OR \"digital karta\" OR \"ruttplanerare\") AND mediatype:(software OR cdrom OR data)",
+      "language": "sv",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 65 full-text matches). None is a map-data or map-software product for this entity (top matches: euroword-sanakirjaohjelma-9611 (EuroWord Sanakirjaohjelma 9611, 1996); alexpress-www-opas (WWW-opas, 1995); mostwanted3 (Most Wanted III, 1996); biomag2000cd-rom (BIOMAG 2000 CD-ROM, 2000))."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Finland\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-sv-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Finland\" AND (\"vägatlas\" OR \"gatukarta\" OR \"stadskarta\") AND (\"cd-rom\" OR \"digital karta\")",
+      "language": "sv",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Finland\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 132 full-text matches). None is a map-data or map-software product for this entity (top matches: thingiverse-4253008 (Landscape: Koli national park, Finland (, 2020); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2022); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2022); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2022))."
+    },
+    {
+      "id": "r2-libris-finland",
+      "date": "2026-11-25",
+      "where": "Libris xsearch (libris.kb.se)",
+      "query": "Finland digital karta cd-rom",
+      "language": "sv",
+      "category": "commercial",
+      "result": "none",
+      "note": "2 records (a 2009 book of Finnish maps from the Swedish War Archives, and a 2010 book); no map data product.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    },
+    {
+      "id": "r2-web-fi-tilasto",
+      "date": "2026-11-25",
+      "where": "Web search (search-engine results; pages summarised, robots-respecting)",
+      "query": "Tilastokeskus ruututietokanta historia 1990-luku paikkatietoaineistot tilastoalueet rajat",
+      "language": "fi",
+      "category": "statistics",
+      "result": "hit",
+      "sources": [
+        "stat-fi-ruututietokanta-2004"
+      ],
+      "note": "Ruututietokanta2004 documentation found; its 1990s origins were not confirmed.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "zenodo.org",
+      "query": "Finland digital map GIS road data",
+      "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "Finland GIS roads boundaries",
+      "error": "robots.txt request answered HTTP 202, empty body, x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded",
+      "attempts": [
+        "2026-11-24 three tries HTTP 202 (first pass)",
+        "2026-11-25T00:46Z HTTP 202 challenge"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "fi",
+      "host": "finna.fi (National Library of Finland, Finna)",
+      "query": "catalogue search: digital map, street atlas, route planner, CD-ROM",
+      "error": "Cloudflare managed challenge on robots.txt and api.finna.fi (HTTP 403, cf-mitigated: challenge); not evaded",
+      "attempts": [
+        "2026-11-25T00:47Z robots.txt HTTP 403 challenge",
+        "2026-11-25T00:48Z api.finna.fi/robots.txt HTTP 403 challenge"
+      ]
+    }
+  ]
 }

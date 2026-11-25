@@ -1,10 +1,15 @@
 {
   "schema": 1,
   "entity": "310-HUN",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "nc-europe"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "hu"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -15,45 +20,68 @@
         "gisco"
       ],
       "searches": [
+        "dcw-original",
         "egm-old",
         "global-map-none",
-        "dcw-original",
+        "iscgm",
         "natural-earth"
       ],
       "note": "seeded sources"
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "nma-archive"
+      "state": "found",
+      "sources": [
+        "dta50"
       ],
-      "note": "seeded searches only; not yet searched"
+      "searches": [
+        "nma-archive",
+        "r2-web-hu-dta50"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "t-star"
+      ],
+      "searches": [
+        "hu-stat"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-hgis-cee"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "hu-comm",
+        "ia-en-commercial",
+        "ia-hu-commercial"
+      ]
     },
     "archive": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "ia-utinfo-2005"
+      ],
+      "searches": [
+        "ia-en-archive",
+        "ia-hu-archive"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
   "sources": [
@@ -232,6 +260,138 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 GISCO"
       }
+    },
+    {
+      "id": "dta50",
+      "name": "DTA-50 digital topographic database of Hungary (with DDM-50 elevation model)",
+      "publisher": "Hungarian civil and military mapping services (FÖMI / HM)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1990,
+          "to": 1997,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": "EOV",
+      "availability": {
+        "state": "lost",
+        "url": "https://real-j.mtak.hu/27055/47/hungarian_gis_survey_v_1997.pdf",
+        "checked": "2026-11-24",
+        "method": "1997 'Hungarian GIS survey' PDF HEAD 200, 9.7 MB (document describes it; data not located)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://real-j.mtak.hu/27055/47/hungarian_gis_survey_v_1997.pdf",
+          "note": "1997 survey of Hungarian GIS"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Described in search snippets as a digital topographic database 1:50,000 with an elevation model, also available in EOV; years of content not established. Current FÖMI/Lechner site www.fomi.hu is robots Disallow: / for non-listed agents."
+    },
+    {
+      "id": "t-star",
+      "name": "T-STAR territorial database (1990 and 2001 census data at settlement level, KSH territorial codes)",
+      "publisher": "MTA KRTK Adatbank",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2001,
+          "basis": "content"
+        }
+      ],
+      "detail": "none",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://adatbank.krtk.mta.hu/",
+        "checked": "2026-11-24",
+        "method": "front page HEAD 200; the alapleiras (description) .doc is from a search listing"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://adatbank.krtk.mta.hu/",
+          "note": "KRTK data bank"
+        }
+      ],
+      "languages": [
+        "hu"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Tabular; geometry not confirmed."
+    },
+    {
+      "id": "ia-utinfo-2005",
+      "name": "Útinfo PC Magyarország (2005): Hungarian road atlas program (disc image)",
+      "publisher": "unknown (uploader)",
+      "type": "commercial",
+      "category": "archive",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "disc image (ISO/BIN)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/Utinfo",
+        "checked": "2026-11-25",
+        "method": "/metadata/Utinfo read; download URL HEAD 302 (269,315,472 B item)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/metadata/Utinfo",
+          "note": "item record: Útinfo PC Magyarország (2005)"
+        }
+      ],
+      "languages": [
+        "hu"
+      ],
+      "verified": true,
+      "caveats": "Description: 'Hungarian car atlas program from 2005'. The uploader says it needs a crack/serial to run; contents not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
     }
   ],
   "searches": [
@@ -304,8 +464,226 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmhu10 / gmhu20 or any ISCGM Global Map release for Hungary",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "Hungary digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still disallows /search and /api (record pages only are allowed), so no query was made. Recorded as a problem, not a negative."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "Hungary GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still answers with a WAF challenge (HTTP 202, empty body). Not evaded; recorded as a problem."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-25",
+      "where": "B2FIND (EUDAT) /dataset/ search page (robots.txt: /api/ disallowed, Crawl-Delay 60)",
+      "query": "Hungary road map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25: the CKAN /api/ the first pass used is robots-disallowed, so this reads the HTML search page, one request per entity 61 s apart. 10 datasets matched 'road map'; top titles are surveys and climate data (e.g. International Energy Agency World Energy; Eurobarometer 79.2 (2013)  Internal mark). No map or road data for this entity."
+    },
+    {
+      "id": "hu-comm",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Magyarország digitális térkép CD-ROM 1990-es évek Hungary Falk autóatlasz CD DigiTerra Térkép CD-ROM Cartographia",
+      "language": "hu",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "No Falk/Cartographia/DigiTerra CD located; DTA-50 and DDM-50 described; Cartographia reopened civil map publishing 1991."
+    },
+    {
+      "id": "hu-stat",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "KSH Központi Statisztikai Hivatal településhatárok digitális térkép történeti közigazgatási határok 1990 népszámlálás 2001 körzetek GIS adatbázis",
+      "language": "hu",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "t-star"
+      ],
+      "note": "T-STAR holds 1990/2001 census data per settlement; no KSH boundary polygons found."
+    },
+    {
+      "id": "en-hgis-cee",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Poland Hungary Czechoslovakia historical GIS administrative boundaries 1980s 1990s dataset Czechoslovakia okres boundaries 1980 Hungary megye járás GIS history",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "No Hungarian boundary dataset found."
+    },
+    {
+      "id": "ia-hu-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Magyarország\" AND (\"CD-ROM\" OR \"digitális térkép\" OR \"útvonaltervező\") AND mediatype:(software OR cdrom OR data)",
+      "language": "hu",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 3 full-text matches, one request, >=2 s apart). Relevant: ia-utinfo-2005. Rest unrelated.",
+      "sources": [
+        "ia-utinfo-2005"
+      ]
+    },
+    {
+      "id": "ia-hu-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Magyarország\" AND (\"autóatlasz\" OR \"utcatérkép\" OR \"várostérkép\") AND (\"CD-ROM\" OR \"digitális térkép\")",
+      "language": "hu",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Hungary\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Hungary\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 132 full-text matches). None is a map-data or map-software product for this entity (top matches: osf-registrations-hu8yj-v1 (GIS and Remote Sensing Applications for , 2025); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021))."
+    },
+    {
+      "id": "r2-web-hu-dta50",
+      "date": "2026-11-25",
+      "where": "Web search (search-engine results; pages summarised, robots-respecting)",
+      "query": "DTA-50 digitális topográfiai adatbázis Magyarország FÖMI Lechner Tudásközpont Honvédelmi Minisztérium Térképészeti Intézet története",
+      "language": "hu",
+      "category": "nma",
+      "result": "hit",
+      "sources": [
+        "dta50"
+      ],
+      "note": "A Hungarian geodata lineage record names DTA-50 (1:50,000) and DTA-200 (1:200,000) as digital cartographic databases; producer, dates and availability not established.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "dta50",
+      "url": "https://www.fomi.hu/",
+      "reason": "robots",
+      "note": "robots.txt: User-agent * Disallow: / (only google/yahoo/msn allowed)."
+    }
+  ],
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "zenodo.org",
+      "query": "Hungary digital map GIS road data",
+      "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "Hungary GIS roads boundaries",
+      "error": "robots.txt request answered HTTP 202, empty body, x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded",
+      "attempts": [
+        "2026-11-24 three tries HTTP 202 (first pass)",
+        "2026-11-25T00:46Z HTTP 202 challenge"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "hu",
+      "host": "opac.oszk.hu (National Széchényi Library, OSZK)",
+      "query": "catalogue search: digital map, street atlas, route planner, CD-ROM",
+      "error": "connection failed (no HTTP response) on opac.oszk.hu; oszk.hu robots.txt itself was readable",
+      "attempts": [
+        "2026-11-25T00:47Z opac.oszk.hu HTTP 000",
+        "2026-11-25T00:55Z opac.oszk.hu HTTP 000"
+      ]
+    }
+  ]
 }

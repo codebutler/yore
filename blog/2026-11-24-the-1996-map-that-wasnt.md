@@ -300,3 +300,35 @@ should not be offered as one.
 - **A lookup table and a gazetteer are different things.** One answers
   "does this name mean this ZIP?", the other "what is this place called?".
   This table can answer only the first.
+
+### Addendum: directions, and the Texas that wasn't there
+
+The 1994 files keep how a road was drawn, not what it is, so a ramp looks
+like a street and the map had no directions. The owner allowed one way
+round it: a 1994 road whose vertices are exactly a 1992 road's takes the
+1992 road's class. Exactly, it turned out, means cut toward zero: the
+geocoder truncated 1992's microdegrees to its 11 m grid. Rounding them
+first matched 4.9% of Wyoming; truncating matched 97.6%.
+
+Even then the routing network had holes. The geocoder had dissolved nodes,
+filing two consecutive 1992 roads as one, and such a road matched nothing.
+Under the plain rule it kept its own class, usually street, and fell out
+of the long-distance network: western Maryland came loose, and the router
+could not reach it. Counting showed most unmatched roads were whole 1992
+roads joined end to end. Taking the class when every joined road shares
+it closed the holes, and every routing oracle passed.
+
+The national connectivity bar still failed, at 0.9791 against 0.98. The
+whole shortfall was Texas. The STREETS disc's Texas file carries 612,327 km
+of road against 1992's 1,027,284. A geocoder needs streets with addresses,
+and much of rural West and South Texas has none, so it was left off. What
+remains falls into pieces: Texas's largest piece holds under half its
+road. The rest of the country measured 0.9888.
+
+So 1994 keeps drawing and finding addresses, without directions: the
+owner's call. A class rule can relabel road; it cannot supply road the
+source never carried.
+
+- **Look at what a source left out, not only at what it got wrong.** Every
+  per-chain check passed; only the country-wide total showed a third of
+  Texas missing.

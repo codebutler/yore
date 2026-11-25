@@ -285,6 +285,12 @@ class Files {
   // in the file's history until the session ends.
   static beginSession(path as String, opts as SessionOptions) as FileSession
 
+  // The path of a named folder on this computer's filesystem.
+  static folder(name as "home" or "documents" or "desktop" or "music" or "movies" or "pictures" or "games" or "trash" or "shared" or "site" or "sync") as String
+
+  // The folder where the app or service `id` keeps its own data.
+  static appDataFolder(id as String) as String
+
   // The path of the entry with id now, or null if it is gone.
   static pathFor(id as String) as String or Null
 

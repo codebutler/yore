@@ -550,6 +550,36 @@ export const Files = defineService("Files", {
         docs: 'The file as it is now is kept as the session\'s start, and as it is when\nthe session ends as its close, so "back to where this session started"\nalways exists. Writes join the session when they name it\n(`{"session": s.id}`) or come from its window. Document windows open one\nfor you. A session left open when the page goes away is ended at its\nlast write.\n\n```wren\nimport "system/files" for Files\nvar s = Files.beginSession("/Home/Documents/hello.txt")\nFiles.writeText("/Home/Documents/hello.txt", "Hello, session", {"session": s.id})\ns.end()\nSystem.print(Files.listSessions("/Home/Documents/hello.txt")[0].writes) //> 1\n```',
       },
     ),
+    folder: method(
+      {
+        name: t.enum([
+          "home",
+          "documents",
+          "desktop",
+          "music",
+          "movies",
+          "pictures",
+          "games",
+          "trash",
+          "shared",
+          "site",
+          "sync",
+        ]),
+      },
+      t.string,
+      "The path of a named folder on this computer's filesystem.",
+      {
+        docs: 'Ask for a folder by what it is for instead of writing its path: on the\ndesktop `documents` is `/Home/Documents`, but a standalone app keeps its\ndocuments somewhere else. A filesystem with no such folder (Neighbors\'\n`shared` outside the desktop) fails with `ENOTSUP`.\n\n```wren\nimport "system/files" for Files\nvar path = Files.folder("documents") + "/hello.txt"\nFiles.writeText(path, "Hello")\nSystem.print(Files.readText(path)) //> Hello\n```',
+      },
+    ),
+    appDataFolder: method(
+      { id: t.string },
+      t.string,
+      "The folder where the app or service `id` keeps its own data.",
+      {
+        docs: 'Settings files, caches, a game\'s saves: what belongs to the program\nrather than to the user\'s documents. `id` is the app\'s id from its\nmanifest (`stickies`, `mail`); one that is empty or not a single path\nsegment fails with `EINVAL`. The folder may not exist yet: create it with\n`mkdir` before writing into it.\n\n```wren\nimport "system/files" for Files\nSystem.print(Files.appDataFolder("stickies")) //> /Home/Library/stickies\n```',
+      },
+    ),
     pathFor: method(
       { id: t.string },
       t.optional(t.string),

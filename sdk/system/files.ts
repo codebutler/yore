@@ -924,6 +924,73 @@ export async function beginSession(path: string, opts?: SessionOptions): Promise
   return fileOperation("beginSession")(path, opts);
 }
 
+// ── Named folders ────────────────────────────────────────────────────
+
+/** A folder known by its meaning: the user's own folders and the desktop's shared places. */
+export type FolderName =
+  | "home"
+  | "documents"
+  | "desktop"
+  | "music"
+  | "movies"
+  | "pictures"
+  | "games"
+  | "trash"
+  | "shared"
+  | "site"
+  | "sync";
+
+/**
+ * The path of a named folder on this computer's filesystem.
+ *
+ * Ask for a folder by what it is for instead of writing its path: on the
+ * desktop `documents` is `/Home/Documents`, but a standalone app keeps its
+ * documents somewhere else. A filesystem with no such folder (Neighbors'
+ * `shared` outside the desktop) fails with `ENOTSUP`.
+ *
+ * @example
+ * ```wren
+ * import "system/files" for Files
+ * var path = Files.folder("documents") + "/hello.txt"
+ * Files.writeText(path, "Hello")
+ * System.print(Files.readText(path)) //> Hello
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { folder, writeText } from "../../sdk/system/files.ts";
+ * await writeText(`${folder("documents")}/hello.txt`, "Hello");
+ * ```
+ */
+export function folder(name: FolderName): string {
+  return fileOperation("folder")(name);
+}
+
+/**
+ * The folder where the app or service `id` keeps its own data.
+ *
+ * Settings files, caches, a game's saves: what belongs to the program
+ * rather than to the user's documents. `id` is the app's id from its
+ * manifest (`stickies`, `mail`); one that is empty or not a single path
+ * segment fails with `EINVAL`. The folder may not exist yet: create it with
+ * `mkdir` before writing into it.
+ *
+ * @example
+ * ```wren
+ * import "system/files" for Files
+ * System.print(Files.appDataFolder("stickies")) //> /Home/Library/stickies
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { appDataFolder, mkdir } from "../../sdk/system/files.ts";
+ * await mkdir(appDataFolder("stickies"));
+ * ```
+ */
+export function appDataFolder(id: string): string {
+  return fileOperation("appDataFolder")(id);
+}
+
 // Path lookup for a held id. Returns the full path (with mount prefix)
 // or null if the id is gone.
 /** The path of the entry with id now, or null if it is gone. */

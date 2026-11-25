@@ -1,3 +1,4 @@
+import { vfsAppDataFolder, vfsFolder } from "./vfs-folders.ts";
 import { promiseFrom } from "../../../std/promise.ts";
 import type { FileContentHost, FileContentUrl } from "../../../platform/file-content.ts";
 import { FileSession, createFileSession } from "./file-session.ts";
@@ -1865,6 +1866,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     removeById: live(vfs.removeById),
     renameById: live(vfs.renameById),
     pathFor: live(vfs.pathFor),
+    folder: vfsFolder,
+    appDataFolder: vfsAppDataFolder,
     listVersions: live(vfs.listVersions),
     listVersionsById: live(vfs.listVersionsById),
     readVersionById: live(vfs.readVersionById),

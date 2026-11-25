@@ -1,10 +1,14 @@
 {
   "schema": 1,
   "entity": "x-AIA",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "nam-car"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -21,32 +25,53 @@
     "nma": {
       "state": "not-searched",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wb-cdx-gov",
+        "web-budget"
+      ],
+      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
     },
     "statistics": {
       "state": "not-searched",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wb-cdx-stats"
+      ],
+      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
     },
     "historical-gis": {
       "state": "not-searched",
       "sources": [],
-      "searches": []
+      "searches": [
+        "crossref-h"
+      ],
+      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
     },
     "commercial": {
       "state": "not-searched",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-search-com"
+      ],
+      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
     },
     "archive": {
       "state": "not-searched",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-search-arc"
+      ],
+      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
     },
     "academic": {
       "state": "not-searched",
       "sources": [],
-      "searches": []
+      "searches": [
+        "crossref-a",
+        "dv-blocked",
+        "zenodo-robots"
+      ],
+      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
     }
   },
   "sources": [
@@ -167,8 +192,134 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "wb-cdx-gov",
+      "date": "2026-11-24",
+      "where": "Wayback CDX API (web.archive.org/cdx)",
+      "query": "domain captures 1996-2007: gov.ai",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "note": "Site existence only, no data products identified. gov.ai: 40 yearly captures 1996-2007, first 19961221",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "wb-cdx-stats",
+      "date": "2026-11-24",
+      "where": "Wayback CDX API (web.archive.org/cdx)",
+      "query": "same domains, looking for statistics/census-office GIS downloads",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "note": "CDX lists captures only; page contents not read. No census geography product identified.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "crossref-a",
+      "date": "2026-11-24",
+      "where": "Crossref works API (api.crossref.org)",
+      "query": "Anguilla digital topographic map GIS road network dataset",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "note": "Top hits were irrelevant keyword matches (e.g. \"Road Map Extraction\", generic road-map papers); no dataset or national GIS project identified.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "crossref-h",
+      "date": "2026-11-24",
+      "where": "Crossref works API (api.crossref.org)",
+      "query": "Anguilla historical GIS boundaries digital map database 1990s",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "note": "Top hits were irrelevant keyword matches (e.g. \"Road Map Extraction\", generic road-map papers); no dataset or national GIS project identified.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "ia-search-com",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "x-AIA street map / CD-ROM (title, subject, description)",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "archive.org (not web.archive.org) refused connections from this host (curl error 7) after a first batch of requests; not retried or evaded.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "ia-search-arc",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "x-AIA digital map / GIS data / disc images",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "note": "as above",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "dv-blocked",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "x-AIA roads GIS",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "note": "robots.txt answered with an AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge); treated as bot-challenge and not used further.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "zenodo-robots",
+      "date": "2026-11-24",
+      "where": "Zenodo",
+      "query": "x-AIA roads GIS",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "note": "robots.txt disallows /api and /search for *; not queried.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "web-budget",
+      "date": "2026-11-24",
+      "where": "web search engine",
+      "query": "x-AIA national mapping agency digital topographic data GIS (local-language variants)",
+      "language": "en",
+      "category": "nma",
+      "result": "blocked",
+      "note": "The tool search budget was exhausted before any result was returned; local-language, national-library and Wikipedia searches were not made.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-24: PARTIAL pass. Only Wayback CDX, Crossref and blocked-venue attempts were possible; no local-language or national-library searches were made. No leads recorded beyond seeded sources."
 }

@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/berrry-wine. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `c8bcc5ca27798ba62f1cdb19f2875e6e05b0fc35` (2026-11-25).
+- **Vendored snapshot:** fork commit `c28fcdc3fb1e2df6fe9d4d09c747fe1ea48d5fd6` (2026-11-25).
 - **Since the previous pin:** the fork merged 2,382 more upstream commits
   (Win16 NE programs run directly; Direct3D, OpenGL and Glide go through the
   GPU stream; the project was renamed berrry-wine) and decodes mounted images

@@ -79,6 +79,32 @@ ScriptC executables inherit it once that compiler can build the apps.
    panels' values). Changing the accent in one standalone app reaches the
    others. App-specific state stays in each app's data folder.
 
+10. **A Mac document app.** Each packaged app has its own bundle id, icon
+    (from its manifest icon) and version, and declares the file types it
+    opens (`CFBundleDocumentTypes`), so Finder's Open With, double-clicking a
+    file and dropping one on the Dock icon open it. A file or URL opened while
+    the app runs reaches the running instance through the app's `openFile` /
+    `openUrl`. Quit and logout with unsaved documents run the document close
+    prompts and can be cancelled.
+11. **The macOS menu bar from commands.** The menu bar is built from the
+    focused window's `Command`s, using the same groups as the title palette:
+    the app menu (About, Hide, Quit), File (`doc.*` and the app's File
+    commands), Edit (`edit.*`), the app's own groups, and Window (`window.*`).
+    It follows the focused window and the commands' enabled/checked state.
+    Keyboard shortcuts, Services, Help search, Emoji & Symbols and Dictation
+    work as in any Mac app. The title palette stays. No app declares menus.
+12. **Per-window platform features.** What the single-window native desktop
+    already has works per OS window: text input and IME, the VoiceOver
+    accessibility tree, the right scale per display (moving between displays
+    included), pixel cursors, drag and drop between the app's windows and
+    with other apps, and printing.
+13. **Appearance and window behaviour.** Dark mode follows macOS; the Yore
+    accent stays a Yore setting. Sheets attach to their parent; DockLayout
+    floats are utility windows above their owner; windows work across
+    multiple displays.
+14. **Entitlements.** The bundle declares the camera (and microphone) usage so
+    macOS asks on the app's behalf.
+
 ## Non-goals
 
 - A single file with every dylib inside. The `.app` bundle with signed
@@ -91,6 +117,11 @@ ScriptC executables inherit it once that compiler can build the apps.
   standalone app". Mapping tray icons to macOS menu-bar items is later work.
 - Version history on Mac files.
 - Windows/Linux hosts. The seams stay platform-neutral; only macOS is built.
+- A toolkit for apps outside this repository: no project templates, external
+  SDK packaging or versioned public API. Scope is the Yore apps in this repo.
+- Later: system notifications and Dock badges, tray icons as menu bar extras,
+  native full screen, window restoration after relaunch, Open Recent,
+  notarization and the App Sandbox.
 - Slimming Wrench (`.wap`) packages. A packaged Wrench app (Calc) still binds
   every generated Wren service (`fullGeneratedBindings`); per-module lazy Wren
   bindings driven by the program's `import`s are later work. TypeScript apps
@@ -153,6 +184,18 @@ code and needs every manifest edited. Rejected.
 - Drafts kept, in the app data folder (option b).
 - Identity and system preferences shared across standalone apps.
 - TypeScript apps slimmed first; Wrench packages later.
+- Scope: the repo's apps only.
+- The macOS menu bar is generated from the focused window's commands.
+
+## Plans
+
+1. Named folders (`docs/superpowers/plans/2026-11-24-named-folders.md`).
+2. Host-filesystem backend and native Open/Save panels.
+3. Native windows: borderless OS windows, frame hit-testing, focus, per-window
+   platform features, sheets and utility windows.
+4. Mac app integration: bundle identity and file types, the menu bar from
+   commands, open-while-running, quit with unsaved documents, entitlements.
+5. Single-app runtime and the shared settings store.
 
 ## Builder calls (made while writing, open to correction)
 

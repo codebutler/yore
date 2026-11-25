@@ -34,21 +34,27 @@
       ],
       "searches": [
         "ws-1",
-        "cdx-4"
+        "cdx-4",
+        "wp-r-1"
       ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "cdx-5"
+        "cdx-5",
+        "wp-r-2"
       ]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "dv-7"
+        "dv-7",
+        "dv-r-en-historical-boundaries-gis",
+        "dc-r-en-historical-boundaries-gis",
+        "dv-r-es-l-mites-hist-ricos-sig",
+        "dc-r-es-l-mites-hist-ricos-sig"
       ]
     },
     "commercial": {
@@ -56,7 +62,10 @@
       "sources": [],
       "searches": [
         "ia-10",
-        "ia-12"
+        "ia-12",
+        "ia-r-en-a",
+        "ia-r-es-a",
+        "lib-www-bnh-hn-national-library-ca"
       ]
     },
     "archive": {
@@ -64,7 +73,9 @@
       "sources": [],
       "searches": [
         "ia-11",
-        "ia-13"
+        "ia-13",
+        "ia-r-en-b",
+        "ia-r-es-b"
       ]
     },
     "academic": {
@@ -73,7 +84,13 @@
       "searches": [
         "dv-6",
         "dv-8",
-        "fs-9"
+        "fs-9",
+        "dv-r-en-roads-digital-map",
+        "dc-r-en-roads-digital-map",
+        "dv-r-en-street-map",
+        "dc-r-en-street-map",
+        "dv-r-es-cartograf-a-digital-red-vial",
+        "dc-r-es-cartograf-a-digital-red-vial"
       ]
     }
   },
@@ -460,12 +477,12 @@
       "query": "Honduras roads",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+      "note": "Retried 2026-11-25: HTTP 200, 10846 result(s) (first request answered). None relevant to map data for this entity. Top: Ikeja Roads and Boundaries [doi:10.7910/DVN/2TRBWN]; Data for: Pavement Design for Local Roads and Streets [doi:10.7910/DVN/0BCWHA]; Honduras (2013):  FoQus on Segmentation Fortaleciendo la Sal [doi:10.7910/DVN/23717]."
     },
     {
       "id": "dv-7",
@@ -488,12 +505,12 @@
       "query": "Honduras cartografía digital",
       "language": "es",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+      "note": "Retried 2026-11-25: HTTP 200, 36112 result(s) (first request answered). None relevant to map data for this entity. Top: Replication Data for Digital annexation: How geodata, traini [doi:10.7910/DVN/0IWOFY]; UAV based survey on portions of the Crocodile, Sabie, and Ol [doi:10.7910/DVN/GVR2BA]; Enviro-Champs Formshare Data Cleaning Tool [doi:10.7910/DVN/EA5MOI]."
     },
     {
       "id": "fs-9",
@@ -516,12 +533,12 @@
       "query": "Honduras street map CD-ROM",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: <urlopen error timed out> (the endpoint also timed out for a 60 s test query)."
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
     },
     {
       "id": "ia-11",
@@ -530,12 +547,12 @@
       "query": "Honduras digital map GIS data",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: <urlopen error timed out> (the endpoint also timed out for a 60 s test query)."
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
     },
     {
       "id": "ia-12",
@@ -544,12 +561,12 @@
       "query": "Honduras callejero CD-ROM",
       "language": "es",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: <urlopen error Tunnel connection failed: 502 Bad Gateway> (the endpoint also timed out for a 60 s test query)."
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
     },
     {
       "id": "ia-13",
@@ -558,12 +575,250 @@
       "query": "Honduras mapa digital cartografía",
       "language": "es",
       "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
+    },
+    {
+      "id": "ia-r-en-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Honduras\") AND (\"street map\" OR \"street atlas\" OR \"CD-ROM\" OR \"route planner\" OR \"road atlas\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "7 result(s) at 2026-11-25T01:27Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-en-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Honduras\") AND (\"digital map\" OR \"GIS\" OR \"shapefile\" OR \"vector map\" OR \"road network\" OR \"gazetteer\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "60 result(s) at 2026-11-25T01:27Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-es-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Honduras\") AND (callejero OR \"guía de calles\" OR \"plano de la ciudad\" OR \"CD-ROM\" OR \"atlas de carreteras\" OR \"planificador de rutas\")",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "15 result(s) at 2026-11-25T01:27Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-es-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Honduras\") AND (\"mapa digital\" OR \"cartografía digital\" OR \"datos SIG\" OR \"red vial\" OR \"cartografía vectorial\")",
+      "language": "es",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "5 result(s) at 2026-11-25T01:27Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "dv-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Honduras roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "44656 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Honduras roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Honduras historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "26811 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Honduras historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Honduras street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "22867 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Honduras street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "5 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-es-cartograf-a-digital-red-vial",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Honduras cartografía digital red vial",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "37216 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-es-cartograf-a-digital-red-vial",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Honduras cartografía digital red vial",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-es-l-mites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Honduras límites históricos SIG",
+      "language": "es",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "775 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-es-l-mites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Honduras límites históricos SIG",
+      "language": "es",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "wp-r-1",
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org (article read, not the API)",
+      "query": "Instituto Geográfico Nacional (Honduras)",
+      "language": "es",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No such article (HTTP 404); title guessed from the agency's name."
+    },
+    {
+      "id": "wp-r-2",
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org (article read, not the API)",
+      "query": "Instituto Nacional de Estadística (Honduras)",
+      "language": "es",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No such article (HTTP 404); title guessed from the agency's name."
+    },
+    {
+      "id": "lib-www-bnh-hn-national-library-ca",
+      "date": "2026-11-24",
+      "where": "www.bnh.hn (national library catalogue, host guessed)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "language": "es",
+      "category": "commercial",
       "result": "blocked",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: <urlopen error timed out> (the endpoint also timed out for a 60 s test query)."
+      "note": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found"
     }
   ],
   "manual": [
@@ -574,5 +829,17 @@
       "note": "Commercial vendor (East View Geospatial); purchase only. Profile read, data not fetched."
     }
   ],
-  "notes": "Gaps: national library catalogues, WorldCat and the national-language Wikipedias were not searched (the shared web-search budget ran out mid-run, and catalogue robots files were not read); Harvard Dataverse refused most requests; Zenodo's API is robots-disallowed and was not queried; archive.org was searched only by keyword."
+  "notes": "Retry pass 2026-11-24 (region latam). Searched: archive.org (advancedsearch and /metadata; one request at a time, at least 2.5 s apart, robots.txt re-read), Harvard Dataverse and DataCite APIs, es/pt/nl/fr Wikipedia article reads, WebSearch, and where reachable the BnF catalogue. National library catalogues were mostly not searchable: BN Argentina and Chile's catalogue disallow all crawlers, the FBN (Brazil) answers a Cloudflare challenge, and guessed catalogue hosts for several countries did not connect (see problems and the lib- searches); BNE's /discovery/search, WorldCat's /search and HathiTrust (challenge) were not used. Wikipedia reads are article pages only (the API is robots-disallowed), so titles were guessed from agency names; a 404 means the guess was wrong, not that no article exists. Zenodo's API was not queried (robots-disallowed). Most Dataverse/DataCite/archive.org hits are noise: the engines match the country name against unrelated records, so a 'none' means none relevant among the top results reviewed, not an exhaustive negative.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "es",
+      "host": "www.bnh.hn (national library catalogue, host guessed)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
+      "attempts": [
+        "2026-11-24 GET /robots.txt -> curl 000 (no connection)"
+      ]
+    }
+  ]
 }

@@ -33,21 +33,27 @@
       ],
       "searches": [
         "ws-1",
-        "cdx-4"
+        "cdx-4",
+        "wp-r-1"
       ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "cdx-5"
+        "cdx-5",
+        "wp-r-2"
       ]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "dv-7"
+        "dv-7",
+        "dv-r-en-historical-boundaries-gis",
+        "dc-r-en-historical-boundaries-gis",
+        "dv-r-es-l-mites-hist-ricos-sig",
+        "dc-r-es-l-mites-hist-ricos-sig"
       ]
     },
     "commercial": {
@@ -55,7 +61,10 @@
       "sources": [],
       "searches": [
         "ia-10",
-        "ia-12"
+        "ia-12",
+        "ia-r-en-a",
+        "ia-r-es-a",
+        "lib-catalogo-bn-gov-py-national-li"
       ]
     },
     "archive": {
@@ -63,7 +72,9 @@
       "sources": [],
       "searches": [
         "ia-11",
-        "ia-13"
+        "ia-13",
+        "ia-r-en-b",
+        "ia-r-es-b"
       ]
     },
     "academic": {
@@ -72,7 +83,13 @@
       "searches": [
         "dv-6",
         "dv-8",
-        "fs-9"
+        "fs-9",
+        "dv-r-en-roads-digital-map",
+        "dc-r-en-roads-digital-map",
+        "dv-r-en-street-map",
+        "dc-r-en-street-map",
+        "dv-r-es-cartograf-a-digital-red-vial",
+        "dc-r-es-cartograf-a-digital-red-vial"
       ]
     }
   },
@@ -439,12 +456,12 @@
       "query": "Paraguay cartografía digital",
       "language": "es",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+      "note": "Retried 2026-11-25: HTTP 200, 35810 result(s) (first request answered). None relevant to map data for this entity. Top: Replication Data for Digital annexation: How geodata, traini [doi:10.7910/DVN/0IWOFY]; Levantamiento y mapeo de las operaciones del Cuerpo de Bombe [doi:10.7910/DVN/0NP78B]; UAV based survey on portions of the Crocodile, Sabie, and Ol [doi:10.7910/DVN/GVR2BA]."
     },
     {
       "id": "fs-9",
@@ -467,12 +484,12 @@
       "query": "Paraguay street map CD-ROM",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: <urlopen error Tunnel connection failed: 502 Bad Gateway> (the endpoint also timed out for a 60 s test query)."
+      "note": "Retried 2026-11-25: HTTP 200, 1 result(s) (first request answered). None relevant to map data for this entity. Top: 003b_KLEINSCHMIDT_Basic_Programs (None)."
     },
     {
       "id": "ia-11",
@@ -481,12 +498,12 @@
       "query": "Paraguay digital map GIS data",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: <urlopen error Tunnel connection failed: 502 Bad Gateway> (the endpoint also timed out for a 60 s test query)."
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
     },
     {
       "id": "ia-12",
@@ -495,12 +512,12 @@
       "query": "Paraguay callejero CD-ROM",
       "language": "es",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: <urlopen error Tunnel connection failed: 502 Bad Gateway> (the endpoint also timed out for a 60 s test query)."
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
     },
     {
       "id": "ia-13",
@@ -509,12 +526,250 @@
       "query": "Paraguay mapa digital cartografía",
       "language": "es",
       "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
+    },
+    {
+      "id": "ia-r-en-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Paraguay\" OR \"Paraguái\") AND (\"street map\" OR \"street atlas\" OR \"CD-ROM\" OR \"route planner\" OR \"road atlas\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "8 result(s) at 2026-11-25T01:29Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-en-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Paraguay\" OR \"Paraguái\") AND (\"digital map\" OR \"GIS\" OR \"shapefile\" OR \"vector map\" OR \"road network\" OR \"gazetteer\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "49 result(s) at 2026-11-25T01:29Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-es-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Paraguay\" OR \"Paraguái\") AND (callejero OR \"guía de calles\" OR \"plano de la ciudad\" OR \"CD-ROM\" OR \"atlas de carreteras\" OR \"planificador de rutas\")",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "8 result(s) at 2026-11-25T01:29Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-es-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Paraguay\" OR \"Paraguái\") AND (\"mapa digital\" OR \"cartografía digital\" OR \"datos SIG\" OR \"red vial\" OR \"cartografía vectorial\")",
+      "language": "es",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "2 result(s) at 2026-11-25T01:29Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "dv-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Paraguay roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "44409 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Paraguay roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "1 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Paraguay historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "26637 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Paraguay historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Paraguay street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "22591 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Paraguay street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "3 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-es-cartograf-a-digital-red-vial",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Paraguay cartografía digital red vial",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "36912 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-es-cartograf-a-digital-red-vial",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Paraguay cartografía digital red vial",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-es-l-mites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Paraguay límites históricos SIG",
+      "language": "es",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "463 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-es-l-mites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Paraguay límites históricos SIG",
+      "language": "es",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "wp-r-1",
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org (article read, not the API)",
+      "query": "Servicio Geográfico Militar (Paraguay)",
+      "language": "es",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No such article (HTTP 404); title guessed from the agency's name."
+    },
+    {
+      "id": "wp-r-2",
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org (article read, not the API)",
+      "query": "Dirección General de Estadística, Encuestas y Censos",
+      "language": "es",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Article read (7459 chars of text). It gives the agency's history and role; no digital product, scale, data format or year of digitisation is stated."
+    },
+    {
+      "id": "lib-catalogo-bn-gov-py-national-li",
+      "date": "2026-11-24",
+      "where": "catalogo.bn.gov.py (national library catalogue, host guessed)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "language": "es",
+      "category": "commercial",
       "result": "blocked",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: <urlopen error Tunnel connection failed: 502 Bad Gateway> (the endpoint also timed out for a 60 s test query)."
+      "note": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found"
     }
   ],
   "manual": [
@@ -525,5 +780,17 @@
       "note": "Commercial vendor (East View Geospatial); purchase only. Profile read, data not fetched."
     }
   ],
-  "notes": "Gaps: national library catalogues, WorldCat and the national-language Wikipedias were not searched (the shared web-search budget ran out mid-run, and catalogue robots files were not read); Harvard Dataverse refused most requests; Zenodo's API is robots-disallowed and was not queried; archive.org was searched only by keyword."
+  "notes": "Retry pass 2026-11-24 (region latam). Searched: archive.org (advancedsearch and /metadata; one request at a time, at least 2.5 s apart, robots.txt re-read), Harvard Dataverse and DataCite APIs, es/pt/nl/fr Wikipedia article reads, WebSearch, and where reachable the BnF catalogue. National library catalogues were mostly not searchable: BN Argentina and Chile's catalogue disallow all crawlers, the FBN (Brazil) answers a Cloudflare challenge, and guessed catalogue hosts for several countries did not connect (see problems and the lib- searches); BNE's /discovery/search, WorldCat's /search and HathiTrust (challenge) were not used. Wikipedia reads are article pages only (the API is robots-disallowed), so titles were guessed from agency names; a 404 means the guess was wrong, not that no article exists. Zenodo's API was not queried (robots-disallowed). Most Dataverse/DataCite/archive.org hits are noise: the engines match the country name against unrelated records, so a 'none' means none relevant among the top results reviewed, not an exhaustive negative.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "es",
+      "host": "catalogo.bn.gov.py (national library catalogue, host guessed)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
+      "attempts": [
+        "2026-11-24 GET /robots.txt -> curl 000 (no connection)"
+      ]
+    }
+  ]
 }

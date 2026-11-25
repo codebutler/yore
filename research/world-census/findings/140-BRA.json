@@ -35,7 +35,8 @@
       "searches": [
         "ibge-roads",
         "ws-1",
-        "cdx-12"
+        "cdx-12",
+        "wp-r-1"
       ]
     },
     "statistics": {
@@ -46,7 +47,8 @@
       ],
       "searches": [
         "ws-6",
-        "cdx-13"
+        "cdx-13",
+        "wp-r-2"
       ]
     },
     "historical-gis": {
@@ -56,7 +58,11 @@
       ],
       "searches": [
         "ws-7",
-        "dv-15"
+        "dv-15",
+        "dv-r-en-historical-boundaries-gis",
+        "dc-r-en-historical-boundaries-gis",
+        "dv-r-pt-limites-hist-ricos-sig",
+        "dc-r-pt-limites-hist-ricos-sig"
       ]
     },
     "commercial": {
@@ -73,7 +79,11 @@
         "ws-8",
         "ws-9",
         "ia-18",
-        "ia-20"
+        "ia-20",
+        "ia-r-en-a",
+        "ia-r-pt-a",
+        "br-ws-r1",
+        "lib-acervo-bn-gov-br-funda-o-bibli"
       ]
     },
     "archive": {
@@ -81,7 +91,9 @@
       "sources": [],
       "searches": [
         "ia-19",
-        "ia-21"
+        "ia-21",
+        "ia-r-en-b",
+        "ia-r-pt-b"
       ]
     },
     "academic": {
@@ -90,7 +102,13 @@
       "searches": [
         "dv-14",
         "dv-16",
-        "fs-17"
+        "fs-17",
+        "dv-r-en-roads-digital-map",
+        "dc-r-en-roads-digital-map",
+        "dv-r-en-street-map",
+        "dc-r-en-street-map",
+        "dv-r-pt-cartografia-digital-malha-vi-ria",
+        "dc-r-pt-cartografia-digital-malha-vi-ria"
       ]
     }
   },
@@ -870,12 +888,12 @@
       "query": "Brazil roads",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+      "note": "Retried 2026-11-25: HTTP 200, 12559 result(s) (first request answered). None relevant to map data for this entity. Top: Ikeja Roads and Boundaries [doi:10.7910/DVN/2TRBWN]; Data for: Pavement Design for Local Roads and Streets [doi:10.7910/DVN/0BCWHA]; ICEMR1_Brazil_Rio_Azul [doi:10.7910/DVN/KXNTYU]."
     },
     {
       "id": "dv-15",
@@ -884,12 +902,12 @@
       "query": "Brazil historical boundaries",
       "language": "en",
       "category": "historical-gis",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+      "note": "Retried 2026-11-25: HTTP 200, 25459 result(s) (first request answered). None relevant to map data for this entity. Top: Border Crossings of the World (V 1.1) [doi:10.7910/DVN/4SLP4H]; Border Crossings of the World V.2.0, 1993-2025 [doi:10.7910/DVN/1HVDEQ]; Geolocated International Border Wall Data [doi:10.7910/DVN/XOED3U]."
     },
     {
       "id": "dv-16",
@@ -898,12 +916,12 @@
       "query": "Brazil cartografia digital",
       "language": "pt",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+      "note": "Retried 2026-11-25: HTTP 200, 37756 result(s) (first request answered). None relevant to map data for this entity. Top: Replication Data for Digital annexation: How geodata, traini [doi:10.7910/DVN/0IWOFY]; UAV based survey on portions of the Crocodile, Sabie, and Ol [doi:10.7910/DVN/GVR2BA]; Enviro-Champs Formshare Data Cleaning Tool [doi:10.7910/DVN/EA5MOI]."
     },
     {
       "id": "fs-17",
@@ -926,12 +944,12 @@
       "query": "Brasil street map CD-ROM",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: HTTP Error 429: Too Many Requests (the endpoint also timed out for a 60 s test query)."
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
     },
     {
       "id": "ia-19",
@@ -940,12 +958,12 @@
       "query": "Brasil digital map GIS data",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: HTTP Error 429: Too Many Requests (the endpoint also timed out for a 60 s test query)."
+      "note": "Retried 2026-11-25: HTTP 200, 112 result(s) (first request answered). None relevant to map data for this entity. Top: github.com-public-apis-public-apis_-_2022-03-21_12-57-08 (2022); github.com-public-apis-public-apis_-_2022-05-20_12-59-53 (2022); github.com-public-apis-public-apis_-_2022-12-19_15-15-28 (2022)."
     },
     {
       "id": "ia-20",
@@ -954,12 +972,12 @@
       "query": "Brasil guia de ruas CD-ROM",
       "language": "pt",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: HTTP Error 429: Too Many Requests (the endpoint also timed out for a 60 s test query)."
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
     },
     {
       "id": "ia-21",
@@ -968,12 +986,264 @@
       "query": "Brasil mapa digital cartografia",
       "language": "pt",
       "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 28 result(s) (first request answered). None relevant to map data for this entity. Top: viagem-do-explorador-ingles-pieter-carder.-por-pieter-van-der-aa-com-elementos-indigenas-0 (1707); cart520031 (1913); 17908783688888bsb-11448788 (1707)."
+    },
+    {
+      "id": "ia-r-en-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Brasil\" OR \"Brazil\") AND (\"street map\" OR \"street atlas\" OR \"CD-ROM\" OR \"route planner\" OR \"road atlas\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "929 result(s) at 2026-11-25T01:28Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-en-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Brasil\" OR \"Brazil\") AND (\"digital map\" OR \"GIS\" OR \"shapefile\" OR \"vector map\" OR \"road network\" OR \"gazetteer\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "314 result(s) at 2026-11-25T01:28Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-pt-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Brasil\" OR \"Brazil\") AND (\"guia de ruas\" OR \"mapa de ruas\" OR \"CD-ROM\" OR \"atlas rodoviário\" OR \"planejador de rotas\")",
+      "language": "pt",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "925 result(s) at 2026-11-25T01:29Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-pt-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Brasil\" OR \"Brazil\") AND (\"mapa digital\" OR \"cartografia digital\" OR \"base cartográfica\" OR \"malha viária\" OR \"dados SIG\")",
+      "language": "pt",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "6 result(s) at 2026-11-25T01:29Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "dv-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Brazil roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "46214 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Brazil roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "14 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Brazil historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "28511 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Brazil historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "10 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Brazil street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "24459 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Brazil street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "22 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-pt-cartografia-digital-malha-vi-ria",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Brasil cartografia digital malha viária",
+      "language": "pt",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "35746 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-pt-cartografia-digital-malha-vi-ria",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Brasil cartografia digital malha viária",
+      "language": "pt",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-pt-limites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Brasil limites históricos SIG",
+      "language": "pt",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "20650 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-pt-limites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Brasil limites históricos SIG",
+      "language": "pt",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "wp-r-1",
+      "date": "2026-11-24",
+      "where": "pt.wikipedia.org (article read, not the API)",
+      "query": "Instituto Brasileiro de Geografia e Estatística",
+      "language": "pt",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Article read (26703 chars of text). It gives the agency's history and role; no digital product, scale, data format or year of digitisation is stated."
+    },
+    {
+      "id": "wp-r-2",
+      "date": "2026-11-24",
+      "where": "pt.wikipedia.org (article read, not the API)",
+      "query": "Rede rodoviária do Brasil",
+      "language": "pt",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No such article (HTTP 404); title guessed from the agency's name."
+    },
+    {
+      "id": "br-ws-r1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Brasil guia de ruas CD-ROM Maplink Guia Mapograf mapas digitais cidades 1990s",
+      "language": "pt",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No Maplink or Mapograf street-guide CD-ROM found; results are the Almanaque Abril CD-ROM (an atlas inside a reference disc), a 1998 USP GIS CD-ROM and printed city plans."
+    },
+    {
+      "id": "lib-acervo-bn-gov-br-funda-o-bibli",
+      "date": "2026-11-24",
+      "where": "acervo.bn.gov.br (Fundação Biblioteca Nacional)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "language": "pt",
+      "category": "commercial",
       "result": "blocked",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: HTTP Error 429: Too Many Requests (the endpoint also timed out for a 60 s test query)."
+      "note": "Cloudflare \"Attention Required\" bot challenge on every request including robots.txt; not evaded"
     }
   ],
   "manual": [
@@ -984,5 +1254,17 @@
       "note": "Commercial vendor (East View Geospatial); purchase only. Profile read, data not fetched."
     }
   ],
-  "notes": "IBGE has the strongest official record: municipal grids 1872-1991 (evolution study), Censo 2000 sector grids (urban 1:5,000-1:10,000) and national 1:250,000 base from 2013. No IBGE street or road layer dated before 2007 was found (BCIM 1:1M predecessor of BC250 has no seen date). Commercial: Quatro Rodas CD-ROM Rodoviário 2007; Tele Atlas had Brazil by 2005. Gaps: national library catalogues, WorldCat and the national-language Wikipedias were not searched (the shared web-search budget ran out mid-run, and catalogue robots files were not read); Harvard Dataverse refused most requests; Zenodo's API is robots-disallowed and was not queried; archive.org was searched only by keyword."
+  "notes": "IBGE has the strongest official record: municipal grids 1872-1991 (evolution study), Censo 2000 sector grids (urban 1:5,000-1:10,000) and national 1:250,000 base from 2013. No IBGE street or road layer dated before 2007 was found (BCIM 1:1M predecessor of BC250 has no seen date). Commercial: Quatro Rodas CD-ROM Rodoviário 2007; Tele Atlas had Brazil by 2005. Retry pass 2026-11-24 (region latam). Searched: archive.org (advancedsearch and /metadata; one request at a time, at least 2.5 s apart, robots.txt re-read), Harvard Dataverse and DataCite APIs, es/pt/nl/fr Wikipedia article reads, WebSearch, and where reachable the BnF catalogue. National library catalogues were mostly not searchable: BN Argentina and Chile's catalogue disallow all crawlers, the FBN (Brazil) answers a Cloudflare challenge, and guessed catalogue hosts for several countries did not connect (see problems and the lib- searches); BNE's /discovery/search, WorldCat's /search and HathiTrust (challenge) were not used. Wikipedia reads are article pages only (the API is robots-disallowed), so titles were guessed from agency names; a 404 means the guess was wrong, not that no article exists. Zenodo's API was not queried (robots-disallowed). Most Dataverse/DataCite/archive.org hits are noise: the engines match the country name against unrelated records, so a 'none' means none relevant among the top results reviewed, not an exhaustive negative.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "pt",
+      "host": "acervo.bn.gov.br (Fundação Biblioteca Nacional)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "error": "Cloudflare \"Attention Required\" bot challenge on every request including robots.txt; not evaded",
+      "attempts": [
+        "2026-11-24 GET /robots.txt -> HTTP 403 challenge page"
+      ]
+    }
+  ]
 }

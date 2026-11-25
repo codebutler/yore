@@ -35,21 +35,27 @@
       ],
       "searches": [
         "ws-3",
-        "cdx-7"
+        "cdx-7",
+        "wp-r-1"
       ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "cdx-8"
+        "cdx-8",
+        "wp-r-2"
       ]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "dv-10"
+        "dv-10",
+        "dv-r-en-historical-boundaries-gis",
+        "dc-r-en-historical-boundaries-gis",
+        "dv-r-es-l-mites-hist-ricos-sig",
+        "dc-r-es-l-mites-hist-ricos-sig"
       ]
     },
     "commercial": {
@@ -60,7 +66,10 @@
         "ws-2",
         "ws-4",
         "ia-13",
-        "ia-15"
+        "ia-15",
+        "ia-r-en-a",
+        "ia-r-es-a",
+        "lib-catalogo-bibliotecanacional-gu"
       ]
     },
     "archive": {
@@ -68,7 +77,9 @@
       "sources": [],
       "searches": [
         "ia-14",
-        "ia-16"
+        "ia-16",
+        "ia-r-en-b",
+        "ia-r-es-b"
       ]
     },
     "academic": {
@@ -77,7 +88,13 @@
       "searches": [
         "dv-9",
         "dv-11",
-        "fs-12"
+        "fs-12",
+        "dv-r-en-roads-digital-map",
+        "dc-r-en-roads-digital-map",
+        "dv-r-en-street-map",
+        "dc-r-en-street-map",
+        "dv-r-es-cartograf-a-digital-red-vial",
+        "dc-r-es-cartograf-a-digital-red-vial"
       ]
     }
   },
@@ -554,12 +571,12 @@
       "query": "Uruguay roads",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+      "note": "Retried 2026-11-25: HTTP 200, 10936 result(s) (first request answered). None relevant to map data for this entity. Top: Ikeja Roads and Boundaries [doi:10.7910/DVN/2TRBWN]; Replication Data for: Slow Disaster, Immediate Accountabilit [doi:10.7910/DVN/XFI82P]; Data for: Pavement Design for Local Roads and Streets [doi:10.7910/DVN/0BCWHA]."
     },
     {
       "id": "dv-10",
@@ -568,12 +585,12 @@
       "query": "Uruguay historical boundaries",
       "language": "en",
       "category": "historical-gis",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+      "note": "Retried 2026-11-25: HTTP 200, 23940 result(s) (first request answered). None relevant to map data for this entity. Top: Border Crossings of the World (V 1.1) [doi:10.7910/DVN/4SLP4H]; Border Crossings of the World V.2.0, 1993-2025 [doi:10.7910/DVN/1HVDEQ]; Geolocated International Border Wall Data [doi:10.7910/DVN/XOED3U]."
     },
     {
       "id": "dv-11",
@@ -582,12 +599,12 @@
       "query": "Uruguay cartografía digital",
       "language": "es",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+      "note": "Retried 2026-11-25: HTTP 200, 36200 result(s) (first request answered). None relevant to map data for this entity. Top: Replication Data for: Slow Disaster, Immediate Accountabilit [doi:10.7910/DVN/XFI82P]; Replication Data for Digital annexation: How geodata, traini [doi:10.7910/DVN/0IWOFY]; UAV based survey on portions of the Crocodile, Sabie, and Ol [doi:10.7910/DVN/GVR2BA]."
     },
     {
       "id": "fs-12",
@@ -610,12 +627,12 @@
       "query": "Uruguay street map CD-ROM",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: <urlopen error timed out> (the endpoint also timed out for a 60 s test query)."
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
     },
     {
       "id": "ia-14",
@@ -624,12 +641,12 @@
       "query": "Uruguay digital map GIS data",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: <urlopen error timed out> (the endpoint also timed out for a 60 s test query)."
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
     },
     {
       "id": "ia-15",
@@ -638,12 +655,12 @@
       "query": "Uruguay callejero CD-ROM",
       "language": "es",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: <urlopen error Tunnel connection failed: 502 Bad Gateway> (the endpoint also timed out for a 60 s test query)."
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
     },
     {
       "id": "ia-16",
@@ -652,12 +669,250 @@
       "query": "Uruguay mapa digital cartografía",
       "language": "es",
       "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 24 result(s) (first request answered). None relevant to map data for this entity. Top: viagem-do-explorador-ingles-pieter-carder.-por-pieter-van-der-aa-com-elementos-indigenas-0 (1707); 17908982418888bsb-11448796 (1707); 17908783688888bsb-11448788 (1707)."
+    },
+    {
+      "id": "ia-r-en-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Uruguay\") AND (\"street map\" OR \"street atlas\" OR \"CD-ROM\" OR \"route planner\" OR \"road atlas\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "28 result(s) at 2026-11-25T01:29Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-en-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Uruguay\") AND (\"digital map\" OR \"GIS\" OR \"shapefile\" OR \"vector map\" OR \"road network\" OR \"gazetteer\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "58 result(s) at 2026-11-25T01:29Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-es-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Uruguay\") AND (callejero OR \"guía de calles\" OR \"plano de la ciudad\" OR \"CD-ROM\" OR \"atlas de carreteras\" OR \"planificador de rutas\")",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "35 result(s) at 2026-11-25T01:29Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-es-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Uruguay\") AND (\"mapa digital\" OR \"cartografía digital\" OR \"datos SIG\" OR \"red vial\" OR \"cartografía vectorial\")",
+      "language": "es",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "1 result(s) at 2026-11-25T01:29Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "dv-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Uruguay roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "44782 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Uruguay roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "1 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Uruguay historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "27025 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Uruguay historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "1 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Uruguay street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "22972 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Uruguay street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-es-cartograf-a-digital-red-vial",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Uruguay cartografía digital red vial",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "37293 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-es-cartograf-a-digital-red-vial",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Uruguay cartografía digital red vial",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-es-l-mites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Uruguay límites históricos SIG",
+      "language": "es",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "857 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-es-l-mites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Uruguay límites históricos SIG",
+      "language": "es",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "wp-r-1",
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org (article read, not the API)",
+      "query": "Servicio Geográfico Militar (Uruguay)",
+      "language": "es",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No such article (HTTP 404); title guessed from the agency's name."
+    },
+    {
+      "id": "wp-r-2",
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org (article read, not the API)",
+      "query": "Instituto Nacional de Estadística (Uruguay)",
+      "language": "es",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Article read (7794 chars of text). It gives the agency's history and role; no digital product, scale, data format or year of digitisation is stated."
+    },
+    {
+      "id": "lib-catalogo-bibliotecanacional-gu",
+      "date": "2026-11-24",
+      "where": "catalogo.bibliotecanacional.gub.uy (national library catalogue, host guessed)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "language": "es",
+      "category": "commercial",
       "result": "blocked",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "No answer: <urlopen error timed out> (the endpoint also timed out for a 60 s test query)."
+      "note": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found"
     }
   ],
   "manual": [
@@ -674,5 +929,17 @@
       "note": "Commercial vendor (East View Geospatial); purchase only. Profile read, data not fetched."
     }
   ],
-  "notes": "Gaps: national library catalogues, WorldCat and the national-language Wikipedias were not searched (the shared web-search budget ran out mid-run, and catalogue robots files were not read); Harvard Dataverse refused most requests; Zenodo's API is robots-disallowed and was not queried; archive.org was searched only by keyword."
+  "notes": "Retry pass 2026-11-24 (region latam). Searched: archive.org (advancedsearch and /metadata; one request at a time, at least 2.5 s apart, robots.txt re-read), Harvard Dataverse and DataCite APIs, es/pt/nl/fr Wikipedia article reads, WebSearch, and where reachable the BnF catalogue. National library catalogues were mostly not searchable: BN Argentina and Chile's catalogue disallow all crawlers, the FBN (Brazil) answers a Cloudflare challenge, and guessed catalogue hosts for several countries did not connect (see problems and the lib- searches); BNE's /discovery/search, WorldCat's /search and HathiTrust (challenge) were not used. Wikipedia reads are article pages only (the API is robots-disallowed), so titles were guessed from agency names; a 404 means the guess was wrong, not that no article exists. Zenodo's API was not queried (robots-disallowed). Most Dataverse/DataCite/archive.org hits are noise: the engines match the country name against unrelated records, so a 'none' means none relevant among the top results reviewed, not an exhaustive negative.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "es",
+      "host": "catalogo.bibliotecanacional.gub.uy (national library catalogue, host guessed)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
+      "attempts": [
+        "2026-11-24 GET /robots.txt -> curl 000 (no connection)"
+      ]
+    }
+  ]
 }

@@ -2,85 +2,45 @@
   "schema": 1,
   "entity": "310-HUN",
   "status": "complete",
-  "researchedBy": [
-    "nc-europe"
-  ],
+  "researchedBy": ["nc-europe"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "hu"
-  ],
+  "languagesSearched": ["en", "hu"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "gisco"
-      ],
-      "searches": [
-        "dcw-original",
-        "egm-old",
-        "global-map-none",
-        "iscgm",
-        "natural-earth"
-      ],
+      "sources": ["vmap0", "cshapes", "groads", "gisco"],
+      "searches": ["dcw-original", "egm-old", "global-map-none", "iscgm", "natural-earth"],
       "note": "seeded sources"
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "dta50"
-      ],
-      "searches": [
-        "nma-archive",
-        "r2-web-hu-dta50"
-      ]
+      "sources": ["dta50"],
+      "searches": ["nma-archive", "r2-web-hu-dta50"]
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "t-star"
-      ],
-      "searches": [
-        "hu-stat"
-      ]
+      "sources": ["t-star"],
+      "searches": ["hu-stat"]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-hgis-cee"
-      ]
+      "searches": ["en-hgis-cee"]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "hu-comm",
-        "ia-en-commercial",
-        "ia-hu-commercial"
-      ]
+      "searches": ["hu-comm", "ia-en-commercial", "ia-hu-commercial"]
     },
     "archive": {
       "state": "found",
-      "sources": [
-        "ia-utinfo-2005"
-      ],
-      "searches": [
-        "ia-en-archive",
-        "ia-hu-archive"
-      ]
+      "sources": ["ia-utinfo-2005"],
+      "searches": ["ia-en-archive", "ia-hu-archive"]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "b2find",
-        "dataverse",
-        "zenodo"
-      ],
+      "searches": ["b2find", "dataverse", "zenodo"],
       "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
@@ -90,9 +50,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -134,9 +92,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -176,11 +132,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -189,29 +143,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 10,594 km in 1,398 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 43%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -222,9 +176,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -294,9 +246,7 @@
           "note": "1997 survey of Hungarian GIS"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -338,9 +288,7 @@
           "note": "KRTK data bank"
         }
       ],
-      "languages": [
-        "hu"
-      ],
+      "languages": ["hu"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -382,9 +330,7 @@
           "note": "item record: Útinfo PC Magyarország (2005)"
         }
       ],
-      "languages": [
-        "hu"
-      ],
+      "languages": ["hu"],
       "verified": true,
       "caveats": "Description: 'Hungarian car atlas program from 2005'. The uploader says it needs a crack/serial to run; contents not inspected.",
       "origin": {
@@ -547,9 +493,7 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": [
-        "t-star"
-      ],
+      "sources": ["t-star"],
       "note": "T-STAR holds 1990/2001 census data per settlement; no KSH boundary polygons found."
     },
     {
@@ -579,9 +523,7 @@
         "region": "nc-europe"
       },
       "note": "Retried 2026-11-25 (HTTP 200, 3 full-text matches, one request, >=2 s apart). Relevant: ia-utinfo-2005. Rest unrelated.",
-      "sources": [
-        "ia-utinfo-2005"
-      ]
+      "sources": ["ia-utinfo-2005"]
     },
     {
       "id": "ia-hu-commercial",
@@ -633,9 +575,7 @@
       "language": "hu",
       "category": "nma",
       "result": "hit",
-      "sources": [
-        "dta50"
-      ],
+      "sources": ["dta50"],
       "note": "A Hungarian geodata lineage record names DTA-50 (1:50,000) and DTA-200 (1:200,000) as digital cartographic databases; producer, dates and availability not established.",
       "origin": {
         "kind": "agent",
@@ -659,9 +599,7 @@
       "host": "zenodo.org",
       "query": "Hungary digital map GIS road data",
       "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
-      "attempts": [
-        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
-      ]
+      "attempts": ["2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"]
     },
     {
       "category": "academic",

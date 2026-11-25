@@ -2,91 +2,44 @@
   "schema": 1,
   "entity": "223-LIE",
   "status": "complete",
-  "researchedBy": [
-    "w-europe"
-  ],
+  "researchedBy": ["w-europe"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "de",
-    "en"
-  ],
+  "languagesSearched": ["de", "en"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "groads",
-        "gisco"
-      ],
-      "searches": [
-        "egm-old",
-        "dcw-original",
-        "natural-earth",
-        "s001",
-        "s002",
-        "s018"
-      ]
+      "sources": ["vmap0", "groads", "gisco"],
+      "searches": ["egm-old", "dcw-original", "natural-earth", "s001", "s002", "s018"]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s013",
-        "s022",
-        "s024"
-      ]
+      "searches": ["s013", "s022", "s024"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s014",
-        "s021",
-        "s023"
-      ]
+      "searches": ["s014", "s021", "s023"]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s011",
-        "s012",
-        "s019",
-        "s020"
-      ]
+      "searches": ["s011", "s012", "s019", "s020"]
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "falk-routenplaner-de-2000",
-        "autoroute-express-eur-2000"
-      ],
-      "searches": [
-        "s005",
-        "s006",
-        "s007",
-        "s008",
-        "s009",
-        "s010",
-        "s017",
-        "s026"
-      ]
+      "sources": ["falk-routenplaner-de-2000", "autoroute-express-eur-2000"],
+      "searches": ["s005", "s006", "s007", "s008", "s009", "s010", "s017", "s026"]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s004",
-        "s016"
-      ]
+      "searches": ["s004", "s016"]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s003",
-        "s015"
-      ]
+      "searches": ["s003", "s015"]
     }
   },
   "sources": [
@@ -95,9 +48,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -144,9 +95,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -164,10 +113,10 @@
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "the six gROADS v1 regional zips are in /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/ (checked 2026-11-25); this entity could not be separated in them"
       },
       "licence": "CC BY 4.0",
       "evidence": [
@@ -177,7 +126,7 @@
         }
       ],
       "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "caveats": "CShapes 2.0 has no polygon for this dependency, territory or microstate in force on 2010-07-01, so its gROADS features could not be separated by country (5,076 km across all six tiles fall outside every polygon: VMap0 about 79%, USGS via ISCGM about 21%, a little OpenStreetMap). Whether gROADS covers it is not established. Years stay 1980-2010 unknown. gROADS carries no per-feature dates.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -188,9 +137,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -232,9 +179,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "de"
-      ],
+      "languages": ["de"],
       "id": "falk-routenplaner-de-2000",
       "globalId": "falk-routenplaner-de-2000",
       "name": "Routenplaner Deutschland (Falk and RM Buch- und Medien-Vertrieb editions)",
@@ -278,9 +223,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "autoroute-express-eur-2000",
       "globalId": "autoroute-express-eur-2000",
       "name": "Microsoft AutoRoute Express Europe 2000",
@@ -374,9 +317,7 @@
       "language": "en",
       "category": "global",
       "result": "hit",
-      "sources": [
-        "vmap0"
-      ],
+      "sources": ["vmap0"],
       "note": "1,407 B, 5 road features",
       "origin": {
         "kind": "agent",
@@ -438,9 +379,7 @@
         "region": "w-europe"
       },
       "result": "hit",
-      "sources": [
-        "falk-routenplaner-de-2000"
-      ],
+      "sources": ["falk-routenplaner-de-2000"],
       "note": "3 records; top: Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000] | Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000] | Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000]"
     },
     {
@@ -511,9 +450,7 @@
         "region": "w-europe"
       },
       "result": "hit",
-      "sources": [
-        "falk-routenplaner-de-2000"
-      ],
+      "sources": ["falk-routenplaner-de-2000"],
       "note": "3 records; top: Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000] | Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000] | Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000]"
     },
     {
@@ -736,10 +673,7 @@
       "host": "search.worldcat.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
       "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:50Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:50Z"]
     },
     {
       "category": "commercial",
@@ -747,10 +681,7 @@
       "host": "catalog.hathitrust.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:51Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
     }
   ]
 }

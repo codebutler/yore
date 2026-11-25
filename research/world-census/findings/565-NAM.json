@@ -2,84 +2,39 @@
   "schema": 1,
   "entity": "565-NAM",
   "status": "complete",
-  "researchedBy": [
-    "africa-es"
-  ],
+  "researchedBy": ["africa-es"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "af",
-    "de",
-    "en"
-  ],
+  "languagesSearched": ["af", "de", "en"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "a001"
-      ]
+      "sources": ["vmap0", "cshapes", "groads"],
+      "searches": ["dcw-original", "natural-earth", "a001"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "sgn-topo"
-      ],
-      "searches": [
-        "a002",
-        "r005",
-        "r006",
-        "r007",
-        "r008"
-      ]
+      "sources": ["sgn-topo"],
+      "searches": ["a002", "r005", "r006", "r007", "r008"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a028",
-        "r003",
-        "r004"
-      ]
+      "searches": ["a028", "r003", "r004"]
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "digital-atlas-namibia"
-      ],
-      "searches": [
-        "a025",
-        "a026",
-        "a027",
-        "r009"
-      ]
+      "sources": ["digital-atlas-namibia"],
+      "searches": ["a025", "a026", "a027", "r009"]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a003",
-        "a005",
-        "a007"
-      ]
+      "searches": ["a003", "a005", "a007"]
     },
     "archive": {
       "state": "found",
-      "sources": [
-        "ia-namibia-map-scans"
-      ],
-      "searches": [
-        "a004",
-        "a006",
-        "a008",
-        "a009",
-        "a010"
-      ]
+      "sources": ["ia-namibia-map-scans"],
+      "searches": ["a004", "a006", "a008", "a009", "a010"]
     },
     "academic": {
       "state": "none-found",
@@ -110,9 +65,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -154,9 +107,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -196,11 +147,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -209,29 +158,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-africa-shp.zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local africa zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 africa shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 36,395 km in 1,254 features. By source id: s034_0001 ITOS baseline (VMap0) 98%; s010_0001 GRIP 2%; s003_0001 ITOS-compiled 1%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 98%, national set with no stated date 2%. VMap0 lineage 98% of km (strict s034_0001 plus s035_0001: 98%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 2%, functional class coded 5%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -274,9 +223,7 @@
           "note": "Surveyor General listing: old maps as paper and TIF"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "caveats": "Which years the digital 1:50,000 data represent is not stated.",
       "origin": {
@@ -318,9 +265,7 @@
           "note": "collection item named in search results"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "Raster scans of paper charts (tpc 1990-1991; jog 1968-1979; ams 1968; gs 1980), not vector digital data; a georeferencing base, not road or street data. Years are the years in the identifiers.",
       "origin": {
@@ -362,10 +307,7 @@
           "note": "atlas download page (land allocation 1902, 1911 ... 1964, Odendaal proposals)"
         }
       ],
-      "languages": [
-        "de",
-        "en"
-      ],
+      "languages": ["de", "en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -430,9 +372,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "sgn-topo"
-      ],
+      "sources": ["sgn-topo"],
       "note": "Agency and digital-conversion status found; no street-level CD or Windhoek vector product."
     },
     {
@@ -545,9 +485,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "ia-namibia-map-scans"
-      ],
+      "sources": ["ia-namibia-map-scans"],
       "note": "Country map-scan items found; raster paper charts."
     },
     {
@@ -926,9 +864,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "digital-atlas-namibia"
-      ],
+      "sources": ["digital-atlas-namibia"],
       "note": "Found the Digital Atlas of Namibia (ACACIA project E1, University of Cologne); no German CD-ROM road map. Surveyor-General 1:500,000 sets and a printed 1:2,000,000 road map exist; East View sells 1:50,000 vector (2016-2020)."
     }
   ],
@@ -975,9 +911,7 @@
       "host": "portal.dnb.de",
       "query": "Namibia CD-ROM Karte (DNB catalogue)",
       "error": "Anubis bot challenge page instead of results",
-      "attempts": [
-        "2026-11-25T01:36Z HTTP 200 challenge page (4,388 B)"
-      ],
+      "attempts": ["2026-11-25T01:36Z HTTP 200 challenge page (4,388 B)"],
       "language": "de"
     }
   ]

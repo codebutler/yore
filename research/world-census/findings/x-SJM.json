@@ -2,84 +2,45 @@
   "schema": 1,
   "entity": "x-SJM",
   "status": "complete",
-  "researchedBy": [
-    "nc-europe"
-  ],
+  "researchedBy": ["nc-europe"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "nb",
-    "ru",
-    "sv"
-  ],
+  "languagesSearched": ["en", "nb", "ru", "sv"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "groads"
-      ],
-      "searches": [
-        "dcw-original",
-        "iscgm",
-        "natural-earth"
-      ],
+      "sources": ["vmap0", "groads"],
+      "searches": ["dcw-original", "iscgm", "natural-earth"],
       "note": "seeded sources"
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "npi-s100",
-        "kartverket-opplev-norge-2000"
-      ],
-      "searches": [
-        "sj-nma",
-        "r2-nb-svalbard-kart"
-      ]
+      "sources": ["npi-s100", "kartverket-opplev-norge-2000"],
+      "searches": ["sj-nma", "r2-nb-svalbard-kart"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "r2-web-nb-ssb"
-      ]
+      "searches": ["r2-web-nb-ssb"]
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "npi-stadnavn-svalbard"
-      ],
-      "searches": [
-        "r2-web-nb-hgis"
-      ]
+      "sources": ["npi-stadnavn-svalbard"],
+      "searches": ["r2-web-nb-hgis"]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-en-commercial",
-        "ia-nb-commercial",
-        "ia-ru-commercial",
-        "r2-libris-svalbard"
-      ]
+      "searches": ["ia-en-commercial", "ia-nb-commercial", "ia-ru-commercial", "r2-libris-svalbard"]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-en-archive",
-        "ia-nb-archive",
-        "ia-ru-archive"
-      ]
+      "searches": ["ia-en-archive", "ia-nb-archive", "ia-ru-archive"]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "b2find",
-        "dataverse",
-        "zenodo"
-      ],
+      "searches": ["b2find", "dataverse", "zenodo"],
       "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
@@ -89,9 +50,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -133,9 +92,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -153,10 +110,10 @@
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "the six gROADS v1 regional zips are in /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/ (checked 2026-11-25); this entity could not be separated in them"
       },
       "licence": "CC BY 4.0",
       "evidence": [
@@ -166,7 +123,7 @@
         }
       ],
       "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "caveats": "CShapes 2.0 has no polygon for this dependency, territory or microstate in force on 2010-07-01, so its gROADS features could not be separated by country (5,076 km across all six tiles fall outside every polygon: VMap0 about 79%, USGS via ISCGM about 21%, a little OpenStreetMap). Whether gROADS covers it is not established. Years stay 1980-2010 unknown. gROADS carries no per-feature dates.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -205,9 +162,7 @@
           "note": "S100: most detailed map data for all Svalbard, record date 2009, revised 2023"
         }
       ],
-      "languages": [
-        "nb"
-      ],
+      "languages": ["nb"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -250,9 +205,7 @@
           "note": "NB catalogue record: publisher Kartverket, issued 1999"
         }
       ],
-      "languages": [
-        "nb"
-      ],
+      "languages": ["nb"],
       "verified": true,
       "caveats": "Interactive atlas of Norway and Svalbard from the Norwegian Mapping Authority; content and detail not inspected. Svalbard is one part of it.",
       "origin": {
@@ -298,9 +251,7 @@
           "note": "dataset record"
         }
       ],
-      "languages": [
-        "nb"
-      ],
+      "languages": ["nb"],
       "verified": false,
       "caveats": "A gazetteer with dated name variants (a name source, not map geometry); current registry, dated per name not per release.",
       "origin": {
@@ -407,9 +358,7 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": [
-        "npi-s100"
-      ],
+      "sources": ["npi-s100"],
       "note": "Current S100/S250/S1000 and J-series records (2009–2010 record dates); no 1990s history."
     },
     {
@@ -504,9 +453,7 @@
       "language": "nb",
       "category": "nma",
       "result": "hit",
-      "sources": [
-        "kartverket-opplev-norge-2000"
-      ],
+      "sources": ["kartverket-opplev-norge-2000"],
       "note": "113,082 records (mostly books on Svalbard); the Kartverket atlas of Norway and Svalbard (1999) is the only digital map product among the top matches.",
       "origin": {
         "kind": "agent",
@@ -549,9 +496,7 @@
       "language": "nb",
       "category": "historical-gis",
       "result": "hit",
-      "sources": [
-        "npi-stadnavn-svalbard"
-      ],
+      "sources": ["npi-stadnavn-svalbard"],
       "note": "The Norwegian Polar Institute place-name registry with historical variants; no georeferenced historical maps were confirmed.",
       "origin": {
         "kind": "agent",
@@ -575,9 +520,7 @@
       "host": "zenodo.org",
       "query": "Svalbard digital map GIS road data",
       "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
-      "attempts": [
-        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
-      ]
+      "attempts": ["2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"]
     },
     {
       "category": "academic",

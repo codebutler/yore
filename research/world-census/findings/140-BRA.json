@@ -2,60 +2,28 @@
   "schema": 1,
   "entity": "140-BRA",
   "status": "complete",
-  "researchedBy": [
-    "latam"
-  ],
-  "updated": "2026-11-24",
-  "languagesSearched": [
-    "en",
-    "pt"
-  ],
+  "researchedBy": ["latam"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "pt"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "diva-gis-roads",
-        "global-map-br"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "gl-10",
-        "gl-11"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads", "global-map-br"],
+      "searches": ["dcw-original", "natural-earth", "gl-10", "gl-11"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "topo-series-eastview"
-      ],
-      "searches": [
-        "ibge-roads",
-        "ws-1",
-        "cdx-12",
-        "wp-r-1"
-      ]
+      "sources": ["topo-series-eastview"],
+      "searches": ["ibge-roads", "ws-1", "cdx-12", "wp-r-1"]
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "ibge-malhas",
-        "ibge-setores-2000"
-      ],
-      "searches": [
-        "ws-6",
-        "cdx-13",
-        "wp-r-2"
-      ]
+      "sources": ["ibge-malhas", "ibge-setores-2000"],
+      "searches": ["ws-6", "cdx-13", "wp-r-2"]
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "ibge-malhas-1872-1991"
-      ],
+      "sources": ["ibge-malhas-1872-1991"],
       "searches": [
         "ws-7",
         "dv-15",
@@ -67,10 +35,7 @@
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "quatro-rodas-cd-2007",
-        "tele-atlas-bra"
-      ],
+      "sources": ["quatro-rodas-cd-2007", "tele-atlas-bra"],
       "searches": [
         "ws-2",
         "ws-3",
@@ -89,12 +54,7 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-19",
-        "ia-21",
-        "ia-r-en-b",
-        "ia-r-pt-b"
-      ]
+      "searches": ["ia-19", "ia-21", "ia-r-en-b", "ia-r-pt-b"]
     },
     "academic": {
       "state": "none-found",
@@ -118,9 +78,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -162,9 +120,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -204,11 +160,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -217,29 +171,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "downloadable",
-        "url": "https://web.archive.org/web/20140510094012id_/http://sedac.ciesin.columbia.edu/downloads/data/groads/groads-global-roads-open-access-v1/groads-v1-americas-shp.zip",
-        "checked": "2026-11-24",
-        "method": "Wayback HEAD 200, 65 MB (Americas file)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-americas-shp.zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local americas zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 americas shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 331,921 km in 18,256 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 11%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -250,10 +204,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "pt",
-        "en"
-      ],
+      "languages": ["pt", "en"],
       "id": "ibge-malhas",
       "name": "IBGE malhas municipais / evolução da divisão territorial",
       "publisher": "IBGE",
@@ -341,9 +292,7 @@
           "note": "HEAD 200 on the per-country road file"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -386,9 +335,7 @@
           "note": "repo exists; README credits the national agency"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -435,10 +382,7 @@
           "note": "IBGE FTP folder"
         }
       ],
-      "languages": [
-        "pt",
-        "en"
-      ],
+      "languages": ["pt", "en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -484,9 +428,7 @@
           "note": "SNIRH metadata: 215,811 sectors; urban grid of 1,058 municipalities over 25,000 first issued in UTM in 1996"
         }
       ],
-      "languages": [
-        "pt"
-      ],
+      "languages": ["pt"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -528,9 +470,7 @@
           "note": "Motonline: CD-ROM Rodoviário 2007 covers about a million km of roads in several South American countries"
         }
       ],
-      "languages": [
-        "pt"
-      ],
+      "languages": ["pt"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -572,9 +512,7 @@
           "note": "Aug 2005: Tele Atlas already had some coverage in Mexico, Brazil and Argentina"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -617,9 +555,7 @@
           "note": "Series table: 1:25,000 (DSG) DSG 1957-1983 (24 sheets); 1:50,000 (DSG) DSG 1966-2007 (903 sheets); 1:100,000 (DSG) DSG 1961-2006 (2,122 sheets); 1:250,000 (DSG) DSG 1960-2009 (323 sheets); 1:25,000 (IBGE) IBGE 1936-1998 (440 sheets); 1:50,000 (IBGE) IBGE 1966-1992 (771 sheets); 1:100,000 (IBGE) IBGE 1965-1998 (677 sheets); 1:250,000 (IBGE) IBGE 1950-1999 (221 sheets)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -698,9 +634,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "quatro-rodas-cd-2007"
-      ],
+      "sources": ["quatro-rodas-cd-2007"],
       "note": "Found the Quatro Rodas CD-ROM Rodoviário 2007 (about a million km of roads, several South American countries). No 1990s street-guide CD found."
     },
     {
@@ -729,10 +663,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "quatro-rodas-cd-2007",
-        "tele-atlas-bra"
-      ],
+      "sources": ["quatro-rodas-cd-2007", "tele-atlas-bra"],
       "note": "Regional query; per-entity hits listed in the sources. Tele Atlas bought Mexico data in May 2006 and already had Brazil and Argentina; Microsoft chose Navteq Mexico in Sept 2007."
     },
     {
@@ -747,10 +678,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "quatro-rodas-cd-2007",
-        "tele-atlas-bra"
-      ],
+      "sources": ["quatro-rodas-cd-2007", "tele-atlas-bra"],
       "note": "PocketGPS (Aug 2005) says Tele Atlas had some coverage in Mexico, Brazil and Argentina, without figures; Tele Atlas Argentina rebuilt with Datamap from Nov 2008."
     },
     {
@@ -765,9 +693,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "ibge-setores-2000"
-      ],
+      "sources": ["ibge-setores-2000"],
       "note": "IBGE issued digital sector grids for Census 2000: urban (AGF/SHAPE, 1:5,000-1:10,000, UTM) and rural (DGN/DXF/SHAPE, 1:500,000-1:2,500,000); 215,811 sectors."
     },
     {
@@ -782,9 +708,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "ibge-malhas-1872-1991"
-      ],
+      "sources": ["ibge-malhas-1872-1991"],
       "note": "IBGE 'Evolução da Divisão Territorial do Brasil 1872-2010' with malhas territoriais 1872-1991, built by merging 1991 municipal polygons; Stanford mirrors 1991 and 1900 layers."
     },
     {
@@ -799,10 +723,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "quatro-rodas-cd-2007",
-        "tele-atlas-bra"
-      ],
+      "sources": ["quatro-rodas-cd-2007", "tele-atlas-bra"],
       "note": "Regional query. Streets & Trips 2000 (1999) covers the US, Canada and Mexico (6 million miles; Mexico thin per a 2003 post); Navteq Mexico chosen for Microsoft products Sept 2007; no Brazil or Argentina coverage found."
     },
     {
@@ -831,9 +752,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "global-map-br"
-      ],
+      "sources": ["global-map-br"],
       "note": "Repository exists for Brazil."
     },
     {
@@ -848,9 +767,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "diva-gis-roads"
-      ],
+      "sources": ["diva-gis-roads"],
       "note": "HEAD 200, 3,104,909 B (VMap0 cut)."
     },
     {
@@ -1262,9 +1179,7 @@
       "host": "acervo.bn.gov.br (Fundação Biblioteca Nacional)",
       "query": "map CD-ROM / digital map catalogue search",
       "error": "Cloudflare \"Attention Required\" bot challenge on every request including robots.txt; not evaded",
-      "attempts": [
-        "2026-11-24 GET /robots.txt -> HTTP 403 challenge page"
-      ]
+      "attempts": ["2026-11-24 GET /robots.txt -> HTTP 403 challenge page"]
     }
   ]
 }

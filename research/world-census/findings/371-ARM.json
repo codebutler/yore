@@ -2,55 +2,30 @@
   "schema": 1,
   "entity": "371-ARM",
   "status": "complete",
-  "researchedBy": [
-    "e-europe"
-  ],
-  "updated": "2026-11-24",
-  "languagesSearched": [
-    "en",
-    "hy",
-    "ru"
-  ],
+  "researchedBy": ["e-europe"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "hy", "ru"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads"
-      ],
-      "searches": [
-        "en-global-1",
-        "en-global-2",
-        "hy-global-1",
-        "ru-global-1"
-      ]
+      "sources": ["vmap0", "cshapes", "groads"],
+      "searches": ["en-global-1", "en-global-2", "hy-global-1", "ru-global-1"]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-nma-1",
-        "hy-nma-1",
-        "ru-nma-1"
-      ],
+      "searches": ["en-nma-1", "hy-nma-1", "ru-nma-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-statistics-1",
-        "hy-statistics-1",
-        "ru-statistics-1"
-      ],
+      "searches": ["en-statistics-1", "hy-statistics-1", "ru-statistics-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "rlc-fsu-boundaries"
-      ],
+      "sources": ["rlc-fsu-boundaries"],
       "searches": [
         "en-historical-gis-1",
         "hy-historical-gis-1",
@@ -60,15 +35,8 @@
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "avtosputnik"
-      ],
-      "searches": [
-        "ru-commercial-1",
-        "en-commercial-1",
-        "hy-commercial-1",
-        "ru-commercial-2"
-      ]
+      "sources": ["avtosputnik"],
+      "searches": ["ru-commercial-1", "en-commercial-1", "hy-commercial-1", "ru-commercial-2"]
     },
     "archive": {
       "state": "none-found",
@@ -85,11 +53,7 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-academic-1",
-        "hy-academic-1",
-        "ru-academic-1"
-      ],
+      "searches": ["en-academic-1", "hy-academic-1", "ru-academic-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     }
   },
@@ -99,9 +63,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -143,9 +105,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -185,11 +145,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -198,29 +156,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-africa-shp.zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local africa zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 africa shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 3,278 km in 444 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 33%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -263,9 +221,7 @@
           "note": "Avtosputnik 3.2.7 review (maps for Russia, Ukraine, Belarus, Kazakhstan, Uzbekistan, Armenia, Baltics, Poland)"
         }
       ],
-      "languages": [
-        "ru"
-      ],
+      "languages": ["ru"],
       "verified": false,
       "caveats": "Years are a guess from the review period (Windows CE era); search summaries say its maps came from Tele Atlas. Country list from a summary of a later page, not period-checked.",
       "origin": {
@@ -294,9 +250,7 @@
       "licence": null,
       "caveats": "Single snapshot, not dated boundaries; coarse (1:3M).",
       "verified": false,
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "rlc-fsu-boundaries",
       "name": "RLC State and Regional Boundaries for the Former Soviet Union",
       "publisher": "ORNL DAAC (from ESRI 1998 1:3M administrative boundaries)",
@@ -376,9 +330,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "avtosputnik"
-      ],
+      "sources": ["avtosputnik"],
       "note": "Country named in a summary of Avtosputnik map coverage; period not established."
     },
     {
@@ -727,9 +679,7 @@
       "language": "en",
       "category": "historical-gis",
       "result": "hit",
-      "sources": [
-        "rlc-fsu-boundaries"
-      ],
+      "sources": ["rlc-fsu-boundaries"],
       "note": "RLC FSU boundaries (ORNL DAAC, 1998 snapshot, 1:3M) covers this territory.",
       "origin": {
         "kind": "agent",

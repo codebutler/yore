@@ -2,76 +2,39 @@
   "schema": 1,
   "entity": "u-VENDA",
   "status": "complete",
-  "researchedBy": [
-    "africa-es"
-  ],
+  "researchedBy": ["africa-es"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "af",
-    "en"
-  ],
+  "languagesSearched": ["af", "en"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "groads"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "a001"
-      ]
+      "sources": ["vmap0", "groads"],
+      "searches": ["dcw-original", "natural-earth", "a001"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "cdngi-geoportal"
-      ],
-      "searches": [
-        "a004",
-        "r004"
-      ]
+      "sources": ["cdngi-geoportal"],
+      "searches": ["a004", "r004"]
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "census-1991-homelands"
-      ],
-      "searches": [
-        "a003",
-        "r003"
-      ]
+      "sources": ["census-1991-homelands"],
+      "searches": ["a003", "r003"]
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "afrith-tbvc"
-      ],
-      "searches": [
-        "a002",
-        "a021",
-        "a022",
-        "r005"
-      ]
+      "sources": ["afrith-tbvc"],
+      "searches": ["a002", "a021", "a022", "r005"]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a005",
-        "a007"
-      ]
+      "searches": ["a005", "a007"]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a006",
-        "a008",
-        "a009",
-        "a010"
-      ]
+      "searches": ["a006", "a008", "a009", "a010"]
     },
     "academic": {
       "state": "none-found",
@@ -98,9 +61,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -142,9 +103,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -162,10 +121,10 @@
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "the six gROADS v1 regional zips are in /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/ (checked 2026-11-25); this entity could not be separated in them"
       },
       "licence": "CC BY 4.0",
       "evidence": [
@@ -175,7 +134,7 @@
         }
       ],
       "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "caveats": "This entity ended before 2010; gROADS v1 draws the 2010 borders, so it is not separable by this entity's own territory (see its successor entities). Years stay 1980-2010 unknown. gROADS carries no per-feature dates.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -214,9 +173,7 @@
           "note": "README: TBVC boundaries at nominal independence plus areas later ceded by South Africa, from 1:50 000 / 1:250 000 Trig Survey sheets, Government Notices and cadastral data"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "One polygon at the date of nominal independence plus the territories ceded afterwards (see the descr field); an outline only, no roads.",
       "origin": {
@@ -258,9 +215,7 @@
           "note": "README cites 1:50 000 and 1:250 000 Trig Survey sheets downloadable from this portal"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "caveats": "Third-party mention only; raster; homeland coverage not checked.",
       "extentNote": "the territory appears on South African sheets; the portal was not seen",
@@ -307,9 +262,7 @@
           "note": "World Bank Microdata Library hosts 1991 Bophuthatswana, Ciskei and Venda files"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "caveats": "Census records, not map data; no enumerator-area boundaries seen. Counted only as the statistics-office evidence for the homelands.",
       "extentNote": "per-homeland files; Transkei file reported absent",
@@ -375,9 +328,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "afrith-tbvc"
-      ],
+      "sources": ["afrith-tbvc"],
       "note": "Found the CC0 TBVC boundary GeoJSON."
     },
     {
@@ -392,9 +343,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "census-1991-homelands"
-      ],
+      "sources": ["census-1991-homelands"],
       "note": "Found the 1991 census microdata records; no 1994 enumeration or EA map."
     },
     {
@@ -409,9 +358,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "cdngi-geoportal"
-      ],
+      "sources": ["cdngi-geoportal"],
       "note": "README names the CDNGI portal for historic sheets; portal unreachable."
     },
     {
@@ -734,9 +681,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "afrith-tbvc"
-      ],
+      "sources": ["afrith-tbvc"],
       "note": "shared query: no 1980s digital map; the afrith/historical-boundary-data GeoJSON (recorded) is the digital boundary source."
     }
   ],

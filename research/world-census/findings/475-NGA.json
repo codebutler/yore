@@ -2,23 +2,13 @@
   "schema": 1,
   "entity": "475-NGA",
   "status": "complete",
-  "researchedBy": [
-    "africa-wc"
-  ],
+  "researchedBy": ["africa-wc"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en"
-  ],
+  "languagesSearched": ["en"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "usgs-ds62b",
-        "hdx-nigeria-roads"
-      ],
+      "sources": ["vmap0", "cshapes", "groads", "usgs-ds62b", "hdx-nigeria-roads"],
       "searches": [
         "dcw-original",
         "natural-earth",
@@ -35,74 +25,37 @@
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "nga-topo-database"
-      ],
-      "searches": [
-        "wc-nma-1",
-        "wc-nma-2",
-        "wc2-2",
-        "wc2-7",
-        "wc2-10",
-        "wc2-11"
-      ],
+      "sources": ["nga-topo-database"],
+      "searches": ["wc-nma-1", "wc-nma-2", "wc2-2", "wc2-7", "wc2-10", "wc2-11"],
       "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "wc-stat-1",
-        "wc2-8",
-        "wc2-12"
-      ],
+      "searches": ["wc-stat-1", "wc2-8", "wc2-12"],
       "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "ipums-geo-ng",
-        "michelin-africa-1980s",
-        "michelin-africa-1990s"
-      ],
-      "searches": [
-        "wc-hist-1",
-        "wc-hist-2",
-        "wc2-4",
-        "wc2-5"
-      ]
+      "sources": ["ipums-geo-ng", "michelin-africa-1980s", "michelin-africa-1990s"],
+      "searches": ["wc-hist-1", "wc-hist-2", "wc2-4", "wc2-5"]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "wc-comm-1",
-        "wc-comm-2",
-        "wc2-1",
-        "wc2-6"
-      ],
+      "searches": ["wc-comm-1", "wc-comm-2", "wc2-1", "wc2-6"],
       "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "archive": {
       "state": "found",
-      "sources": [
-        "dcw-archive-org"
-      ],
-      "searches": [
-        "wc-arch-1",
-        "wc-arch-2",
-        "wc-arch-3",
-        "wc2-9"
-      ],
+      "sources": ["dcw-archive-org"],
+      "searches": ["wc-arch-1", "wc-arch-2", "wc-arch-3", "wc2-9"],
       "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "wc-acad-1",
-        "wc-acad-2"
-      ],
+      "searches": ["wc-acad-1", "wc-acad-2"],
       "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     }
   },
@@ -112,9 +65,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -156,9 +107,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -198,11 +147,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -211,29 +158,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 2012,
+          "to": 2012,
+          "basis": "release"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-africa-shp.zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local africa zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 africa shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 112,933 km in 14,521 features. By source id: s013_0001 IITA (OpenStreetMap-derived) 99%; s034_0001 ITOS baseline (VMap0) 1%; s015_0001 ISCGM Global Map 0%. By vintage class: OpenStreetMap-derived (compiled 2012) 99%. VMap0 lineage 1% of km (strict s034_0001 plus s035_0001: 1%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 99%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -244,9 +191,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -289,9 +234,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -334,9 +277,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -379,9 +320,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -455,9 +394,7 @@
           "note": "second-level boundaries for the same years (where listed)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -499,9 +436,7 @@
           "note": "item description: 4 discs of vector maps, July 1992"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -543,9 +478,7 @@
           "note": "conference paper on the digitisation initiative (via search summary; not opened)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -752,9 +685,7 @@
         "region": "africa-wc"
       },
       "note": "dataset_date [2012-02-02T]",
-      "sources": [
-        "hdx-nigeria-roads"
-      ]
+      "sources": ["hdx-nigeria-roads"]
     },
     {
       "id": "wc-glob-4",
@@ -797,9 +728,7 @@
         "region": "africa-wc"
       },
       "note": "USGS DS-62B CD-ROM (2001, 1:1M) found; roads layer unconfirmed.",
-      "sources": [
-        "usgs-ds62b"
-      ]
+      "sources": ["usgs-ds62b"]
     },
     {
       "id": "wc-comm-2",
@@ -828,10 +757,7 @@
         "region": "africa-wc"
       },
       "note": "Princeton's Michelin-derived continental road layers for the 1960s to 1990s found.",
-      "sources": [
-        "michelin-africa-1980s",
-        "michelin-africa-1990s"
-      ]
+      "sources": ["michelin-africa-1980s", "michelin-africa-1990s"]
     },
     {
       "id": "wc-glob-7",
@@ -943,9 +869,7 @@
       "language": "en",
       "category": "historical-gis",
       "result": "hit",
-      "sources": [
-        "ipums-geo-ng"
-      ],
+      "sources": ["ipums-geo-ng"],
       "origin": {
         "kind": "agent",
         "region": "africa-wc"
@@ -1020,9 +944,7 @@
       "language": "en",
       "category": "nma",
       "result": "hit",
-      "sources": [
-        "nga-topo-database"
-      ],
+      "sources": ["nga-topo-database"],
       "origin": {
         "kind": "agent",
         "region": "africa-wc"
@@ -1087,36 +1009,28 @@
       "host": "kvk.bibliothek.kit.edu",
       "query": "Karlsruhe Virtual Catalog metasearch (carte/CD-ROM + country)",
       "error": "robots.txt answered with a JavaScript bot challenge page (fast_challenge); not evaded",
-      "attempts": [
-        "2026-11-25T03:20Z GET /robots.txt HTTP 200 challenge page"
-      ]
+      "attempts": ["2026-11-25T03:20Z GET /robots.txt HTTP 200 challenge page"]
     },
     {
       "category": "commercial",
       "host": "search.worldcat.org",
       "query": "WorldCat search (carte/CD-ROM + country)",
       "error": "robots.txt: User-agent * Disallow: /search; not fetched",
-      "attempts": [
-        "2026-11-25T03:20Z GET /robots.txt HTTP 200, Disallow /search"
-      ]
+      "attempts": ["2026-11-25T03:20Z GET /robots.txt HTTP 200, Disallow /search"]
     },
     {
       "category": "archive",
       "host": "gallica.bnf.fr",
       "query": "Gallica catalogue / robots.txt",
       "error": "Cloudflare 'Attention Required' challenge HTTP 403; not evaded",
-      "attempts": [
-        "2026-11-25T03:05Z GET /robots.txt HTTP 403"
-      ]
+      "attempts": ["2026-11-25T03:05Z GET /robots.txt HTTP 403"]
     },
     {
       "category": "global",
       "host": "www.iscgm.org",
       "query": "ISCGM metadata.csv / site",
       "error": "TLS certificate does not match host name (curl 60); metadata.csv not served. Used github.com/globalmaps/entries instead",
-      "attempts": [
-        "2026-11-25T03:00Z GET /robots.txt TLS error"
-      ]
+      "attempts": ["2026-11-25T03:00Z GET /robots.txt TLS error"]
     }
   ]
 }

@@ -4,7 +4,9 @@
 // combobox; Enter and double-click go to the place, so does the button.
 // An address-shaped query is also sent to the routing worker
 // (RouteClient.address, the shown edition); its Addresses group, or the dim
-// row saying why there is none, joins the list when the answer lands. While
+// row saying why there is none, joins the list when the answer lands; so do
+// the streets suggested as one is typed (RouteClient.suggest,
+// street-suggestions.ts), with or without a number or a town. While
 // the history overlay shows, every query is also sent there for the former
 // places (RouteClient.former): their group joins the list, after the
 // highways, when the answer lands. While the Places disc is attached, every
@@ -46,6 +48,7 @@ import { routeLine } from "../route-hit.ts";
 import { lonLatOfWorld } from "../store.ts";
 import type { PlacesClient } from "../places-source.ts";
 import type { BusinessesClient } from "../businesses-source.ts";
+import { streetSuggestions } from "./street-suggestions.ts";
 
 const HINT =
   "Type a city, a highway, a place (a summit, an airport), a business, an address, or lat, lon.";
@@ -230,9 +233,12 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
   const addressFailed = computed(
     () => current.get() !== null && must(current.get(), "current.get()").answer === null,
   );
+  const suggested = streetSuggestions(ctx, query, "find");
   const rows = computed(() => {
     const found = result.get().found;
-    return found ? findRows(found, address.get()) : [];
+    return found
+      ? findRows(found, address.get(), suggested.get(), looksLikeAddress(query.get().trim()))
+      : [];
   });
 
   // A new list starts with its first hit chosen, so Enter always has a
@@ -263,8 +269,8 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
     const r = result.get();
     if (!query.get().trim()) return HINT;
     if (r.loading) return "Loading places…";
-    const total = r.found ? findTotal(r.found, address.get()) : 0;
-    if (looksLikeAddress(query.get().trim())) {
+    const total = r.found ? findTotal(r.found, address.get(), suggested.get()) : 0;
+    if (looksLikeAddress(query.get().trim()) && !suggested.get().length) {
       if (addressFailed.get())
         return total ? countLine(total) : "The address could not be looked up.";
       if (!address.get()) return "Looking up the address…";
@@ -322,7 +328,7 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
           label: r.label,
           detail: r.detail || undefined,
           marks: r.marks,
-          muted: r.header,
+          muted: r.header || r.dim === true,
         })),
       ),
     )

@@ -53,12 +53,20 @@ import {
   writeStreetHeader,
   type Deflate,
 } from "./codec.ts";
-import { cmp, entryJson, type AddressEntry, type AddressShard } from "./format.ts";
+import {
+  cmp,
+  entryJson,
+  type AddressDictionaries,
+  type AddressEntry,
+  type AddressShard,
+} from "./format.ts";
 
 const MAGIC = "ATA3";
 const WHAT = "address shard";
 export const ADDRESS_BLOCK_BYTES = 8192;
 const FIXED = 24; // header, three u32s
+/** Blocks `walk` inflates at once. */
+const WALK_BATCH = 32;
 
 const utf8 = new TextEncoder();
 const fromUtf8 = new TextDecoder("utf-8", { fatal: true });
@@ -422,11 +430,13 @@ function sharedPrefix(a: Uint8Array, b: Uint8Array): number {
   return n;
 }
 
-interface Dictionaries {
-  zips: string[];
-  places: [string, string][];
-  variants: [string, string, string][];
-  cores: string[];
+interface Dictionaries extends AddressDictionaries {
+  /** Whether the core strings are held now. */
+  loaded(): boolean;
+  /** Lets the core strings go (they are made again when next asked for). */
+  release(): void;
+  /** Cores starting with `prefix` (equal to it when `exact`), at most `limit`, read from the list's bytes. */
+  starting(prefix: string, exact: boolean, limit: number): string[];
 }
 
 function strings(v: unknown, arity: number, what: string): string[][] {
@@ -455,13 +465,26 @@ async function readDictionaries(section: Uint8Array): Promise<Dictionaries> {
       throw new Error(`${what}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
     }
   }
-  const cores = readCoreList(await inflateNamed(r.bytes(r.uvarint()), `${WHAT}: core list`));
+  // The core list is kept as its (inflated, prefix-compressed) bytes and
+  // made into strings when asked for: `releaseCores` lets the strings go
+  // (California's are ~73,000) while the shard stays open for lookups.
+  const coreBytes = await inflateNamed(r.bytes(r.uvarint()), `${WHAT}: core list`);
   if (!r.done) throw new Error(`${WHAT}: bytes left after the dictionaries`);
+  // Walked once now (no strings made), so a damaged list is refused at open.
+  checkCoreList(coreBytes);
+  let coreList: string[] | null = null;
   return {
     zips: strings(parts[0], 0, `${WHAT}: zip dictionary`).map((x) => atIndex(x, 0)),
     places: strings(parts[1], 2, `${WHAT}: place dictionary`) as [string, string][],
     variants: strings(parts[2], 3, `${WHAT}: variant dictionary`) as [string, string, string][],
-    cores,
+    get cores() {
+      return (coreList ??= readCoreList(coreBytes));
+    },
+    loaded: () => coreList !== null,
+    starting: (prefix, exact, limit) => coresStarting(coreBytes, prefix, exact, limit),
+    release() {
+      coreList = null;
+    },
   };
 }
 
@@ -494,20 +517,80 @@ function readCoreList(bytes: Uint8Array): string[] {
   return out;
 }
 
-/** A block's postings for `core`, as entries before ordering. */
-function decodeBlock(
+/** Walks a core list's bytes, throwing (naming it) when they do not hold one. */
+function checkCoreList(bytes: Uint8Array): void {
+  const what = `${WHAT}: core list`;
+  const r = new ByteReader(bytes, what);
+  const n = r.uvarint();
+  if (n > bytes.length) throw new Error(`${what}: bad count ${String(n)}`);
+  let len = 0;
+  for (let i = 0; i < n; i++) {
+    const shared = r.uvarint();
+    if (shared > len) throw new Error(`${what}: bad shared prefix ${String(shared)}`);
+    len = shared + r.bytes(r.uvarint()).length;
+  }
+  if (!r.done) throw new Error(`${what}: bytes left`);
+}
+
+/**
+ * The cores starting with `prefix` (equal to it when `exact`), at most
+ * `limit`, found by walking the prefix-compressed list's bytes: no string is
+ * made for a core that does not match. The whole list is walked (it is
+ * sorted by UTF-16 code unit, not by byte), a few ms for California's.
+ */
+function coresStarting(bytes: Uint8Array, prefix: string, exact: boolean, limit: number): string[] {
+  const want = utf8.encode(prefix);
+  const r = new ByteReader(bytes, `${WHAT}: core list`);
+  const n = r.uvarint();
+  const out: string[] = [];
+  let name = new Uint8Array(64);
+  let len = 0;
+  for (let i = 0; i < n && out.length < limit; i++) {
+    const shared = r.uvarint();
+    const suffix = r.bytes(r.uvarint());
+    if (shared > len) throw new Error(`${WHAT}: core list: bad shared prefix ${String(shared)}`);
+    if (shared + suffix.length > name.length) {
+      const next = new Uint8Array(Math.max(name.length * 2, shared + suffix.length));
+      next.set(name.subarray(0, shared));
+      name = next;
+    }
+    name.set(suffix, shared);
+    len = shared + suffix.length;
+    if (len < want.length || (exact && len !== want.length)) continue;
+    let k = 0;
+    while (k < want.length && name[k] === want[k]) k++;
+    if (k === want.length) out.push(fromUtf8.decode(name.subarray(0, len)));
+  }
+  return out;
+}
+
+/**
+ * Walks one inflated block: `group` hears each core as it starts, `range`
+ * each range of its postings, as dictionary ids (`variant`, `zip`, `place`),
+ * `side` 0 for left and 1 for right, and `rf` the range flags (1 imputed).
+ * Every byte is checked whatever the visitor keeps.
+ */
+function walkBlock(
   inflated: Uint8Array,
-  core: string | null,
   first: string,
   d: Dictionaries,
-  homeTile: (chainId: number) => [number, number],
   what: string,
-): AddressEntry[] {
+  group: (core: string) => void,
+  range: (
+    chain: number,
+    variant: number,
+    side: 0 | 1,
+    from: number,
+    to: number,
+    rf: number,
+    zip: number,
+    place: number,
+  ) => void,
+): void {
   const r = new ByteReader(inflated, what);
   const groups = r.uvarint();
   if (groups < 1 || groups > inflated.length)
     throw new Error(`${what}: bad core count ${String(groups)}`);
-  const out: AddressEntry[] = [];
   let prev: Uint8Array = new Uint8Array(0);
   let prevName = "";
   for (let gi = 0; gi < groups; gi++) {
@@ -530,6 +613,7 @@ function decodeBlock(
       throw new Error(`${what}: cores are out of order at ${text}`);
     prev = name;
     prevName = text;
+    group(text);
     const n = r.uvarint();
     if (n < 1 || n > inflated.length) throw new Error(`${what}: bad posting count ${String(n)}`);
     let chain = 0;
@@ -550,22 +634,20 @@ function decodeBlock(
         throw new Error(`${what}: bad posting flags ${String(flags)}`);
       const escape = (flags & 128) !== 0;
       const same = (flags & 64) !== 0;
-      const v = d.variants[r.uvarint()];
-      if (!v) throw new Error(`${what}: variant id outside the dictionary`);
-      const counts = [0, 0];
-      for (const [s, bit, multi] of [
-        [0, 1, 4],
-        [1, 2, 8],
-      ] as const) {
-        if ((flags & bit) === 0) continue;
-        counts[s] = (flags & multi) !== 0 ? r.uvarint() + 2 : 1;
-        if (counts[s] > inflated.length)
-          throw new Error(`${what}: bad range count ${String(counts[s])}`);
-      }
+      const variant = r.uvarint();
+      if (variant >= d.variants.length)
+        throw new Error(`${what}: variant id outside the dictionary`);
+      let left = 0;
+      let right = 0;
+      if (flags & 1) left = (flags & 4) !== 0 ? r.uvarint() + 2 : 1;
+      if (flags & 2) right = (flags & 8) !== 0 ? r.uvarint() + 2 : 1;
+      if (left > inflated.length || right > inflated.length)
+        throw new Error(`${what}: bad range count ${String(Math.max(left, right))}`);
       let prevFrom = 0;
-      for (const [s, side] of (["L", "R"] as const).entries()) {
+      for (let s = 0; s < 2; s++) {
         const sideImputed = (flags & (s === 0 ? 16 : 32)) !== 0;
-        for (let k = 0; k < (counts[s] ?? 0); k++) {
+        const count = s === 0 ? left : right;
+        for (let k = 0; k < count; k++) {
           const from = prevFrom + r.svarint();
           const to = from + r.svarint();
           if (from < 0 || to < 0 || !Number.isSafeInteger(from) || !Number.isSafeInteger(to))
@@ -579,32 +661,57 @@ function decodeBlock(
           }
           if (rf & 2) zip = r.uvarint();
           if (rf & 4) place = r.uvarint();
-          const z = d.zips[zip];
-          const p = d.places[place];
-          if (z === undefined || !p)
+          if (zip >= d.zips.length || place >= d.places.length)
             throw new Error(`${what}: zip or place id outside the dictionary`);
           prevFrom = from;
-          if (core !== null && text !== core) continue;
-          out.push({
-            core: text,
-            dirp: v[0],
-            type: v[1],
-            dirs: v[2],
-            side,
-            from,
-            to,
-            imputed: (rf & 1) !== 0,
-            zip: z,
-            place: p[0],
-            cousub: p[1],
-            tlid: chain,
-            tile: homeTile(chain),
-          });
+          range(chain, variant, s === 0 ? 0 : 1, from, to, rf, zip, place);
         }
       }
     }
   }
   if (!r.done) throw new Error(`${what}: bytes left after the last core`);
+}
+
+/** A block's postings for `core`, as entries before ordering. */
+function decodeBlock(
+  inflated: Uint8Array,
+  core: string | null,
+  first: string,
+  d: Dictionaries,
+  homeTile: (chainId: number) => [number, number],
+  what: string,
+): AddressEntry[] {
+  const out: AddressEntry[] = [];
+  let text = "";
+  walkBlock(
+    inflated,
+    first,
+    d,
+    what,
+    (c) => {
+      text = c;
+    },
+    (chain, variant, side, from, to, rf, zip, place) => {
+      if (core !== null && text !== core) return;
+      const v = atIndex(d.variants, variant);
+      const p = atIndex(d.places, place);
+      out.push({
+        core: text,
+        dirp: v[0],
+        type: v[1],
+        dirs: v[2],
+        side: side === 0 ? "L" : "R",
+        from,
+        to,
+        imputed: (rf & 1) !== 0,
+        zip: atIndex(d.zips, zip),
+        place: p[0],
+        cousub: p[1],
+        tlid: chain,
+        tile: homeTile(chain),
+      });
+    },
+  );
   return out;
 }
 
@@ -664,7 +771,9 @@ async function readV3(
   return {
     cores: () => [...dicts.cores],
     async lookup(core) {
-      if (!hasCore(dicts.cores, core)) return [];
+      // A core not in the list has no postings; with the strings let go,
+      // the blocks say so instead.
+      if (dicts.loaded() && !hasCore(dicts.cores, core)) return [];
       // Blocks that may hold `core`: from the last one starting before it
       // (or the first starting at it) through the last starting at or before it.
       let lo = 0;
@@ -685,6 +794,48 @@ async function readV3(
       const keyed = out.map((e) => ({ e, j: JSON.stringify(entryJson(e)) }));
       keyed.sort((a, b) => cmp(a.j, b.j));
       return keyed.map((k) => k.e);
+    },
+    dictionaries: () => dicts,
+    releaseCores: () => {
+      dicts.release();
+    },
+    coresStarting: (prefix, exact, limit) => dicts.starting(prefix, exact, limit),
+    async walk(fn) {
+      // One read of every block, inflated a batch at a time: per-block reads
+      // and inflates one after another cost a round trip each.
+      const base = FIXED + dirLen + dictLen;
+      const all = await readRange(blob, base, blob.size - base, `${WHAT}: blocks`);
+      let core = 0;
+      for (let i = 0; i < blockCount; i += WALK_BATCH) {
+        const end = Math.min(blockCount, i + WALK_BATCH);
+        const batch: Promise<Uint8Array>[] = [];
+        for (let b = i; b < end; b++) {
+          const at = atIndex(offsets, b) - base;
+          batch.push(
+            inflateNamed(all.subarray(at, at + atIndex(lengths, b)), `${WHAT}: block ${String(b)}`),
+          );
+        }
+        const inflated = await Promise.all(batch);
+        for (let b = i; b < end; b++) {
+          const what = `${WHAT}: block ${String(b)}`;
+          walkBlock(
+            atIndex(inflated, b - i),
+            atIndex(firsts, b),
+            dicts,
+            what,
+            (text) => {
+              // Cores come in order: the next one in the list, or (a core
+              // spread over blocks) the same one again.
+              if (dicts.cores[core] !== text) core++;
+              if (dicts.cores[core] !== text)
+                throw new Error(`${what}: core ${text} is not in the core list`);
+            },
+            (chain, variant, _side, from, to, _rf, zip, place) => {
+              fn(core, chain, variant, from, to, zip, place);
+            },
+          );
+        }
+      }
     },
     async scan(fn) {
       // Every block once, every core in it (a whole-shard pass costs one

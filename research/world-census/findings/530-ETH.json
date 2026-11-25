@@ -1,53 +1,91 @@
 {
   "schema": 1,
   "entity": "530-ETH",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "africa-es"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "am",
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "gm-et10",
+        "gm-et20"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "ema-topo"
+      ],
+      "searches": [
+        "a002"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a003",
+        "a022"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a020",
+        "a021"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a004",
+        "a006"
+      ]
     },
     "archive": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "ia-ethiopia-map-scans"
+      ],
+      "searches": [
+        "a005",
+        "a007",
+        "a008",
+        "a009"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a010",
+        "a011",
+        "a012",
+        "a013",
+        "a014",
+        "a015",
+        "a016",
+        "a017",
+        "a018",
+        "a019"
+      ]
     }
   },
   "sources": [
@@ -182,6 +220,197 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "gm-et10",
+      "name": "Global Map gmet10 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2008,
+          "to": 2008,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmet10",
+        "checked": "2026-11-24",
+        "method": "GitHub repo page 200; contents API lists roadl shapefile"
+      },
+      "licence": "ISCGM Global Map terms (free for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmet10",
+          "note": "repository holding the shapefiles"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "release date and source remark"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "ISCGM Global Map gmet10, released 2008 (metadata.csv of github.com/globalmaps/metadata). No source information in the metadata. 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
+      "globalId": "iscgm-global-map",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "gm-et20",
+      "name": "Global Map gmet20 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2015,
+          "to": 2015,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmet20",
+        "checked": "2026-11-24",
+        "method": "GitHub repo page 200; contents API lists roadl shapefile"
+      },
+      "licence": "ISCGM Global Map terms (free for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmet20",
+          "note": "repository holding the shapefiles"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "release date and source remark"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "ISCGM Global Map gmet20, released 2015 (metadata.csv of github.com/globalmaps/metadata). Version 2 was built on Global Map ver. 1 (2007). 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
+      "globalId": "iscgm-global-map",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "ema-topo",
+      "name": "Ethiopian Mapping Agency 1:250,000 and 1:50,000 topographic series (vector via vendors)",
+      "publisher": "Ethiopian Mapping Agency (EMA)",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "paper sheets; vector via East View/Land Info",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geospatial.com/country_profiles/ethiopia/",
+        "checked": "2026-11-24",
+        "method": "vendor listings read via search results"
+      },
+      "licence": "commercial",
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/ethiopia/",
+          "note": "profile: 1:50,000 about 965-980 sheets; EMA tested an ARC/INFO digital system"
+        },
+        {
+          "url": "https://landinfo.com/wp-content/uploads/2018/04/landinfo.com-GeoData-Ethiopia.pdf",
+          "note": "Land Info GeoData Ethiopia"
+        }
+      ],
+      "languages": [
+        "en",
+        "am"
+      ],
+      "verified": false,
+      "caveats": "Coverage claims conflict (25% vs 95% at 1:250,000); 1:250,000 revision began 1993 per an EMA project report; years of any vector release not stated.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "ia-ethiopia-map-scans",
+      "name": "archive.org scanned topographic charts: Ethiopia (ONC/TPC/JOG/AMS/GS series)",
+      "publisher": "scans of US/UK military topographic charts uploaded to the Internet Archive",
+      "type": "historical",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1968,
+          "to": 1968,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "scanned raster maps (JPEG/PDF), one item per chart",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "items seen in advancedsearch results (identifiers ethiopia--<series>--<scale>--_<years>_); item pages not fetched, archive.org then returned 502"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/ethiopia--maps",
+          "note": "collection item named in search results"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Raster scans of paper charts (ams 1968), not vector digital data; useful as a georeferencing base, not as road or street data. Years are the years in the identifiers.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
     }
   ],
   "searches": [
@@ -212,8 +441,332 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps organisation repository list + metadata.csv (GitHub API)",
+      "query": "Global Map repository for Ethiopia (gm<cc>10/11/20)",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "gm-et10",
+        "gm-et20"
+      ]
+    },
+    {
+      "id": "a002",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Ethiopian Mapping Agency digital topographic data 1:50,000 1:250,000 vector history",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "ema-topo"
+      ],
+      "note": "EMA series and digital-system tests found; no open download."
+    },
+    {
+      "id": "a003",
+      "date": "2026-11-24",
+      "where": "direct page / API read",
+      "query": "WebFetch: https://www.statsethiopia.gov.et and https://ess.gov.et",
+      "language": "en",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first host did not resolve; second refused the connection."
+    },
+    {
+      "id": "a004",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Ethiopia\" OR \"ኢትዮጵያ\") OR subject:(\"Ethiopia\" OR \"ኢትዮጵያ\")) AND (title:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR subject:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR description:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\"))",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 match: Addis Abeba town plan (preliminary edition, June 1964), a paper map outside the digital era."
+    },
+    {
+      "id": "a005",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Ethiopia\" OR \"ኢትዮጵያ\") OR subject:(\"Ethiopia\" OR \"ኢትዮጵያ\")) AND (title:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR subject:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR description:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\"))",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a006",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Ethiopia\" OR \"ኢትዮጵያ\") OR subject:(\"Ethiopia\" OR \"ኢትዮጵያ\")) AND (title:(\"የመንገድ ካርታ\" OR \"የከተማ ካርታ\" OR \"የከተማ ፕላን\" OR \"የመንገድ አትላስ\" OR \"የመንገድ እቅድ\") OR subject:(\"የመንገድ ካርታ\" OR \"የከተማ ካርታ\" OR \"የከተማ ፕላን\" OR \"የመንገድ አትላስ\" OR \"የመንገድ እቅድ\") OR description:(\"የመንገድ ካርታ\" OR \"የከተማ ካርታ\" OR \"የከተማ ፕላን\" OR \"የመንገድ አትላስ\" OR \"የመንገድ እቅድ\"))",
+      "language": "am",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a007",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Ethiopia\" OR \"ኢትዮጵያ\") OR subject:(\"Ethiopia\" OR \"ኢትዮጵያ\")) AND (title:(\"CD-ROM\" OR \"ዲጂታል ካርታ\" OR \"የጂአይኤስ መረጃ\") OR subject:(\"CD-ROM\" OR \"ዲጂታል ካርታ\" OR \"የጂአይኤስ መረጃ\") OR description:(\"CD-ROM\" OR \"ዲጂታል ካርታ\" OR \"የጂአይኤስ መረጃ\"))",
+      "language": "am",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a008",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"ኢትዮጵያ\" OR \"Ethiopia\") AND mediatype:(software) AND (map OR maps OR atlas OR street OR streets OR GIS OR navigator OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a009",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"ኢትዮጵያ\" OR \"Ethiopia\") AND (map OR maps OR atlas OR GIS OR gazetteer) AND (cd OR cdrom OR cd-rom OR digital OR data OR shapefile)",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "ia-ethiopia-map-scans"
+      ],
+      "note": "Country map-scan items found; raster paper charts."
+    },
+    {
+      "id": "a010",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Ethiopia GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "request failed: HTTP Error 429: Too Many Requests"
+    },
+    {
+      "id": "a011",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Ethiopia GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "5 records, none a road/map dataset for this entity (e.g. <p>Land degradation vulnerability in the study are; <p>Soil loss estimation (ton ha<sup>-1</sup> yr<su; <p>Soil salinity intensity.</p>)"
+    },
+    {
+      "id": "a012",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Ethiopia digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "request failed: HTTP Error 429: Too Many Requests"
+    },
+    {
+      "id": "a013",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Ethiopia digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "5 records, none a road/map dataset for this entity (e.g. Laser scanning and photogrammetry: 21st Century me; Rapid Mapping of Waterbody Variations in the Centr; Design and Development of an mHealth Application f)"
+    },
+    {
+      "id": "a014",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "ኢትዮጵያ የጂአይኤስ መረጃ",
+      "language": "am",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "request failed: HTTP Error 429: Too Many Requests"
+    },
+    {
+      "id": "a015",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "ኢትዮጵያ የጂአይኤስ መረጃ",
+      "language": "am",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a016",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "ኢትዮጵያ ዲጂታል ካርታ",
+      "language": "am",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "request failed: HTTP Error 429: Too Many Requests"
+    },
+    {
+      "id": "a017",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "ኢትዮጵያ ዲጂታል ካርታ",
+      "language": "am",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a018",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (dataverse.harvard.edu)",
+      "query": "search for Ethiopia map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded."
+    },
+    {
+      "id": "a019",
+      "date": "2026-11-24",
+      "where": "Zenodo (zenodo.org)",
+      "query": "search for Ethiopia map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt: Disallow /search and /api; not fetched."
+    },
+    {
+      "id": "a020",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Ethiopia historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a021",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "ኢትዮጵያ የጂአይኤስ መረጃ",
+      "language": "am",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a022",
+      "date": "2026-11-24",
+      "where": "https://www.statsethiopia.gov.et",
+      "query": "statistics office home page scan",
+      "language": "en",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "could not read: robots=none/err <urlopen error Tunnel connection failed:, fetch=err <urlopen error Tunnel connection failed: 502 Bad Gateway>"
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "ema-topo",
+      "url": "https://geospatial.com/country_profiles/ethiopia/",
+      "reason": "other",
+      "note": "Vendor listing; confirm vector years with East View or Land Info."
+    }
+  ],
+  "notes": "Includes Eritrea until 24 May 1993. africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run."
 }

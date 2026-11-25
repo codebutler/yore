@@ -1,53 +1,82 @@
 {
   "schema": 1,
   "entity": "571-BWA",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "africa-es"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "gm-bw10",
+        "gm-bw20"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "dsm-1-50k-digital"
+      ],
+      "searches": [
+        "a002"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a014"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a013"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a003"
+      ]
     },
     "archive": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "ia-botswana-map-scans"
+      ],
+      "searches": [
+        "a004",
+        "a005",
+        "a006"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a007",
+        "a008",
+        "a009",
+        "a010",
+        "a011",
+        "a012"
+      ]
     }
   },
   "sources": [
@@ -182,6 +211,196 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "gm-bw10",
+      "name": "Global Map gmbw10 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmbw10",
+        "checked": "2026-11-24",
+        "method": "GitHub repo page 200; contents API lists roadl shapefile"
+      },
+      "licence": "ISCGM Global Map terms (free for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmbw10",
+          "note": "repository holding the shapefiles"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "release date and source remark"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "ISCGM Global Map gmbw10, released 2003 (metadata.csv of github.com/globalmaps/metadata). No source information in the metadata. 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
+      "globalId": "iscgm-global-map",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "gm-bw20",
+      "name": "Global Map gmbw20 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2012,
+          "to": 2012,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmbw20",
+        "checked": "2026-11-24",
+        "method": "GitHub repo page 200; contents API lists roadl shapefile"
+      },
+      "licence": "ISCGM Global Map terms (free for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmbw20",
+          "note": "repository holding the shapefiles"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "release date and source remark"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "ISCGM Global Map gmbw20, released 2012 (metadata.csv of github.com/globalmaps/metadata). Version 2 developed from surveyed data and 1 m orthophotos. 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
+      "globalId": "iscgm-global-map",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "dsm-1-50k-digital",
+      "name": "Botswana 1:50,000 digital topographic data (modernisation project)",
+      "publisher": "Department of Surveys and Mapping, Botswana",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2007,
+          "to": 2014,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "digital 1:50,000; PDF/hard copy on request",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://gov.bw/land-management/maps-and-geospatial-data",
+        "checked": "2026-11-24",
+        "method": "price list read via search results (2012)"
+      },
+      "licence": "sold by the department",
+      "evidence": [
+        {
+          "url": "https://sensorsandsystems.com/botswana-topographic-mapping-vector-data-and-geologic-mapping",
+          "note": "digital 1:50,000 capture and Swedesurvey flowline"
+        },
+        {
+          "url": "https://www.gov.bw/sites/default/files/2020-03/Surveys%20-%20Maps%20and%20Data%20Price%20%20Pricelist.pdf",
+          "note": "price list: Gaborone street map 1:5,000; 50K series"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "caveats": "Current series 2007-2014 (1,014 sheets per a vendor); earlier digital capture years not stated.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "ia-botswana-map-scans",
+      "name": "archive.org scanned topographic charts: Botswana (ONC/TPC/JOG/AMS/GS series)",
+      "publisher": "scans of US/UK military topographic charts uploaded to the Internet Archive",
+      "type": "historical",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1967,
+          "to": 1990,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "scanned raster maps (JPEG/PDF), one item per chart",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "items seen in advancedsearch results (identifiers botswana--<series>--<scale>--_<years>_); item pages not fetched"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/botswana--maps",
+          "note": "collection item named in search results"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Raster scans of paper charts (jog 1967-1981; tpc 1990; onc 1977-1984; ams 1968), not vector digital data; a georeferencing base, not road or street data. Years are the years in the identifiers.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
     }
   ],
   "searches": [
@@ -212,8 +431,220 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps organisation repository list + metadata.csv (GitHub API)",
+      "query": "Global Map repository for Botswana (gm<cc>10/11/20)",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "gm-bw10",
+        "gm-bw20"
+      ]
+    },
+    {
+      "id": "a002",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Botswana Department of Surveys and Mapping digital topographic data 1:50 000 Gaborone street map",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "dsm-1-50k-digital"
+      ],
+      "note": "Digital 1:50,000 programme and price list found."
+    },
+    {
+      "id": "a003",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Botswana\") OR subject:(\"Botswana\")) AND (title:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR subject:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR description:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\"))",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 match: the 2008 paper touring atlas (South Africa, Botswana, Mozambique ...); no CD-ROM or digital product."
+    },
+    {
+      "id": "a004",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Botswana\") OR subject:(\"Botswana\")) AND (title:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR subject:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR description:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\"))",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a005",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Botswana\") AND mediatype:(software) AND (map OR maps OR atlas OR street OR streets OR GIS OR navigator OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a006",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Botswana\") AND (map OR maps OR atlas OR GIS OR gazetteer) AND (cd OR cdrom OR cd-rom OR digital OR data OR shapefile)",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "ia-botswana-map-scans"
+      ],
+      "note": "Country map-scan items found; raster paper charts."
+    },
+    {
+      "id": "a007",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Botswana GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a008",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Botswana GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "4 records, none a road/map dataset for this entity (e.g. Technological solutions for citizens’ participatio; PGIS based land information mapping and map updati; Money, Politics and Transparency Campaign Finance )"
+    },
+    {
+      "id": "a009",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Botswana digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a010",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Botswana digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "5 records, none a road/map dataset for this entity (e.g. PGIS based land information mapping and map updati; The IGCP 509 Database System: Design and applicati; Table1_Mapping the regulatory landscape of AI in h)"
+    },
+    {
+      "id": "a011",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (dataverse.harvard.edu)",
+      "query": "search for Botswana map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded."
+    },
+    {
+      "id": "a012",
+      "date": "2026-11-24",
+      "where": "Zenodo (zenodo.org)",
+      "query": "search for Botswana map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt: Disallow /search and /api; not fetched."
+    },
+    {
+      "id": "a013",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Botswana historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a014",
+      "date": "2026-11-24",
+      "where": "https://www.statsbots.org.bw (home page links)",
+      "query": "scan home page links for GIS / boundary / census map / cartography",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "page read (HTTP 200, robots ok); link texts matching GIS/boundary/map: Supplier Registration -> /supplier-registration; maps-index -> maps-index; View All Maps -> maps-index; View Full Map -> /gaborone-branch-hq"
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "dsm-1-50k-digital",
+      "url": "https://gov.bw/land-management/maps-and-geospatial-data",
+      "reason": "other",
+      "note": "Standard maps over the counter; extracts by request."
+    }
+  ],
+  "notes": "africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run."
 }

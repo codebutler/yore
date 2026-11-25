@@ -1,53 +1,103 @@
 {
   "schema": 1,
   "entity": "560-ZAF",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "africa-es"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "af",
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "gm-za10",
+        "gm-za20"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "cdngi-1-50k",
+        "cdngi-geoportal"
+      ],
+      "searches": [
+        "a002",
+        "a003",
+        "a004"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a027"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "mdb-boundaries",
+        "afrith-provinces-1994"
+      ],
+      "searches": [
+        "a007",
+        "a008",
+        "a025",
+        "a026"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "mapstudio",
+        "tracks4africa"
+      ],
+      "searches": [
+        "a005",
+        "a006",
+        "a009",
+        "a011"
+      ]
     },
     "archive": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "ia-south-africa-map-scans"
+      ],
+      "searches": [
+        "a010",
+        "a012",
+        "a013",
+        "a014"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a015",
+        "a016",
+        "a017",
+        "a018",
+        "a019",
+        "a020",
+        "a021",
+        "a022",
+        "a023",
+        "a024"
+      ]
     }
   },
   "sources": [
@@ -182,6 +232,430 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "gm-za10",
+      "name": "Global Map gmza10 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmza10",
+        "checked": "2026-11-24",
+        "method": "GitHub repo page 200; contents API lists roadl shapefile"
+      },
+      "licence": "ISCGM Global Map terms (free for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmza10",
+          "note": "repository holding the shapefiles"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "release date and source remark"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "ISCGM Global Map gmza10, released 2007 (metadata.csv of github.com/globalmaps/metadata). Bulk of the data captured from the South African Provincial Map Series, 2nd edition 2001 (1:600,000 to 1:1,200,000 sheets). 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
+      "globalId": "iscgm-global-map",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "gm-za20",
+      "name": "Global Map gmza20 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmza20",
+        "checked": "2026-11-24",
+        "method": "GitHub repo page 200; contents API lists roadl shapefile"
+      },
+      "licence": "ISCGM Global Map terms (free for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmza20",
+          "note": "repository holding the shapefiles"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "release date and source remark"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "ISCGM Global Map gmza20, released 2016 (metadata.csv of github.com/globalmaps/metadata). Version 2.0 layers of the same Global Map, same provincial-map-series source. 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
+      "globalId": "iscgm-global-map",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "cdngi-1-50k",
+      "name": "1:50 000 and 1:250 000 topographic series (Chief Directorate: Surveys and Mapping, now National Geo-spatial Information)",
+      "publisher": "Chief Directorate: Surveys and Mapping / NGI",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1979,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "paper sheets; digital vector held by the agency (format not established)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://ngi.dalrrd.gov.za",
+        "checked": "2026-11-24",
+        "method": "Wikipedia page read (agency name/website); product page not fetched"
+      },
+      "licence": "unknown (state data, sold)",
+      "evidence": [
+        {
+          "url": "https://en.wikipedia.org/wiki/Chief_Directorate:_National_Geo-spatial_Information",
+          "note": "agency formed 1920, formerly Chief Directorate: Surveys and Mapping"
+        },
+        {
+          "url": "https://geospatial.com/?p=22938",
+          "note": "East View listing: 1:50 000 series 1979-2010, 1,912 items; 1:250 000 series 1999-2010"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "caveats": "Series existence is documented; when a digital vector 1:50 000 product started and whether 1990s/2000s vector data can still be had is NOT established by any source I reached. The sandbox could not reach ngi.dalrrd.gov.za product pages (not fetched).",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "cdngi-geoportal",
+      "name": "CDNGI Geospatial Portal (historic sheet downloads)",
+      "publisher": "Chief Directorate: National Geo-spatial Information",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1980,
+          "to": 1994,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "scanned map sheets (raster)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "http://www.cdngiportal.co.za/cdngiportal/",
+        "checked": "2026-11-24",
+        "method": "not reachable from the sandbox (HTTP 502 on robots.txt and root)"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://github.com/afrith/historical-boundary-data",
+          "note": "README says historic 1:50 000 and 1:250 000 sheets can be downloaded from this portal"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "caveats": "Named by a third-party README only; raster scans, not vector; contents and dates of the portal not seen.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "mapstudio",
+      "name": "MapStudio (Map Studio) Book of the Road / Map Master digital map products",
+      "publisher": "MapStudio",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "no",
+      "format": "Data-CD with software (route calculation)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "only retailer/press mentions found; no disc or archive record"
+      },
+      "licence": "proprietary",
+      "evidence": [
+        {
+          "url": "https://itweb.co.za/article/mapstudio-updates-digital-map-book/KWEBb7y8N23vmRjO",
+          "note": "2004 ITWeb: second software version of the digital map book; previous product Map Master offered maps on CD"
+        },
+        {
+          "url": "https://www.schweitzer-online.de/software/Map-Studio/Street-Street-Navigator/9781868099238/A29437959",
+          "note": "later Street Navigator listing: street-to-street routing for 16 major SA cities on one database"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Release years of the 1990s MapStudio CD-ROMs are NOT established: the first dated item is 2004. \"Map Studio Street Guide CD\" as a 1990s disc was not found.",
+      "extentNote": "partial",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "tracks4africa",
+      "name": "Tracks4Africa GPS maps (Garmin) and CD maps",
+      "publisher": "Tracks4Africa",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "Garmin map files / CD",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://shop.tracks4africa.co.za/",
+        "checked": "2026-11-24",
+        "method": "site 200; purchase only, no archived 2005-2007 editions seen"
+      },
+      "licence": "proprietary",
+      "evidence": [
+        {
+          "url": "https://blog.tracks4africa.co.za/celebrating-10-years-of-gps-mapping/",
+          "note": "company blog history"
+        },
+        {
+          "url": "https://tracks4africa.co.za/about/",
+          "note": "about page"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Community GPS tracks from c. 2000-2003; first commercial maps 2005; first CD maps 2006; Cape-to-Cairo routable 2007 or 2008 (sources disagree). Southern/Eastern Africa roads and tracks, not city street maps. Pre-2005 data was not a product.",
+      "extentNote": "partial",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "mdb-boundaries",
+      "name": "Municipal Demarcation Board municipal/district boundaries (2000 demarcation)",
+      "publisher": "Municipal Demarcation Board",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://www.demarcation.org.za",
+        "checked": "2026-11-24",
+        "method": "board site not fetched; a 2016 OSGeo list post pointed to its boundary download page"
+      },
+      "licence": "no resale / no commercial use (CSIR-hosted metadata record)",
+      "evidence": [
+        {
+          "url": "https://static.pmg.org.za/000317appendix3.htm",
+          "note": "Municipal Demarcation Act 27 of 1998; 2000 demarcation phases"
+        },
+        {
+          "url": "https://lists.osgeo.org/pipermail/africa/attachments/20160720/9da63a3f/attachment.html",
+          "note": "2016 list post: boundary shapefiles on the Board site"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "caveats": "No 2000-vintage file located; current download page not confirmed.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "afrith-provinces-1994",
+      "name": "historical-boundary-data: provinces-1994 and provinces-1910",
+      "publisher": "Adrian Frith (afrith)",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1994,
+          "to": 2006,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "GeoJSON",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/afrith/historical-boundary-data",
+        "checked": "2026-11-24",
+        "method": "repository 200; GitHub API license CC0-1.0; tbvc/ directory listed"
+      },
+      "licence": "CC0-1.0",
+      "evidence": [
+        {
+          "url": "https://github.com/afrith/historical-boundary-data",
+          "note": "README: provinces-1994 (interim-constitution provinces 1994-2006), provinces-1910"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Derived from an official shapefile of unknown origin (per README).",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "ia-south-africa-map-scans",
+      "name": "archive.org scanned topographic charts: South Africa (ONC/TPC/JOG/AMS/GS series)",
+      "publisher": "scans of US/UK military topographic charts uploaded to the Internet Archive",
+      "type": "historical",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1956,
+          "to": 1980,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "scanned raster maps (JPEG/PDF), one item per chart",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "items seen in advancedsearch results (identifiers south-africa--<series>--<scale>--_<years>_); item pages not fetched"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/south-africa--maps",
+          "note": "collection item named in search results"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Raster scans of paper charts (ams 1956, 1968; gs 1980), not vector digital data; a georeferencing base, not road or street data. Years are the years in the identifiers.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
     }
   ],
   "searches": [
@@ -212,8 +686,438 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps organisation repository list + metadata.csv (GitHub API)",
+      "query": "Global Map repository for South Africa (gm<cc>10/11/20)",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "gm-za10",
+        "gm-za20"
+      ]
+    },
+    {
+      "id": "a002",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Chief Directorate National Geo-spatial Information 1:50 000 digital topographic data history 1990s vector",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "cdngi-1-50k"
+      ],
+      "note": "Found the agency series listing; no history of its digital vector products."
+    },
+    {
+      "id": "a003",
+      "date": "2026-11-24",
+      "where": "direct page / API read",
+      "query": "WebFetch: en.wikipedia.org/wiki/Chief_Directorate:_National_Geo-spatial_Information",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "Page gives founding (1920) and former name; nothing on digital/vector products or distribution."
+    },
+    {
+      "id": "a004",
+      "date": "2026-11-24",
+      "where": "direct page / API read",
+      "query": "README of github.com/afrith/historical-boundary-data (GitHub API)",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "cdngi-geoportal"
+      ],
+      "note": "Names the CDNGI Geospatial Portal as a source of downloadable historic sheets; portal itself unreachable (502)."
+    },
+    {
+      "id": "a005",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Map Studio Street Guide CD-ROM South Africa 1990s digital street map",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "mapstudio"
+      ],
+      "note": "MapStudio digital products found, but only from 2004; no 1990s disc found."
+    },
+    {
+      "id": "a006",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Tracks4Africa first release year GPS maps Southern Africa history",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "tracks4africa"
+      ],
+      "note": "Tracks4Africa product history, 2005+."
+    },
+    {
+      "id": "a007",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Municipal Demarcation Board boundaries data download 2000 municipal boundaries history",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "mdb-boundaries"
+      ],
+      "note": "Board and its boundary data described; no vintage file located."
+    },
+    {
+      "id": "a008",
+      "date": "2026-11-24",
+      "where": "direct page / API read",
+      "query": "GitHub repository listing (afrith/historical-boundary-data)",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "afrith-provinces-1994"
+      ],
+      "note": "provinces-1994 and provinces-1910 GeoJSON, CC0."
+    },
+    {
+      "id": "a009",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"South Africa\" OR \"Suid-Afrika\") OR subject:(\"South Africa\" OR \"Suid-Afrika\")) AND (title:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR subject:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR description:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\"))",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "8 matches are paper road atlases and street maps only (Road atlas of South Africa 1994, A-Z street map Cape Town 1997, Road atlas South Africa 2005, Southern Africa road atlas 2000); no CD-ROM or digital product among them."
+    },
+    {
+      "id": "a010",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"South Africa\" OR \"Suid-Afrika\") OR subject:(\"South Africa\" OR \"Suid-Afrika\")) AND (title:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR subject:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR description:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\"))",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "20 title/subject matches, none a map product for this entity (e.g. The mission : a life for freedom in South Africa; EA Games Electronic Arts Classics: Harry Potter an; Truth and Reconciliation Commission of South Afric)"
+    },
+    {
+      "id": "a011",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"South Africa\" OR \"Suid-Afrika\") OR subject:(\"South Africa\" OR \"Suid-Afrika\")) AND (title:(\"straatkaart\" OR \"stadsplan\" OR \"dorpsplan\" OR \"padatlas\" OR \"padkaart\" OR \"roetebeplanner\") OR subject:(\"straatkaart\" OR \"stadsplan\" OR \"dorpsplan\" OR \"padatlas\" OR \"padkaart\" OR \"roetebeplanner\") OR description:(\"straatkaart\" OR \"stadsplan\" OR \"dorpsplan\" OR \"padatlas\" OR \"padkaart\" OR \"roetebeplanner\"))",
+      "language": "af",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 title/subject matches, none a map product for this entity (e.g. [12] Die padkaart na kulturele selfbestuur)"
+    },
+    {
+      "id": "a012",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"South Africa\" OR \"Suid-Afrika\") OR subject:(\"South Africa\" OR \"Suid-Afrika\")) AND (title:(\"CD-ROM\" OR \"digitale kaart\" OR \"GIS-data\") OR subject:(\"CD-ROM\" OR \"digitale kaart\" OR \"GIS-data\") OR description:(\"CD-ROM\" OR \"digitale kaart\" OR \"GIS-data\"))",
+      "language": "af",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "19 title/subject matches, none a map product for this entity (e.g. Benguela : predicting a large marine ecosystem; Truth and Reconciliation Commission of South Afric; Computer Faire & BEXA '96)"
+    },
+    {
+      "id": "a013",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"South Africa\" OR \"Suid-Afrika\") AND mediatype:(software) AND (map OR maps OR atlas OR street OR streets OR GIS OR navigator OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a014",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"South Africa\" OR \"Suid-Afrika\") AND (map OR maps OR atlas OR GIS OR gazetteer) AND (cd OR cdrom OR cd-rom OR digital OR data OR shapefile)",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "ia-south-africa-map-scans"
+      ],
+      "note": "Country map-scan items found; raster paper charts."
+    },
+    {
+      "id": "a015",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "South Africa GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "request failed: Remote end closed connection without response"
+    },
+    {
+      "id": "a016",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "South Africa GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "5 records, none a road/map dataset for this entity (e.g. The impact of high school geography education on t; WASA3 predicted weibull wind climates at ~250 m re; <p>Factor weight computation and consistency ratio)"
+    },
+    {
+      "id": "a017",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "South Africa digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "request failed: IncompleteRead(12610 bytes read, 8407 more expected)"
+    },
+    {
+      "id": "a018",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "South Africa digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "5 records, none a road/map dataset for this entity (e.g. Mapping soil hydropedological response groups to a; The ATFR Framework: Accountability, Transparency, ; <p>Flood-prone areas in Nsanje district.</p>)"
+    },
+    {
+      "id": "a019",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Suid-Afrika GIS-data",
+      "language": "af",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a020",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Suid-Afrika GIS-data",
+      "language": "af",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a021",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Suid-Afrika digitale kaart",
+      "language": "af",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a022",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Suid-Afrika digitale kaart",
+      "language": "af",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a023",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (dataverse.harvard.edu)",
+      "query": "search for South Africa map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded."
+    },
+    {
+      "id": "a024",
+      "date": "2026-11-24",
+      "where": "Zenodo (zenodo.org)",
+      "query": "search for South Africa map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt: Disallow /search and /api; not fetched."
+    },
+    {
+      "id": "a025",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "South Africa historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "afrith-provinces-1994"
+      ],
+      "note": "Finds github.com/afrith/historical-boundary-data."
+    },
+    {
+      "id": "a026",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Suid-Afrika GIS-data",
+      "language": "af",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a027",
+      "date": "2026-11-24",
+      "where": "https://www.statssa.gov.za (home page links)",
+      "query": "scan home page links for GIS / boundary / census map / cartography",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "page read (HTTP 200, robots ok); link texts matching GIS/boundary/map: none"
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "cdngi-geoportal",
+      "url": "http://www.cdngiportal.co.za/cdngiportal/",
+      "reason": "other",
+      "note": "Portal returned HTTP 502 from the sandbox; retry from another network."
+    },
+    {
+      "source": "cdngi-1-50k",
+      "url": "https://ngi.dalrrd.gov.za",
+      "reason": "other",
+      "note": "Product catalogue not fetched; data is sold by the agency."
+    },
+    {
+      "source": "mdb-boundaries",
+      "url": "https://www.demarcation.org.za",
+      "reason": "other",
+      "note": "Not fetched; check for 2000-era boundary shapefiles."
+    },
+    {
+      "source": "tracks4africa",
+      "url": "https://shop.tracks4africa.co.za/",
+      "reason": "other",
+      "note": "Commercial purchase; ask the company for archived 2005-2007 editions."
+    }
+  ],
+  "notes": "Walvis Bay was South African until 28 Feb 1994. Statistics South Africa 1996 census enumerator-area geography was NOT searched (web-search budget exhausted); the 1991 census homeland microdata are noted in the homeland files. africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run."
 }

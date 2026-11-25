@@ -7,7 +7,7 @@ import path from "node:path";
 const BASE = process.env.BASE || "http://localhost:8000";
 const SHOTS = "/tmp/putty-shell-shots";
 const TELNET_CANDIDATES = [
-  "vendor/wine-assembly/binaries/win98-apps/telnet.exe",
+  "vendor/berrry-wine/binaries/win98-apps/telnet.exe",
   "vendor/wine-demos/telnet/telnet.exe",
 ];
 

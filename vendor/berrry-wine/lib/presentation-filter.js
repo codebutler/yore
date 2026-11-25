@@ -1,0 +1,1540 @@
+// Retina-aware final presentation and optional GPU filters.
+// Exclusive games provide their native framebuffer composite directly; the
+// logical desktop canvas remains the fallback source outside exclusive mode.
+// This module only derives pixels for the browser display.
+
+(function (root, factory) {
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.presentationFilter = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  // What fills the area around the presented image. A viewport can name its
+  // own colour (single-app mode letterboxes a windowed app against the Win98
+  // desktop); a fullscreen game gets the black a real monitor would show.
+  const DEFAULT_BACKGROUND = '#000000';
+  function viewportBackground(viewport) {
+    return (viewport && viewport.background) || DEFAULT_BACKGROUND;
+  }
+  // The GL clear wants floats, and the colours in play are the renderer's own
+  // `#rrggbb` palette entries, so a short hex parse covers every caller.
+  function viewportBackgroundRgb(viewport) {
+    const hex = /^#([0-9a-f]{6})$/i.exec(viewportBackground(viewport));
+    if (!hex) return [0, 0, 0];
+    const value = parseInt(hex[1], 16);
+    return [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
+  }
+
+  const VERTEX_SHADER = `
+    attribute vec2 a_position;
+    varying vec2 v_uv;
+    void main() {
+      v_uv = a_position * 0.5 + 0.5;
+      gl_Position = vec4(a_position, 0.0, 1.0);
+    }
+  `;
+
+  // Andrea Mazzoleni's published Scale2x rules, evaluated as four virtual
+  // subpixels for each source pixel.
+  const SCALE2X_FRAGMENT_SHADER = `
+    precision mediump float;
+    uniform sampler2D u_texture;
+    uniform vec2 u_source_size;
+    varying vec2 v_uv;
+
+    vec4 sample_pixel(vec2 pixel) {
+      vec2 p = clamp(pixel, vec2(0.0), u_source_size - vec2(1.0));
+      return texture2D(u_texture, (p + vec2(0.5)) / u_source_size);
+    }
+    bool same_color(vec4 a, vec4 b) {
+      return all(lessThan(abs(a - b), vec4(0.001)));
+    }
+    void main() {
+      vec2 source = v_uv * u_source_size;
+      vec2 pixel = floor(source);
+      vec2 quadrant = step(vec2(0.5), fract(source));
+      vec4 B = sample_pixel(pixel + vec2( 0.0,  1.0));
+      vec4 D = sample_pixel(pixel + vec2(-1.0,  0.0));
+      vec4 E = sample_pixel(pixel);
+      vec4 F = sample_pixel(pixel + vec2( 1.0,  0.0));
+      vec4 H = sample_pixel(pixel + vec2( 0.0, -1.0));
+      vec4 out_color = E;
+      if (!same_color(B, H) && !same_color(D, F)) {
+        if (quadrant.x < 0.5 && quadrant.y < 0.5 && same_color(D, H)) out_color = D;
+        if (quadrant.x >= 0.5 && quadrant.y < 0.5 && same_color(H, F)) out_color = F;
+        if (quadrant.x < 0.5 && quadrant.y >= 0.5 && same_color(D, B)) out_color = D;
+        if (quadrant.x >= 0.5 && quadrant.y >= 0.5 && same_color(B, F)) out_color = F;
+      }
+      gl_FragColor = out_color;
+    }
+  `;
+
+  // Scale3x resolves nine virtual subpixels. Rows are selected bottom-to-top
+  // because WebGL's framebuffer origin is inverted when copied to Canvas2D.
+  const SCALE3X_FRAGMENT_SHADER = `
+    precision mediump float;
+    uniform sampler2D u_texture;
+    uniform vec2 u_source_size;
+    varying vec2 v_uv;
+
+    vec4 sample_pixel(vec2 pixel) {
+      vec2 p = clamp(pixel, vec2(0.0), u_source_size - vec2(1.0));
+      return texture2D(u_texture, (p + vec2(0.5)) / u_source_size);
+    }
+    bool same_color(vec4 a, vec4 b) {
+      return all(lessThan(abs(a - b), vec4(0.001)));
+    }
+    void main() {
+      vec2 source = v_uv * u_source_size;
+      vec2 pixel = floor(source);
+      vec2 cell = floor(fract(source) * 3.0);
+      vec4 A = sample_pixel(pixel + vec2(-1.0,  1.0));
+      vec4 B = sample_pixel(pixel + vec2( 0.0,  1.0));
+      vec4 C = sample_pixel(pixel + vec2( 1.0,  1.0));
+      vec4 D = sample_pixel(pixel + vec2(-1.0,  0.0));
+      vec4 E = sample_pixel(pixel);
+      vec4 F = sample_pixel(pixel + vec2( 1.0,  0.0));
+      vec4 G = sample_pixel(pixel + vec2(-1.0, -1.0));
+      vec4 H = sample_pixel(pixel + vec2( 0.0, -1.0));
+      vec4 I = sample_pixel(pixel + vec2( 1.0, -1.0));
+      vec4 out_color = E;
+      if (!same_color(B, H) && !same_color(D, F)) {
+        if (cell.y > 1.5) {
+          if (cell.x < 0.5 && same_color(D, B)) out_color = D;
+          if (cell.x > 1.5 && same_color(B, F)) out_color = F;
+          if (cell.x > 0.5 && cell.x < 1.5 &&
+              ((same_color(D, B) && !same_color(E, C)) ||
+               (same_color(B, F) && !same_color(E, A)))) out_color = B;
+        } else if (cell.y > 0.5) {
+          if (cell.x < 0.5 &&
+              ((same_color(D, B) && !same_color(E, G)) ||
+               (same_color(D, H) && !same_color(E, A)))) out_color = D;
+          if (cell.x > 1.5 &&
+              ((same_color(B, F) && !same_color(E, I)) ||
+               (same_color(H, F) && !same_color(E, C)))) out_color = F;
+        } else {
+          if (cell.x < 0.5 && same_color(D, H)) out_color = D;
+          if (cell.x > 1.5 && same_color(H, F)) out_color = F;
+          if (cell.x > 0.5 && cell.x < 1.5 &&
+              ((same_color(D, H) && !same_color(E, I)) ||
+               (same_color(H, F) && !same_color(E, G)))) out_color = H;
+        }
+      }
+      gl_FragColor = out_color;
+    }
+  `;
+
+  // The EASU and RCAS math below is adapted from AMD FidelityFX Super
+  // Resolution 1.0. Copyright (c) 2021 Advanced Micro Devices, Inc. The
+  // upstream implementation is distributed under the MIT License:
+  // https://github.com/GPUOpen-Effects/FidelityFX-FSR
+  // Permission is hereby granted, free of charge, to any person obtaining a
+  // copy of this software and associated documentation files (the "Software"),
+  // to deal in the Software without restriction, including without limitation
+  // the rights to use, copy, modify, merge, publish, distribute, sublicense,
+  // and/or sell copies of the Software, and to permit persons to whom the
+  // Software is furnished to do so, subject to the following conditions:
+  // The above copyright notice and this permission notice shall be included in
+  // all copies or substantial portions of the Software. THE SOFTWARE IS
+  // PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+  // INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+  // FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS
+  // OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+  // WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+  // OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  // SOFTWARE.
+  // WebGL 1 has no textureGather, so the 12 EASU taps are fetched explicitly.
+  const FSR_EASU_FRAGMENT_SHADER = `
+    precision highp float;
+    uniform sampler2D u_texture;
+    uniform vec2 u_source_size;
+    varying vec2 v_uv;
+
+    vec3 sample_pixel(vec2 pixel) {
+      vec2 p = clamp(pixel, vec2(0.0), u_source_size - vec2(1.0));
+      return texture2D(u_texture, (p + vec2(0.5)) / u_source_size).rgb;
+    }
+    float luma2(vec3 color) { return color.g + 0.5 * (color.r + color.b); }
+
+    void easu_set(inout vec2 dir, inout float len, float weight,
+                  float lA, float lB, float lC, float lD, float lE) {
+      float dc = lD - lC;
+      float cb = lC - lB;
+      float lenX = max(abs(dc), abs(cb));
+      float dirX = lD - lB;
+      dir.x += dirX * weight;
+      lenX = clamp(abs(dirX) / max(lenX, 0.0001), 0.0, 1.0);
+      len += lenX * lenX * weight;
+      float ec = lE - lC;
+      float ca = lC - lA;
+      float lenY = max(abs(ec), abs(ca));
+      float dirY = lE - lA;
+      dir.y += dirY * weight;
+      lenY = clamp(abs(dirY) / max(lenY, 0.0001), 0.0, 1.0);
+      len += lenY * lenY * weight;
+    }
+
+    void easu_tap(inout vec3 color, inout float weight, vec2 offset,
+                  vec2 dir, vec2 anisotropic_len, float lobe, float clip_point,
+                  vec3 tap) {
+      vec2 v = vec2(
+        offset.x * dir.x + offset.y * dir.y,
+        offset.x * -dir.y + offset.y * dir.x
+      ) * anisotropic_len;
+      float distance2 = min(dot(v, v), clip_point);
+      float window = 0.4 * distance2 - 1.0;
+      float lobe_window = lobe * distance2 - 1.0;
+      window *= window;
+      lobe_window *= lobe_window;
+      window = (25.0 / 16.0) * window - (25.0 / 16.0 - 1.0);
+      float tap_weight = window * lobe_window;
+      color += tap * tap_weight;
+      weight += tap_weight;
+    }
+
+    void main() {
+      vec2 pp = v_uv * u_source_size - vec2(0.5);
+      vec2 fp = floor(pp);
+      pp -= fp;
+      vec3 b = sample_pixel(fp + vec2( 0.0, -1.0));
+      vec3 c = sample_pixel(fp + vec2( 1.0, -1.0));
+      vec3 e = sample_pixel(fp + vec2(-1.0,  0.0));
+      vec3 f = sample_pixel(fp + vec2( 0.0,  0.0));
+      vec3 g = sample_pixel(fp + vec2( 1.0,  0.0));
+      vec3 h = sample_pixel(fp + vec2( 2.0,  0.0));
+      vec3 i = sample_pixel(fp + vec2(-1.0,  1.0));
+      vec3 j = sample_pixel(fp + vec2( 0.0,  1.0));
+      vec3 k = sample_pixel(fp + vec2( 1.0,  1.0));
+      vec3 l = sample_pixel(fp + vec2( 2.0,  1.0));
+      vec3 n = sample_pixel(fp + vec2( 0.0,  2.0));
+      vec3 o = sample_pixel(fp + vec2( 1.0,  2.0));
+
+      float bL = luma2(b), cL = luma2(c), eL = luma2(e), fL = luma2(f);
+      float gL = luma2(g), hL = luma2(h), iL = luma2(i), jL = luma2(j);
+      float kL = luma2(k), lL = luma2(l), nL = luma2(n), oL = luma2(o);
+      vec2 dir = vec2(0.0);
+      float len = 0.0;
+      easu_set(dir, len, (1.0 - pp.x) * (1.0 - pp.y), bL, eL, fL, gL, jL);
+      easu_set(dir, len, pp.x * (1.0 - pp.y), cL, fL, gL, hL, kL);
+      easu_set(dir, len, (1.0 - pp.x) * pp.y, fL, iL, jL, kL, nL);
+      easu_set(dir, len, pp.x * pp.y, gL, jL, kL, lL, oL);
+
+      float dirLength2 = dot(dir, dir);
+      if (dirLength2 < (1.0 / 32768.0)) dir = vec2(1.0, 0.0);
+      else dir *= inversesqrt(dirLength2);
+      len = 0.5 * len;
+      len *= len;
+      float stretch = 1.0 / max(abs(dir.x), abs(dir.y));
+      vec2 anisotropic_len = vec2(mix(1.0, stretch, len), mix(1.0, 0.5, len));
+      float lobe = mix(0.5, 0.21, len);
+      float clip_point = 1.0 / lobe;
+
+      vec3 min4 = min(min(f, g), min(j, k));
+      vec3 max4 = max(max(f, g), max(j, k));
+      vec3 color = vec3(0.0);
+      float weight = 0.0;
+      easu_tap(color, weight, vec2( 0.0, -1.0) - pp, dir, anisotropic_len, lobe, clip_point, b);
+      easu_tap(color, weight, vec2( 1.0, -1.0) - pp, dir, anisotropic_len, lobe, clip_point, c);
+      easu_tap(color, weight, vec2(-1.0,  1.0) - pp, dir, anisotropic_len, lobe, clip_point, i);
+      easu_tap(color, weight, vec2( 0.0,  1.0) - pp, dir, anisotropic_len, lobe, clip_point, j);
+      easu_tap(color, weight, vec2( 0.0,  0.0) - pp, dir, anisotropic_len, lobe, clip_point, f);
+      easu_tap(color, weight, vec2(-1.0,  0.0) - pp, dir, anisotropic_len, lobe, clip_point, e);
+      easu_tap(color, weight, vec2( 1.0,  1.0) - pp, dir, anisotropic_len, lobe, clip_point, k);
+      easu_tap(color, weight, vec2( 2.0,  1.0) - pp, dir, anisotropic_len, lobe, clip_point, l);
+      easu_tap(color, weight, vec2( 2.0,  0.0) - pp, dir, anisotropic_len, lobe, clip_point, h);
+      easu_tap(color, weight, vec2( 1.0,  0.0) - pp, dir, anisotropic_len, lobe, clip_point, g);
+      easu_tap(color, weight, vec2( 1.0,  2.0) - pp, dir, anisotropic_len, lobe, clip_point, o);
+      easu_tap(color, weight, vec2( 0.0,  2.0) - pp, dir, anisotropic_len, lobe, clip_point, n);
+      color = clamp(color / max(weight, 0.0001), min4, max4);
+      // Keep the source's coverage: the shell desktop is transparent in
+      // #screen (the page and its DOM icons show through), and an opaque
+      // 1.0 here painted it solid black the moment FSR was selected.
+      gl_FragColor = vec4(color, texture2D(u_texture, v_uv).a);
+    }
+  `;
+
+  // RCAS is FSR's final sharpening pass, run over the EASU output. (The CRT
+  // emulation used to ride on this pass too, as tints over the already
+  // scaled image; it is now its own beam pass from the native frame below.)
+  const POST_FRAGMENT_SHADER = `
+    precision highp float;
+    uniform sampler2D u_texture;
+    uniform vec2 u_texture_size;
+    uniform float u_apply_rcas;
+    uniform float u_sharpness;
+    varying vec2 v_uv;
+
+    vec4 sample_pixel(vec2 pixel) {
+      vec2 p = clamp(pixel, vec2(0.0), u_texture_size - vec2(1.0));
+      return texture2D(u_texture, (p + vec2(0.5)) / u_texture_size);
+    }
+    vec3 rcas(vec2 pixel, out vec3 neighbours) {
+      vec3 b = sample_pixel(pixel + vec2( 0.0,  1.0)).rgb;
+      vec3 d = sample_pixel(pixel + vec2(-1.0,  0.0)).rgb;
+      vec3 e = sample_pixel(pixel).rgb;
+      vec3 f = sample_pixel(pixel + vec2( 1.0,  0.0)).rgb;
+      vec3 h = sample_pixel(pixel + vec2( 0.0, -1.0)).rgb;
+      neighbours = 0.25 * (b + d + f + h);
+      vec3 mn4 = min(min(b, d), min(f, h));
+      vec3 mx4 = max(max(b, d), max(f, h));
+      vec3 hitMin = min(mn4, e) / max(4.0 * mx4, vec3(0.0001));
+      vec3 hitMax = (vec3(1.0) - max(mx4, e)) /
+        min(4.0 * mn4 - vec3(4.0), vec3(-0.0001));
+      vec3 lobes = max(-hitMin, hitMax);
+      float lobe = max(-0.1875, min(max(max(lobes.r, lobes.g), lobes.b), 0.0));
+      lobe *= u_sharpness;
+      return (lobe * (b + d + f + h) + e) / max(4.0 * lobe + 1.0, 0.0001);
+    }
+    void main() {
+      vec2 pixel = floor(v_uv * u_texture_size);
+      vec3 neighbours;
+      vec4 center = sample_pixel(pixel);
+      vec3 color = u_apply_rcas > 0.5 ? rcas(pixel, neighbours) : center.rgb;
+      gl_FragColor = vec4(clamp(color, 0.0, 1.0), center.a);
+    }
+  `;
+
+  // ---- CRT emulation -------------------------------------------------------
+  // A beam model, not an overlay. The beam pass reads the NATIVE guest frame
+  // (640x480, 320x200, ...) and renders straight to the output rectangle, so
+  // it replaces the scaler instead of decorating a scaled image:
+  //
+  //   native frame --decode 2.4--> linear light
+  //     per output pixel: the 2 nearest beam lines x 4 horizontal taps
+  //       horizontal: soft Gaussian (limited video bandwidth), optional
+  //                   per-gun convergence offset
+  //       vertical:   Gaussian spot, its width grows with the gun's
+  //                   intensity (bright lines bloom into the gap, dark
+  //                   lines thin), integrated over the output pixel's
+  //                   height so the line structure never aliases
+  //     + halation: quarter-res separable Gaussian of the frame, added in
+  //                 linear light
+  //     x phosphor mask in device pixels, brightness compensated
+  //   --encode 2.2--> display (the display-gamma LUT, when active, has
+  //   already been applied to the source texture like every GPU path)
+  //
+  // The two gammas differ on purpose: a CRT's transfer is steeper than the
+  // sRGB a modern panel assumes, which is part of why its blacks look deep.
+  const CRT_COMMON = `
+    precision highp float;
+    varying vec2 v_uv;
+    vec3 crt_decode(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.4)); }
+    vec3 crt_encode(vec3 c) { return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); }
+  `;
+
+  const CRT_BEAM_FRAGMENT_SHADER = CRT_COMMON + `
+    uniform sampler2D u_texture;   // native frame, nearest
+    uniform sampler2D u_bloom;     // halation, sqrt-encoded linear, bilinear
+    uniform vec2 u_source_size;    // native texels
+    uniform float u_lines;         // beam lines: source rows, x2 when doublescanned
+    uniform float u_line_height;   // beam lines covered by one output pixel
+    uniform float u_scan_fade;     // 1 = too few pixels per line, draw flat
+    uniform vec2 u_spot;           // vertical spot sigma (lines) for a dark/bright gun
+    uniform float u_spot_h;        // horizontal sigma (source pixels)
+    uniform float u_convergence;   // red/blue horizontal misconvergence (source pixels)
+    uniform vec4 u_mask;           // type (0 off, 1 grille, 2 slot, 3 shadow), strength, canvas px per mask px, unused
+    uniform float u_bloom_amount;
+    uniform vec4 u_geometry;       // curvature, corner radius, vignette, output aspect
+
+    // erf to ~1e-3, enough to integrate a Gaussian over a pixel.
+    vec3 erf3(vec3 x) {
+      vec3 x2 = x * x;
+      vec3 t = x2 * (1.27323954 + 0.147 * x2) / (1.0 + 0.147 * x2);
+      return sign(x) * sqrt(1.0 - exp(-t));
+    }
+    // Mean of a unit-area Gaussian spot (sigma per gun) over the output
+    // pixel's span [dy - h/2, dy + h/2], in beam-line units. Unit area is
+    // what makes a flat field come out at its own brightness whatever the
+    // spot size: thin dark lines are taller peaks with darker gaps.
+    vec3 spot(float dy, vec3 sigma, float h) {
+      vec3 k = 1.0 / (sigma * 1.41421356);
+      return (erf3(vec3(dy + 0.5 * h) * k) - erf3(vec3(dy - 0.5 * h) * k)) / (2.0 * h);
+    }
+    vec4 texel(vec2 p) {
+      p = clamp(p, vec2(0.0), u_source_size - vec2(1.0));
+      return texture2D(u_texture, (p + vec2(0.5)) / u_source_size);
+    }
+    // One beam line: four taps with a Gaussian video-bandwidth kernel.
+    // Red and blue are evaluated at slightly shifted positions when the
+    // preset misconverges the guns. Returns linear RGB, alpha in .a.
+    vec4 beam_line(float row, float x) {
+      float base = floor(x - 0.5);
+      float f = x - (base + 0.5);
+      vec3 sum = vec3(0.0);
+      vec3 weight = vec3(0.0);
+      float alpha = 0.0;
+      float inv = -0.5 / (u_spot_h * u_spot_h);
+      for (int i = -1; i <= 2; i++) {
+        float d = float(i) - f;
+        vec4 t = texel(vec2(base + float(i), row));
+        vec3 dc = vec3(d - u_convergence, d, d + u_convergence);
+        vec3 w = exp(dc * dc * inv);
+        sum += crt_decode(t.rgb) * w;
+        alpha += t.a * w.g;
+        weight += w;
+      }
+      return vec4(sum / weight, alpha / weight.g);
+    }
+    vec3 phosphor(vec2 p) {
+      vec2 q = floor(p);
+      float x = q.x;
+      vec3 m;
+      if (u_mask.x > 2.5) x += 3.0 * mod(q.y, 2.0);          // shadow: rows offset half a triad
+      float period = u_mask.x > 2.5 ? 6.0 : 3.0;
+      float slot = floor(mod(x, period) / (period / 3.0));
+      m = vec3(slot < 0.5 ? 1.0 : 0.0, abs(slot - 1.0) < 0.5 ? 1.0 : 0.0, slot > 1.5 ? 1.0 : 0.0);
+      if (u_mask.x > 1.5 && u_mask.x < 2.5) {
+        // slot mask: each triad column is cut every 4 rows, the cuts
+        // staggered between neighbouring columns like a real slot grid
+        float column = floor(q.x / 3.0);
+        if (mod(q.y + 2.0 * mod(column, 2.0), 4.0) > 2.5) m = vec3(0.0);
+      }
+      return m;
+    }
+    void main() {
+      vec2 uv = v_uv;
+      float shade = 1.0;
+      if (u_geometry.x > 0.0) {
+        vec2 c = uv * 2.0 - 1.0;
+        // barrel: each axis is stretched with the square of the other, so
+        // the picture's edges bow outward and its corners fall off the tube
+        c *= 1.0 + u_geometry.x * vec2(c.y * c.y, c.x * c.x);
+        uv = c * 0.5 + 0.5;
+        // rounded tube corners, antialiased over about one output pixel
+        vec2 aspect = vec2(u_geometry.w, 1.0);
+        vec2 d = abs(c) * aspect - (aspect - vec2(u_geometry.y));
+        float dist = length(max(d, 0.0)) - u_geometry.y;
+        shade = clamp(-dist / (2.0 * u_line_height / u_lines) + 0.5, 0.0, 1.0);
+        shade *= 1.0 - u_geometry.z * pow(dot(c * 0.72, c * 0.72), 2.0);
+      }
+      vec2 pos = uv * vec2(u_source_size.x, u_lines);
+      float base = floor(pos.y - 0.5);
+      float dy = pos.y - (base + 0.5);
+      float per_row = u_lines / u_source_size.y;
+      vec4 l0 = beam_line(floor((base + 0.5) / per_row), pos.x);
+      vec4 l1 = beam_line(floor((base + 1.5) / per_row), pos.x);
+      // no beam above the first or below the last line
+      float on0 = step(0.0, base);
+      float on1 = step(base + 1.0, u_lines - 1.0);
+      vec3 s0 = mix(vec3(u_spot.x), vec3(u_spot.y), clamp(l0.rgb, 0.0, 1.0));
+      vec3 s1 = mix(vec3(u_spot.x), vec3(u_spot.y), clamp(l1.rgb, 0.0, 1.0));
+      vec3 color = on0 * l0.rgb * spot(dy, s0, u_line_height) +
+        on1 * l1.rgb * spot(dy - 1.0, s1, u_line_height);
+      color = mix(color, mix(l0.rgb, l1.rgb, clamp(dy, 0.0, 1.0)), u_scan_fade);
+      float alpha = dy < 0.5 ? l0.a : l1.a;
+      if (u_bloom_amount > 0.0) {
+        vec3 halo = texture2D(u_bloom, uv).rgb;
+        color += halo * halo * u_bloom_amount;
+      }
+      if (u_mask.x > 0.5) {
+        vec3 m = phosphor(gl_FragCoord.xy / u_mask.z);
+        // Ease the mask off in near-white areas, where the compensated lit
+        // stripe would clip and lose more energy than the mask removed.
+        float peak = max(color.r, max(color.g, color.b));
+        float s = u_mask.y * (1.0 - 0.4 * smoothstep(0.5, 1.0, peak));
+        // mean of the pattern: one lit of three, and for the slot mask one
+        // row in four fully cut
+        float lit = 1.0 - 2.0 * s / 3.0;
+        if (u_mask.x > 1.5 && u_mask.x < 2.5) lit = 0.75 * lit + 0.25 * (1.0 - s);
+        color *= mix(vec3(1.0 - s), vec3(1.0), m) / lit;
+      }
+      color *= shade;
+      gl_FragColor = vec4(crt_encode(color) * alpha, alpha);
+    }
+  `;
+
+  // Halation source: a separable Gaussian at quarter output resolution.
+  // Pass 1 reads the native frame (decode 2.4), pass 2 the first pass's
+  // sqrt-encoded output (decode 2.0); both store sqrt(linear) so dark glow
+  // keeps some precision in 8 bits.
+  const CRT_BLOOM_FRAGMENT_SHADER = CRT_COMMON + `
+    uniform sampler2D u_texture;
+    uniform vec2 u_input_size;
+    uniform vec2 u_step;          // input texels between taps, along one axis
+    uniform float u_input_gamma;
+    void main() {
+      vec2 center = v_uv * u_input_size;
+      vec3 sum = vec3(0.0);
+      float total = 0.0;
+      for (int i = -4; i <= 4; i++) {
+        float k = float(i);
+        float w = exp(-0.5 * k * k / 4.0);
+        vec2 p = clamp(floor(center + u_step * k), vec2(0.0), u_input_size - vec2(1.0));
+        vec3 c = texture2D(u_texture, (p + vec2(0.5)) / u_input_size).rgb;
+        sum += pow(max(c, vec3(0.0)), vec3(u_input_gamma)) * w;
+        total += w;
+      }
+      gl_FragColor = vec4(sqrt(sum / total), 1.0);
+    }
+  `;
+
+  // Phosphor persistence: the new frame, or the previous output decayed in
+  // linear light, whichever is brighter. Only used when the option is on.
+  const CRT_PERSIST_FRAGMENT_SHADER = CRT_COMMON + `
+    uniform sampler2D u_texture;
+    uniform sampler2D u_prev;
+    uniform float u_decay;
+    void main() {
+      vec4 now = texture2D(u_texture, v_uv);
+      vec4 before = texture2D(u_prev, v_uv);
+      vec3 lit = max(pow(now.rgb, vec3(2.2)), pow(before.rgb, vec3(2.2)) * u_decay);
+      gl_FragColor = vec4(pow(lit, vec3(1.0 / 2.2)), max(now.a, before.a * u_decay));
+    }
+  `;
+
+  // Presets. Sigmas are in beam-line units vertically and source pixels
+  // horizontally; mask strength is the fraction an unlit stripe loses.
+  //   VGA monitor: a 31 kHz desktop monitor. Tight spot so scanlines are a
+  //     faint texture on dark content only, fine aperture grille, light
+  //     halation, and low-resolution modes are doublescanned the way a VGA
+  //     card sends 320x200 as 400 lines.
+  //   Arcade/TV: a 15 kHz set. Thin dark lines with visible gaps, wider
+  //     softer beam, slot mask, slight misconvergence, more halation.
+  const CRT_PRESETS = Object.freeze({
+    vga: Object.freeze({
+      label: 'VGA monitor', spot: [0.30, 0.52], spotH: 0.40, convergence: 0,
+      mask: 'grille', maskStrength: 0.30, bloom: 0.05, bloomSigma: 3,
+      doublescanBelow: 300,
+    }),
+    arcade: Object.freeze({
+      label: 'Arcade/TV', spot: [0.17, 0.44], spotH: 0.58, convergence: 0.12,
+      mask: 'slot', maskStrength: 0.45, bloom: 0.10, bloomSigma: 5,
+      doublescanBelow: 0,
+    }),
+  });
+  const CRT_MASK_TYPES = { off: 0, grille: 1, slot: 2, shadow: 3 };
+  // Phosphor persistence: per displayed frame, in linear light.
+  const CRT_PERSISTENCE_DECAY = 0.45;
+  const CRT_PERSISTENCE_FRAMES = 8;
+
+  // Display LUTs operate on the completed image, never on guest-owned pixels.
+  const GAMMA_FRAGMENT_SHADER = `
+    precision highp float;
+    uniform sampler2D u_texture;
+    uniform sampler2D u_gamma;
+    varying vec2 v_uv;
+    void main() {
+      vec4 c = texture2D(u_texture, v_uv);
+      vec3 p = (floor(c.rgb * 255.0 + 0.5) + 0.5) / 256.0;
+      gl_FragColor = vec4(texture2D(u_gamma, vec2(p.r, 0.5)).r,
+        texture2D(u_gamma, vec2(p.g, 0.5)).g,
+        texture2D(u_gamma, vec2(p.b, 0.5)).b, c.a);
+    }
+  `;
+
+  const SHADERS = {
+    gamma: GAMMA_FRAGMENT_SHADER,
+    scale2x: SCALE2X_FRAGMENT_SHADER,
+    scale3x: SCALE3X_FRAGMENT_SHADER,
+    fsrEasu: FSR_EASU_FRAGMENT_SHADER,
+    post: POST_FRAGMENT_SHADER,
+    crtBeam: CRT_BEAM_FRAGMENT_SHADER,
+    crtBloom: CRT_BLOOM_FRAGMENT_SHADER,
+    crtPersist: CRT_PERSIST_FRAGMENT_SHADER,
+  };
+
+  function compileShader(gl, type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const message = gl.getShaderInfoLog(shader) || 'shader compilation failed';
+      gl.deleteShader(shader);
+      throw new Error(message);
+    }
+    return shader;
+  }
+
+  function createProgram(gl, fragmentSource) {
+    const vertex = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
+    const fragment = compileShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
+    const program = gl.createProgram();
+    gl.attachShader(program, vertex);
+    gl.attachShader(program, fragment);
+    gl.linkProgram(program);
+    gl.deleteShader(vertex);
+    gl.deleteShader(fragment);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      const message = gl.getProgramInfoLog(program) || 'shader link failed';
+      gl.deleteProgram(program);
+      throw new Error(message);
+    }
+    return program;
+  }
+
+  // { preset: 'off' | 'vga' | 'arcade', curvature, persistence }. The old
+  // independent { scanlines, mask, glow } flags map onto the VGA preset when
+  // any was on, so a user who had opted into CRT keeps CRT; anyone who never
+  // did stays at Off.
+  function normalizeCrtEffects(effects) {
+    effects = effects || {};
+    let preset = effects.preset;
+    if (!Object.prototype.hasOwnProperty.call(CRT_PRESETS, preset)) {
+      preset = preset === undefined &&
+        (effects.scanlines || effects.mask || effects.glow) ? 'vga' : 'off';
+    }
+    return { preset, curvature: !!effects.curvature, persistence: !!effects.persistence };
+  }
+  function crtActive(effects) { return !!effects && effects.preset !== 'off'; }
+
+  // Beam lines for a source height: VGA doublescans the low modes (200,
+  // 240, 300 rows) as the card did, so each source row is drawn twice.
+  function crtBeamLines(preset, sourceHeight) {
+    const rows = Math.max(1, sourceHeight | 0);
+    return preset.doublescanBelow && rows <= preset.doublescanBelow ? rows * 2 : rows;
+  }
+
+  // Which phosphor mask to draw and how hard, given how the output canvas
+  // maps onto device pixels and how many output pixels a source pixel gets.
+  // The mask is drawn per canvas pixel, so it only lands on whole device
+  // pixels when a canvas pixel is (an integer number of) device pixels; at
+  // a fractional mapping, or with fewer than ~3 device pixels per triad, it
+  // would only beat against the display as moiré, so it is turned off.
+  // Below ~2.25 output pixels per source pixel it is faded in, because a
+  // triad that is as wide as a source pixel tints single-pixel detail.
+  function crtMaskPlan(preset, devicePixelScale, pixelScale) {
+    const type = preset.mask;
+    if (!type || type === 'off') return { type: 'off', reason: 'preset', strength: 0, unit: 1 };
+    const scale = Number(devicePixelScale) > 0 ? Number(devicePixelScale) : 1;
+    const whole = Math.round(scale);
+    if (whole < 1 || Math.abs(scale - whole) > 0.05) {
+      return { type: 'off', reason: 'device-scale', strength: 0, unit: 1 };
+    }
+    const t = Math.min(1, Math.max(0, (pixelScale - 1.25) / 1.0));
+    const fade = t * t * (3 - 2 * t);
+    if (fade <= 0) return { type: 'off', reason: 'pixel-scale', strength: 0, unit: 1 };
+    return { type, reason: fade < 1 ? 'faded' : 'full', strength: preset.maskStrength * fade, unit: 1 };
+  }
+
+  class PresentationFilter {
+    constructor(canvas, options = {}) {
+      this.canvas = canvas;
+      this.ctx = canvas && canvas.getContext ? canvas.getContext('2d') : null;
+      this._createCanvas = options.createCanvas || (() => {
+        if (typeof document === 'undefined') return null;
+        return document.createElement('canvas');
+      });
+      this._gpu = null;
+      this._gpuFailed = false;
+      this.lastBackend = 'none';
+      this.lastEffects = normalizeCrtEffects();
+      // What the CRT pass actually did on the last present (null when off).
+      this.lastCrt = null;
+      // Device pixels per output-canvas pixel; measured from layout when
+      // null. Tests and capture tools may pin it.
+      this.devicePixelScale = null;
+      this._crtCostMs = 0;
+      this._crtBloomSkipped = false;
+      this._crtDecayHandle = 0;
+      this._crtDecayFrames = 0;
+      this.lastError = null;
+      this.lastIntegerMultiplier = 0;
+      this.lastPixelScaleMultiplier = 0;
+      this.lastPixelScalePasses = [];
+      this.lastPixelScaleStage = null;
+      this._sharpStage = null;
+      this._cropStage = null;
+      this._gammaStage = null;
+      this._canvasFilter = null;
+      this._canvasGamma = null;
+      this.lastGammaBackend = 'off';
+    }
+
+    resize(width, height) {
+      if (!this.canvas) return;
+      width = Math.max(1, width | 0);
+      height = Math.max(1, height | 0);
+      if (this.canvas.width !== width) this.canvas.width = width;
+      if (this.canvas.height !== height) this.canvas.height = height;
+      if (this._gpu && this._gpu.canvas) {
+        if (this._gpu.canvas.width !== width) this._gpu.canvas.width = width;
+        if (this._gpu.canvas.height !== height) this._gpu.canvas.height = height;
+      }
+    }
+
+    present(source, mode, effects, options) {
+      if (!source || !this.ctx || !this.canvas.width || !this.canvas.height) return false;
+      effects = normalizeCrtEffects(effects);
+      let viewport = options && options.viewport ? options.viewport : null;
+      const gamma = options && options.gamma ? options.gamma : null;
+      const crt = crtActive(effects);
+      this.lastGammaBackend = 'off';
+      this.lastEffects = effects;
+      this.lastCrt = null;
+      if (!crt || !effects.persistence) this._stopCrtDecay();
+      this.lastIntegerMultiplier = viewport ? viewport.multiplier : 0;
+      this.lastPixelScaleMultiplier = 0;
+      this.lastPixelScalePasses = [];
+      this.lastPixelScaleStage = null;
+      // The GPU paths upload the whole source as one texture and use the
+      // viewport only to place the *destination* quad, so a crop rectangle
+      // would be ignored and the entire desktop would be drawn scaled down
+      // into the app's slot. Crop first and hand them an already-cropped
+      // image. The 2D paths pass the crop straight to drawImage, so they
+      // keep the cheaper single blit.
+      //
+      // Display gamma never gets a pass of its own over the scaled output.
+      // A GPU path applies the tables to the source texture
+      // (_uploadPresentationSource); a 2D path draws through a verified
+      // Canvas2D table filter, else through a WebGL copy of the cropped
+      // source at source resolution (_prepareGammaSource).
+      this._canvasFilter = null;
+      const canvasGamma = gamma ? this._canvasGammaFilter(gamma) : null;
+      if (viewport && ((gamma && !canvasGamma) || crt || this._cropBeforeGpu(mode)) &&
+          this._needsSourceCrop(source, viewport)) {
+        const cropped = this._cropSource(source, viewport);
+        if (cropped) {
+          source = cropped;
+          viewport = Object.assign({}, viewport, { cropX: 0, cropY: 0 });
+        }
+      }
+      // CRT replaces the scaler: the beam pass reads the native frame and
+      // draws the output itself, so the selected scaler does not
+      // run. Without WebGL (or when the output is smaller than the frame)
+      // it falls through to the ordinary path below, effect-free.
+      if (crt) {
+        this._activeGamma = gamma;
+        try {
+          if (this._presentCrt(source, effects, viewport)) return true;
+        } finally {
+          this._activeGamma = null;
+        }
+        this.lastGammaBackend = 'off';
+      }
+      if (gamma && (mode === 'fsr1' || mode === 'scale-auto')) {
+        this._activeGamma = gamma;
+        try {
+          if (mode === 'fsr1' && this._presentFsr1(source, viewport)) return true;
+          if (mode === 'scale-auto' &&
+              this._presentAutoPixelScaler(source, viewport)) return true;
+        } finally {
+          this._activeGamma = null;
+        }
+        this.lastGammaBackend = 'off';
+      }
+      if (gamma && canvasGamma) {
+        this._canvasFilter = canvasGamma;
+        this.lastGammaBackend = 'canvas-filter';
+      } else if (gamma) {
+        source = this._prepareGammaSource(source, gamma);
+        if (!source) return false;
+      }
+      if ((mode === 'sharp-bilinear' || mode === 'sharp-hq') && viewport) {
+        return this._presentSharpViewport(source, mode, viewport);
+      }
+      if (!gamma) {
+        if (mode === 'fsr1' && this._presentFsr1(source, viewport)) return true;
+        if (mode === 'scale-auto' &&
+            this._presentAutoPixelScaler(source, viewport)) return true;
+      }
+
+      return this._presentCanvas(source, mode, viewport);
+    }
+
+    _cropBeforeGpu(mode) {
+      return mode === 'fsr1' || mode === 'scale-auto';
+    }
+
+    _needsSourceCrop(source, viewport) {
+      return (viewport.cropX | 0) !== 0 || (viewport.cropY | 0) !== 0 ||
+        (viewport.cropW | 0) !== (source.width | 0) ||
+        (viewport.cropH | 0) !== (source.height | 0);
+    }
+
+    _cropSource(source, viewport) {
+      const width = Math.max(1, viewport.cropW | 0);
+      const height = Math.max(1, viewport.cropH | 0);
+      let stage = this._cropStage;
+      if (!stage || stage.width !== width || stage.height !== height) {
+        stage = this._createCanvas();
+        if (stage) {
+          stage.width = width;
+          stage.height = height;
+        }
+        this._cropStage = stage;
+      }
+      const ctx = stage && stage.getContext ? stage.getContext('2d') : null;
+      if (!ctx) return null;
+      ctx.clearRect(0, 0, width, height);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(source, viewport.cropX | 0, viewport.cropY | 0, width, height,
+        0, 0, width, height);
+      return stage;
+    }
+
+    // Returns a private source-sized copy with the RGB tables applied; the
+    // caller's canvas (the composited back canvas) is never written.
+    _prepareGammaSource(source, gamma) {
+      const gpu = this._ensureGpu();
+      const program = gpu && this._program(gpu, 'gamma');
+      if (!program) {
+        this.lastGammaBackend = 'unavailable';
+        return null;
+      }
+      try {
+        const width = Math.max(1, source.width | 0);
+        const height = Math.max(1, source.height | 0);
+        // Render into the bottom-left corner of a large enough drawing buffer
+        // instead of resizing it: the GPU scalers resize it back to the
+        // presentation size each frame, and a resize reallocates it.
+        if (gpu.canvas.width < width || gpu.canvas.height < height) {
+          gpu.canvas.width = Math.max(width, gpu.canvas.width);
+          gpu.canvas.height = Math.max(height, gpu.canvas.height);
+        }
+        const texture = this._uploadSource(gpu, source);
+        this._draw(gpu, program, texture, null, null, null, { width, height },
+          { u_gamma: this._gammaTable(gpu, gamma) });
+        let stage = this._gammaStage;
+        if (!stage || stage.width !== width || stage.height !== height) {
+          stage = this._createCanvas();
+          if (stage) {
+            stage.width = width;
+            stage.height = height;
+          }
+          this._gammaStage = stage;
+        }
+        const ctx = stage && stage.getContext ? stage.getContext('2d') : null;
+        if (!ctx) throw new Error('Display gamma stage unavailable');
+        ctx.clearRect(0, 0, width, height);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(gpu.canvas, 0, gpu.canvas.height - height, width, height,
+          0, 0, width, height);
+        this.lastGammaBackend = 'webgl';
+        return stage;
+      } catch (error) {
+        this.lastError = error;
+        this.lastGammaBackend = 'unavailable';
+        return null;
+      }
+    }
+
+    // Canvas2D filter string applying the RGB tables during the 2D path's own
+    // drawImage, or null. An SVG feComponentTransfer table is a per-channel
+    // lookup the browser folds into that draw, so it adds no copy. It is
+    // trusted only after a 256-entry ramp drawn through it reproduces the
+    // tables exactly; engines without canvas filters, or that round
+    // differently, use the WebGL copy instead. Checked once per ramp.
+    _canvasGammaFilter(gamma) {
+      const cached = this._canvasGamma;
+      if (cached && cached.gamma === gamma) return cached.filter;
+      if (this._canvasGammaUnsupported) return null;
+      const doc = typeof document !== 'undefined' ? document : null;
+      if (!doc || !doc.body || !doc.createElementNS || !('filter' in this.ctx)) {
+        this._canvasGammaUnsupported = true;
+        return null;
+      }
+      const ns = 'http://www.w3.org/2000/svg';
+      if (cached && cached.element) cached.element.remove();
+      let host = this._canvasGammaHost;
+      if (!host || !host.isConnected) {
+        host = doc.createElementNS(ns, 'svg');
+        host.setAttribute('width', '0');
+        host.setAttribute('height', '0');
+        host.setAttribute('aria-hidden', 'true');
+        host.style.position = 'absolute';
+        host.style.pointerEvents = 'none';
+        doc.body.appendChild(host);
+        this._canvasGammaHost = host;
+      }
+      PresentationFilter._gammaFilterSerial = (PresentationFilter._gammaFilterSerial || 0) + 1;
+      const id = `wa-display-gamma-${PresentationFilter._gammaFilterSerial}`;
+      const element = doc.createElementNS(ns, 'filter');
+      element.id = id;
+      element.setAttribute('color-interpolation-filters', 'sRGB');
+      const transfer = doc.createElementNS(ns, 'feComponentTransfer');
+      for (const [name, table] of [['R', gamma.r], ['G', gamma.g], ['B', gamma.b]]) {
+        const fn = doc.createElementNS(ns, `feFunc${name}`);
+        fn.setAttribute('type', 'table');
+        // +0.25 sits inside the output byte whether the engine truncates or
+        // rounds; the ramp check below is what actually decides.
+        fn.setAttribute('tableValues',
+          Array.from(table, value => ((value + 0.25) / 255).toFixed(6)).join(' '));
+        transfer.appendChild(fn);
+      }
+      element.appendChild(transfer);
+      host.appendChild(element);
+      const filter = `url(#${id})`;
+      const exact = this._verifyCanvasGamma(filter, gamma);
+      this._canvasGamma = { gamma, element, filter: exact ? filter : null };
+      if (!exact) {
+        element.remove();
+        this._canvasGamma.element = null;
+      }
+      return this._canvasGamma.filter;
+    }
+
+    _verifyCanvasGamma(filter, gamma) {
+      try {
+        const ramp = this._createCanvas();
+        const probe = this._createCanvas();
+        if (!ramp || !probe) return false;
+        // The probe is big enough for browsers to raster it like the
+        // presentation canvas (tiny canvases may stay on the CPU path).
+        ramp.width = probe.width = 256;
+        ramp.height = 1;
+        probe.height = 128;
+        const rampCtx = ramp.getContext('2d');
+        const image = rampCtx.createImageData(256, 1);
+        for (let i = 0; i < 256; i++) image.data.set([i, i, i, 255], i * 4);
+        rampCtx.putImageData(image, 0, 0);
+        const ctx = probe.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.filter = filter;
+        if (ctx.filter !== filter) return false;
+        ctx.drawImage(ramp, 0, 0, 256, 1, 0, 0, 256, 128);
+        ctx.filter = 'none';
+        const pixels = ctx.getImageData(0, 64, 256, 1).data;
+        for (let i = 0; i < 256; i++) {
+          if (pixels[i * 4] !== gamma.r[i] || pixels[i * 4 + 1] !== gamma.g[i] ||
+              pixels[i * 4 + 2] !== gamma.b[i]) return false;
+        }
+        return true;
+      } catch (error) {
+        this.lastError = error;
+        return false;
+      }
+    }
+
+    // 256x1 RGB lookup texture. gammaLut() returns one object per ramp
+    // generation, so identity is a sufficient cache key.
+    _gammaTable(gpu, gamma) {
+      if (gpu.gamma === gamma) return gpu.gammaTexture;
+      const gl = gpu.gl;
+      const pixels = new Uint8Array(256 * 4);
+      for (let i = 0; i < 256; i++) {
+        pixels[i * 4] = gamma.r[i];
+        pixels[i * 4 + 1] = gamma.g[i];
+        pixels[i * 4 + 2] = gamma.b[i];
+        pixels[i * 4 + 3] = 255;
+      }
+      gpu.gammaTexture = gpu.gammaTexture || this._makeTexture(gl);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, gpu.gammaTexture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      gl.activeTexture(gl.TEXTURE0);
+      gpu.gamma = gamma;
+      return gpu.gammaTexture;
+    }
+
+    // Source texture for a GPU path. With display gamma active, the tables
+    // are applied here into a source-sized framebuffer stage, so the scaler
+    // reads corrected texels and no extra presentation round trip is made.
+    _uploadPresentationSource(gpu, source) {
+      const texture = this._uploadSource(gpu, source);
+      const gamma = this._activeGamma;
+      if (!gamma) return texture;
+      const program = this._program(gpu, 'gamma');
+      if (!program) throw new Error('Display gamma shader unavailable');
+      const width = Math.max(1, source.width | 0);
+      const height = Math.max(1, source.height | 0);
+      const stage = this._ensureStage(gpu, 'gamma', width, height);
+      this._draw(gpu, program, texture, stage.framebuffer, null, null, { width, height },
+        { u_gamma: this._gammaTable(gpu, gamma) });
+      this.lastGammaBackend = 'webgl';
+      return stage.texture;
+    }
+
+    _presentCanvas(source, mode, viewport) {
+      const smooth = mode === 'sharp-bilinear' || mode === 'browser-hq' ||
+        mode === 'sharp-hq' || mode === 'scale-auto' || mode === 'fsr1';
+      const previousSmoothing = this.ctx.imageSmoothingEnabled;
+      const hasQuality = 'imageSmoothingQuality' in this.ctx;
+      const previousQuality = hasQuality ? this.ctx.imageSmoothingQuality : null;
+      const previousFill = this.ctx.fillStyle;
+      try {
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        if (viewport && typeof this.ctx.fillRect === 'function') {
+          this.ctx.fillStyle = viewportBackground(viewport);
+          this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        }
+        this.ctx.imageSmoothingEnabled = smooth;
+        if (hasQuality) this.ctx.imageSmoothingQuality = smooth ? 'high' : 'low';
+        if (this._canvasFilter) this.ctx.filter = this._canvasFilter;
+        this.ctx.drawImage(source,
+          viewport ? viewport.cropX : 0,
+          viewport ? viewport.cropY : 0,
+          viewport ? viewport.cropW : source.width,
+          viewport ? viewport.cropH : source.height,
+          viewport ? viewport.dstX : 0,
+          viewport ? viewport.dstY : 0,
+          viewport ? viewport.dstW : this.canvas.width,
+          viewport ? viewport.dstH : this.canvas.height);
+      } finally {
+        if (this._canvasFilter) this.ctx.filter = 'none';
+        this.ctx.imageSmoothingEnabled = previousSmoothing;
+        if (hasQuality) this.ctx.imageSmoothingQuality = previousQuality;
+        if (previousFill !== undefined) this.ctx.fillStyle = previousFill;
+      }
+      this.lastBackend = smooth ? 'canvas-hq' : 'canvas-nearest';
+      return true;
+    }
+
+    _presentSharpViewport(source, mode, viewport) {
+      const quality = mode === 'sharp-hq' ? 'high' : 'low';
+      const previousSmoothing = this.ctx.imageSmoothingEnabled;
+      const hasQuality = 'imageSmoothingQuality' in this.ctx;
+      const previousQuality = hasQuality ? this.ctx.imageSmoothingQuality : null;
+      const previousFill = this.ctx.fillStyle;
+      try {
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        if (typeof this.ctx.fillRect === 'function') {
+          this.ctx.fillStyle = viewportBackground(viewport);
+          this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        }
+        if (this._canvasFilter) this.ctx.filter = this._canvasFilter;
+        const stageW = viewport.multiplier > 0
+          ? viewport.nativeW * viewport.multiplier : 0;
+        const stageH = viewport.multiplier > 0
+          ? viewport.nativeH * viewport.multiplier : 0;
+        if (stageW === viewport.dstW && stageH === viewport.dstH) {
+          this.ctx.imageSmoothingEnabled = false;
+          this.ctx.drawImage(source, viewport.cropX, viewport.cropY,
+            viewport.cropW, viewport.cropH, viewport.dstX, viewport.dstY,
+            viewport.dstW, viewport.dstH);
+        } else if (stageW > 0 && stageH > 0) {
+          let stage = this._sharpStage;
+          if (!stage || stage.width !== stageW || stage.height !== stageH) {
+            stage = this._createCanvas();
+            if (stage) {
+              stage.width = stageW;
+              stage.height = stageH;
+            }
+            this._sharpStage = stage;
+          }
+          const stageCtx = stage && stage.getContext ? stage.getContext('2d') : null;
+          if (stageCtx) {
+            stageCtx.clearRect(0, 0, stageW, stageH);
+            stageCtx.imageSmoothingEnabled = false;
+            stageCtx.drawImage(source, viewport.cropX, viewport.cropY,
+              viewport.cropW, viewport.cropH, 0, 0, stageW, stageH);
+            this.ctx.imageSmoothingEnabled = true;
+            if (hasQuality) this.ctx.imageSmoothingQuality = quality;
+            this.ctx.drawImage(stage, 0, 0, stageW, stageH,
+              viewport.dstX, viewport.dstY, viewport.dstW, viewport.dstH);
+          } else {
+            this.ctx.imageSmoothingEnabled = true;
+            if (hasQuality) this.ctx.imageSmoothingQuality = quality;
+            this.ctx.drawImage(source, viewport.cropX, viewport.cropY,
+              viewport.cropW, viewport.cropH, viewport.dstX, viewport.dstY,
+              viewport.dstW, viewport.dstH);
+          }
+        } else {
+          this.ctx.imageSmoothingEnabled = true;
+          if (hasQuality) this.ctx.imageSmoothingQuality = quality;
+          this.ctx.drawImage(source, viewport.cropX, viewport.cropY,
+            viewport.cropW, viewport.cropH, viewport.dstX, viewport.dstY,
+            viewport.dstW, viewport.dstH);
+        }
+      } finally {
+        if (this._canvasFilter) this.ctx.filter = 'none';
+        this.ctx.imageSmoothingEnabled = previousSmoothing;
+        if (hasQuality) this.ctx.imageSmoothingQuality = previousQuality;
+        if (previousFill !== undefined) this.ctx.fillStyle = previousFill;
+      }
+      this.lastBackend = `canvas-${mode}`;
+      return true;
+    }
+
+    _ensureGpu() {
+      if (this._gpu || this._gpuFailed) return this._gpu;
+      const canvas = this._createCanvas();
+      if (!canvas || !canvas.getContext) { this._gpuFailed = true; return null; }
+      canvas.width = Math.max(1, this.canvas.width | 0);
+      canvas.height = Math.max(1, this.canvas.height | 0);
+      const gl = canvas.getContext('webgl', {
+        alpha: true, antialias: false, depth: false, stencil: false,
+        premultipliedAlpha: true, preserveDrawingBuffer: true,
+      });
+      if (!gl) { this._gpuFailed = true; return null; }
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+        -1, -1, 1, -1, -1, 1, 1, 1,
+      ]), gl.STATIC_DRAW);
+      const sourceTexture = this._makeTexture(gl);
+      this._gpu = {
+        canvas, gl, buffer, sourceTexture,
+        programs: Object.create(null), stages: Object.create(null),
+      };
+      return this._gpu;
+    }
+
+    _makeTexture(gl) {
+      const texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return texture;
+    }
+
+    _program(gpu, name) {
+      if (Object.prototype.hasOwnProperty.call(gpu.programs, name)) return gpu.programs[name];
+      try {
+        const program = createProgram(gpu.gl, SHADERS[name]);
+        const entry = {
+          program,
+          position: gpu.gl.getAttribLocation(program, 'a_position'),
+          uniforms: Object.create(null),
+        };
+        gpu.programs[name] = entry;
+        return entry;
+      } catch (error) {
+        this.lastError = error;
+        gpu.programs[name] = null;
+        return null;
+      }
+    }
+
+    _uniform(gl, entry, name) {
+      if (!(name in entry.uniforms)) entry.uniforms[name] = gl.getUniformLocation(entry.program, name);
+      return entry.uniforms[name];
+    }
+
+    _uploadSource(gpu, source) {
+      const gl = gpu.gl;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, gpu.sourceTexture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      return gpu.sourceTexture;
+    }
+
+    _ensureStage(gpu, name, requestedWidth, requestedHeight) {
+      const gl = gpu.gl;
+      const width = Math.max(1,
+        requestedWidth === undefined ? this.canvas.width | 0 : requestedWidth | 0);
+      const height = Math.max(1,
+        requestedHeight === undefined ? this.canvas.height | 0 : requestedHeight | 0);
+      let stage = gpu.stages[name];
+      if (!stage) {
+        stage = { texture: this._makeTexture(gl), framebuffer: gl.createFramebuffer(), width: 0, height: 0 };
+        gpu.stages[name] = stage;
+      }
+      if (stage.width !== width || stage.height !== height) {
+        stage.width = width;
+        stage.height = height;
+        gl.bindTexture(gl.TEXTURE_2D, stage.texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0,
+          gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, stage.framebuffer);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0,
+          gl.TEXTURE_2D, stage.texture, 0);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          throw new Error('presentation intermediate framebuffer is incomplete');
+        }
+      }
+      return stage;
+    }
+
+    _ensureIntermediate(gpu, requestedWidth, requestedHeight) {
+      return this._ensureStage(gpu, 'intermediate', requestedWidth, requestedHeight);
+    }
+
+    _draw(gpu, entry, texture, framebuffer, uniforms, viewport, targetSize, samplers) {
+      const gl = gpu.gl;
+      const targetWidth = Math.max(1,
+        targetSize ? targetSize.width | 0 : gpu.canvas.width | 0);
+      const targetHeight = Math.max(1,
+        targetSize ? targetSize.height | 0 : gpu.canvas.height | 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+      gl.viewport(0, 0, targetWidth, targetHeight);
+      const clear = viewportBackgroundRgb(viewport);
+      gl.clearColor(clear[0], clear[1], clear[2], viewport ? 1 : 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (viewport) {
+        gl.viewport(
+          viewport.dstX,
+          targetHeight - viewport.dstY - viewport.dstH,
+          viewport.dstW,
+          viewport.dstH);
+      }
+      gl.useProgram(entry.program);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffer);
+      gl.enableVertexAttribArray(entry.position);
+      gl.vertexAttribPointer(entry.position, 2, gl.FLOAT, false, 0, 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      const sampler = this._uniform(gl, entry, 'u_texture');
+      if (sampler !== null) gl.uniform1i(sampler, 0);
+      let textureUnit = 1;
+      for (const [name, samplerTexture] of Object.entries(samplers || {})) {
+        gl.activeTexture(gl.TEXTURE0 + textureUnit);
+        gl.bindTexture(gl.TEXTURE_2D, samplerTexture);
+        const location = this._uniform(gl, entry, name);
+        if (location !== null) gl.uniform1i(location, textureUnit);
+        textureUnit++;
+      }
+      for (const [name, value] of Object.entries(uniforms || {})) {
+        const location = this._uniform(gl, entry, name);
+        if (location === null) continue;
+        if (Array.isArray(value) && value.length === 2) gl.uniform2f(location, value[0], value[1]);
+        else if (Array.isArray(value) && value.length === 3) gl.uniform3f(location, value[0], value[1], value[2]);
+        else if (Array.isArray(value) && value.length === 4) gl.uniform4f(location, value[0], value[1], value[2], value[3]);
+        else gl.uniform1f(location, value);
+      }
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+
+    _drawPost(gpu, texture, applyRcas) {
+      const post = this._program(gpu, 'post');
+      if (!post) return false;
+      this._draw(gpu, post, texture, null, {
+        u_texture_size: [this.canvas.width, this.canvas.height],
+        u_apply_rcas: applyRcas ? 1 : 0,
+        u_sharpness: Math.pow(2, -0.35),
+      });
+      return true;
+    }
+
+    _presentAutoPixelScaler(source, viewport) {
+      const nativeWidth = Math.max(1, source.width | 0);
+      const nativeHeight = Math.max(1, source.height | 0);
+      const targetWidth = viewport ? viewport.dstW : this.canvas.width;
+      const targetHeight = viewport ? viewport.dstH : this.canvas.height;
+      const fit = Math.floor(Math.min(targetWidth / nativeWidth, targetHeight / nativeHeight));
+      const multiplier = fit >= 4 ? 4 : (fit >= 3 ? 3 : (fit >= 2 ? 2 : 1));
+      this.lastPixelScaleMultiplier = multiplier;
+      if (multiplier < 2) return false;
+
+      const gpu = this._ensureGpu();
+      if (!gpu) return false;
+      const scale2x = multiplier === 2 || multiplier === 4
+        ? this._program(gpu, 'scale2x') : null;
+      const scale3x = multiplier === 3 ? this._program(gpu, 'scale3x') : null;
+      if ((multiplier === 3 && !scale3x) || (multiplier !== 3 && !scale2x)) return false;
+      try {
+        const sourceTexture = this._uploadPresentationSource(gpu, source);
+        const stageWidth = nativeWidth * multiplier;
+        const stageHeight = nativeHeight * multiplier;
+        if (gpu.canvas.width !== stageWidth) gpu.canvas.width = stageWidth;
+        if (gpu.canvas.height !== stageHeight) gpu.canvas.height = stageHeight;
+
+        if (multiplier === 4) {
+          const firstWidth = nativeWidth * 2;
+          const firstHeight = nativeHeight * 2;
+          const first = this._ensureIntermediate(gpu, firstWidth, firstHeight);
+          this._draw(gpu, scale2x, sourceTexture, first.framebuffer,
+            { u_source_size: [nativeWidth, nativeHeight] }, null,
+            { width: firstWidth, height: firstHeight });
+          this._draw(gpu, scale2x, first.texture, null,
+            { u_source_size: [firstWidth, firstHeight] });
+          this.lastPixelScalePasses = ['scale2x', 'scale2x'];
+        } else {
+          const program = multiplier === 3 ? scale3x : scale2x;
+          this._draw(gpu, program, sourceTexture, null,
+            { u_source_size: [nativeWidth, nativeHeight] });
+          this.lastPixelScalePasses = [multiplier === 3 ? 'scale3x' : 'scale2x'];
+        }
+
+        const corrected = stageWidth !== targetWidth || stageHeight !== targetHeight;
+        this._blitPixelScaleStage(gpu.canvas, viewport);
+        this.lastPixelScaleStage = {
+          width: stageWidth,
+          height: stageHeight,
+          targetWidth,
+          targetHeight,
+          corrected,
+        };
+        this.lastBackend = `webgl-scale${multiplier}x${corrected ? '+canvas-hq' : ''}`;
+        return true;
+      } catch (error) {
+        this.lastError = error;
+        return false;
+      }
+    }
+
+    _blitPixelScaleStage(stage, viewport) {
+      const dstX = viewport ? viewport.dstX : 0;
+      const dstY = viewport ? viewport.dstY : 0;
+      const dstW = viewport ? viewport.dstW : this.canvas.width;
+      const dstH = viewport ? viewport.dstH : this.canvas.height;
+      const exact = stage.width === dstW && stage.height === dstH;
+      const previousSmoothing = this.ctx.imageSmoothingEnabled;
+      const hasQuality = 'imageSmoothingQuality' in this.ctx;
+      const previousQuality = hasQuality ? this.ctx.imageSmoothingQuality : null;
+      const previousFill = this.ctx.fillStyle;
+      try {
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        if (viewport && typeof this.ctx.fillRect === 'function') {
+          this.ctx.fillStyle = viewportBackground(viewport);
+          this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        }
+        this.ctx.imageSmoothingEnabled = !exact;
+        if (hasQuality) this.ctx.imageSmoothingQuality = 'high';
+        this.ctx.drawImage(stage, 0, 0, stage.width, stage.height,
+          dstX, dstY, dstW, dstH);
+      } finally {
+        this.ctx.imageSmoothingEnabled = previousSmoothing;
+        if (hasQuality) this.ctx.imageSmoothingQuality = previousQuality;
+        if (previousFill !== undefined) this.ctx.fillStyle = previousFill;
+      }
+    }
+
+    _presentFsr1(source, viewport) {
+      // EASU is an upscaler. Small DPR1 viewports can make the physical
+      // presentation smaller than the logical canvas; browser HQ is the
+      // correct fallback for that downsampling case.
+      const targetW = viewport ? viewport.dstW : this.canvas.width;
+      const targetH = viewport ? viewport.dstH : this.canvas.height;
+      if (targetW < source.width || targetH < source.height) return false;
+      const gpu = this._ensureGpu();
+      if (!gpu) return false;
+      const easu = this._program(gpu, 'fsrEasu');
+      if (!easu) return false;
+      try {
+        if (gpu.canvas.width !== this.canvas.width) gpu.canvas.width = this.canvas.width;
+        if (gpu.canvas.height !== this.canvas.height) gpu.canvas.height = this.canvas.height;
+        const sourceTexture = this._uploadPresentationSource(gpu, source);
+        const stage = this._ensureIntermediate(gpu);
+        this._draw(gpu, easu, sourceTexture, stage.framebuffer,
+          { u_source_size: [source.width, source.height] }, viewport);
+        if (!this._drawPost(gpu, stage.texture, true)) return false;
+        this._blitGpu(gpu);
+        this.lastBackend = 'webgl-fsr1';
+        return true;
+      } catch (error) {
+        this.lastError = error;
+        return false;
+      }
+    }
+
+    // Device pixels per output-canvas pixel. The page sizes the output
+    // canvas at CSS size x devicePixelRatio, so this is ~1 there; anything
+    // else means the browser resamples the canvas and a pixel-exact mask
+    // would beat against the display.
+    _devicePixelScale() {
+      if (Number(this.devicePixelScale) > 0) return Number(this.devicePixelScale);
+      const canvas = this.canvas;
+      const dpr = typeof window !== 'undefined' && Number(window.devicePixelRatio) > 0
+        ? Number(window.devicePixelRatio) : 1;
+      const cssWidth = canvas && Number(canvas.clientWidth) > 0 ? Number(canvas.clientWidth) : 0;
+      if (!cssWidth || !canvas.width) return 1;
+      return cssWidth * dpr / canvas.width;
+    }
+
+    // Uniforms and report for one CRT present; no GL calls, so the preset
+    // arithmetic is testable without a GPU.
+    _crtPlan(effects, sourceWidth, sourceHeight, targetWidth, targetHeight) {
+      const preset = CRT_PRESETS[effects.preset];
+      const lines = crtBeamLines(preset, sourceHeight);
+      const lineHeight = lines / Math.max(1, targetHeight);
+      const pixelScale = Math.min(targetWidth / Math.max(1, sourceWidth),
+        targetHeight / Math.max(1, sourceHeight));
+      const mask = crtMaskPlan(preset, this._devicePixelScale(), pixelScale);
+      // Fewer than ~2 output pixels per beam line cannot show a line
+      // structure without aliasing it into bands; fade to a flat beam.
+      const t = Math.min(1, Math.max(0, (lineHeight - 0.5) / 0.4));
+      const scanFade = t * t * (3 - 2 * t);
+      const bloom = preset.bloom > 0 && !this._crtBloomSkipped ? preset.bloom : 0;
+      const uniforms = {
+        u_source_size: [sourceWidth, sourceHeight],
+        u_lines: lines,
+        u_line_height: Math.min(1, Math.max(0.02, lineHeight)),
+        u_scan_fade: scanFade,
+        u_spot: preset.spot.slice(),
+        u_spot_h: preset.spotH,
+        u_convergence: preset.convergence,
+        u_mask: [CRT_MASK_TYPES[mask.type], mask.strength, mask.unit, 0],
+        u_bloom_amount: bloom,
+        u_geometry: effects.curvature
+          ? [0.035, 0.035, 0.25, targetWidth / Math.max(1, targetHeight)]
+          : [0, 0, 0, targetWidth / Math.max(1, targetHeight)],
+      };
+      const report = {
+        preset: effects.preset,
+        lines,
+        doublescan: lines !== Math.max(1, sourceHeight | 0),
+        scanFade,
+        mask: mask.type,
+        maskReason: mask.reason,
+        maskStrength: mask.strength,
+        bloom: bloom > 0 ? 'on' : (preset.bloom > 0 ? 'skipped' : 'off'),
+        curvature: effects.curvature,
+        persistence: effects.persistence,
+      };
+      return { preset, uniforms, report };
+    }
+
+    _presentCrt(source, effects, viewport) {
+      const sourceWidth = Math.max(1, source.width | 0);
+      const sourceHeight = Math.max(1, source.height | 0);
+      const targetWidth = viewport ? viewport.dstW : this.canvas.width;
+      const targetHeight = viewport ? viewport.dstH : this.canvas.height;
+      // A CRT does not minify: a frame shown smaller than itself (a big
+      // desktop in a small window) keeps the ordinary scaler.
+      if (targetWidth < sourceWidth * 0.9 || targetHeight < sourceHeight * 0.9) {
+        this.lastCrt = { preset: effects.preset, backend: 'skipped-downscale' };
+        return false;
+      }
+      // The beam reads the whole texture, so a crop must already be applied.
+      const gpu = viewport && this._needsSourceCrop(source, viewport) ? null : this._ensureGpu();
+      const beam = gpu && this._program(gpu, 'crtBeam');
+      if (!beam) {
+        this.lastCrt = { preset: effects.preset, backend: 'unavailable' };
+        return false;
+      }
+      const started = typeof performance !== 'undefined' ? performance.now() : 0;
+      try {
+        if (gpu.canvas.width !== this.canvas.width) gpu.canvas.width = this.canvas.width;
+        if (gpu.canvas.height !== this.canvas.height) gpu.canvas.height = this.canvas.height;
+        const plan = this._crtPlan(effects, sourceWidth, sourceHeight, targetWidth, targetHeight);
+        const sourceTexture = this._uploadPresentationSource(gpu, source);
+        let bloomTexture = this._crtBlackTexture(gpu);
+        if (plan.uniforms.u_bloom_amount > 0) {
+          bloomTexture = this._drawCrtBloom(gpu, sourceTexture, plan.preset,
+            sourceWidth, sourceHeight, targetWidth, targetHeight);
+          if (!bloomTexture) {
+            bloomTexture = this._crtBlackTexture(gpu);
+            plan.uniforms.u_bloom_amount = 0;
+            plan.report.bloom = 'unavailable';
+          }
+        }
+        let persist = null;
+        if (effects.persistence) persist = this._program(gpu, 'crtPersist');
+        const current = persist ? this._ensureStage(gpu, 'crtCurrent') : null;
+        this._draw(gpu, beam, sourceTexture, current ? current.framebuffer : null,
+          plan.uniforms, viewport, null, { u_bloom: bloomTexture });
+        if (persist) {
+          this._drawCrtPersist(gpu);
+          this._scheduleCrtDecay();
+        }
+        this._blitGpu(gpu);
+        this.lastBackend = 'webgl-beam+crt';
+        this.lastCrt = Object.assign({ backend: 'webgl-beam' }, plan.report,
+          { persistence: !!persist });
+        this._noteCrtCost(started, targetWidth * targetHeight);
+        return true;
+      } catch (error) {
+        this.lastError = error;
+        this.lastCrt = { preset: effects.preset, backend: 'unavailable' };
+        return false;
+      }
+    }
+
+    // Halation is the one optional cost. Skip it, for the rest of this
+    // filter's life, once a large output has been measured as slow: the
+    // final drawImage of the WebGL canvas waits for the GPU, so the wall
+    // time here is a fair proxy on the devices where it matters.
+    _noteCrtCost(started, outputPixels) {
+      if (!started || typeof performance === 'undefined') return;
+      const cost = performance.now() - started;
+      this._crtCostMs = this._crtCostMs ? this._crtCostMs * 0.9 + cost * 0.1 : cost;
+      if (outputPixels > 2000000 && this._crtCostMs > 12) this._crtBloomSkipped = true;
+    }
+
+    _crtBlackTexture(gpu) {
+      if (gpu.crtBlack) return gpu.crtBlack;
+      const gl = gpu.gl;
+      gpu.crtBlack = this._makeTexture(gl);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE,
+        new Uint8Array([0, 0, 0, 255]));
+      return gpu.crtBlack;
+    }
+
+    _drawCrtBloom(gpu, sourceTexture, preset, sourceWidth, sourceHeight, targetWidth, targetHeight) {
+      const program = this._program(gpu, 'crtBloom');
+      if (!program) return null;
+      const gl = gpu.gl;
+      const width = Math.max(1, Math.min(sourceWidth, Math.ceil(targetWidth / 4)));
+      const height = Math.max(1, Math.min(sourceHeight, Math.ceil(targetHeight / 4)));
+      const across = this._ensureStage(gpu, 'crtBloomH', width, height);
+      const down = this._ensureStage(gpu, 'crtBloomV', width, height);
+      // Nine taps two sigma either side: a tap every sigma/2.
+      const sourceStep = preset.bloomSigma / 2;
+      this._draw(gpu, program, sourceTexture, across.framebuffer, {
+        u_input_size: [sourceWidth, sourceHeight],
+        u_step: [sourceStep, 0],
+        u_input_gamma: 2.4,
+      }, null, { width, height });
+      this._draw(gpu, program, across.texture, down.framebuffer, {
+        u_input_size: [width, height],
+        u_step: [0, sourceStep * height / sourceHeight],
+        u_input_gamma: 2.0,
+      }, null, { width, height });
+      gl.bindTexture(gl.TEXTURE_2D, down.texture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return down.texture;
+    }
+
+    // current (this frame's beam) vs crtPrevious (last output, decayed)
+    // into the canvas, which then becomes the next crtPrevious.
+    _drawCrtPersist(gpu) {
+      const gl = gpu.gl;
+      const program = this._program(gpu, 'crtPersist');
+      const current = gpu.stages.crtCurrent;
+      if (!program || !current) return false;
+      const width = gpu.canvas.width;
+      const height = gpu.canvas.height;
+      if (current.width !== width || current.height !== height) return false;
+      const previous = this._ensureStage(gpu, 'crtPrevious', width, height);
+      this._draw(gpu, program, current.texture, null, { u_decay: CRT_PERSISTENCE_DECAY },
+        null, null, { u_prev: previous.texture });
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindTexture(gl.TEXTURE_2D, previous.texture);
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+      return true;
+    }
+
+    // With persistence on, a trail must keep fading after the guest stops
+    // drawing, which the renderer will not present for. Replay the decay
+    // pass on animation frames until it is below one 8-bit step.
+    _scheduleCrtDecay() {
+      this._crtDecayFrames = CRT_PERSISTENCE_FRAMES;
+      if (this._crtDecayHandle || typeof requestAnimationFrame !== 'function') return;
+      const step = () => {
+        this._crtDecayHandle = 0;
+        if (this._crtDecayFrames <= 0 || !this._gpu) return;
+        this._crtDecayFrames--;
+        try {
+          if (!this._drawCrtPersist(this._gpu)) return;
+          this._blitGpu(this._gpu);
+        } catch (error) {
+          this.lastError = error;
+          return;
+        }
+        if (this._crtDecayFrames > 0) this._crtDecayHandle = requestAnimationFrame(step);
+      };
+      this._crtDecayHandle = requestAnimationFrame(step);
+    }
+
+    _stopCrtDecay() {
+      this._crtDecayFrames = 0;
+      if (this._crtDecayHandle && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this._crtDecayHandle);
+      }
+      this._crtDecayHandle = 0;
+    }
+
+    _blitGpu(gpu) {
+      const previousSmoothing = this.ctx.imageSmoothingEnabled;
+      try {
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        this.ctx.imageSmoothingEnabled = false;
+        this.ctx.drawImage(gpu.canvas, 0, 0);
+      } finally {
+        this.ctx.imageSmoothingEnabled = previousSmoothing;
+      }
+    }
+  }
+
+  return {
+    PresentationFilter,
+    SCALE2X_FRAGMENT_SHADER,
+    SCALE3X_FRAGMENT_SHADER,
+    FSR_EASU_FRAGMENT_SHADER,
+    POST_FRAGMENT_SHADER,
+    CRT_BEAM_FRAGMENT_SHADER,
+    CRT_BLOOM_FRAGMENT_SHADER,
+    CRT_PERSIST_FRAGMENT_SHADER,
+    CRT_PRESETS,
+    crtBeamLines,
+    crtMaskPlan,
+    normalizeCrtEffects,
+  };
+});

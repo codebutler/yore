@@ -52,11 +52,12 @@ So **default to vendoring engines under `vendor/`**, exactly like DOOM/ScummVM/x
 Some vendored deps have an Eric-owned fork upstream of pc. For those, a generic
 fix goes **into the fork**, not into pc's `patches/`:
 
-- **`vendor/wine-assembly/`** → https://github.com/codebutler/wine-assembly.
+- **`vendor/berrry-wine/`** → https://github.com/codebutler/berrry-wine.
   `fetch.sh` clones it. Push generic emulator fixes straight to the fork's
   `main` (no PRs on the fork); keep a pc patch only for integration a standalone
-  build couldn't want. **Never contact the original upstream repo, author, or
-  demo host.** Fork-first ordering: land the fix in the fork, *then* re-vendor —
+  build couldn't want. **Never contact the original upstream repo or author**;
+  the one exception, read-only downloads from the berrry.wine asset host for
+  the Wine catalog, is in `.claude/rules/wine.md`. Fork-first ordering: land the fix in the fork, *then* re-vendor —
   the reverse strands generic work in pc. Full rule: `.claude/rules/wine.md`.
 - **`vendor/executor/`** → https://github.com/codebutler/executor.
   `build.sh` clones it. Generic Toolbox / emulator / wasm-submodule fixes go

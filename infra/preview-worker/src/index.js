@@ -211,7 +211,7 @@ export default {
       });
     }
 
-    // Wine Demos asset proxy: the wine-assembly demo site hosts the example
+    // Wine Demos asset proxy: the berrry-wine demo site hosts the example
     // Win98 exes/DLLs/data files, but sends neither CORS nor CORP headers —
     // unfetchable from the COEP require-corp desktop. Proxy it re-stamped
     // (same shape as the Cachix proxy above). Upstream content is mutable
@@ -240,7 +240,7 @@ export default {
     // Origin:* so the app hits those directly — but the two BINARY endpoints
     // send neither CORS nor CORP, so they're unfetchable from the COEP
     // require-corp desktop and must be proxied re-stamped (same shape as the
-    // wine-assembly proxy above):
+    // berrry-wine proxy above):
     //   /archive/download/<id>/<file>  → the .swf bytes (archive.org/download/…)
     //   /archive/img/<id>              → the item thumbnail (archive.org/services/img/…)
     // IA items are effectively immutable per (id, file), so cache a day. GET/HEAD

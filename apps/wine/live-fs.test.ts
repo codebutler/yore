@@ -1,6 +1,6 @@
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 // Write-through adapter tests (#660). A faithful mini-VirtualFS (the vendored
-// vendor/wine-assembly/lib/filesystem.js method semantics, trimmed to what the
+// vendor/berrry-wine/lib/filesystem.js method semantics, trimmed to what the
 // wrapper drives) + a recording client that keeps an in-memory rel→bytes store,
 // so we can assert exactly what lands on the Yore side.
 

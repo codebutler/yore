@@ -7,7 +7,7 @@
 //
 // Everything below was read out of the disc's own engine (ENGINER.dll and
 // DATAR.dll, decompiled with r2), and checked against the viewer itself: run
-// in the wine-assembly runner, its CIuRecordSpec::Set was traced to give the
+// in the berrry-wine runner, its CIuRecordSpec::Set was traced to give the
 // engine's decoded fields next to each record's raw nybbles, and every field
 // this reader keeps matched on every traced record.
 //

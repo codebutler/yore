@@ -190,6 +190,8 @@ describe("records", () => {
       kind: "none",
       sics: ["581208"],
       phone: "8605550100",
+      ownPoint: false,
+      lat: 41.55,
     });
     expect(addressLine(r)).toBe("");
   });
@@ -260,6 +262,7 @@ describe("address lines", () => {
     phone: "",
     lat: 0,
     lon: 0,
+    ownPoint: false,
   };
   test("as the engine writes them", () => {
     expect(

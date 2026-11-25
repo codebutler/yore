@@ -433,7 +433,24 @@ Read from `ENGINER.dll` and `DATAR.dll` with r2:
   Select Phone 2000's 11,308,696, 8,204,182 (72.5%) are, with the same ZIP
   for 95.1% and a shared name word for 87.3%.
 
-The disc carries its own coordinates (an address-level point for 91.7% of
-records, the ZIP's centre for the rest), but 2002 is placed like the ABI
-years, on the nearest TIGER street discs (2000's, then 1999's).
+The disc carries its own coordinates: an address-level point for 91.7% of
+records, the ZIP's centre for the rest. A record has one when it carries a
+coordinate correction (a flag, then signed latitude and longitude deltas,
+each shifted by the Name B-tree's `LatLongPrecision` of 3, applied to its
+ZIP's point). The viewer shows no precision of its own, so what the flag
+means was *measured* on Connecticut against our TIGER interpolation (the
+2000 street disc):
+
+- Corrected records lie a median 120–132 m from it, whether or not other
+  records share their ZIP+4 (179 m for those with no ZIP+4). Select Phone
+  2000's address points lie 138 m from it.
+- Uncorrected records lie a median 4.2 km from it: they sit at the ZIP's
+  centre.
+
+Following the owner's ruling for Select Phone 2000, a corrected record keeps
+its own point as an address point; an uncorrected one is placed like the
+ABI years, on the nearest TIGER street discs (2000's, then 1999's). On
+Middlesex County the disc's address points lie a median 122 m from our
+TIGER interpolation (25th percentile 35 m, 75th 328 m, 90th 753 m; 6,867
+records).
 

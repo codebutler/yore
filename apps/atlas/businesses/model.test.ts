@@ -125,6 +125,9 @@ describe("cards", () => {
     const ca = cardOfBusiness(row({ st: "CA", prec: 2, src: 3 }), meta);
     expect(ca.gap).toBe("1998, 1999 have no listings for CA");
     expect(ca.placed).toBe("Placed by Select Phone 2000, at the ZIP code's centre");
+    expect(cardOfBusiness(row({ prec: 0, src: 4 }), meta).placed).toBe(
+      "Placed by Business Credit Ratings 2002, at the address",
+    );
     expect(formatPhone("")).toBe("");
   });
 });

@@ -1175,6 +1175,240 @@ export function readLabelCell(cb: Codebook, data: Uint8Array): LabelGroup[] {
   return out;
 }
 
+// ---------------------------------------------------------------- MOBB 2.0/3.0 compressed blocks
+
+/**
+ * One block of a MOBB 2.0/3.0 stream flagged 2 (GeoObjGrid, GeoTag, and
+ * 1996's GeoGemGrid), as `mapobj03.dll` reads it: a block over 0x8000 bytes
+ * is stored as is (0x11003c91); anything else is a raw deflate stream
+ * (0x11016f9e → 0x11021503), whose stored blocks carry only LEN, never NLEN
+ * (0x11021a00). Every block must end exactly at its last byte.
+ */
+export function inflateBlock97(
+  data: Uint8Array,
+  inflateRaw: (b: Uint8Array) => { out: Uint8Array; used: number },
+): Uint8Array {
+  if (data.length > 0x8000) return data;
+  if (((data[0] ?? 0) & 7) === 1) {
+    // BFINAL with BTYPE 0: the engine's stored block (LEN only).
+    const len = (data[1] ?? 0) | ((data[2] ?? 0) << 8);
+    if (3 + len !== data.length)
+      throw new MadError(`stored block of ${String(len)} in ${String(data.length)} bytes`);
+    return data.subarray(3);
+  }
+  const { out, used } = inflateRaw(data);
+  if (used !== data.length)
+    throw new MadError(`deflate ends at byte ${String(used)} of ${String(data.length)}`);
+  return out;
+}
+
+/** Shared byte reader for the MOBB 3.0 byte-coded cells. */
+class Bytes97 {
+  p = 0;
+  constructor(readonly d: Uint8Array) {}
+  u8(): number {
+    const x = this.d[this.p++];
+    if (x === undefined) throw new MadError("cell runs out");
+    return x;
+  }
+  /** 0x110074a2: one byte, or 0x80 set: a big-endian u16 & 0x7fff. */
+  n15(): number {
+    const c = this.u8();
+    return c & 0x80 ? ((c << 8) | this.u8()) & 0x7fff : c;
+  }
+  /** 0x1102f1fd: one byte, or the top two bits set: a big-endian u16 & 0x3fff. */
+  n14(): number {
+    const c = this.u8();
+    return (c & 0xc0) === 0xc0 ? ((c << 8) | this.u8()) & 0x3fff : c;
+  }
+  cstr(): string {
+    let s = "";
+    for (;;) {
+      const c = this.u8();
+      if (!c) return s;
+      s += String.fromCharCode(c);
+    }
+  }
+}
+
+export interface TagDirType97 {
+  /** Direction and street-type abbreviations ("N", "Ave", …), in file order. */
+  words: string[];
+  /** Per label group: the geometry its references index, as (object, sub). */
+  groups: Array<{ object: number; sub: number }>;
+}
+
+/**
+ * `GeoTagDirType` (MOBB 2.0/3.0, read by 0x110206b4): a 4-byte tag, a u16
+ * byte length of NUL-terminated words, the words, a byte group count, then
+ * per group a u32 object and u16 sub: the geometry (object, sub) whose parts
+ * a label of that group references (0x1102f32a copies the 6 bytes into the
+ * group). The stream must end exactly after the last group.
+ */
+export function readTagDirType97(b: Uint8Array): TagDirType97 {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b.length < 7) throw new MadError("GeoTagDirType too short");
+  const len = v.getUint16(4, true);
+  const words: string[] = [];
+  let p = 6;
+  const end = 6 + len;
+  while (p < end) {
+    let w = "";
+    while (p < end && b[p]) w += String.fromCharCode(b[p++] ?? 0);
+    if (b[p] !== 0) throw new MadError("GeoTagDirType word runs past its block");
+    p++;
+    words.push(w);
+  }
+  const n = b[p++] ?? 0;
+  const groups: TagDirType97["groups"] = [];
+  for (let i = 0; i < n; i++, p += 6) groups.push({ object: v.getUint32(p, true), sub: v.getUint16(p + 4, true) });
+  if (p !== b.length) throw new MadError(`GeoTagDirType ends at ${String(p)} of ${String(b.length)}`);
+  return { words, groups };
+}
+
+export interface ObjectRow97 {
+  name: string;
+  /** The row's u32 (an external id). */
+  id: number;
+  /** Flag 8's byte, or null. */
+  extra: number | null;
+  /** Flag 2's u16 and 8-byte point, as [u16, x, y], or null. */
+  anchor: [number, number, number] | null;
+  /** Flag 4: the outline's rings, each its point count. */
+  rings: number[];
+}
+
+/**
+ * One inflated MOBB 3.0 GeoObjGrid block (0x11009b5b): a header (0x11009ada)
+ * of a row count (`n15`), the names' total size with NULs (0x11009b1d: one
+ * byte, 0x80 → a u16 & 0x3fff, 0xc0 → three bytes & 0x3fffff), a ring count
+ * (`n15`) and, when that is not 0, a point count (`n15`). Then each row
+ * (0x110099cb): a byte below 0xf0 is the name length, else its low nibble
+ * is the flags and the next byte the length; the name; a u32; flag 8 a
+ * byte; flag 2 a u16 and an 8-byte point; flag 4 a byte whose low 7 bits
+ * count rings, a 4-byte header per ring (u16 point count at +2), then 8
+ * bytes per point. Every count must agree with the header and the block
+ * must end at its last byte.
+ */
+export function readObjectCell97(data: Uint8Array): ObjectRow97[] {
+  const r = new Bytes97(data);
+  const v = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const rows = r.n15();
+  const c0 = r.u8();
+  let strBytes = c0;
+  if ((c0 & 0xc0) === 0x80) strBytes = ((c0 << 8) | r.u8()) & 0x3fff;
+  else if ((c0 & 0xc0) === 0xc0) strBytes = ((c0 << 16) | (r.u8() << 8) | r.u8()) & 0x3fffff;
+  const nRings = r.n15();
+  const nPoints = nRings ? r.n15() : 0;
+  const out: ObjectRow97[] = [];
+  let names = 0;
+  let rings = 0;
+  let points = 0;
+  for (let i = 0; i < rows; i++) {
+    let len = r.u8();
+    let flags = 0;
+    if (len >= 0xf0) {
+      flags = len & 0x0f;
+      len = r.u8();
+    }
+    if (r.p + len + 4 > data.length) throw new MadError("object row runs out");
+    let name = "";
+    for (let k = 0; k < len; k++) name += String.fromCharCode(data[r.p + k] ?? 0);
+    r.p += len;
+    names += len + 1;
+    const id = v.getUint32(r.p, true);
+    r.p += 4;
+    const extra = flags & 8 ? r.u8() : null;
+    let anchor: ObjectRow97["anchor"] = null;
+    if (flags & 2) {
+      if (r.p + 10 > data.length) throw new MadError("object anchor runs out");
+      anchor = [v.getUint16(r.p, true), v.getUint32(r.p + 2, true), v.getUint32(r.p + 6, true)];
+      r.p += 10;
+    }
+    const ringPoints: number[] = [];
+    if (flags & 4) {
+      const n = r.u8() & 0x7f;
+      let pts = 0;
+      for (let k = 0; k < n; k++) {
+        if (r.p + 4 > data.length) throw new MadError("ring header runs out");
+        const c = v.getUint16(r.p + 2, true);
+        ringPoints.push(c);
+        pts += c;
+        r.p += 4;
+      }
+      r.p += 8 * pts;
+      if (r.p > data.length) throw new MadError("ring points run out");
+      rings += n;
+      points += pts;
+    }
+    out.push({ name, id, extra, anchor, rings: ringPoints });
+  }
+  if (names !== strBytes)
+    throw new MadError(`names take ${String(names)} bytes, header says ${String(strBytes)}`);
+  if (rings !== nRings || points !== nPoints)
+    throw new MadError(`rings ${String(rings)}/${String(points)}, header ${String(nRings)}/${String(nPoints)}`);
+  if (r.p !== data.length)
+    throw new MadError(`object cell ends at byte ${String(r.p)} of ${String(data.length)}`);
+  return out;
+}
+
+export interface LabelGroup97 {
+  /** The group's byte (0x1102f32a): an index into the engine's label-style table. */
+  group: number;
+  labels: Array<{ text: string; a: number; b: number; refs: number[] }>;
+}
+
+/**
+ * One inflated MOBB 3.0 GeoTag block (0x1102f51c): a name count (`n15`) and
+ * that many NUL-terminated names; a byte group count; per group a byte (the
+ * style index) and a label count (`n14`); per label (0x1102f110) a name index
+ * (`n15`), two bytes, a reference count (`n14`) and the references, each a
+ * byte: low 6 bits (14 with 0x40 and a second byte); with 0x80 the cursor
+ * skips that many and one reference follows, else that many consecutive
+ * references follow; the cursor runs on across the label.
+ */
+export function readLabelCell97(data: Uint8Array): LabelGroup97[] {
+  const r = new Bytes97(data);
+  const names: string[] = [];
+  const n = r.n15();
+  for (let i = 0; i < n; i++) names.push(r.cstr());
+  const G = r.u8();
+  const out: LabelGroup97[] = [];
+  for (let g = 0; g < G; g++) {
+    const group = r.u8();
+    const count = r.n14();
+    const labels: LabelGroup97["labels"] = [];
+    for (let j = 0; j < count; j++) {
+      const ni = r.n15();
+      const text = names[ni];
+      if (text === undefined) throw new MadError(`name ${String(ni)} of ${String(n)}`);
+      const a = r.u8();
+      const b = r.u8();
+      const total = r.n14();
+      const refs: number[] = [];
+      let cur = 0;
+      while (refs.length < total) {
+        const c = r.u8();
+        let v = c & 0x3f;
+        if (c & 0x40) v = (v << 8) | r.u8();
+        let k = v;
+        if (c & 0x80) {
+          cur += v;
+          k = 1;
+        }
+        for (let i = 0; i < k; i++) refs.push(cur++);
+      }
+      if (refs.length !== total)
+        throw new MadError(`label gives ${String(refs.length)} references, want ${String(total)}`);
+      labels.push({ text, a, b, refs });
+    }
+    out.push({ group, labels });
+  }
+  if (r.p !== data.length)
+    throw new MadError(`label cell ends at byte ${String(r.p)} of ${String(data.length)}`);
+  return out;
+}
+
 // ---------------------------------------------------------------- street names (GeoStreetBody)
 
 export interface StreetName {

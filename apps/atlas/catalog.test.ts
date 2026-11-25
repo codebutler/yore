@@ -327,10 +327,10 @@ describe("the edition catalog", () => {
       title: "Atlas USA 1994",
       isoName: "atlas-1994.iso",
       channel: true,
-      url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1994/1.iso",
+      url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1994/2.iso",
       bytes: 0,
       sha256: "0".repeat(64),
-      version: 1,
+      version: 2,
       volumeName: "Atlas Data 1994",
     });
     expect(addressEditionYear("atlas-1994")).toBe(1994);

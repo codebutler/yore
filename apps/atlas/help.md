@@ -587,7 +587,7 @@ in **Layers**:
 - **1994 Edition** (TIGER/Line): every street of the 1994 Census map,
   with its names and address ranges. No copy of the 1994 TIGER/Line files
   can be downloaded today, but a 1996 business-directory CD carried them,
-  packed into the street files of its own map program. Read from the street files of a 1996 business-directory CD, which keep TIGER/Line 1994 on an 11 m grid. Addresses are found by ZIP code; the files name no towns. Those files keep
+  packed into the street files of its own map program. Read from the street files of a 1996 business-directory CD, which keep TIGER/Line 1994 on an 11 m grid. The files name a ZIP code for each address, not a town; an address is found by its ZIP code or by any name the Postal Service accepts for that ZIP, from the same CD's city table. Those files keep
   how each road was drawn, not what kind of road it is: a ramp is filed as
   a street. So there are no directions on this map.
 - **1997 Streets** (Microsoft Expedia Streets 98): 1997's own street map,

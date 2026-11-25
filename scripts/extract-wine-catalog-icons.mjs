@@ -44,6 +44,18 @@ const root = resolve(import.meta.dir, "..");
 const output = join(root, "apps/wine/icons");
 const previewBase = "https://pc-previews.eric-c6b.workers.dev/wine-assembly/";
 const demos = [...WINE_LOCAL_DEMOS, ...WINE_DEMOS];
+// A program without an icon of its own shows its family's: the DirectX SDK
+// samples the SDK's directx.ico (apps/wine/icons/sources/README.md). Any
+// other program falls back to the runtime's stock IDI_APPLICATION icon.
+/** @type {Record<string, string>} */
+const GROUP_FALLBACK_ICONS = { "DirectX SDK Samples": "sources/directx.ico" };
+/** @type {Map<string, NonNullable<ReturnType<typeof extractIcoFileRgba>>>} */
+const groupFallbacks = new Map();
+for (const [group, file] of Object.entries(GROUP_FALLBACK_ICONS)) {
+  const icon = extractIcoFileRgba(await readFile(join(root, "apps/wine/icons", file)));
+  if (!icon) throw new Error(`Cannot decode ${file}`);
+  groupFallbacks.set(group, icon);
+}
 const only = process.argv.includes("--missing")
   ? new Set(demos.map((d) => d.id).filter((id) => !existsSync(join(output, `${id}.png`))))
   : null;
@@ -74,9 +86,8 @@ await Promise.all(
       if (!demo) return;
       if (only && !only.has(demo.id)) continue;
       try {
-        // A catalog .ico wins; otherwise the exe's own RT_GROUP_ICON. An
-        // executable without one appears with the runtime's stock
-        // IDI_APPLICATION icon; keep that fallback for those demos.
+        // A catalog .ico wins; otherwise the exe's own RT_GROUP_ICON;
+        // otherwise its group's fallback, then the stock icon.
         const embeddedIcon = demo.iconFile
           ? extractIcoFileRgba(await remote(demo.iconFile))
           : extractIconRgba(
@@ -84,12 +95,13 @@ await Promise.all(
                 ? await readFile(fileURLToPath(new URL(demo.exe, demo.localBase)))
                 : await remote(demo.exe),
             );
-        const icon = embeddedIcon ?? stockIcon;
+        const fallback = groupFallbacks.get(demo.group);
+        const icon = embeddedIcon ?? fallback ?? stockIcon;
         const png = new PNG({ width: icon.w, height: icon.h });
         png.data.set(icon.pixels);
         await writeFile(join(output, `${demo.id}.png`), PNG.sync.write(png));
         console.log(
-          `${demo.id}: ${embeddedIcon ? "embedded" : "stock"} ${String(icon.w)}×${String(icon.h)}`,
+          `${demo.id}: ${embeddedIcon ? "embedded" : fallback ? "group" : "stock"} ${String(icon.w)}×${String(icon.h)}`,
         );
       } catch (error) {
         failures.push(`${demo.id}: ${error instanceof Error ? error.message : String(error)}`);

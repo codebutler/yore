@@ -169,7 +169,14 @@ export interface BuildReport {
   coverage: Record<string, BusinessYear[]>;
   perYear: Record<
     string,
-    { listings: number; interpolated: number; street: number; zip: number; unmatched: number }
+    {
+      listings: number;
+      interpolated: number;
+      street: number;
+      zip4: number;
+      zip: number;
+      unmatched: number;
+    }
   >;
   entriesPerYear: Record<string, number>;
   unplacedEntries: number;
@@ -213,10 +220,18 @@ export function buildBusinessesDisc(opts: {
     coverage[st] = coveredYears(counts);
     unplacedEntries += counts.unplacedEntries;
     for (const [y, c] of Object.entries(counts.years)) {
-      const p = (perYear[y] ??= { listings: 0, interpolated: 0, street: 0, zip: 0, unmatched: 0 });
+      const p = (perYear[y] ??= {
+        listings: 0,
+        interpolated: 0,
+        street: 0,
+        zip4: 0,
+        zip: 0,
+        unmatched: 0,
+      });
       p.listings += c.listings;
       p.interpolated += c.interpolated;
       p.street += c.street;
+      p.zip4 += c.zip4;
       p.zip += c.zip;
       p.unmatched += c.unmatched;
     }

@@ -25,7 +25,7 @@ import { gzipSync } from "node:zlib";
 import { foldWord } from "../../../apps/atlas/tiger/vocab.ts";
 import { LISTING_YEARS, type Listing, type ListingYear } from "./read.ts";
 import { readSpill } from "./spill.ts";
-import { geoPath, parseGeoLine, type GeoLine } from "./geo.ts";
+import { geoPath, parseGeoLine, precisionRank, type GeoLine } from "./geo.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 
@@ -42,7 +42,7 @@ export function readGeo(work: string, year: number, st: string): GeoLine[] | nul
 /**
  * One entry as written: name, street, city, ZIP, phone (10 digits or ""),
  * SIC (6 digits or ""), years (bit i = LISTING_YEARS[i]), lon and lat
- * (1e-5 degrees), precision (0–2), the source year (the street disc's, or
+ * (1e-5 degrees), precision (0–3, geo.ts), the source year (the street disc's, or
  * the directory's year for its own point), the directory's raw code (−1: ours),
  * and Listed Since ("MM/YYYY" or "").
  */
@@ -90,6 +90,7 @@ export interface StateCounts {
       interpolated: number;
       street: number;
       zip: number;
+      zip4: number;
       unmatched: number;
       ownPoint: number;
       byKind: Record<string, number>;
@@ -193,6 +194,7 @@ export async function buildState(
       interpolated: 0,
       street: 0,
       zip: 0,
+      zip4: 0,
       unmatched: 0,
       ownPoint: 0,
       byKind: {} as Record<string, number>,
@@ -206,6 +208,7 @@ export async function buildState(
       if (!point) c.unmatched++;
       else if (point.prec === 0) c.interpolated++;
       else if (point.prec === 1) c.street++;
+      else if (point.prec === 3) c.zip4++;
       else c.zip++;
       const keys = joinKeys(l);
       const tokens = nameTokens(l.name);
@@ -252,7 +255,11 @@ export async function buildState(
           // A directory's own point is kept (owner's rulings: Select Phone
           // 2000's, Credit Ratings 2002's; the newest year comes first); else
           // the more precise point wins.
-          if (point && e.sp < 0 && (point.sp >= 0 || point.prec < e.prec)) {
+          if (
+            point &&
+            e.sp < 0 &&
+            (point.sp >= 0 || precisionRank(point.prec) < precisionRank(e.prec))
+          ) {
             e.lon = point.lon;
             e.lat = point.lat;
             e.prec = point.prec;
@@ -275,7 +282,7 @@ export async function buildState(
 
   const rows: EntryRow[] = [];
   for (const e of entries) {
-    if (e.prec > 2) {
+    if (e.prec === 9) {
       counts.unplacedEntries++;
       continue;
     }

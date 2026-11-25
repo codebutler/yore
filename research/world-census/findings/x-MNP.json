@@ -1,10 +1,14 @@
 {
   "schema": 1,
   "entity": "x-MNP",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "oceania"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -14,39 +18,77 @@
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "diva-rds",
+        "gm-repos"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dc-nma-en-1",
+        "ia-digital-en-10",
+        "ia-gis-en-11"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "tiger-1992",
+        "tiger-1999",
+        "tiger-2000",
+        "tiger-2002",
+        "tiger-2003",
+        "tiger-2005se",
+        "tiger-2006se",
+        "tiger-2007fe"
+      ],
+      "searches": [
+        "tiger-dirs",
+        "dc-statistics-en-2",
+        "ia-statistics-en-12",
+        "tiger2-dirs"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dc-historical-gis-en-3",
+        "ipums2"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-route-en-8",
+        "ia-cd-en-9",
+        "ia-commercial-en-13"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-q-guam",
+        "ia-street-en-5",
+        "ia-city-en-6",
+        "ia-atlas-en-7",
+        "ia-archive-en-14",
+        "ia2-mp-map",
+        "ia2-pacific",
+        "ia2-spc"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dc-academic-en-4",
+        "dc2-xmnp"
+      ]
     }
   },
   "sources": [
@@ -85,10 +127,14 @@
         {
           "url": "https://gis-lab.info/qa/vmap0-eng.html",
           "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/MNP_rds.zip",
+          "note": "DIVA-GIS road+rail cut of VMap0 for this entity: 5,600 B (HEAD 2026-11-24)"
         }
       ],
-      "verified": false,
-      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. Checked 2026-11-24: DIVA-GIS publishes a 5,600 B road+rail archive for this entity, so VMap0 does carry linework here.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
@@ -137,6 +183,358 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "tiger-1992",
+      "name": "TIGER/Line 1992: the Northern Mariana Islands",
+      "publisher": "US Census Bureau",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1992,
+          "to": 1992,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "TIGER/Line record-type files (zip)",
+      "datum": "NAD83 (assumed)",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www2.census.gov/geo/tiger/TIGER1992/69/",
+        "checked": "2026-11-24",
+        "method": "directory listing of the state folder, 2026-11-24; 5 zips, 410,492 B in all (HEAD)"
+      },
+      "licence": "US public domain (Census Bureau)",
+      "evidence": [
+        {
+          "url": "https://www2.census.gov/geo/tiger/TIGER1992/69/",
+          "note": "folder listing for FIPS 69"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-24"
+      },
+      "caveats": "Edition label and year are the directory's; the files were not opened, so feature counts beyond those noted are unchecked. 1990-census vintage street network."
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "tiger-1999",
+      "name": "TIGER/Line 1999: the Northern Mariana Islands",
+      "publisher": "US Census Bureau",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "TIGER/Line record-type files (zip)",
+      "datum": "NAD83",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www2.census.gov/geo/tiger/TIGER1999/MP/",
+        "checked": "2026-11-24",
+        "method": "directory listing of the state folder, 2026-11-24; tgr69100.zip 53,434 B (HEAD)"
+      },
+      "licence": "US public domain (Census Bureau)",
+      "evidence": [
+        {
+          "url": "https://www2.census.gov/geo/tiger/TIGER1999/MP/",
+          "note": "folder listing for FIPS 69"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-24"
+      },
+      "caveats": "TIGER/Line record-type files: RT1 line segments with address-range fields and RT5 feature names (counts above). Files not otherwise opened."
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "tiger-2000",
+      "name": "TIGER/Line 2000: the Northern Mariana Islands",
+      "publisher": "US Census Bureau",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "TIGER/Line record-type files (zip)",
+      "datum": "NAD83",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www2.census.gov/geo/tiger/tiger2k/mp/",
+        "checked": "2026-11-24",
+        "method": "directory listing of the state folder, 2026-11-24"
+      },
+      "licence": "US public domain (Census Bureau)",
+      "evidence": [
+        {
+          "url": "https://www2.census.gov/geo/tiger/tiger2k/mp/",
+          "note": "folder listing for FIPS 69"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-24"
+      },
+      "caveats": "Edition label and year are the directory's; the files were not opened, so feature counts beyond those noted are unchecked."
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "tiger-2002",
+      "name": "TIGER/Line 2002: the Northern Mariana Islands",
+      "publisher": "US Census Bureau",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "TIGER/Line record-type files (zip)",
+      "datum": "NAD83",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www2.census.gov/geo/tiger/TIGER2002/69_MP/",
+        "checked": "2026-11-24",
+        "method": "directory listing of the state folder, 2026-11-24"
+      },
+      "licence": "US public domain (Census Bureau)",
+      "evidence": [
+        {
+          "url": "https://www2.census.gov/geo/tiger/TIGER2002/69_MP/",
+          "note": "folder listing for FIPS 69"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-24"
+      },
+      "caveats": "Edition label and year are the directory's; the files were not opened, so feature counts beyond those noted are unchecked."
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "tiger-2003",
+      "name": "TIGER/Line 2003: the Northern Mariana Islands",
+      "publisher": "US Census Bureau",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "TIGER/Line record-type files (zip)",
+      "datum": "NAD83",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www2.census.gov/geo/tiger/TIGER2003/69_MP/",
+        "checked": "2026-11-24",
+        "method": "directory listing of the state folder, 2026-11-24"
+      },
+      "licence": "US public domain (Census Bureau)",
+      "evidence": [
+        {
+          "url": "https://www2.census.gov/geo/tiger/TIGER2003/69_MP/",
+          "note": "folder listing for FIPS 69"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-24"
+      },
+      "caveats": "Edition label and year are the directory's; the files were not opened, so feature counts beyond those noted are unchecked."
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "tiger-2005se",
+      "name": "TIGER/Line 2005 Second Edition: the Northern Mariana Islands",
+      "publisher": "US Census Bureau",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "TIGER/Line record-type files (zip)",
+      "datum": "NAD83",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www2.census.gov/geo/tiger/tiger2005se/69_MP/",
+        "checked": "2026-11-24",
+        "method": "directory listing of the state folder, 2026-11-24"
+      },
+      "licence": "US public domain (Census Bureau)",
+      "evidence": [
+        {
+          "url": "https://www2.census.gov/geo/tiger/tiger2005se/69_MP/",
+          "note": "folder listing for FIPS 69"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-24"
+      },
+      "caveats": "Edition label and year are the directory's; the files were not opened, so feature counts beyond those noted are unchecked."
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "tiger-2006se",
+      "name": "TIGER/Line 2006 Second Edition: the Northern Mariana Islands",
+      "publisher": "US Census Bureau",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2006,
+          "to": 2006,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "TIGER/Line record-type files (zip)",
+      "datum": "NAD83",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www2.census.gov/geo/tiger/tiger2006se/MP/",
+        "checked": "2026-11-24",
+        "method": "directory listing of the state folder, 2026-11-24"
+      },
+      "licence": "US public domain (Census Bureau)",
+      "evidence": [
+        {
+          "url": "https://www2.census.gov/geo/tiger/tiger2006se/MP/",
+          "note": "folder listing for FIPS 69"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-24"
+      },
+      "caveats": "Edition label and year are the directory's; the files were not opened, so feature counts beyond those noted are unchecked."
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "tiger-2007fe",
+      "name": "TIGER/Line 2007 (TIGER2007FE): the Northern Mariana Islands",
+      "publisher": "US Census Bureau",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2007,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "zip (directory TIGER2007FE; contents not opened)",
+      "datum": "NAD83",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www2.census.gov/geo/tiger/TIGER2007FE/69_COMMONWEALTH_OF_THE_NORTHERN_MARIANA_ISLANDS/",
+        "checked": "2026-11-24",
+        "method": "directory listing of the state folder, 2026-11-24"
+      },
+      "licence": "US public domain (Census Bureau)",
+      "evidence": [
+        {
+          "url": "https://www2.census.gov/geo/tiger/TIGER2007FE/69_COMMONWEALTH_OF_THE_NORTHERN_MARIANA_ISLANDS/",
+          "note": "folder listing for FIPS 69"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-24"
+      },
+      "caveats": "Edition label and year are the directory's; the files were not opened, so feature counts beyond those noted are unchecked."
     }
   ],
   "searches": [
@@ -167,8 +565,360 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "diva-rds",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu/diva/rds (DIVA-GIS roads+rail by country)",
+      "query": "HEAD diva/rds/MNP_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "5,600 B road+rail archive exists: a VMap0 cut, 1:1M, not counted separately from vmap0.",
+      "sources": [
+        "vmap0"
+      ]
+    },
+    {
+      "id": "gm-repos",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps/projectmanagement REPOS.md (ISCGM Global Map national versions)",
+      "query": "list of national/regional Global Map repositories, Oceania section",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Oceania list names only gmau (at GA), gmnz10/20, gmpg10/20, gmws10: none for this entity."
+    },
+    {
+      "id": "tiger-dirs",
+      "date": "2026-11-24",
+      "where": "www2.census.gov/geo/tiger/ directory listings (robots.txt allows *)",
+      "query": "TIGER1992, TIGER1999, tiger2k, TIGER2002, TIGER2003, tiger2005se, tiger2006se, TIGER2007FE folders for FIPS 69",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Every edition lists a folder for the Northern Mariana Islands.",
+      "sources": [
+        "tiger-1992",
+        "tiger-1999",
+        "tiger-2000",
+        "tiger-2002",
+        "tiger-2003",
+        "tiger-2005se",
+        "tiger-2006se",
+        "tiger-2007fe"
+      ]
+    },
+    {
+      "id": "ia-q-guam",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "title:(guam OR \"american samoa\" OR saipan OR \"northern mariana\") AND (map OR atlas OR gis OR street)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "98 results: WWII films, a Chamorro grammar, a 1723 voyage; no map data, atlas or GIS item."
+    },
+    {
+      "id": "dc-nma-en-1",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Northern Mariana Islands\" AND (\"national mapping\" OR topographic OR \"survey department\" OR cadastre OR \"digital topographic\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "4 results; none about map data for this entity. Top: PACN Monitoring Focal Terrestrial Plant Communities; PACN Monitoring Focal Terrestrial Plant Communities; NOAA NCCOS Assessment: Agency priorities for mapping coral r"
+    },
+    {
+      "id": "dc-statistics-en-2",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Northern Mariana Islands\" AND (census OR \"statistical\") AND (boundaries OR \"enumeration area\" OR GIS)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "27 results; none about map data for this entity. Top: Legal market crosswalks: practice areas, federal case codes,; Legal market crosswalks: practice areas, federal case codes,; The United States of America — Insular Areas and States (Edi"
+    },
+    {
+      "id": "dc-historical-gis-en-3",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Northern Mariana Islands\" AND (historical OR \"historical GIS\") AND (map OR GIS OR boundaries)",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "3 results; none about map data for this entity. Top: PACN Monitoring Focal Terrestrial Plant Communities; PACN Monitoring Focal Terrestrial Plant Communities; NEXGDDP_CMIP6_OCONUS"
+    },
+    {
+      "id": "dc-academic-en-4",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Northern Mariana Islands\" AND (GIS OR shapefile OR \"road network\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "31 results; none about map data for this entity. Top: EnviroAtlas - Hydrologic Sinks for the U.S. Pacific Territor; EnviroAtlas - Hydrologic Sinks for the U.S. Pacific Territor; Geologic Resources Inventory Project for American Memorial P"
+    },
+    {
+      "id": "ia-street-en-5",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Northern Mariana Islands\" AND (\"street map\" OR \"street directory\" OR \"street atlas\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-city-en-6",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Northern Mariana Islands\" AND (\"city plan\" OR \"town plan\" OR \"city map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-atlas-en-7",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Northern Mariana Islands\" AND (\"road atlas\" OR \"road map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-route-en-8",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Northern Mariana Islands\" AND (\"route planner\" OR \"trip planner\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-cd-en-9",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Northern Mariana Islands\" AND (\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-digital-en-10",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Northern Mariana Islands\" AND (\"digital map\" OR \"digital road map\" OR \"vector map\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-gis-en-11",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Northern Mariana Islands\" AND (\"GIS data\" OR \"shapefile\" OR \"road network data\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-statistics-en-12",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Northern Mariana Islands\" AND (census OR \"enumeration area\" OR \"statistical geography\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "124 results; none about map data for this entity. Top: 1987 census of agriculture; 1987 census of agriculture; 1987 census of agriculture"
+    },
+    {
+      "id": "ia-commercial-en-13",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Northern Mariana Islands\" AND (street OR navigation OR \"route planner\") AND mediatype:software",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-archive-en-14",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "title:(\"Northern Mariana Islands\") AND (map OR atlas OR gis OR \"street guide\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "5 results; none about map data for this entity. Top: ERIC ED514201: It Can Be Done: With Advocacy, Libraries Can ; ERIC ED444915: Making Sense of Census 2000--Commonwealth of ; ERIC ED661914: Evidence and Gap Map of Tier 2 Literacy Inter"
+    },
+    {
+      "id": "dc2-xmnp",
+      "date": "2026-11-25",
+      "where": "DataCite API (REST /dois, query as written)",
+      "query": "(\"Northern Mariana\" OR Saipan) AND (GIS OR shapefile OR \"digital map\" OR \"road network\" OR \"topographic\" OR \"base map\" OR cadastre OR \"administrative boundaries\") [page 1 of 8 read]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "35 DOIs; none is a 1980-2007 map dataset. Top: 2026 EnviroAtlas - Hydrologic Sinks for the U.S. Pacific Territor; 2026 EnviroAtlas - Hydrologic Sinks for the U.S. Pacific Territor; 2026 Infrastructure Climate Resilience Assessment Data Starter Ki; 2026 Infrastructure Climate Resilience Assessment Data Starter Ki."
+    },
+    {
+      "id": "ipums2",
+      "date": "2026-11-25",
+      "where": "international.ipums.org GIS boundary list",
+      "query": "gis_yrspecific_2nd.shtml: row for this country",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Listing of 101 countries read in full: no row for this entity (only Fiji and Papua New Guinea in Oceania). robots.txt of international.ipums.org has no active Disallow."
+    },
+    {
+      "id": "ia2-mp-map",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"northern mariana\" OR saipan OR tinian OR rota) AND (map OR gis OR atlas OR \"street\") ",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "486 hits, noise. (numFound 486; first 12 read)"
+    },
+    {
+      "id": "ia2-pacific",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(pacific OR oceania OR \"south pacific\") AND (gis OR \"digital map\" OR \"cd-rom\") AND (atlas OR map OR islands) AND mediatype:(software OR data OR texts)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "81 hits for the Pacific/Oceania GIS query, noise. (numFound 81; first 12 read)"
+    },
+    {
+      "id": "ia2-spc",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"pacific community\" OR spc OR \"south pacific commission\" OR sopac) AND (gis OR atlas OR map OR \"digital\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "268 hits for the SPC/SOPAC query, noise (an SPC telephone-exchange book; SOPAC matched NCompass talk). (numFound 268; first 12 read)"
+    },
+    {
+      "id": "tiger2-dirs",
+      "date": "2026-11-25",
+      "where": "www2.census.gov/geo/tiger/ directory listings (11 editions)",
+      "query": "state folders 60/64/66/68/69/70/72/78 in 1992-2009 editions",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Listings read 2026-11-25 (www2.census.gov, robots allows): TIGER1992 has state folders 60, 66, 69, 70, 72, 74, 78 (no 64 or 68); TIGER1999, tiger2k, TIGER2002, TIGER2003, tiger2005se, tiger2006se, TIGER2007FE, TIGER2008, TIGER2009 each hold American Samoa (60), Guam (66) and the Northern Marianas (69) (and the Virgin Islands, 78, and Puerto Rico); none holds 64 (Micronesia), 68 (Marshall Islands) or 70 (Palau) after 1992.",
+      "sources": [
+        "tiger-1992"
+      ]
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "TIGER/Line covers the Northern Mariana Islands (FIPS 69) in 1992, 1999, 2000, 2002, 2003, 2005, 2006 and 2007; no 1980-census GBF/DIME file for it was found (searched only via the census.gov listings, whose geo/tiger tree starts at TIGER1992)."
 }

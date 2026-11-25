@@ -1,53 +1,99 @@
 {
   "schema": 1,
   "entity": "960-PYF",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "oceania"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "fr"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "usgs-ds62-south-pacific"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "diva-rds",
+        "gm-repos"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "bdcarto-pf"
+      ],
+      "searches": [
+        "web-ign-pf",
+        "dc-nma-en-3",
+        "ia-digital-en-10",
+        "ia-gis-en-11",
+        "ia-digital-fr-17",
+        "ia-gis-fr-18",
+        "web2-pf-fr"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dc-statistics-en-1",
+        "ia-statistics-en-19"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dc-historical-gis-en-4",
+        "ipums2"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-route-en-8",
+        "ia-cd-en-9",
+        "ia-route-fr-15",
+        "ia-cd-fr-16",
+        "ia-commercial-en-20"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-q-french",
+        "ia-street-en-5",
+        "ia-city-en-6",
+        "ia-atlas-en-7",
+        "ia-street-fr-12",
+        "ia-city-fr-13",
+        "ia-atlas-fr-14",
+        "ia-archive-en-21",
+        "ia2-fr-pf",
+        "ia2-fr-ign",
+        "ia2-pacific",
+        "ia2-spc"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "data-gouv-robots",
+        "dc-academic-en-2",
+        "dc2-960pyf"
+      ]
     }
   },
   "sources": [
@@ -86,10 +132,14 @@
         {
           "url": "https://gis-lab.info/qa/vmap0-eng.html",
           "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/PYF_rds.zip",
+          "note": "DIVA-GIS road+rail cut of VMap0 for this entity: 9,581 B (HEAD 2026-11-24)"
         }
       ],
-      "verified": false,
-      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. Checked 2026-11-24: DIVA-GIS publishes a 9,581 B road+rail archive for this entity, so VMap0 does carry linework here.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
@@ -182,6 +232,100 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "fr"
+      ],
+      "id": "bdcarto-pf",
+      "name": "BD CARTO PF (base de données cartographique vectorielle)",
+      "publisher": "Section Cadastre-Topographie, Direction des Affaires Foncières, Polynésie française (published on data.gouv.fr)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1997,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "format": "shapefile, DWG, DGN",
+      "datum": "RGPF / UTM (assumed)",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www.data.gouv.fr/datasets/base-de-donnees-cartographique-vectorielle",
+        "checked": "2026-11-24",
+        "method": "dataset page read (24 files, SHP/DWG/DGN per archipelago, e.g. Iles-du-vent SHP zip 501.9 MB); robots.txt of www.data.gouv.fr allows it; no file downloaded"
+      },
+      "licence": "CC BY (Creative Commons Attribution)",
+      "evidence": [
+        {
+          "url": "https://www.data.gouv.fr/datasets/base-de-donnees-cartographique-vectorielle",
+          "note": "themes: roads (VOI axes and edges), buildings, hydrography, relief, toponymy; last updated 3 October 2020"
+        },
+        {
+          "url": "https://www.data.gouv.fr/datasets/base-de-donnees-cartographique-vectorielle/informations",
+          "note": "re-read: producer Cadastre-Topographie (DAF); 8 themes incl. road network 'voirie axes et bords'; created 15 May 2020; temporal coverage 1 Jan 1997 to 1 Jan 2020; CC BY; 24 files"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-24"
+      },
+      "caveats": "A current database (updated 2020); the dataset metadata gives temporal coverage 1997 to 2020, so the 1997–2007 range is a placeholder (basis unknown). Published by the territory, not IGN. No dated historical release found. Re-read 2026-11-25: a 2020 publication whose 1997-2020 range is the page's temporal coverage, so the years remain unknown-basis."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "type": "open",
+      "datum": null,
+      "licence": null,
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-25"
+      },
+      "id": "usgs-ds62-south-pacific",
+      "globalId": "usgs-ds62",
+      "name": "Global GIS Database: Digital Atlas of South Pacific (USGS Data Series 62, CD-ROM)",
+      "publisher": "U.S. Geological Survey",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extentNote": "regional atlas of the South Pacific; coverage of this entity and its layers not established",
+      "format": "CD-ROM",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "University of Toronto Map & Data Library record read (CD #007); the USGS publication page returned HTTP 403, so layers and countries are unread"
+      },
+      "evidence": [
+        {
+          "url": "https://mdl-data.library.utoronto.ca/items/show/531",
+          "note": "'Global GIS Database: Digital Atlas of South Pacific', available on CD-ROM, CD #007 (the USGS citation gives 2001, Hearn et al., Data Series 62)"
+        }
+      ],
+      "caveats": "Same disc for every entity it covers: do not count twice. A regional GIS atlas, so layers (boundaries, roads, towns) are unconfirmed."
     }
   ],
   "searches": [
@@ -212,8 +356,491 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "diva-rds",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu/diva/rds (DIVA-GIS roads+rail by country)",
+      "query": "HEAD diva/rds/PYF_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "9,581 B road+rail archive exists: a VMap0 cut, 1:1M, not counted separately from vmap0.",
+      "sources": [
+        "vmap0"
+      ]
+    },
+    {
+      "id": "gm-repos",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps/projectmanagement REPOS.md (ISCGM Global Map national versions)",
+      "query": "list of national/regional Global Map repositories, Oceania section",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Oceania list names only gmau (at GA), gmnz10/20, gmpg10/20, gmws10: none for this entity."
+    },
+    {
+      "id": "web-ign-pf",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "IGN BD CARTO Nouvelle-Calédonie Polynésie française base de données cartographique années 1990 2000 DITTT",
+      "language": "fr",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "BD CARTO PF on data.gouv.fr, produced by the territory's cadastre-topography section; coverage stated 1997–2020.",
+      "sources": [
+        "bdcarto-pf"
+      ]
+    },
+    {
+      "id": "data-gouv-robots",
+      "date": "2026-11-24",
+      "where": "data.gouv.fr",
+      "query": "robots.txt",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "robots.txt allows crawling (Disallow: /admin only). Territory datasets are listed above under nma; no academic repository record specific to the territory was found in the DataCite query (see below)."
+    },
+    {
+      "id": "ia-q-french",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "title:(\"new caledonia\" OR \"nouvelle-calédonie\" OR tahiti OR \"french polynesia\" OR polynésie) AND (map OR carte OR atlas OR plan OR gis)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "124 results: 1940s pocket guides, WWII film, a Tahiti cabin layout; no map data."
+    },
+    {
+      "id": "dc-statistics-en-1",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"French Polynesia\" AND (census OR \"statistical\") AND (boundaries OR \"enumeration area\" OR GIS)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "3 results; none about map data for this entity. Top: 2007 ESPM C107, IB 158LF Biology and Geomorphology of Tropic; 2019 Moorea MPA Commercial Reef Fish Count and Length Data; 2019 Moorea MPA Commercial Reef Fish Count and Length Data"
+    },
+    {
+      "id": "dc-academic-en-2",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"French Polynesia\" AND (GIS OR shapefile OR \"road network\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "4 results; none about map data for this entity. Top: 2007 ESPM C107, IB 158LF Biology and Geomorphology of Tropic; Distribution and Stand Dynamics of the Falcata Tree, Paraser; A sediment study of Moorea's temae estuary"
+    },
+    {
+      "id": "dc-nma-en-3",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"French Polynesia\" AND (\"national mapping\" OR topographic OR \"survey department\" OR cadastre OR \"digital topographic\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "8 results; none about map data for this entity. Top: FIG. 8 in Evolutionary history of reef-dwelling and associat; FIG. 8 in Evolutionary history of reef-dwelling and associat; The localized effect upon a marine environment from a small "
+    },
+    {
+      "id": "dc-historical-gis-en-4",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"French Polynesia\" AND (historical OR \"historical GIS\") AND (map OR GIS OR boundaries)",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "5 results; none about map data for this entity. Top: Federico-Tena World Trade Historical Database : French Settl; Local ecological knowledge systems worldwide follow distinct; The influence of sediment and irradiance on the survival of "
+    },
+    {
+      "id": "ia-street-en-5",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"French Polynesia\" AND (\"street map\" OR \"street directory\" OR \"street atlas\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-city-en-6",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"French Polynesia\" AND (\"city plan\" OR \"town plan\" OR \"city map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-atlas-en-7",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"French Polynesia\" AND (\"road atlas\" OR \"road map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1 results; none about map data for this entity. Top: Knowing the Score: David Papineau on What Sports Can Teach U"
+    },
+    {
+      "id": "ia-route-en-8",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"French Polynesia\" AND (\"route planner\" OR \"trip planner\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-cd-en-9",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"French Polynesia\" AND (\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-digital-en-10",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"French Polynesia\" AND (\"digital map\" OR \"digital road map\" OR \"vector map\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-gis-en-11",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"French Polynesia\" AND (\"GIS data\" OR \"shapefile\" OR \"road network data\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-street-fr-12",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Polynésie française\" AND (\"plan des rues\" OR \"répertoire des rues\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-city-fr-13",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Polynésie française\" AND (\"plan de ville\" OR \"plan de la ville\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-atlas-fr-14",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Polynésie française\" AND (\"atlas routier\" OR \"carte routière\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-route-fr-15",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Polynésie française\" AND (\"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-cd-fr-16",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Polynésie française\" AND (\"CD-ROM\" OR \"cédérom\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-digital-fr-17",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Polynésie française\" AND (\"carte numérique\" OR \"cartographie numérique\")",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-gis-fr-18",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Polynésie française\" AND (\"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\")",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-statistics-en-19",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"French Polynesia\" AND (census OR \"enumeration area\" OR \"statistical geography\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "3 results; none about map data for this entity. Top: CIA Reading Room cia-rdp08-00534r000100070001-5: THE WORLDFA; CIA Reading Room cia-rdp08-00534r000100180001-3: FACTBOOK 19; CIA Reading Room cia-rdp08-00534r000100030001-9: FACTBOOK CL"
+    },
+    {
+      "id": "ia-commercial-en-20",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"French Polynesia\" AND (street OR navigation OR \"route planner\") AND mediatype:software",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-archive-en-21",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "title:(\"French Polynesia\") AND (map OR atlas OR gis OR \"street guide\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "4 results; none about map data for this entity. Top: Conversational Tahitian; an introduction to the Tahitian lan; 88. Australien-Polynesien. Australia-Polynesia. (insets) (Ne; Commercial Atlas of America. Rand McNally Standard Map of Oc"
+    },
+    {
+      "id": "dc2-960pyf",
+      "date": "2026-11-25",
+      "where": "DataCite API (REST /dois, query as written)",
+      "query": "(\"French Polynesia\" OR \"Polynésie française\" OR Tahiti) AND (GIS OR shapefile OR \"digital map\" OR \"road network\" OR \"topographic\" OR \"base map\" OR cadastre OR \"administrative boundaries\") [page 1 of 8 read]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "15 DOIs; none is a 1980-2007 map dataset. Top: 2007 2007 ESPM C107, IB 158LF Biology and Geomorphology of Tropic; 2026 FIG. 8 in Evolutionary history of reef-dwelling and associat; 2026 FIG. 8 in Evolutionary history of reef-dwelling and associat; 1992 The localized effect upon a marine environment from a small ."
+    },
+    {
+      "id": "ipums2",
+      "date": "2026-11-25",
+      "where": "international.ipums.org GIS boundary list",
+      "query": "gis_yrspecific_2nd.shtml: row for this country",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Listing of 101 countries read in full: no row for this entity (only Fiji and Papua New Guinea in Oceania). robots.txt of international.ipums.org has no active Disallow."
+    },
+    {
+      "id": "web2-pf-fr",
+      "date": "2026-11-25",
+      "where": "web search (WebSearch tool)",
+      "query": "Polynésie française SIG données topographiques numériques Service de l'urbanisme Tahiti carte routière numérique CD-ROM années 1990 2000",
+      "language": "fr",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Service de l'urbanisme topography section (maps since the 1970s with IGN) and BD CARTO PF (DAF); no CD-ROM or 1990s digital release found.",
+      "sources": [
+        "bdcarto-pf"
+      ]
+    },
+    {
+      "id": "ia2-fr-pf",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"polynésie française\" OR \"polynesie francaise\" OR tahiti OR \"french polynesia\") AND (carte OR cartographie OR \"plan de\" OR map OR atlas OR sig) ",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "240 hits, old charts and noise. (numFound 240; first 12 read)"
+    },
+    {
+      "id": "ia2-fr-ign",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(ign OR \"institut géographique national\") AND (\"nouvelle-calédonie\" OR polynésie OR tahiti OR \"wallis\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "6 hits, noise. (numFound 6; first 12 read)"
+    },
+    {
+      "id": "ia2-pacific",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(pacific OR oceania OR \"south pacific\") AND (gis OR \"digital map\" OR \"cd-rom\") AND (atlas OR map OR islands) AND mediatype:(software OR data OR texts)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "81 hits for the Pacific/Oceania GIS query, noise. (numFound 81; first 12 read)"
+    },
+    {
+      "id": "ia2-spc",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"pacific community\" OR spc OR \"south pacific commission\" OR sopac) AND (gis OR atlas OR map OR \"digital\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "268 hits for the SPC/SOPAC query, noise (an SPC telephone-exchange book; SOPAC matched NCompass talk). (numFound 268; first 12 read)"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "pacific-data.sprep.org",
+      "query": "Pacific Environment Data Portal (SPREP) record search for base maps/GIS layers",
+      "error": "robots.txt request answered with a Cloudflare managed challenge (HTTP 403, 'Just a moment...'); not evaded",
+      "attempts": [
+        "2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"
+      ]
+    }
+  ]
 }

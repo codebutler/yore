@@ -1,10 +1,14 @@
 {
   "schema": 1,
   "entity": "987-FSM",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "oceania"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -14,39 +18,67 @@
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "diva-rds",
+        "gm-repos"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dc-nma-en-1",
+        "ia-digital-en-10",
+        "ia-gis-en-11"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "tiger-dirs",
+        "dc-statistics-en-2",
+        "ia-statistics-en-12",
+        "tiger2-dirs"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dc-historical-gis-en-3",
+        "ipums2"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-route-en-8",
+        "ia-cd-en-9",
+        "ia-commercial-en-13"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-street-en-5",
+        "ia-city-en-6",
+        "ia-atlas-en-7",
+        "ia-archive-en-14",
+        "ia2-micro",
+        "ia2-pacific",
+        "ia2-spc"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dc-academic-en-4",
+        "dc2-987fsm"
+      ]
     }
   },
   "sources": [
@@ -85,10 +117,14 @@
         {
           "url": "https://gis-lab.info/qa/vmap0-eng.html",
           "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/FSM_rds.zip",
+          "note": "DIVA-GIS road+rail cut of VMap0 for this entity: 1,771 B (HEAD 2026-11-24)"
         }
       ],
-      "verified": false,
-      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. Checked 2026-11-24: DIVA-GIS publishes a 1,771 B road+rail archive for this entity, so VMap0 does carry linework here (very sparse).",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
@@ -167,8 +203,345 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "diva-rds",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu/diva/rds (DIVA-GIS roads+rail by country)",
+      "query": "HEAD diva/rds/FSM_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1,771 B road+rail archive exists: a VMap0 cut, 1:1M, not counted separately from vmap0.",
+      "sources": [
+        "vmap0"
+      ]
+    },
+    {
+      "id": "gm-repos",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps/projectmanagement REPOS.md (ISCGM Global Map national versions)",
+      "query": "list of national/regional Global Map repositories, Oceania section",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Oceania list names only gmau (at GA), gmnz10/20, gmpg10/20, gmws10: none for this entity."
+    },
+    {
+      "id": "tiger-dirs",
+      "date": "2026-11-24",
+      "where": "www2.census.gov/geo/tiger/ directory listings",
+      "query": "TIGER1992, TIGER1999, tiger2k, TIGER2002, TIGER2003, tiger2005se, tiger2006se, TIGER2007FE state folders",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Folders exist only for FIPS 60, 66, 69, 72 and 78 (and the states): none for the Marshall Islands, Micronesia or Palau, although all three were US-administered Trust Territory parts until 1986 / 1994."
+    },
+    {
+      "id": "dc-nma-en-1",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Micronesia\" AND (\"national mapping\" OR topographic OR \"survey department\" OR cadastre OR \"digital topographic\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "dc-statistics-en-2",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Micronesia\" AND (census OR \"statistical\") AND (boundaries OR \"enumeration area\" OR GIS)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "2 results; none about map data for this entity. Top: Marshall Islands; Marshall Islands"
+    },
+    {
+      "id": "dc-historical-gis-en-3",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Micronesia\" AND (historical OR \"historical GIS\") AND (map OR GIS OR boundaries)",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "18 results; none about map data for this entity. Top: Doppie volute scitiche di Luigi Usai presenti in Asia, assie; Doppie volute scitiche di Luigi Usai presenti in Asia, assie; Doppie volute scitiche di Luigi Usai presenti in Asia, assie"
+    },
+    {
+      "id": "dc-academic-en-4",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Micronesia\" AND (GIS OR shapefile OR \"road network\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "30 results; none about map data for this entity. Top: Doppie volute scitiche di Luigi Usai presenti in Asia, assie; Doppie volute scitiche di Luigi Usai presenti in Asia, assie; Doppie volute scitiche di Luigi Usai presenti in Asia, assie"
+    },
+    {
+      "id": "ia-street-en-5",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Federated States of Micronesia\" AND (\"street map\" OR \"street directory\" OR \"street atlas\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-city-en-6",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Federated States of Micronesia\" AND (\"city plan\" OR \"town plan\" OR \"city map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-atlas-en-7",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Federated States of Micronesia\" AND (\"road atlas\" OR \"road map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-route-en-8",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Federated States of Micronesia\" AND (\"route planner\" OR \"trip planner\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-cd-en-9",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Federated States of Micronesia\" AND (\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-digital-en-10",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Federated States of Micronesia\" AND (\"digital map\" OR \"digital road map\" OR \"vector map\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-gis-en-11",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Federated States of Micronesia\" AND (\"GIS data\" OR \"shapefile\" OR \"road network data\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-statistics-en-12",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Micronesia\" AND (census OR \"enumeration area\" OR \"statistical geography\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "13 results; none about map data for this entity. Top: View From Space; Guam; Information on Guam Transmitted by the United States t; Virtual roots 2.0 : a guide to genealogy and local history o"
+    },
+    {
+      "id": "ia-commercial-en-13",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Micronesia\" AND (street OR navigation OR \"route planner\") AND mediatype:software",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-archive-en-14",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "title:(\"Micronesia\") AND (map OR atlas OR gis OR \"street guide\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "10 results; none about map data for this entity. Top: Oceania, o, Quinta parte del mondo : rivista geografica ed e; ERIC ED389163: Language Dictionaries and Grammars of Guam an; TOWER TO THE SKY U.S. NAVY MICRONESIA FILM YAP, RUMUNG, GAGI"
+    },
+    {
+      "id": "dc2-987fsm",
+      "date": "2026-11-25",
+      "where": "DataCite API (REST /dois, query as written)",
+      "query": "(Micronesia AND (Federated OR Pohnpei OR Chuuk OR Yap OR Kosrae)) AND (GIS OR shapefile OR \"digital map\" OR \"road network\" OR \"topographic\" OR \"base map\" OR cadastre OR \"administrative boundaries\") [page 1 of 8 read]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "9 DOIs; none is a 1980-2007 map dataset. Top: 2025 Location, length, and height of landslides triggered by trop; 2025 Infrastructure Climate Resilience Assessment Data Starter Ki; 2025 Infrastructure Climate Resilience Assessment Data Starter Ki; 2024 Pacific Atoll Shorelines."
+    },
+    {
+      "id": "ipums2",
+      "date": "2026-11-25",
+      "where": "international.ipums.org GIS boundary list",
+      "query": "gis_yrspecific_2nd.shtml: row for this country",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Listing of 101 countries read in full: no row for this entity (only Fiji and Papua New Guinea in Oceania). robots.txt of international.ipums.org has no active Disallow."
+    },
+    {
+      "id": "ia2-micro",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(kiribati OR tuvalu OR nauru OR palau OR \"marshall islands\" OR micronesia OR pohnpei OR chuuk OR kosrae OR yap) AND (map OR gis OR atlas) AND (digital OR cd-rom OR data OR shapefile OR gis)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "216 hits for the combined Micronesia/Tuvalu query, noise. (numFound 216; first 12 read)"
+    },
+    {
+      "id": "ia2-pacific",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(pacific OR oceania OR \"south pacific\") AND (gis OR \"digital map\" OR \"cd-rom\") AND (atlas OR map OR islands) AND mediatype:(software OR data OR texts)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "81 hits for the Pacific/Oceania GIS query, noise. (numFound 81; first 12 read)"
+    },
+    {
+      "id": "ia2-spc",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"pacific community\" OR spc OR \"south pacific commission\" OR sopac) AND (gis OR atlas OR map OR \"digital\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "268 hits for the SPC/SOPAC query, noise (an SPC telephone-exchange book; SOPAC matched NCompass talk). (numFound 268; first 12 read)"
+    },
+    {
+      "id": "tiger2-dirs",
+      "date": "2026-11-25",
+      "where": "www2.census.gov/geo/tiger/ directory listings (11 editions)",
+      "query": "state folders 60/64/66/68/69/70/72/78 in 1992-2009 editions",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Listings read 2026-11-25 (www2.census.gov, robots allows): TIGER1992 has state folders 60, 66, 69, 70, 72, 74, 78 (no 64 or 68); TIGER1999, tiger2k, TIGER2002, TIGER2003, tiger2005se, tiger2006se, TIGER2007FE, TIGER2008, TIGER2009 each hold American Samoa (60), Guam (66) and the Northern Marianas (69) (and the Virgin Islands, 78, and Puerto Rico); none holds 64 (Micronesia), 68 (Marshall Islands) or 70 (Palau) after 1992. Confirmed: no folder for this entity in any edition 1992-2009 (FIPS 64)."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Small Pacific entity: beyond VMap0 (DIVA cut) and the searches recorded here, no national, commercial or academic digital map source was found for 1980–2007.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "pacific-data.sprep.org",
+      "query": "Pacific Environment Data Portal (SPREP) record search for base maps/GIS layers",
+      "error": "robots.txt request answered with a Cloudflare managed challenge (HTTP 403, 'Just a moment...'); not evaded",
+      "attempts": [
+        "2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"
+      ]
+    }
+  ]
 }

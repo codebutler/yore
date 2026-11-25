@@ -1,53 +1,100 @@
 {
   "schema": 1,
   "entity": "930-NCL",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "oceania"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "fr"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "usgs-ds62-south-pacific"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "diva-rds",
+        "gm-repos"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "dittt-nc-bd",
+        "bdtopo-nc-1992"
+      ],
+      "searches": [
+        "web-ign-nc",
+        "dc-nma-en-2",
+        "ia-digital-en-10",
+        "ia-gis-en-11",
+        "ia-digital-fr-17",
+        "ia-gis-fr-18",
+        "web2-nc-fr"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dc-statistics-en-3",
+        "ia-statistics-en-19"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dc-historical-gis-en-1",
+        "ipums2"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-route-en-8",
+        "ia-cd-en-9",
+        "ia-route-fr-15",
+        "ia-cd-fr-16",
+        "ia-commercial-en-20"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-q-french",
+        "ia-street-en-5",
+        "ia-city-en-6",
+        "ia-atlas-en-7",
+        "ia-street-fr-12",
+        "ia-city-fr-13",
+        "ia-atlas-fr-14",
+        "ia-archive-en-21",
+        "ia2-fr-nc",
+        "ia2-fr-ign",
+        "ia2-pacific",
+        "ia2-spc"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "data-gouv-robots",
+        "dc-academic-en-4",
+        "dc2-930ncl"
+      ]
     }
   },
   "sources": [
@@ -86,10 +133,14 @@
         {
           "url": "https://gis-lab.info/qa/vmap0-eng.html",
           "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/NCL_rds.zip",
+          "note": "DIVA-GIS road+rail cut of VMap0 for this entity: 33,959 B (HEAD 2026-11-24)"
         }
       ],
-      "verified": false,
-      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. Checked 2026-11-24: DIVA-GIS publishes a 33,959 B road+rail archive for this entity, so VMap0 does carry linework here.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
@@ -182,6 +233,140 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "fr"
+      ],
+      "id": "dittt-nc-bd",
+      "name": "DITTT Nouvelle-Calédonie geographic databases (BDTOPO-NC, BDCARTO50-NC, BDCARTO500-NC, BDROUTE-NC, RASTER 10/50/100/500/650)",
+      "publisher": "DITTT Service Topographique, Gouvernement de la Nouvelle-Calédonie",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2019,
+          "to": 2019,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "shapefile/TIFF/JPEG (per product)",
+      "datum": "RGNC91-93 / Lambert NC (assumed)",
+      "availability": {
+        "state": "manual",
+        "url": "https://sig-public.gouv.nc/plateforme_telechargement/Legende_BDCARTO500-NC.pdf",
+        "checked": "2026-11-24",
+        "method": "synthesis PDF (v1.1, Sept 2019) read in full; legend PDF fetched (290,962 B); the download platform listing returned 403 so no data file was checked"
+      },
+      "licence": "CC BY-NC-SA (BDAGGLO-NC; free distribution by arrêté 2017-1505/GNC of 4 July 2017)",
+      "evidence": [
+        {
+          "url": "https://dittt.gouv.nc/sites/default/files/documents/Synth%C3%A8se%20bases%20de%20donn%C3%A9es%20g%C3%A9ographiques.pdf",
+          "note": "DITTT catalogue: BDTOPO-NC (1:10,000, 152 object classes incl. roads and toponymy), BDROUTE-NC (street names, one-way, speed), BDCARTO50/500"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-24"
+      },
+      "caveats": "Current databases (document dated 2019); release dates of earlier editions are not given. The PDF notes the last 1:500,000 paper map of 1993 and IGN aerial missions of 1982 and 1985, and a photo library from 1935. No product dated 1980–2007 was found online."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "type": "open",
+      "datum": null,
+      "licence": null,
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-25"
+      },
+      "id": "usgs-ds62-south-pacific",
+      "globalId": "usgs-ds62",
+      "name": "Global GIS Database: Digital Atlas of South Pacific (USGS Data Series 62, CD-ROM)",
+      "publisher": "U.S. Geological Survey",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extentNote": "regional atlas of the South Pacific; coverage of this entity and its layers not established",
+      "format": "CD-ROM",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "University of Toronto Map & Data Library record read (CD #007); the USGS publication page returned HTTP 403, so layers and countries are unread"
+      },
+      "evidence": [
+        {
+          "url": "https://mdl-data.library.utoronto.ca/items/show/531",
+          "note": "'Global GIS Database: Digital Atlas of South Pacific', available on CD-ROM, CD #007 (the USGS citation gives 2001, Hearn et al., Data Series 62)"
+        }
+      ],
+      "caveats": "Same disc for every entity it covers: do not count twice. A regional GIS atlas, so layers (boundaries, roads, towns) are unconfirmed."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "fr"
+      ],
+      "type": "open",
+      "datum": null,
+      "licence": null,
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-25"
+      },
+      "id": "bdtopo-nc-1992",
+      "name": "BDTOPO-NC: 1:10,000 reference topographic database of New Caledonia (constituted since 1992)",
+      "publisher": "DITTT Service Topographique, Bureau de la Cartographie",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1992,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "format": "vector database (shapefile in current distribution)",
+      "availability": {
+        "state": "manual",
+        "url": "https://sig-public.gouv.nc/plateforme_telechargement/Legende_BDCARTO500-NC.pdf",
+        "checked": "2026-11-24",
+        "method": "synthesis PDF (v1.1, Sept 2019) read in full; legend PDF fetched (290,962 B); the download platform listing returned 403 so no data file was checked"
+      },
+      "evidence": [
+        {
+          "url": "https://sig-public.gouv.nc/plateforme_telechargement/Spec_contenu_BDROUTE_v2.pdf",
+          "note": "BDROUTE-NC specification (read with pdftotext), 1.1: 'Depuis 1992, une base de données topographique est constituée à cet effet : la BDTOPO-NC' at 1:10,000; acquired from photogrammetric restitution, updated every 5 years"
+        }
+      ],
+      "caveats": "The 1992 start is the agency's own statement; no 1992-2007 edition or CD is known to be obtainable. Same database as part of dittt-nc-bd (a later release): do not count twice in a year the other covers."
     }
   ],
   "searches": [
@@ -212,8 +397,498 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "diva-rds",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu/diva/rds (DIVA-GIS roads+rail by country)",
+      "query": "HEAD diva/rds/NCL_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "33,959 B road+rail archive exists: a VMap0 cut, 1:1M, not counted separately from vmap0.",
+      "sources": [
+        "vmap0"
+      ]
+    },
+    {
+      "id": "gm-repos",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps/projectmanagement REPOS.md (ISCGM Global Map national versions)",
+      "query": "list of national/regional Global Map repositories, Oceania section",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Oceania list names only gmau (at GA), gmnz10/20, gmpg10/20, gmws10: none for this entity."
+    },
+    {
+      "id": "web-ign-nc",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "IGN BD CARTO Nouvelle-Calédonie Polynésie française base de données cartographique années 1990 2000 DITTT",
+      "language": "fr",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "DITTT synthesis PDF (current databases); no dated 1980–2007 release.",
+      "sources": [
+        "dittt-nc-bd"
+      ]
+    },
+    {
+      "id": "data-gouv-robots",
+      "date": "2026-11-24",
+      "where": "data.gouv.fr",
+      "query": "robots.txt",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "robots.txt allows crawling (Disallow: /admin only). Territory datasets are listed above under nma; no academic repository record specific to the territory was found in the DataCite query (see below)."
+    },
+    {
+      "id": "ia-q-french",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "title:(\"new caledonia\" OR \"nouvelle-calédonie\" OR tahiti OR \"french polynesia\" OR polynésie) AND (map OR carte OR atlas OR plan OR gis)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "124 results: 1940s pocket guides, WWII film, a Tahiti cabin layout; no map data."
+    },
+    {
+      "id": "dc-historical-gis-en-1",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"New Caledonia\" AND (historical OR \"historical GIS\") AND (map OR GIS OR boundaries)",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "20 results; none about map data for this entity. Top: Exposition au feu et propagation conditionnelle en Nouvelle-; Exposition au feu et propagation conditionnelle en Nouvelle-; Distribution, diversity, and the potential effects of <em>Wo"
+    },
+    {
+      "id": "dc-nma-en-2",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"New Caledonia\" AND (\"national mapping\" OR topographic OR \"survey department\" OR cadastre OR \"digital topographic\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "15 results; none about map data for this entity. Top: Phylogenetics, conservation and taxonomy of threatened Austr; Delarbrea Vieill.; Delarbrea Vieill."
+    },
+    {
+      "id": "dc-statistics-en-3",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"New Caledonia\" AND (census OR \"statistical\") AND (boundaries OR \"enumeration area\" OR GIS)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "4 results; none about map data for this entity. Top: Unique and shared effects of local and catchment predictors ; Unique and shared effects of local and catchment predictors ; Unique and shared effects of local and catchment predictors "
+    },
+    {
+      "id": "dc-academic-en-4",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"New Caledonia\" AND (GIS OR shapefile OR \"road network\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "43 results; none about map data for this entity. Top: Exposition au feu et propagation conditionnelle en Nouvelle-; Exposition au feu et propagation conditionnelle en Nouvelle-; Participatory mapping with the communities and students of O"
+    },
+    {
+      "id": "ia-street-en-5",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"New Caledonia\" AND (\"street map\" OR \"street directory\" OR \"street atlas\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-city-en-6",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"New Caledonia\" AND (\"city plan\" OR \"town plan\" OR \"city map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-atlas-en-7",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"New Caledonia\" AND (\"road atlas\" OR \"road map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1 results; none about map data for this entity. Top: The United Kingdom, France and the Indo-Pacific (IF11052, v4"
+    },
+    {
+      "id": "ia-route-en-8",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"New Caledonia\" AND (\"route planner\" OR \"trip planner\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-cd-en-9",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"New Caledonia\" AND (\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1 results; none about map data for this entity. Top: A short discourse on the present temper of the nation with r"
+    },
+    {
+      "id": "ia-digital-en-10",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"New Caledonia\" AND (\"digital map\" OR \"digital road map\" OR \"vector map\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1 results; none about map data for this entity. Top: Amateur Radio Newsline 1906"
+    },
+    {
+      "id": "ia-gis-en-11",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"New Caledonia\" AND (\"GIS data\" OR \"shapefile\" OR \"road network data\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-street-fr-12",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Nouvelle-Calédonie\" AND (\"plan des rues\" OR \"répertoire des rues\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-city-fr-13",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Nouvelle-Calédonie\" AND (\"plan de ville\" OR \"plan de la ville\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-atlas-fr-14",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Nouvelle-Calédonie\" AND (\"atlas routier\" OR \"carte routière\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-route-fr-15",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Nouvelle-Calédonie\" AND (\"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-cd-fr-16",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Nouvelle-Calédonie\" AND (\"CD-ROM\" OR \"cédérom\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1 results; none about map data for this entity. Top: Mobiclic 111"
+    },
+    {
+      "id": "ia-digital-fr-17",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Nouvelle-Calédonie\" AND (\"carte numérique\" OR \"cartographie numérique\")",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-gis-fr-18",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Nouvelle-Calédonie\" AND (\"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\")",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-statistics-en-19",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"New Caledonia\" AND (census OR \"enumeration area\" OR \"statistical geography\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "16 results; none about map data for this entity. Top: British Columbia chronicle, 1847-1871 : gold & colonists; CIA Reading Room cia-rdp08-00534r000100070001-5: THE WORLDFA; CIA Reading Room cia-rdp08-00534r000100180001-3: FACTBOOK 19"
+    },
+    {
+      "id": "ia-commercial-en-20",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"New Caledonia\" AND (street OR navigation OR \"route planner\") AND mediatype:software",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-archive-en-21",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "title:(\"New Caledonia\") AND (map OR atlas OR gis OR \"street guide\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "25 results; none about map data for this entity. Top: Pocket guide to New Caledonia; Japanese Prisoners Of War, Noumea, New Caledonia, 03/1943; Pocket guide to New Caledonia"
+    },
+    {
+      "id": "dc2-930ncl",
+      "date": "2026-11-25",
+      "where": "DataCite API (REST /dois, query as written)",
+      "query": "(\"New Caledonia\" OR \"Nouvelle-Calédonie\") AND (GIS OR shapefile OR \"digital map\" OR \"road network\" OR \"topographic\" OR \"base map\" OR cadastre OR \"administrative boundaries\") [page 1 of 8 read]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "64 DOIs; none is a 1980-2007 map dataset. Top: 2026 Exposition au feu et propagation conditionnelle en Nouvelle-; 2026 Exposition au feu et propagation conditionnelle en Nouvelle-; 2026 Infrastructure Climate Resilience Assessment Data Starter Ki; 2026 Infrastructure Climate Resilience Assessment Data Starter Ki."
+    },
+    {
+      "id": "ipums2",
+      "date": "2026-11-25",
+      "where": "international.ipums.org GIS boundary list",
+      "query": "gis_yrspecific_2nd.shtml: row for this country",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Listing of 101 countries read in full: no row for this entity (only Fiji and Papua New Guinea in Oceania). robots.txt of international.ipums.org has no active Disallow."
+    },
+    {
+      "id": "web2-nc-fr",
+      "date": "2026-11-25",
+      "where": "web search (WebSearch tool)",
+      "query": "Nouvelle-Calédonie cartographie numérique BD topo IGN DITTT SIG données routes 1:50 000 historique années 1990 CD-ROM",
+      "language": "fr",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "No 1990s CD-ROM; the DITTT BDTOPO-NC history, 26 sheets of 1:50,000 since 2015, BDROUTE-NC from 2015.",
+      "sources": [
+        "bdtopo-nc-1992"
+      ]
+    },
+    {
+      "id": "ia2-fr-nc",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"nouvelle-calédonie\" OR \"nouvelle caledonie\" OR \"new caledonia\") AND (carte OR cartographie OR \"plan de\" OR map OR atlas) AND (cd-rom OR numérique OR digital OR sig)",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "No map CD-ROM; noise. (numFound 11; first 12 read)"
+    },
+    {
+      "id": "ia2-fr-ign",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(ign OR \"institut géographique national\") AND (\"nouvelle-calédonie\" OR polynésie OR tahiti OR \"wallis\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "6 hits, noise (IGN term matched 'Malignant'). (numFound 6; first 12 read)"
+    },
+    {
+      "id": "ia2-pacific",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(pacific OR oceania OR \"south pacific\") AND (gis OR \"digital map\" OR \"cd-rom\") AND (atlas OR map OR islands) AND mediatype:(software OR data OR texts)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "81 hits for the Pacific/Oceania GIS query, noise. (numFound 81; first 12 read)"
+    },
+    {
+      "id": "ia2-spc",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"pacific community\" OR spc OR \"south pacific commission\" OR sopac) AND (gis OR atlas OR map OR \"digital\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "268 hits for the SPC/SOPAC query, noise (an SPC telephone-exchange book; SOPAC matched NCompass talk). (numFound 268; first 12 read)"
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "dittt-nc-bd",
+      "url": "https://sig-public.gouv.nc/plateforme_telechargement/",
+      "reason": "other",
+      "note": "Download platform directory returned HTTP 403 to an unauthenticated listing; its robots.txt is absent (404). Nothing was downloaded: ask DITTT for dated editions."
+    }
+  ],
+  "notes": "",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "pacific-data.sprep.org",
+      "query": "Pacific Environment Data Portal (SPREP) record search for base maps/GIS layers",
+      "error": "robots.txt request answered with a Cloudflare managed challenge (HTTP 403, 'Just a moment...'); not evaded",
+      "attempts": [
+        "2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"
+      ]
+    }
+  ]
 }

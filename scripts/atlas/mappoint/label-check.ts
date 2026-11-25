@@ -4,13 +4,14 @@
 //   bun scripts/atlas/mappoint/label-check.ts <dir> <prefix> <lcid> <lon> <lat> nwb <nwb.json> [radius]
 //   bun scripts/atlas/mappoint/label-check.ts <dir> <prefix> <lcid> <lon> <lat> tiger <TGRsscccc base> [radius]
 //
-// For the level-9 cell holding (lon, lat): every GeoTag label group is
-// tried against every geometry of the cell. A label's references are taken
-// as part indices inside that geometry, and a reference matches when an
-// open-data road of the same normalised name (NWB `sttNaam`, or TIGER's
-// FENAME: MapPoint 2004+ US labels are base names) lies within `radius`
-// metres (default 30) of the part's middle vertex. Prints, per group, the
-// best geometry's object name, its match rate and the runner-up's.
+// For the level-9 cell holding (lon, lat): each GeoTag label group's
+// references are part indices inside the geometry GeoTagDirType names for
+// the group, (object, sub). A reference matches when an open-data road of
+// the same normalised name (NWB `sttNaam`, or TIGER's FENAME: MapPoint 2004+
+// US labels are base names) lies within `radius` metres (default 30) of the
+// part's middle vertex. Prints, per group, that geometry's object name and
+// match rate, and as a control the best rate any other geometry of the cell
+// gives the same references.
 import { openSync, readFileSync, readSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -23,6 +24,7 @@ import {
   readLevels,
   readLookup,
   readObjectCell,
+  readTagDirType,
   readTypes,
   stream,
   toLonLat,
@@ -181,11 +183,13 @@ function near(lon: number, lat: number, name: string): boolean {
   return false;
 }
 
-const byGeometry = new Map<number, Part[]>();
+const table = readTagDirType(any("GeoTagDirType")).groups;
+const byGeometry = new Map<string, Part[]>();
 for (const p of cell9.parts) {
-  const a = byGeometry.get(p.geometry) ?? [];
+  const k = `${String(p.object)}/${String(p.sub)}`;
+  const a = byGeometry.get(k) ?? [];
   a.push(p);
-  byGeometry.set(p.geometry, a);
+  byGeometry.set(k, a);
 }
 console.log(
   `cell ${String(cell)}: ${String(cell9.parts.length)} parts, ${String(groups.length)} label groups; radius ${String(R)} m`,
@@ -197,7 +201,7 @@ for (const g of groups) {
       !Array.from({ length: l.text.length }, (_, i) => l.text.charCodeAt(i)).some((c) => c < 0x20),
   );
   if (!labels.length) continue;
-  const scores = [...byGeometry.values()].map((parts) => {
+  const score = (parts: Part[]) => {
     let hit = 0;
     let total = 0;
     for (const l of labels)
@@ -209,16 +213,15 @@ for (const g of groups) {
         const [lo, la] = toLonLat(place, p.xy[2 * m] ?? 0, p.xy[2 * m + 1] ?? 0);
         if (near(lo, la, norm(l.text))) hit++;
       }
-    const first = parts[0];
-    return {
-      name: first ? objectName(first.object, first.sub) : "?",
-      rate: total ? hit / total : 0,
-      total,
-    };
-  });
-  scores.sort((a, b) => b.rate - a.rate);
-  const [best, next] = scores;
+    return { rate: total ? hit / total : 0, total };
+  };
+  const t = table[g.group];
+  if (!t) throw new Error(`label group ${String(g.group)} is past GeoTagDirType's table`);
+  const key = `${String(t.object)}/${String(t.sub)}`;
+  const own = score(byGeometry.get(key) ?? []);
+  let other = 0;
+  for (const [k, parts] of byGeometry) if (k !== key) other = Math.max(other, score(parts).rate);
   console.log(
-    `  group ${String(g.group)}: ${String(labels.length)} labels, ${String(best?.total ?? 0)} refs → ${best?.name ?? "?"} ${((best?.rate ?? 0) * 100).toFixed(1)}%; runner-up ${((next?.rate ?? 0) * 100).toFixed(1)}%`,
+    `  group ${String(g.group)} → ${key} ${objectName(t.object, t.sub)}: ${String(labels.length)} labels, ${String(own.total)} refs, ${(own.rate * 100).toFixed(1)}%; best other geometry ${(other * 100).toFixed(1)}%`,
   );
 }

@@ -1181,8 +1181,9 @@ export function readLabelCell(cb: Codebook, data: Uint8Array): LabelGroup[] {
  * One block of a MOBB 2.0/3.0 stream flagged 2 (GeoObjGrid, GeoTag, and
  * 1996's GeoGemGrid), as `mapobj03.dll` reads it: a block over 0x8000 bytes
  * is stored as is (0x11003c91); anything else is a raw deflate stream
- * (0x11016f9e → 0x11021503), whose stored blocks carry only LEN, never NLEN
- * (0x11021a00). Every block must end exactly at its last byte.
+ * (0x11016f9e → 0x11021503). MOBB 3.0's stored blocks carry only LEN, never
+ * NLEN (0x11021a00); MOBB 2.0's are standard. Every block must end exactly
+ * at its last byte.
  */
 export function inflateBlock97(
   data: Uint8Array,
@@ -1190,11 +1191,10 @@ export function inflateBlock97(
 ): Uint8Array {
   if (data.length > 0x8000) return data;
   if (((data[0] ?? 0) & 7) === 1) {
-    // BFINAL with BTYPE 0: the engine's stored block (LEN only).
+    // BFINAL with BTYPE 0. MOBB 3.0's stored block carries LEN only; a block
+    // that also has NLEN (MOBB 2.0's) is a standard one and inflates below.
     const len = (data[1] ?? 0) | ((data[2] ?? 0) << 8);
-    if (3 + len !== data.length)
-      throw new MadError(`stored block of ${String(len)} in ${String(data.length)} bytes`);
-    return data.subarray(3);
+    if (3 + len === data.length) return data.subarray(3);
   }
   const { out, used } = inflateRaw(data);
   if (used !== data.length)
@@ -1261,8 +1261,10 @@ export function readTagDirType97(b: Uint8Array): TagDirType97 {
   }
   const n = b[p++] ?? 0;
   const groups: TagDirType97["groups"] = [];
-  for (let i = 0; i < n; i++, p += 6) groups.push({ object: v.getUint32(p, true), sub: v.getUint16(p + 4, true) });
-  if (p !== b.length) throw new MadError(`GeoTagDirType ends at ${String(p)} of ${String(b.length)}`);
+  for (let i = 0; i < n; i++, p += 6)
+    groups.push({ object: v.getUint32(p, true), sub: v.getUint16(p + 4, true) });
+  if (p !== b.length)
+    throw new MadError(`GeoTagDirType ends at ${String(p)} of ${String(b.length)}`);
   return { words, groups };
 }
 
@@ -1346,7 +1348,9 @@ export function readObjectCell97(data: Uint8Array): ObjectRow97[] {
   if (names !== strBytes)
     throw new MadError(`names take ${String(names)} bytes, header says ${String(strBytes)}`);
   if (rings !== nRings || points !== nPoints)
-    throw new MadError(`rings ${String(rings)}/${String(points)}, header ${String(nRings)}/${String(nPoints)}`);
+    throw new MadError(
+      `rings ${String(rings)}/${String(points)}, header ${String(nRings)}/${String(nPoints)}`,
+    );
   if (r.p !== data.length)
     throw new MadError(`object cell ends at byte ${String(r.p)} of ${String(data.length)}`);
   return out;
@@ -1434,11 +1438,14 @@ export function readTagDirType(b: Uint8Array): TagDirType97 {
     }
     words.push(w);
   }
-  if (p !== end) throw new MadError(`GeoTagDirType words end at ${String(p)}, block at ${String(end)}`);
+  if (p !== end)
+    throw new MadError(`GeoTagDirType words end at ${String(p)}, block at ${String(end)}`);
   const n = b[p++] ?? 0;
   const groups: TagDirType97["groups"] = [];
-  for (let i = 0; i < n; i++, p += 6) groups.push({ object: v.getUint32(p, true), sub: v.getUint16(p + 4, true) });
-  if (p !== b.length) throw new MadError(`GeoTagDirType ends at ${String(p)} of ${String(b.length)}`);
+  for (let i = 0; i < n; i++, p += 6)
+    groups.push({ object: v.getUint32(p, true), sub: v.getUint16(p + 4, true) });
+  if (p !== b.length)
+    throw new MadError(`GeoTagDirType ends at ${String(p)} of ${String(b.length)}`);
   return { words, groups };
 }
 

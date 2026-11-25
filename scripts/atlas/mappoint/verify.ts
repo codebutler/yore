@@ -7,9 +7,13 @@
 //   - the lookup's pages each end on their declared last cell id;
 //   - the blocks are contiguous from the codebook's end to the stream's size;
 //   - every block decodes and its bit stream ends inside its last word.
+// MOBB 2.0/3.0 (1996–97, prefix USS): flag-2 streams inflate block by block;
+// objects, geometry and labels decode exactly, and every label reference
+// lies inside the geometry its group's GeoTagDirType row names.
 // Prints coverage of the codec's branches so a quiet path is visible.
 import { readFileSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
+import { inflateRawSync } from "node:zlib";
 import {
   MadError,
   readCodebook,
@@ -25,6 +29,12 @@ import {
   readTables97,
   readDrawKinds,
   readGeometryCell97,
+  readLabelCell97,
+  readTagDirType,
+  readObjectCell97,
+  readTagDirType97,
+  inflateBlock97,
+  type ObjectRow97,
   readTypes,
   stream,
   type MadDirectory,
@@ -62,44 +72,165 @@ const anyStream = (n: string): Uint8Array => {
 };
 
 if (cdDir.version === 0x65) {
-  // MOBB 2.0/3.0 (1996–97): GeoGemGrid only; flag-2 streams are compressed whole.
-  const gs97 = stream(cdDir, "GeoGemGrid");
-  if (gs97.flags) {
-    console.log(
-      `${cdDir.tag}: GeoGemGrid has flags ${String(gs97.flags)} (block-compressed): not readable yet`,
-    );
-    process.exit(1);
-  }
-  const g97 = readRange(cdPath, gs97.offset, gs97.size);
-  const { tables, size } = readTables97(g97);
-  const kinds = readDrawKinds(part(hdDir, hd, "GeoDraw"));
-  const lk = readLookup(part(hdDir, hd, "GeoGemLookup"));
-  let e = size;
-  for (const b of lk.blocks) {
-    if (b.offset !== e) throw new MadError(`block at ${String(b.offset)}, expected ${String(e)}`);
-    e += b.size;
-  }
-  if (e !== gs97.size)
-    throw new MadError(`blocks end at ${String(e)}, stream is ${String(gs97.size)}`);
+  // MOBB 2.0/3.0 (1996–97). Flag-2 streams are raw deflate per lookup block
+  // (inflateBlock97). Each stream's blocks must be contiguous to its size and
+  // each must decode to exactly its own bytes.
+  const inflate = (b: Uint8Array) => {
+    const r = inflateRawSync(b, { info: true }) as unknown as {
+      buffer: Buffer;
+      engine: { bytesWritten: number };
+    };
+    return { out: new Uint8Array(r.buffer), used: r.engine.bytesWritten };
+  };
+  let failed = false;
+  /** Every block of a grid stream, contiguous from `start`, inflated when flagged. */
+  const blocks97 = (grid: string, lookupName: string, start: (g: Uint8Array) => number) => {
+    const gs = stream(cdDir, grid);
+    const g = readRange(cdPath, gs.offset, gs.size);
+    const lk = readLookup(part(hdDir, hd, lookupName));
+    let e = start(g);
+    for (const b of lk.blocks) {
+      if (b.offset !== e)
+        throw new MadError(`${grid}: block at ${String(b.offset)}, expected ${String(e)}`);
+      e += b.size;
+    }
+    if (e !== gs.size)
+      throw new MadError(`${grid}: blocks end at ${String(e)}, stream is ${String(gs.size)}`);
+    const data = (b: { offset: number; size: number }) => {
+      const raw = g.subarray(b.offset, b.offset + b.size);
+      return gs.flags ? inflateBlock97(raw, inflate) : raw;
+    };
+    return { gs, g, lk, data };
+  };
+  const tally = (name: string, n: number, bad: number, extra: string) => {
+    if (bad) failed = true;
+    console.log(`${cdDir.tag} ${name}: ${String(n - bad)}/${String(n)} blocks exact${extra}`);
+  };
+
+  // GeoTagDirType: the label groups' geometries.
+  const dts = stream(cdDir, "GeoTagDirType");
+  const dirType = readTagDirType97(readRange(cdPath, dts.offset, dts.size));
+  console.log(
+    `${cdDir.tag} GeoTagDirType: ${String(dirType.words.length)} words, ${String(dirType.groups.length)} label groups`,
+  );
+
+  // Objects.
+  const ob = blocks97("GeoObjGrid", "GeoObjLookup", () => 0);
   let bad = 0;
-  let parts = 0;
-  let verts = 0;
-  for (const b of lk.blocks) {
+  let rows = 0;
+  const objRows = new Map<number, ObjectRow97[]>();
+  for (const b of ob.lk.blocks) {
     try {
-      const c = readGeometryCell97(tables, kinds, g97.subarray(b.offset, b.offset + b.size));
-      if (c.used !== b.size)
-        throw new MadError(`cell uses ${String(c.used)} of ${String(b.size)} bytes`);
-      parts += c.parts.length;
-      verts += c.vertices;
+      const r = readObjectCell97(ob.data(b));
+      rows += r.length;
+      objRows.set(b.offset, r);
     } catch (err) {
-      bad++;
-      if (bad <= 5) console.error(String(err));
+      if (++bad <= 3) console.error(`GeoObjGrid ${String(b.offset)}: ${String(err)}`);
     }
   }
-  console.log(
-    `${cdDir.tag}: ${String(kinds.length)} types; ${String(lk.blocks.length - bad)}/${String(lk.blocks.length)} blocks decode and use exactly their size, contiguous to ${String(gs97.size)} B; ${String(parts)} parts, ${String(verts)} vertices`,
+  tally(
+    "GeoObjGrid",
+    ob.lk.blocks.length,
+    bad,
+    ` (flags ${String(ob.gs.flags)}); ${String(rows)} rows`,
   );
-  process.exit(bad ? 1 : 0);
+
+  // Geometry.
+  let kinds: Uint8Array = new Uint8Array(0);
+  let tables: ReturnType<typeof readTables97>["tables"] = [];
+  const gem = blocks97("GeoGemGrid", "GeoGemLookup", (g) => {
+    if (stream(cdDir, "GeoGemGrid").flags) return 0;
+    const t = readTables97(g);
+    tables = t.tables;
+    kinds = readDrawKinds(part(hdDir, hd, "GeoDraw"));
+    return t.size;
+  });
+  bad = 0;
+  let parts = 0;
+  let verts = 0;
+  const geomByOffset = new Map<number, Map<string, number>>();
+  if (gem.gs.flags) {
+    console.log(
+      `${cdDir.tag} GeoGemGrid: flags ${String(gem.gs.flags)}; inflating only (no reader for this engine's cells)`,
+    );
+    for (const b of gem.lk.blocks) {
+      try {
+        gem.data(b);
+      } catch (err) {
+        if (++bad <= 3) console.error(`GeoGemGrid ${String(b.offset)}: ${String(err)}`);
+      }
+    }
+    tally("GeoGemGrid inflate", gem.lk.blocks.length, bad, "");
+  } else {
+    for (const b of gem.lk.blocks) {
+      try {
+        const c = readGeometryCell97(tables, kinds, gem.data(b));
+        if (c.used !== b.size)
+          throw new MadError(`cell uses ${String(c.used)} of ${String(b.size)} bytes`);
+        parts += c.parts.length;
+        verts += c.vertices;
+        const per = new Map<string, number>();
+        for (const p of c.parts) {
+          const k = `${String(p.object)}/${String(p.sub)}`;
+          per.set(k, (per.get(k) ?? 0) + 1);
+        }
+        geomByOffset.set(b.offset, per);
+      } catch (err) {
+        if (++bad <= 3) console.error(String(err));
+      }
+    }
+    tally(
+      "GeoGemGrid",
+      gem.lk.blocks.length,
+      bad,
+      `, contiguous to ${String(gem.gs.size)} B; ${String(kinds.length)} types; ${String(parts)} parts, ${String(verts)} vertices`,
+    );
+  }
+
+  // Labels: every block exact, and (when the geometry reads) every reference
+  // inside its group's geometry in the same cell (GeoTagDirType).
+  const tg = blocks97("GeoTag", "GeoTagLookup", () => 0);
+  bad = 0;
+  let labels = 0;
+  let refs = 0;
+  let inRange = 0;
+  const cellsOf = new Map<number, number[]>();
+  for (const [cell, b] of tg.lk.cells) {
+    const a = cellsOf.get(b.offset);
+    if (a) a.push(cell);
+    else cellsOf.set(b.offset, [cell]);
+  }
+  for (const b of tg.lk.blocks) {
+    try {
+      const groups = readLabelCell97(tg.data(b));
+      for (const cell of cellsOf.get(b.offset) ?? []) {
+        const gb = gem.lk.cells.get(cell);
+        const per = gb ? geomByOffset.get(gb.offset) : undefined;
+        for (const g of groups) {
+          const t = dirType.groups[g.group];
+          if (!t) throw new MadError(`label group ${String(g.group)} past the table`);
+          const n = per?.get(`${String(t.object)}/${String(t.sub)}`) ?? 0;
+          for (const l of g.labels) {
+            labels++;
+            for (const r of l.refs) {
+              refs++;
+              if (r < n) inRange++;
+            }
+          }
+        }
+      }
+    } catch (err) {
+      if (++bad <= 3) console.error(`GeoTag ${String(b.offset)}: ${String(err)}`);
+    }
+  }
+  tally(
+    "GeoTag",
+    tg.lk.blocks.length,
+    bad,
+    `; ${String(labels)} labels; ${String(inRange)}/${String(refs)} references inside their group's geometry`,
+  );
+  if (!gem.gs.flags && inRange !== refs) failed = true;
+  process.exit(failed ? 1 : 0);
 }
 const types = readTypes(part(hdDir, hd, "PDCAttribute"));
 const levels = readLevels(part(hdDir, hd, "GeoFaceScale"));
@@ -140,6 +271,10 @@ let outOfRange = 0;
 let planarVertices = 0;
 // (object cell → largest row referenced), checked against GeoObjGrid below.
 const refs = new Map<number, number>();
+// The label groups' geometries (GeoTagDirType): per block, their part counts.
+const tagTable = readTagDirType(anyStream("GeoTagDirType")).groups;
+const tagKeys = new Set(tagTable.map((t) => `${String(t.object)}/${String(t.sub)}`));
+const tagParts = new Map<object, Map<string, number>>();
 const t0 = performance.now();
 for (const b of lookup.blocks) {
   try {
@@ -156,7 +291,11 @@ for (const b of lookup.blocks) {
     vertices += c.vertices;
     for (const r of c.runCodes) runCodes.add(r);
     if (c.planar) planarVertices += c.vertices;
+    const per = new Map<string, number>();
+    tagParts.set(b, per);
     for (const p of c.parts) {
+      const k = `${String(p.object)}/${String(p.sub)}`;
+      if (tagKeys.has(k)) per.set(k, (per.get(k) ?? 0) + 1);
       typeParts.set(p.type, (typeParts.get(p.type) ?? 0) + 1);
       for (const v of p.xy) if (v < 0 || v > 1023) outOfRange++;
       refs.set(p.object, Math.max(refs.get(p.object) ?? -1, p.sub));
@@ -238,16 +377,42 @@ for (const lcid of cdDir.streams
   const tl = readLookup(anyStream("GeoTagLookup"));
   const tcb = readCodebook(tagGrid);
   let labels = 0;
+  let nRefs = 0;
+  let inRange = 0;
+  const cellsOf = new Map<object, number[]>();
+  for (const [cell, b] of tl.cells) {
+    const a = cellsOf.get(b);
+    if (a) a.push(cell);
+    else cellsOf.set(b, [cell]);
+  }
   for (const b of tl.blocks) {
     try {
-      for (const g of readLabelCell(tcb, tagGrid.subarray(b.offset, b.offset + b.size)))
-        labels += g.labels.length;
+      const groups = readLabelCell(tcb, tagGrid.subarray(b.offset, b.offset + b.size));
+      for (const g of groups) labels += g.labels.length;
+      // Each reference must index a part of its group's geometry in the same cell.
+      for (const cell of cellsOf.get(b) ?? []) {
+        const gb = lookup.cells.get(cell);
+        const per = gb ? tagParts.get(gb) : undefined;
+        for (const g of groups) {
+          const t = tagTable[g.group];
+          if (!t) throw new MadError(`label group ${String(g.group)} past GeoTagDirType's table`);
+          const n = per?.get(`${String(t.object)}/${String(t.sub)}`) ?? 0;
+          for (const l of g.labels)
+            for (const r of l.refs) {
+              nRefs++;
+              if (r < n) inRange++;
+            }
+        }
+      }
     } catch (err) {
       fail++;
       console.error(`GeoTag @${String(b.offset)}: ${String(err)}`);
     }
   }
-  console.log(`GeoTag: ${String(tl.blocks.length)} blocks, ${String(labels)} labels`);
+  console.log(
+    `GeoTag: ${String(tl.blocks.length)} blocks, ${String(labels)} labels; ${String(inRange)}/${String(nRefs)} references inside their group's geometry (GeoTagDirType, ${String(tagTable.length)} groups)`,
+  );
+  if (inRange !== nRefs) fail++;
   for (const sb of cdDir.streams.filter((x) => x.name.startsWith("GeoStreetBodyGrid"))) {
     const geo = sb.name.slice("GeoStreetBodyGrid".length);
     const bg = anyStream(sb.name);

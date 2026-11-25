@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 import {
   CellBits,
+  MadError,
+  inflateBlock97,
+  readLabelCell97,
+  readObjectCell97,
+  readTagDirType,
+  readTagDirType97,
   cellAt,
   placeCell,
   readCodebook,
@@ -310,5 +317,164 @@ describe("MOBB 3.0 (1997)", () => {
     const lat = toLonLat97(a, 0, 500)[1];
     const k = Math.round(1023 * Math.cos((lat * Math.PI) / 180));
     expect(toLonLat97(a, k, 500)[0]).toBeCloseTo(toLonLat97(b, 0, 500)[0], 9);
+  });
+});
+
+describe("MOBB 2.0/3.0 compressed blocks, labels and objects", () => {
+  const inflate = (b: Uint8Array) => {
+    const r = inflateRawSync(b, { info: true }) as unknown as {
+      buffer: Buffer;
+      engine: { bytesWritten: number };
+    };
+    return { out: new Uint8Array(r.buffer), used: r.engine.bytesWritten };
+  };
+  const text = new TextEncoder().encode("I-95\0I-39\0".repeat(20));
+
+  test("a block over 0x8000 bytes is stored as is", () => {
+    const big = new Uint8Array(0x8001).fill(7);
+    expect(inflateBlock97(big, inflate)).toBe(big);
+  });
+  test("a stored block with LEN only (MOBB 3.0)", () => {
+    const b = Uint8Array.from([1, 3, 0, 65, 66, 67]);
+    expect(Array.from(inflateBlock97(b, inflate))).toEqual([65, 66, 67]);
+  });
+  test("a deflate block, and one with bytes after its end", () => {
+    const d = new Uint8Array(deflateRawSync(text));
+    expect(Array.from(inflateBlock97(d, inflate))).toEqual(Array.from(text));
+    const longer = new Uint8Array(d.length + 1);
+    longer.set(d);
+    expect(() => inflateBlock97(longer, inflate)).toThrow(MadError);
+  });
+
+  test("a label cell: names, groups, and the reference coding", () => {
+    const b = [
+      2,
+      ...new TextEncoder().encode("Main\0Oak\0"),
+      1, // one group
+      16,
+      2, // group byte 16, two labels
+      // label 0: name 1, prefix/type/suffix bytes, 4 references:
+      // a run of 2 from 0, a skip of 5 then one (7), a run of 1 (8)
+      1,
+      0x03,
+      0x10,
+      4,
+      2,
+      0x80 | 5,
+      1,
+      // label 1: name 0, one reference with a 14-bit value: skip 300 → 300
+      0,
+      0,
+      0,
+      1,
+      0x80 | 0x40 | 1,
+      300 - 256,
+    ];
+    const g = readLabelCell97(Uint8Array.from(b));
+    expect(g).toEqual([
+      {
+        group: 16,
+        labels: [
+          { text: "Oak", a: 3, b: 0x10, refs: [0, 1, 7, 8] },
+          { text: "Main", a: 0, b: 0, refs: [300] },
+        ],
+      },
+    ]);
+    expect(() => readLabelCell97(Uint8Array.from([...b, 0]))).toThrow(MadError);
+  });
+
+  test("GeoTagDirType: words, then (object, sub) per group, in both layouts", () => {
+    const words = new TextEncoder().encode("\0N\0Ave\0");
+    const t97 = [
+      ...new TextEncoder().encode("LXIF"),
+      words.length,
+      0,
+      ...words,
+      2,
+      0x9d,
+      0xd2,
+      0x02,
+      0,
+      0,
+      0,
+      6,
+      5,
+      0,
+      0,
+      5,
+      0,
+    ];
+    expect(readTagDirType97(Uint8Array.from(t97))).toEqual({
+      words: ["", "N", "Ave"],
+      groups: [
+        { object: 184989, sub: 0 },
+        { object: 1286, sub: 5 },
+      ],
+    });
+    const w16 = [3, 0, 0, 0, 78, 0, 0, 0, 65, 0, 118, 0, 101, 0, 0, 0];
+    const t06 = [
+      ...new TextEncoder().encode("LXIF"),
+      w16.length,
+      0,
+      ...w16,
+      1,
+      0x47,
+      0xd7,
+      0x0e,
+      0,
+      1,
+      0,
+    ];
+    expect(readTagDirType(Uint8Array.from(t06))).toEqual({
+      words: ["", "N", "Ave"],
+      groups: [{ object: 972615, sub: 1 }],
+    });
+    expect(() => readTagDirType(Uint8Array.from([...t06, 0]))).toThrow(MadError);
+  });
+
+  test("object rows: plain, and flags 8, 2 and 4 with their counts", () => {
+    const enc = (s: string) => Array.from(new TextEncoder().encode(s));
+    const u32 = (v: number) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, v >>> 24];
+    const rows = [
+      3, // rows
+      5 + 1 + 3 + 1 + 4 + 1, // name bytes with NULs: "Roads", "Bay", "Isle"
+      2,
+      3, // two rings, three points
+      5,
+      ...enc("Roads"),
+      ...u32(10122111),
+      0xf0 | 8 | 2,
+      3,
+      ...enc("Bay"),
+      ...u32(7),
+      9,
+      110,
+      0,
+      ...u32(1),
+      ...u32(2),
+      0xf0 | 4,
+      4,
+      ...enc("Isle"),
+      ...u32(8),
+      0x82,
+      1,
+      1,
+      2,
+      0,
+      0,
+      0,
+      1,
+      0,
+      ...Array.from({ length: 24 }, () => 0),
+    ];
+    const r = readObjectCell97(Uint8Array.from(rows));
+    expect(r.map((x) => [x.name, x.id, x.extra, x.anchor, x.rings])).toEqual([
+      ["Roads", 10122111, null, null, []],
+      ["Bay", 7, 9, [110, 1, 2], []],
+      ["Isle", 8, null, null, [2, 1]],
+    ]);
+    const wrong = Uint8Array.from(rows);
+    wrong[1] = 14;
+    expect(() => readObjectCell97(wrong)).toThrow(MadError);
   });
 });

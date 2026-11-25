@@ -9,6 +9,7 @@ import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { hasStreetFiles } from "./editions.ts";
 import type { HistoryLayer } from "./history/format.ts";
 import type { PoiKind } from "./places/format.ts";
+import { byteSize } from "../../sdk/std/number-format.ts";
 
 /** How many city labels the map shows: the 97 major cities, those and the
  *  towns, or none. */
@@ -243,12 +244,10 @@ export function hasDirectionsData(meta: JsonValue | null | undefined): boolean {
   return typeof v === "number" && Number.isInteger(v) && v >= 1;
 }
 
-/** A download size: "41 MB", "2.5 GB"; "…" when not known. */
+/** A download size as the Setup wizard and Settings ▸ Packages say it
+ *  ("491 MB", "2.5 GB", decimal units); "…" when not known. */
 export function formatBytes(bytes: number): string {
-  if (!(bytes > 0)) return "…";
-  const mb = bytes / (1024 * 1024);
-  if (mb >= 1024) return `${String(Number((mb / 1024).toPrecision(2)))} GB`;
-  return `${String(Math.max(1, Math.round(mb)))} MB`;
+  return bytes > 0 ? byteSize(bytes) : "…";
 }
 
 /** What the panel knows about a disc: the package's state and size, and,

@@ -109,6 +109,16 @@ export interface Locality {
    * Boston townships of Arkansas. Absent on discs built before Task 18b.
    */
   roads?: number;
+  /**
+   * The ZIP codes the post office files under this name, on a disc whose
+   * ranges name no town (1994: ABI's city table, scripts/atlas/tiger94/
+   * ctyst.ts). An address in one of them is in the town. Such a name is
+   * searched in addresses only, never listed as a town: the table holds
+   * every name a ZIP answers to (stations, villages, misspellings) with
+   * none marked as the main one. Absent on discs whose ranges carry place
+   * and county subdivision codes.
+   */
+  zips?: string[];
 }
 
 /**
@@ -382,10 +392,43 @@ export function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** A shard's dictionaries: the ids `AddressShard.walk` hands out index them. */
+export interface AddressDictionaries {
+  zips: string[];
+  /** [place, cousub] codes. */
+  places: [string, string][];
+  /** [dirp, type, dirs]. */
+  variants: [string, string, string][];
+  /** Every core, sorted by `cmp`. */
+  cores: string[];
+}
+
 export interface AddressShard {
   lookup(core: string): Promise<AddressEntry[]>;
   /** Every street core the shard indexes, sorted (address3.ts keeps them in a section of its own). */
   cores(): string[];
   /** Every entry of the shard, block by block, unsorted (a whole-shard pass: the businesses build's ZIP centroids). */
   scan?(fn: (e: AddressEntry) => void): Promise<void>;
+  /** The dictionaries, held (not copied): never change them. */
+  dictionaries?(): AddressDictionaries;
+  /** Lets the core strings go until `cores()` or `dictionaries().cores` asks again. */
+  releaseCores?(): void;
+  /** Cores starting with `prefix` (equal to it when `exact`), at most `limit`, without holding the list's strings. */
+  coresStarting?(prefix: string, exact: boolean, limit: number): string[];
+  /**
+   * Every range of the shard as numbers, in core order (`core` indexes
+   * `dictionaries().cores`; `variant`, `zip` and `place` their lists): a
+   * whole-shard pass that makes no objects (address-suggest.ts's street index).
+   */
+  walk?(
+    fn: (
+      core: number,
+      chain: number,
+      variant: number,
+      from: number,
+      to: number,
+      zip: number,
+      place: number,
+    ) => void,
+  ): Promise<void>;
 }

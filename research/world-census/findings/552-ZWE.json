@@ -1,0 +1,698 @@
+{
+  "schema": 1,
+  "entity": "552-ZWE",
+  "status": "complete",
+  "researchedBy": ["africa-es"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en"],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": ["vmap0", "cshapes", "groads"],
+      "searches": ["dcw-original", "natural-earth", "a001"]
+    },
+    "nma": {
+      "state": "found",
+      "sources": ["sgz-250k"],
+      "searches": ["a002"]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["a014", "r003", "r004"]
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["a013"]
+    },
+    "commercial": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["a003"]
+    },
+    "archive": {
+      "state": "found",
+      "sources": ["ia-zimbabwe-map-scans"],
+      "searches": ["a004", "a005", "a006"]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["a007", "a008", "a009", "a010", "a011", "a012", "r001", "r002"]
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        },
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-africa-shp.zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); the owner fetched it from SEDAC 2026-11-25"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "Measured on the local africa zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); per-country figures in research/world-census/groads-measurements.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 africa shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 36,624 km in 2,290 features. By source id: s034_0001 ITOS baseline (VMap0) 94%; s017_0001 ITOS-compiled 5%; s005_0003 ITOS-compiled 1%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 94%, national set with no stated date 6%. VMap0 lineage 94% of km (strict s034_0001 plus s035_0001: 94%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 6%, functional class coded 7%.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "id": "sgz-250k",
+      "name": "Zimbabwe 1:250,000 topographic series (Surveyor-General, Zimap)",
+      "publisher": "Department of the Surveyor General (Zimbabwe)",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1995,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "paper sheets; vector via East View Geospatial (per vendor)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geospatial.com/country_profiles/zimbabwe/",
+        "checked": "2026-11-24",
+        "method": "East View country profile read via search results"
+      },
+      "licence": "commercial (East View)",
+      "evidence": [
+        {
+          "url": "https://geospatial.com/?p=19581",
+          "note": "profile: 1:250,000 series 1975-1995, 32 sheets; agency established 1891"
+        },
+        {
+          "url": "https://2014.index.okfn.org/place/zimbabwe/map",
+          "note": "2014 Open Data Index: national map not open"
+        }
+      ],
+      "languages": ["en"],
+      "verified": false,
+      "caveats": "Vendor says print, raster and vector are offered; the vector product years are not stated and may be later than the sheets.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "ia-zimbabwe-map-scans",
+      "name": "archive.org scanned topographic charts: Zimbabwe (ONC/TPC/JOG/AMS/GS series)",
+      "publisher": "scans of US/UK military topographic charts uploaded to the Internet Archive",
+      "type": "historical",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1967,
+          "to": 1983,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "scanned raster maps (JPEG/PDF), one item per chart",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "items seen in advancedsearch results (identifiers zimbabwe--<series>--<scale>--_<years>_); item pages not fetched"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/zimbabwe--maps",
+          "note": "collection item named in search results"
+        }
+      ],
+      "languages": ["en"],
+      "verified": true,
+      "caveats": "Raster scans of paper charts (jog 1967-1968; onc 1977-1983), not vector digital data; a georeferencing base, not road or street data. Years are the years in the identifiers.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "a001",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps organisation repository list + metadata.csv (GitHub API)",
+      "query": "Global Map repository for Zimbabwe (gm<cc>10/11/20)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "No Global Map road layer repository found for this entity among the 144 repositories listed."
+    },
+    {
+      "id": "a002",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Zimbabwe Surveyor-General digital topographic map 1:250,000 vector data national mapping",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": ["sgz-250k"],
+      "note": "Series listing found; no official digital release."
+    },
+    {
+      "id": "a003",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Southern Rhodesia\" OR \"Zimbabwe\") OR subject:(\"Southern Rhodesia\" OR \"Zimbabwe\")) AND (title:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR subject:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR description:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\"))",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 match: the same 2008 paper touring atlas (South Africa, Botswana, Zimbabwe ...)."
+    },
+    {
+      "id": "a004",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Southern Rhodesia\" OR \"Zimbabwe\") OR subject:(\"Southern Rhodesia\" OR \"Zimbabwe\")) AND (title:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR subject:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR description:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\"))",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 match: Five Windows into Africa (CD-ROM, 2000), a multimedia disc, not a map product."
+    },
+    {
+      "id": "a005",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Southern Rhodesia\" OR \"Zimbabwe\") AND mediatype:(software) AND (map OR maps OR atlas OR street OR streets OR GIS OR navigator OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a006",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Southern Rhodesia\" OR \"Zimbabwe\") AND (map OR maps OR atlas OR GIS OR gazetteer) AND (cd OR cdrom OR cd-rom OR digital OR data OR shapefile)",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": ["ia-zimbabwe-map-scans"],
+      "note": "Country map-scan items found; raster paper charts."
+    },
+    {
+      "id": "a007",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Zimbabwe GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a008",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Zimbabwe GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "3 records, none a road/map dataset for this entity (e.g. Designing a land information system for rural land; Community settlement patterns in south-western Zim; Elephant (<i>Loxodonta africana</i>) GPS collar da)"
+    },
+    {
+      "id": "a009",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Zimbabwe digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a010",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Zimbabwe digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "5 records, none a road/map dataset for this entity (e.g. Smart City Surveillance in Africa: Mapping Chinese; Notes on Contributors: Smart City Surveillance in ; Executive Summary: Smart City Surveillance in Afri)"
+    },
+    {
+      "id": "a011",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse (dataverse.harvard.edu)",
+      "query": "search for Zimbabwe map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
+    },
+    {
+      "id": "a012",
+      "date": "2026-11-25",
+      "where": "Zenodo (zenodo.org)",
+      "query": "search for Zimbabwe map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
+    },
+    {
+      "id": "a013",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Zimbabwe historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a014",
+      "date": "2026-11-24",
+      "where": "https://www.zimstat.co.zw (home page links)",
+      "query": "scan home page links for GIS / boundary / census map / cartography",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "page read (HTTP 200, robots ok); link texts matching GIS/boundary/map: none"
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Zimbabwe AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "24 DOI record(s) matched, relevance-ranked; first: A spatial framework for guiding mechanization investments an (2026); Hunting by humans affects the navigation of two endangered m (2025); Zimbabwe (2006): MAP Study Evaluating Coverage and Quality o (2014). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Zimbabwe AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "102 DOI record(s) matched, relevance-ranked; first: Annual 5-m Impervious-Surface Maps of Harare, Zimbabwe (2017 (2026); Annual 5-m Impervious-Surface Maps of Harare, Zimbabwe (2017 (2026); The Return of the Rhodesian Cabinet Files to Zimbabwe from R (2024). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "https://zimstat.co.zw home page + robots.txt",
+      "query": "statistics office home page scan for GIS/census-map links",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt 200; 260 KB, TLS certificate verification relaxed (curl -k) to read public pages; only 2022 census app/portal links (opendataforafrica); no historic maps."
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd)",
+      "query": "Zimbabwe year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "Zimbabwe is listed only for 2012 (province, district, ward), outside 1980-2007"
+    }
+  ],
+  "manual": [
+    {
+      "source": "sgz-250k",
+      "url": "https://geospatial.com/country_profiles/zimbabwe/",
+      "reason": "other",
+      "note": "Vendor listing; ask East View for the vector coverage years."
+    }
+  ],
+  "notes": "Southern Rhodesia until 17 April 1980. Surveyor-General site not reached. africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Zimbabwe map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Zimbabwe map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    }
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Southern Rhodesia\" OR \"Zimbabwe\") OR subject:(\"Southern Rhodesia\" OR \"Zimbabwe\") OR description:(\"Southern Rhodesia\" OR \"Zimbabwe\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "0 items; no directory product"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ia-kompass-africa",
+        "where": "archive.org advancedsearch (ia.py)",
+        "query": "kompass AND (africa OR kenya OR zimbabwe OR mauritius OR namibia) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ia-yp-africa",
+        "where": "archive.org advancedsearch (ia.py)",
+        "query": "(\"yellow pages\" OR \"white pages\") AND (africa OR kenya OR zimbabwe OR mauritius OR namibia OR botswana OR zambia) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "1 item: www_eritreanyellowpages_net (2018 crawl)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ws-kompass-sa-ea",
+        "where": "WebSearch",
+        "query": "Kompass \"Southern Africa\" OR \"East Africa\" CD-ROM business directory Zimbabwe Namibia Botswana Kenya",
+        "result": "none",
+        "note": "led to MATRADE 0000013478 and Information Today Apr 2000 (Graham & Whiteside, Major Companies of Africa South of the Sahara on CD-ROM); nothing for this country"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ws-sadc-tel",
+        "where": "WebSearch",
+        "query": "Telecom Namibia OR TelOne Zimbabwe OR Botswana telephone directory \"CD-ROM\" OR \"on CD\"",
+        "result": "none",
+        "note": "print directories only (BTC publishes the Botswana Telephone Directory; nothing for TelOne)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-mat-cnall",
+        "where": "MATRADE library catalogue: the MENA agent's full CD-ROM call-number list (/tmp/claude-501/mena/cnall.tsv), grepped for every entity name of this region",
+        "query": "Africa|Kenya|Zimbabwe|Namibia|Mauritius|Réunion|Madagascar|Ethiopia|Tanzania|Uganda|Botswana|Zambia|Malawi|Mozambique|Angola|Rwanda|Burundi|Djibouti|Comoros|Seychelles|Somalia|Eritrea|Lesotho|Swaziland|Transkei|Nairobi|Telkom|Trudon",
+        "result": "none",
+        "note": "CD-ROM hits: Kompass Southern Africa 2004 (South Africa), World trade atlas: South Africa edition (statistics), EIU Sub-Saharan Africa reports, Doing business in Namibia, Kenya: travellers"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-bnf-kompass",
+        "where": "BnF SRU",
+        "query": "bib.anywhere all \"Kompass ressource électronique\"; bib.anywhere all \"meakod\"; bib.anywhere all \"Africa directory ressource électronique\"",
+        "result": "none",
+        "note": "Kompass discs held: France, EKOD, East European, APKOD, Middle East-Africa Kompass on disc (cb402037892, editions 2001-2007; no country named in the records)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "zw-dir-wp-1",
+        "where": "en.wikipedia: TelOne",
+        "query": "TelOne (directory / yellow pages / CD-ROM mentions)",
+        "result": "none",
+        "note": "HTTP 404"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "africa-es-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No digital phone or business directory 1980-2007 found in archive.org, Wikipedia and WebSearch, nor in MATRADE's CD-ROM list or BnF's Kompass discs. Leads not recorded: Graham & Whiteside's 'Major Companies of Africa South of the Sahara' on CD-ROM (5th ed. 2000, 6,200 companies in 43 countries; https://www.infotoday.com/it/apr00/news17.htm) does not list its countries; 'Middle East-Africa Kompass on disc' (BnF cb402037892, to no. 10 in 2007) names none either."
+  }
+}

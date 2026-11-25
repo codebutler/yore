@@ -1,0 +1,575 @@
+{
+  "schema": 1,
+  "entity": "x-SJM",
+  "status": "complete",
+  "researchedBy": ["nc-europe"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "nb", "ru", "sv"],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": ["vmap0", "groads"],
+      "searches": ["dcw-original", "iscgm", "natural-earth"],
+      "note": "seeded sources"
+    },
+    "nma": {
+      "state": "found",
+      "sources": ["npi-s100", "kartverket-opplev-norge-2000"],
+      "searches": ["sj-nma", "r2-nb-svalbard-kart"]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["r2-web-nb-ssb"]
+    },
+    "historical-gis": {
+      "state": "found",
+      "sources": ["npi-stadnavn-svalbard"],
+      "searches": ["r2-web-nb-hgis"]
+    },
+    "commercial": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["ia-en-commercial", "ia-nb-commercial", "ia-ru-commercial", "r2-libris-svalbard"]
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["ia-en-archive", "ia-nb-archive", "ia-ru-archive"]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["b2find", "dataverse", "zenodo"],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "the six gROADS v1 regional zips are in /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/ (checked 2026-11-25); this entity could not be separated in them"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "CShapes 2.0 has no polygon for this dependency, territory or microstate in force on 2010-07-01, so its gROADS features could not be separated by country (5,076 km across all six tiles fall outside every polygon: VMap0 about 79%, USGS via ISCGM about 21%, a little OpenStreetMap). Whether gROADS covers it is not established. Years stay 1980-2010 unknown. gROADS carries no per-feature dates.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "id": "npi-s100",
+      "name": "Svalbard S100/S250/S1000 map data (and Jan Mayen J-series)",
+      "publisher": "Norwegian Polar Institute (Geonorge)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2009,
+          "to": 2009,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://www.geonorge.no/geonetworktest/srv/api/records/bd6050e8-7182-459b-9989-66c4ecbae874",
+        "checked": "2026-11-24",
+        "method": "record HEAD 200 (XML); download not tried (data.geonorge.no robots Disallow: /; www.npolar.no returned 403 to the robots.txt request)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.geonorge.no/geonetworktest/srv/api/records/bd6050e8-7182-459b-9989-66c4ecbae874",
+          "note": "S100: most detailed map data for all Svalbard, record date 2009, revised 2023"
+        }
+      ],
+      "languages": ["nb"],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "The record date is 2009; the content dates (1990s digitisation of the 1:100,000 series) are not stated. S250 and S1000 are generalisations. Jan Mayen is in the same ISO entity."
+    },
+    {
+      "id": "kartverket-opplev-norge-2000",
+      "name": "Opplev Norge! 2000: interaktivt atlas over Norge og Svalbard på din egen PC",
+      "publisher": "Kartverket",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "partial",
+      "extentNote": "Svalbard part of a Norway-and-Svalbard atlas",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "PC media (per NB catalogue)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (National Library of Norway)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://api.nb.no/catalog/v1/items/c30cd586ec9ba9d0c47b69006bfcee98",
+          "note": "NB catalogue record: publisher Kartverket, issued 1999"
+        }
+      ],
+      "languages": ["nb"],
+      "verified": true,
+      "caveats": "Interactive atlas of Norway and Svalbard from the Norwegian Mapping Authority; content and detail not inspected. Svalbard is one part of it.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "npi-stadnavn-svalbard",
+      "name": "Place names in Norwegian polar areas (official and historical Svalbard place names, 16,878 names with historical variants)",
+      "publisher": "Norwegian Polar Institute",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "none",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "registry / dataset (INSPIRE geographical names, WGS84)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "search-result summary of stadnamn.npolar.no and an openpolar.no record; pages not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://stadnamn.npolar.no/Belvederedalen/Svalbard",
+          "note": "registry page"
+        },
+        {
+          "url": "https://openpolar.no/Record/npolardata:oai:npolar.no:dataset%2Fa2813eb6-e866-4ef7-8808-ed09eb1566c5/Description",
+          "note": "dataset record"
+        }
+      ],
+      "languages": ["nb"],
+      "verified": false,
+      "caveats": "A gazetteer with dated name variants (a name source, not map geometry); current registry, dated per name not per release.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmsj10 / gmsj20 or any ISCGM Global Map release for Svalbard",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "Svalbard digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still disallows /search and /api (record pages only are allowed), so no query was made. Recorded as a problem, not a negative."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "Svalbard GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still answers with a WAF challenge (HTTP 202, empty body). Not evaded; recorded as a problem."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-25",
+      "where": "B2FIND (EUDAT) /dataset/ search page (robots.txt: /api/ disallowed, Crawl-Delay 60)",
+      "query": "Svalbard road map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25: the CKAN /api/ the first pass used is robots-disallowed, so this reads the HTML search page, one request per entity 61 s apart. 6 datasets matched 'road map'; top titles are surveys and climate data (e.g. Calibration data for Infratructure mappi; Zieglerøya). No map or road data for this entity."
+    },
+    {
+      "id": "sj-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Svalbard digital map data history Norwegian Polar Institute TopoSvalbard S100 S250 1990s digital map data download Jan Mayen",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": ["npi-s100"],
+      "note": "Current S100/S250/S1000 and J-series records (2009–2010 record dates); no 1990s history."
+    },
+    {
+      "id": "ia-nb-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Svalbard\" AND (\"veiatlas\" OR \"gatekart\" OR \"bykart\") AND (\"cd-rom\" OR \"digitalt kart\")",
+      "language": "nb",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-ru-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Svalbard\" AND (\"компакт-диск\" OR \"цифровая карта\" OR \"планировщик маршрутов\") AND mediatype:(software OR cdrom OR data)",
+      "language": "ru",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Svalbard\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-nb-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Svalbard\" AND (\"cd-rom\" OR \"digitalt kart\" OR \"ruteplanlegger\") AND mediatype:(software OR cdrom OR data)",
+      "language": "nb",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-ru-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Svalbard\" AND (\"атлас автомобильных дорог\" OR \"карта улиц\" OR \"план города\") AND (\"компакт-диск\" OR \"цифровая карта\")",
+      "language": "ru",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Svalbard\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "r2-nb-svalbard-kart",
+      "date": "2026-11-25",
+      "where": "National Library of Norway catalogue API (api.nb.no/catalog/v1)",
+      "query": "Svalbard kart cd-rom",
+      "language": "nb",
+      "category": "nma",
+      "result": "hit",
+      "sources": ["kartverket-opplev-norge-2000"],
+      "note": "113,082 records (mostly books on Svalbard); the Kartverket atlas of Norway and Svalbard (1999) is the only digital map product among the top matches.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    },
+    {
+      "id": "r2-libris-svalbard",
+      "date": "2026-11-25",
+      "where": "Libris xsearch (libris.kb.se)",
+      "query": "Svalbard karta cd-rom",
+      "language": "sv",
+      "category": "commercial",
+      "result": "none",
+      "note": "2 records, 'Nordenkart' / 'Karta över Norden' (1995): a Nordic overview map, medium not established; Svalbard coverage not shown.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    },
+    {
+      "id": "r2-web-nb-ssb",
+      "date": "2026-11-25",
+      "where": "Web search (search-engine results; pages summarised, robots-respecting)",
+      "query": "Statistisk sentralbyrå Svalbard befolkning grunnkrets kart digitale grenser Longyearbyen statistikk rutenett",
+      "language": "nb",
+      "category": "statistics",
+      "result": "none",
+      "note": "SSB's Svalbard series is population tables for Longyearbyen and Ny-Ålesund (half-yearly); no grunnkrets, grid or boundary data for Svalbard.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    },
+    {
+      "id": "r2-web-nb-hgis",
+      "date": "2026-11-25",
+      "where": "Web search (search-engine results; pages summarised, robots-respecting)",
+      "query": "Svalbard stadnavn historiske kart Norsk Polarinstitutt 'The Place Names of Svalbard' database historical maps georeferenced",
+      "language": "nb",
+      "category": "historical-gis",
+      "result": "hit",
+      "sources": ["npi-stadnavn-svalbard"],
+      "note": "The Norwegian Polar Institute place-name registry with historical variants; no georeferenced historical maps were confirmed.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    }
+  ],
+  "manual": [
+    {
+      "source": "npi-s100",
+      "url": "https://geodata.npolar.no",
+      "reason": "other",
+      "note": "www.npolar.no answered 403 to the robots.txt request; geodata.npolar.no/robots.txt 404; downloads not attempted."
+    }
+  ],
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "zenodo.org",
+      "query": "Svalbard digital map GIS road data",
+      "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
+      "attempts": ["2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "Svalbard GIS roads boundaries",
+      "error": "robots.txt request answered HTTP 202, empty body, x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded",
+      "attempts": [
+        "2026-11-24 three tries HTTP 202 (first pass)",
+        "2026-11-25T00:46Z HTTP 202 challenge"
+      ]
+    }
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items) via ia.py",
+        "query": "(title:(Svalbard OR Longyearbyen) OR subject:(Svalbard OR Longyearbyen)) AND (title:(telephone OR phone OR directory OR phonebook OR telefonkatalog OR \"gule sider\" OR телефон*) OR subject:(telephone OR phone OR directory)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0 (perentity line absent; run by nc-europe-dir)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "nb",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "sj-ia-1",
+        "where": "archive.org advancedsearch (software and data items) via ia.py",
+        "query": "title:(Svalbard) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "8 hits, wikis and map packs only"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Nothing found for Svalbard. The 1997 Norwegian CD-ROM (385-NOR) is described as holding every number in Norway; whether Svalbard was included is not stated."
+  }
+}

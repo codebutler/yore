@@ -24,9 +24,16 @@ describe("sniffExeKind", () => {
     expect(sniffExeKind(mz(0))).toBe("dos");
   });
 
-  test("NE (Win3.x) counts as dos", () => {
+  test("NE (Win16) is a Windows program berrry-wine runs", () => {
     const b = mz(0x80);
     b[0x80] = 0x4e; // N
+    b[0x81] = 0x45; // E
+    expect(sniffExeKind(b)).toBe("ne");
+  });
+
+  test("LE (OS/2, VxD) stays dos", () => {
+    const b = mz(0x80);
+    b[0x80] = 0x4c; // L
     b[0x81] = 0x45; // E
     expect(sniffExeKind(b)).toBe("dos");
   });

@@ -1,0 +1,2592 @@
+{
+  "schema": 1,
+  "entity": "260-DEU",
+  "status": "complete",
+  "researchedBy": ["nc-europe"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["de", "en"],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": ["vmap0", "cshapes", "groads", "gisco"],
+      "searches": ["dcw-original", "egm-old", "global-map-none", "iscgm", "natural-earth"],
+      "note": "seeded sources"
+    },
+    "nma": {
+      "state": "found",
+      "sources": ["vg250", "dlm250", "vg-hist"],
+      "searches": ["de-dlm"],
+      "note": "seeded sources"
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["de-stat", "r2-web-de-statistik"]
+    },
+    "historical-gis": {
+      "state": "found",
+      "sources": ["mpidr-de-districts"],
+      "searches": ["en-hgis-de"]
+    },
+    "commercial": {
+      "state": "found",
+      "sources": [
+        "mappoint-eu-2006",
+        "berlin-routing-cd",
+        "route66-deutschland-2005",
+        "falk-city-guide-1995",
+        "d-route-buhl",
+        "sybex-routenplaner-de-1997",
+        "rondomedia-routenplaner-2005",
+        "klicktel-routenplaner-2004",
+        "digistra-zweibruecken"
+      ],
+      "searches": ["de-falk", "ia-de-commercial", "ia-en-commercial", "r2-dnb-routenplaner"],
+      "note": "seeded sources"
+    },
+    "archive": {
+      "state": "found",
+      "sources": ["ia-computer-klar-2-routenplaner"],
+      "searches": ["ia-de-archive", "ia-en-archive", "map-and-guide"],
+      "note": "seeded searches only; not yet searched"
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["b2find", "dataverse", "zenodo"],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 45,338 km in 5,299 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 3%.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "gisco",
+      "globalId": "gisco",
+      "name": "Eurostat GISCO administrative units (communes, NUTS)",
+      "publisher": "Eurostat / EuroGeographics",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2006,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile / GeoJSON",
+      "datum": "ETRS89",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gisco-services.ec.europa.eu/distribution/v2/communes/datasets.json",
+        "checked": "2026-11-24",
+        "method": "datasets.json read (communes 2001, 2004, 2006; NUTS 2003, 2006)"
+      },
+      "licence": "Eurostat: free with attribution (EuroGeographics for administrative units)",
+      "evidence": [
+        {
+          "url": "https://gisco-services.ec.europa.eu/distribution/v2/nuts/datasets.json",
+          "note": "NUTS releases 2003 and 2006"
+        }
+      ],
+      "verified": false,
+      "caveats": "Communes 2001, 2004, 2006; NUTS 2003, 2006. Whether this entity's communes are in each release was not checked.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 GISCO"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["de", "en"],
+      "id": "vg250",
+      "name": "VG250 (Verwaltungsgebiete 1:250 000), 31 December editions",
+      "publisher": "BKG",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1997,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile",
+      "datum": "several projections per edition",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://daten.gdz.bkg.bund.de/produkte/vg/vg250_ebenen_1231/",
+        "checked": "2026-11-24",
+        "method": "directory listing (1997–2025)"
+      },
+      "licence": "dl-de/by-2-0",
+      "evidence": [
+        {
+          "url": "https://daten.gdz.bkg.bund.de/produkte/vg/vg250_ebenen_1231/1997/",
+          "note": "1997 edition, about 40 MB per projection"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §9 BKG VG250"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["de", "en"],
+      "id": "dlm250",
+      "name": "DLM250 (Digitales Landschaftsmodell 1:250 000)",
+      "publisher": "BKG",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2007,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "UTM32 / ETRS89",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://daten.gdz.bkg.bund.de/produkte/dlm/dlm250/2007/",
+        "checked": "2026-11-24",
+        "method": "directory listing (2007: 232–241 MB)"
+      },
+      "licence": "dl-de/by-2-0",
+      "evidence": [
+        {
+          "url": "https://daten.gdz.bkg.bund.de/produkte/dlm/dlm250/",
+          "note": "2007–2025"
+        }
+      ],
+      "verified": true,
+      "caveats": "Roads with numbers; the first open national roads (2007).",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §9 BKG DLM250"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["de", "en"],
+      "id": "vg-hist",
+      "name": "VG-Hist (historical administrative boundaries)",
+      "publisher": "BKG",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile in zip (jahresscheiben 136–143 MB, zeitscheiben ≈600 MB)",
+      "datum": "unknown",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://daten.gdz.bkg.bund.de/produkte/vg/vg-hist/2026/",
+        "checked": "2026-11-24",
+        "method": "directory listing"
+      },
+      "licence": "dl-de/by-2-0",
+      "evidence": [
+        {
+          "url": "https://daten.gdz.bkg.bund.de/produkte/vg/vg-hist/2026/",
+          "note": "documentation calls it a reunification-era edition"
+        }
+      ],
+      "verified": false,
+      "caveats": "The first year was not confirmed; 1990 is a placeholder. Whether it covers the GDR before 3 October 1990 is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §9 VG-Hist"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "mappoint-eu-2006",
+      "name": "Microsoft MapPoint 2006 Europe",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "content"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (decoded by scripts/atlas/mappoint)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "held on the owner's NAS; no public copy confirmed"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/search?query=mappoint+europe",
+          "note": "supplier: NAVTEQ 2005; Ordnance Survey for GB"
+        }
+      ],
+      "verified": true,
+      "caveats": "Streets in 16 countries, named by GeoStCountryData streams; data tag EU.ZE.CD.0905. Owner's NAS copy; the Archive's microsoft-map-point-2006 item does not state its coverage. Undecoded .mad format (Microsoft map engine). Decoded: scripts/atlas/mappoint/mad.ts reads every geometry block, named object and street label of EUR_CD.mad (363 M vertices; names match NWB at 81–96%) — PR #2487 (atlas-commercial-atlases, 639f27339) docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md §5.",
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1 (NAS)"
+      }
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "berlin-routing-cd",
+      "name": "Berlin Stadtplan CD Routing 1.1",
+      "publisher": "not checked",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "extentNote": "Berlin only",
+      "format": "proprietary disc format (undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/berlin_routing_cd",
+        "checked": "2026-11-24",
+        "method": "archive.org advancedsearch + /metadata files: item holds the disc image (commercial-atlases survey)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/berlin_routing_cd",
+          "note": "supplier: not checked"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §2.4"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "route66-deutschland-2005",
+      "name": "ROUTE 66 Route 2005 Deutschland",
+      "publisher": "ROUTE 66",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "proprietary disc format (undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/route-66_202509",
+        "checked": "2026-11-24",
+        "method": "archive.org advancedsearch + /metadata files: item holds the disc image (commercial-atlases survey)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/route-66_202509",
+          "note": "supplier: not checked"
+        }
+      ],
+      "verified": true,
+      "caveats": "Coverage DE; street level not stated.",
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §2.4"
+      }
+    },
+    {
+      "id": "mpidr-de-districts",
+      "name": "MPIDR Population History GIS Collection: German districts 1990–2009",
+      "publisher": "Max Planck Institute for Demographic Research",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: named in a search result summary, collection page not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://mosaic.ipums.org/historical-gis-datafiles",
+          "note": "IPUMS MOSAIC listing of historical GIS datafiles (search listing)"
+        }
+      ],
+      "languages": ["en"],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Annual administrative division of the Federal Republic at district level 1990–2009 (per search summary); the same collection holds Poland only to 1978."
+    },
+    {
+      "id": "falk-city-guide-1995",
+      "name": "Falk City-Guide Stadtplan Deutschland (52 Großstädte), 1995",
+      "publisher": "Falk-Verlag",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1995,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://www.ebay.de/itm/203790249204",
+        "checked": "2026-11-24",
+        "method": "eBay.de listing seen in a search result (HEAD returned HTTP 500); medium not confirmed (title only)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.ebay.de/itm/203790249204",
+          "note": "listing 'Falk City-Guide Stadtplan Deutschland ++ 1995 ++ 52 Großstädte'"
+        }
+      ],
+      "languages": ["de"],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Not confirmed to be a CD-ROM; could be a printed atlas. A lead only."
+    },
+    {
+      "id": "ia-computer-klar-2-routenplaner",
+      "name": "Computer klar! 2: Routenplaner plus Atlas Deutschland und Europa (disc image)",
+      "publisher": "unknown (uploader)",
+      "type": "commercial",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1995,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "disc image (ISO/BIN)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/Routenplaner",
+        "checked": "2026-11-25",
+        "method": "/metadata/Routenplaner read; download URL HEAD 302 (684,804,253 B item)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/metadata/Routenplaner",
+          "note": "item record: Computer klar! 2 Routenplaner plus Atlas Deutschland und Europa"
+        }
+      ],
+      "languages": ["de"],
+      "verified": true,
+      "caveats": "Undated upload (no year in the item record), so the years are a guess marked unknown; contents not inspected. Title says route planner plus atlas for Germany and Europe.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "d-route-buhl",
+      "name": "D-Route: Routenplanung für Deutschland (100,000 city plans)",
+      "publisher": "Buhl Data Service, Neunkirchen",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM / DVD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (DNB); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://d-nb.info/96607369X",
+          "note": "DNB record 96607369X"
+        }
+      ],
+      "languages": ["de"],
+      "verified": true,
+      "caveats": "DNB date range 2003-2008. Catalogue record only; data content not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "sybex-routenplaner-de-1997",
+      "name": "Sybex Routenplaner Deutschland 2.0 (road atlas program)",
+      "publisher": "Sybex, Düsseldorf",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM / DVD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (DNB); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://d-nb.info/971663327",
+          "note": "DNB record 971663327"
+        }
+      ],
+      "languages": ["de"],
+      "verified": true,
+      "caveats": "Also a first edition record (IDN 950178330, 1997). Catalogue record only; data content not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "rondomedia-routenplaner-2005",
+      "name": "Routenplaner 2005/2006: Deutschland, Österreich, Schweiz plus 18,000 city plans",
+      "publisher": "Rondomedia, Mönchengladbach",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM / DVD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (DNB); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://d-nb.info/977140954",
+          "note": "DNB record 977140954"
+        }
+      ],
+      "languages": ["de"],
+      "verified": true,
+      "caveats": "PC-CD-ROM; records for the 2005 (IDN 977140954) and 2006 (IDN 977141012) editions. Catalogue record only; data content not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "klicktel-routenplaner-2004",
+      "name": "KlickTel Routenplaner (Jubiläumspaket Herbst 2004; later 93,000 city plans for 34 countries)",
+      "publisher": "Buhl Data Service / KlickTel",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM / DVD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (DNB); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://d-nb.info/971432325",
+          "note": "DNB record 971432325"
+        }
+      ],
+      "languages": ["de"],
+      "verified": true,
+      "caveats": "DNB records 971432325 (2004), 978452429 (2005 onward). Catalogue record only; data content not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "digistra-zweibruecken",
+      "name": "Digitaler Straßenatlas DigiSTRA Zweibrücken (1:10,000, GPS interface)",
+      "publisher": "LVermGeo Rheinland-Pfalz, Koblenz",
+      "type": "historical",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "extentNote": "Zweibrücken only",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (DNB IDN 965709329)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://d-nb.info/965709329",
+          "note": "DNB record 965709329"
+        }
+      ],
+      "languages": ["de"],
+      "verified": true,
+      "caveats": "A single city (Zweibrücken); published by the Rhineland-Palatinate surveying office.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "egm-old",
+      "where": "data.geopf.fr resource EGM; mapsforeurope.org",
+      "query": "EuroGlobalMap releases before 2008",
+      "category": "global",
+      "result": "none",
+      "note": "geopf.fr holds only the 2022-01-31 release; mapsforeurope.org is a JavaScript shell (not verified). (WS, 'Looked for, not found')",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "global-map-none",
+      "where": "github.com/globalmaps REPOS.md and metadata.csv",
+      "query": "Global Map release for Germany",
+      "category": "global",
+      "result": "none",
+      "note": "No national Global Map release (WS, Soviet section 1). EU members are covered only by EuroGlobalMap, whose old releases are not open.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "map-and-guide",
+      "where": "archive.org advancedsearch",
+      "query": "map&guide",
+      "category": "archive",
+      "result": "blocked",
+      "note": "Retried 2026-11-25: still failing (2026-11-25T00:58Z HTTP 200 API error {\"error\": \"[BACKEND_ERROR] Invalid or no response from Elasticsearch\"}); not a negative.",
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700)"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmde10 / gmde20 or any ISCGM Global Map release for Germany",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "Germany digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still disallows /search and /api (record pages only are allowed), so no query was made. Recorded as a problem, not a negative."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "Germany GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still answers with a WAF challenge (HTTP 202, empty body). Not evaded; recorded as a problem."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-25",
+      "where": "B2FIND (EUDAT) /dataset/ search page (robots.txt: /api/ disallowed, Crawl-Delay 60)",
+      "query": "Germany road map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25: the CKAN /api/ the first pass used is robots-disallowed, so this reads the HTML search page, one request per entity 61 s apart. 92 datasets matched 'road map'; top titles are surveys and climate data (e.g. Stress Map of India 2024; Waterproofing Data Project: Participator). No map or road data for this entity."
+    },
+    {
+      "id": "de-dlm",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Digitales Landschaftsmodell DLM250 BKG Geschichte ATKIS Basis-DLM 1990er Daten Vorläufer DDR digitale Karten",
+      "language": "de",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": ["dlm250", "vg-hist"],
+      "note": "Product documentation only; nothing on the 1990s history of ATKIS or GDR precursors."
+    },
+    {
+      "id": "en-hgis-de",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "historical GIS boundaries Germany 1980 1990 Kreise East Germany GDR district boundaries dataset MPIDR Kreisgrenzen DDR Bezirke shapefile",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": ["vg-hist", "mpidr-de-districts"],
+      "note": "VG-Hist is a 1990 snapshot; MPIDR district shapefiles 1990–2009. No 1980 GDR boundary file found."
+    },
+    {
+      "id": "de-stat",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Statistisches Bundesamt Gemeindeverzeichnis Straßenverzeichnis Regionaldatenbank Volkszählung 1987 Gebietsstand Karten Geodaten historisch Statistisches Amt der DDR Kreise Gemeinden",
+      "language": "de",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": ["vg-hist"],
+      "note": "GV-ISys lists current municipalities; older editions on request; no street directory found."
+    },
+    {
+      "id": "de-falk",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Falk Autoatlas Deutschland CD-ROM 1996 Marco Polo Routenplaner CD-ROM Map&Guide Euro Route Straßennetz",
+      "language": "de",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": ["falk-city-guide-1995"],
+      "note": "No 1996 Falk Autoatlas or Marco Polo CD found; a Falk City-Guide 1995 lead (medium unconfirmed); c't 2/97 'Von A nach B mit CD' is a review to find; Map&Guide 8 (2001) and Marco Polo 2006/07 DVD mentioned."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Germany\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 213 full-text matches). None is a map-data or map-software product for this entity (top matches: github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2020); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021))."
+    },
+    {
+      "id": "ia-de-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Deutschland\" AND (\"CD-ROM\" OR \"digitale Karte\" OR \"Routenplaner\") AND mediatype:(software OR cdrom OR data)",
+      "language": "de",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 82 full-text matches, one request, >=2 s apart). Relevant: ia-computer-klar-2-routenplaner. Rest unrelated.",
+      "sources": ["ia-computer-klar-2-routenplaner"]
+    },
+    {
+      "id": "ia-de-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Deutschland\" AND (\"Straßenatlas\" OR \"Straßenkarte\" OR \"Stadtplan\") AND (\"CD-ROM\" OR \"digitale Karte\")",
+      "language": "de",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 1 full-text matches). None is a map-data or map-software product for this entity (top matches: pegasus_5 (Pegasus 5.0, 1994))."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Germany\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "r2-dnb-routenplaner",
+      "date": "2026-11-25",
+      "where": "DNB SRU (services.dnb.de/sru/dnb; robots.txt: Disallow /fize-service only)",
+      "query": "WOE=Routenplaner and WOE=CD-ROM and jhr<=2007; WOE=Straßenatlas and WOE=CD-ROM; WOE=Stadtplan and WOE=CD-ROM and WOE=Berlin",
+      "language": "de",
+      "category": "commercial",
+      "result": "hit",
+      "sources": [
+        "d-route-buhl",
+        "sybex-routenplaner-de-1997",
+        "rondomedia-routenplaner-2005",
+        "klicktel-routenplaner-2004",
+        "digistra-zweibruecken"
+      ],
+      "note": "145, 17 and 9 records; the route-planner CDs and one municipal digital street atlas are listed as sources.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    },
+    {
+      "id": "r2-web-de-statistik",
+      "date": "2026-11-25",
+      "where": "Web search (search-engine results; pages summarised, robots-respecting)",
+      "query": "Statistisches Bundesamt BKG Verwaltungsgebiete Gemeindegrenzen digital 1990er Regionalstatistik Geodaten Gebietsstand historisch",
+      "language": "de",
+      "category": "statistics",
+      "result": "none",
+      "note": "No Destatis street, address or enumeration-area geometry for 1980-2007. Only printed Gemeindeverzeichnisse (e.g. Baden-Württemberg 1990, Brandenburg 1875-1995) and BKG's VG250/VG-Hist boundaries (already listed under nma; VG250 history 'from 1997').",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    }
+  ],
+  "manual": [],
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Gemeindeverzeichnis 1987 scan belongs to West Germany (see 260-FRG). Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
+  "problems": [
+    {
+      "category": "archive",
+      "language": "en",
+      "host": "archive.org",
+      "query": "map&guide",
+      "error": "advancedsearch.php returned an Elasticsearch BACKEND_ERROR on every attempt (the query contains an ampersand)",
+      "attempts": [
+        "2026-11-25T00:54Z HTTP 200 API error {\"error\": \"[BACKEND_ERROR] Invalid or no response from Elasticsearch\"}",
+        "2026-11-25T00:55Z HTTP 200 API error {\"error\": \"[BACKEND_ERROR] Invalid or no response from Elasticsearch\"}",
+        "2026-11-25T00:56Z HTTP 200 API error {\"error\": \"[BACKEND_ERROR] Invalid or no response from Elasticsearch\"}",
+        "2026-11-25T00:58Z HTTP 200 API error {\"error\": \"[BACKEND_ERROR] Invalid or no response from Elasticsearch\"}"
+      ]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "zenodo.org",
+      "query": "Germany digital map GIS road data",
+      "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
+      "attempts": ["2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "Germany GIS roads boundaries",
+      "error": "robots.txt request answered HTTP 202, empty body, x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded",
+      "attempts": [
+        "2026-11-24 three tries HTTP 202 (first pass)",
+        "2026-11-25T00:46Z HTTP 202 challenge"
+      ]
+    },
+    {
+      "category": "directories",
+      "host": "services.dnb.de",
+      "query": "tit=Telefaxbuch",
+      "error": "IncompleteRead / RemoteDisconnected",
+      "attempts": [
+        "2026-11-25 IncompleteRead(16384 bytes read)"
+      ],
+      "language": "de"
+    },
+    {
+      "category": "directories",
+      "host": "services.dnb.de",
+      "query": "tit=\"Das Telefonbuch\" and tit=CD-ROM and jhr<2008",
+      "error": "RemoteDisconnected (Remote end closed connection without response)",
+      "attempts": [
+        "2026-11-25 RemoteDisconnected"
+      ],
+      "language": "de"
+    }
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 34000000,
+          "business": null,
+          "residential": null,
+          "basis": "stated",
+          "note": "D-Info 2.0 (Jan 1996): 'über 34 Millionen Einträge' (IA item description); D-Info 1.0 (June 1995) 'über 30 Mio.'; D-Info 99 'über 36 Mio.'; the 1994 first edition 'ca. 38 Mio. Datensätze' (de.wikipedia). No business/residential split published."
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/d-info-3.0-juli-1996",
+          "checked": "2026-11-25",
+          "method": "IA metadata: D-Info 3.0_Juli_1996.iso, 679784448 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-dinfo",
+        "name": "D-Info Telefonauskunft (CD-ROM series)",
+        "publisher": "TopWare (1994–1999); Buhl Data Service (2000–)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1994,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "vintage": "editions on IA: June 1995, Jan 1996, July 1996, May 1999, Oct 2000, 2002–2003, spring 2007",
+        "format": "disc image (proprietary D-Info database)",
+        "evidence": [
+          {
+            "url": "https://de.wikipedia.org/wiki/D-Info",
+            "note": "de.wikipedia D-Info: first edition 1994 (TopWare), yearly editions; Buhl until 2018"
+          },
+          {
+            "url": "https://archive.org/details/d-info_1.0",
+            "note": "IA item: D-Info 1.0 - Telefonauskunft (1995-06)"
+          },
+          {
+            "url": "https://archive.org/details/d-info-2-0",
+            "note": "IA item: D-Info 2.0 Telefonauskunft (1996-02-02)"
+          },
+          {
+            "url": "https://archive.org/details/d-info-3.0-juli-1996",
+            "note": "IA item: D-Info v3.00 – Ausgabe Juli 1996 (1996-07-16)"
+          },
+          {
+            "url": "https://archive.org/details/d-info_99",
+            "note": "IA item: D-Info 99 - Telefonauskunft (1999-06)"
+          },
+          {
+            "url": "https://archive.org/details/d-info-99",
+            "note": "IA item: D Info 99 (no date)"
+          },
+          {
+            "url": "https://archive.org/details/dinfo99-sp1-1661",
+            "note": "IA item: D-Info 99 Service Release 1 cd-rom (1999)"
+          },
+          {
+            "url": "https://archive.org/details/dinfo2000cd1",
+            "note": "IA item: D-Info 2000 + Route (no date)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_555",
+            "note": "IA item: D-Info 2002 Herbst (2002-10-02)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_557",
+            "note": "IA item: D-Info 2003 Sommer (2003-03-06)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_556",
+            "note": "IA item: D-Info 2003 Herbst (2003-06-05)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_558",
+            "note": "IA item: D-Info 2007 Frühjahr (2007-02)"
+          }
+        ],
+        "caveats": "Includes reverse search (Rückwärtssuche); D-Info 2.0's data was keyed from printed Telekom directories (court case, de.wikipedia). One series recorded once; every listed IA item is a separate edition."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Branchenbuch (trade headings) per the 2006 IA description 'Telefon- und Branchenbuch'"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/kultcds_563",
+          "checked": "2026-11-25",
+          "method": "IA metadata: KLICKTEL.ISO, 676298752 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-klicktel",
+        "name": "KlickTel digitale Telefonauskunft / Telefon- und Branchenbuch (CD-ROM series)",
+        "publisher": "KlickTel (Dorsten/Essen); some editions via Tandem Verlag",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1999,
+            "to": 2006,
+            "basis": "release"
+          }
+        ],
+        "vintage": "editions on IA: May 1999, Oct 2000 (2. Ausgabe 2000/2001), April 2001, 2001 (Tandem), spring 2004, spring 2005, 2006 (spring, July, OEM kompakt)",
+        "format": "disc images (2-CD sets)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/kultcds_563",
+            "note": "IA item: KlickTel 1999 Mai (1999-04-25)"
+          },
+          {
+            "url": "https://archive.org/details/klicktel-digitale-telefonauskunft",
+            "note": "IA item: klicktel-digitale-telefonauskunft (2000-10-08)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_564",
+            "note": "IA item: KlickTel 2001 April (2001-04-08)"
+          },
+          {
+            "url": "https://archive.org/details/telefonauskunft-fuer-deutschland-2001-klicktel-tandem",
+            "note": "IA item: Telefonauskunft für Deutschland 2001 (klickTel / Tandem Verlag, 2001) [PC CD-ROM] (2001)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_565",
+            "note": "IA item: KlickTel 2004 Frühjahr (2004-01-08)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_566",
+            "note": "IA item: KlickTel 2005 Frühjahr (2005-01-06)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_567",
+            "note": "IA item: KlickTel OEM kompakt 2006 Frühjahr (2006-01-05)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_568",
+            "note": "IA item: KlickTel OEM kompakt 2006 Juli (2006-07-06)"
+          },
+          {
+            "url": "https://archive.org/details/kjan-06-cd-1",
+            "note": "IA item: KlickTel 2006 Frühjahr 2006 (2006)"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=25&query=tit%3DKlickTel",
+            "note": "DNB: KlickTel Kombi-Paket (2006–2010), Telefon- und Branchenbuch, Routenplaner [IDN 979400686]"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "yes",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "yes"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/kultcds_559",
+          "checked": "2026-11-25",
+          "method": "IA metadata: TICD_09_95.ISO, 623976448 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-teleinfo",
+        "name": "Tele-Info CD / Telefon- und Faxauskunft Deutschland (CD-ROM series)",
+        "publisher": "Tele-Info Verlag / Tele-Info Digital Publishing (Garbsen)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1994,
+            "to": 2000,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "the October 1994 disc covers postcode region 5 only; later editions are national",
+        "format": "disc images",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/kultcds_1793",
+            "note": "IA item: TeleInfo-CD PLZ-Region 5 - 10/1994 (1994-10)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_559",
+            "note": "IA item: Tele-Info CD 1995 09 (1995-09)"
+          },
+          {
+            "url": "https://archive.org/details/xi_20221231",
+            "note": "IA item: Tele-Info Deutschland Xi 1996 (1996)"
+          },
+          {
+            "url": "https://archive.org/details/tele-info-1",
+            "note": "IA item: Tele-Info 1 (1996)"
+          },
+          {
+            "url": "https://archive.org/details/tele-info-2",
+            "note": "IA item: Tele-Info Vol. 2 (1997), Amiga: contact information for German businesses and residences"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=25&query=tit%3D%22Tele-Info%22%20and%20jhr%3C2008",
+            "note": "DNB SRU result: Tele-Info ... Deutschland (1996–1997): 'Geo-Kodierung, Deutschlandkarte, Telefon- u. Faxauskunft, Wirtschaftsinformationen' [IDN 950069477]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=25&query=tit%3D%22Tele-Info%22%20and%20jhr%3C2008",
+            "note": "DNB SRU result: Tele-Info ... Deutschland aktuell (1999–2000) [IDN 957090617]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=25&query=tit%3D%22Tele-Info%22%20and%20jhr%3C2008",
+            "note": "DNB SRU result: Fax-Office Deutschland: Tele-Info Faxauskunft (1996) [IDN 950832065]"
+          }
+        ],
+        "caveats": "geocodes 'yes' rests on the DNB title words 'Geo-Kodierung' for the 1996–97 edition; not checked on a disc."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 36500000,
+          "business": null,
+          "residential": null,
+          "basis": "stated",
+          "note": "'36,5 Mio. Telefon- und Faxeinträge' (DNB title)"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "yes"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "de-11880-service-auskunft-2000",
+        "name": "11880 – die Service-Auskunft, jetzt auf CD",
+        "publisher": "telegate / Tele-Info (Garbsen)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 2000,
+        "years": [
+          {
+            "from": 2000,
+            "to": 2000,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM application",
+        "evidence": [
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=5&query=tit%3D11880%20and%20tit%3DService-Auskunft",
+            "note": "DNB SRU result: 11880: die Service-Auskunft - jetzt auf CD; 36,5 Mio. Telefon- und Faxeinträge (2000) [IDN 958793107]"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/TELDAINFO",
+          "checked": "2026-11-25",
+          "method": "IA metadata: TELDAINFO.bin, 801347568 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-teldainfo-1999",
+        "name": "TelDaInfo '99: Die Telefonauskunft-CD",
+        "publisher": "TelDaFax AG",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 1999,
+            "basis": "release"
+          }
+        ],
+        "format": "disc image (BIN/CUE)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/TELDAINFO",
+            "note": "IA item: TelDalInfo '99: Die Telefonauskunft-CD (1999)"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "yes"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/kultcds_561",
+          "checked": "2026-11-25",
+          "method": "IA metadata: TBCD_FEB_97.ISO, 668768256 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-detemedien-telefonbuch",
+        "name": "Das Telefonbuch für Deutschland (CD-ROM)",
+        "publisher": "DeTeMedien (Deutsche Telekom Medien); later TVG Telefon- und Verzeichnisverlag",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1996,
+            "to": 2003,
+            "basis": "release"
+          }
+        ],
+        "vintage": "editions on IA: Feb 1997, Aug 1997 (Herbst), Jan 1998 (Frühjahr), Aug 1998 (Herbst), spring 2002",
+        "format": "disc images",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/kultcds_561",
+            "note": "IA item: Telefonbuch für Deutschland 1997 Frühjahr (1997-02)"
+          },
+          {
+            "url": "https://archive.org/details/tbcd1997fall",
+            "note": "IA item: Telefonbuch für Deutschland Herbst 1997 (1997-10)"
+          },
+          {
+            "url": "https://archive.org/details/telefonbuch-cd_01-1998",
+            "note": "IA item: Telefonbuch für Deutschland - Frühjahr 1998 (1998)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_570",
+            "note": "IA item: Telefonbuch für Deutschland 1998 Herbst (1998-08)"
+          },
+          {
+            "url": "https://archive.org/details/tb-13a",
+            "note": "IA item: Das Telefonbuch Für Deutschland Frühjahr 2002 Telekom (no date)"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=25&query=tit%3D%22Telefonbuch%20f%C3%BCr%20Deutschland%22",
+            "note": "DNB SRU result: Das Telefonbuch für Deutschland: Telefon, Telefax, E-Mail- & Homepage-Adressen (1996–2003) [IDN 953512320]"
+          },
+          {
+            "url": "https://de.wikipedia.org/wiki/Das_Telefonbuch",
+            "note": "de.wikipedia: Deutsche Postreklame renamed DeTeMedien in 1994; Telefonbuch online since 1997"
+          }
+        ],
+        "caveats": "Sold also with Gelbe Seiten für Deutschland and as 'Das Telefonbuch, Map & Route' (DNB, 1998–2003)."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "yes"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/fax-0897",
+          "checked": "2026-11-25",
+          "method": "IA metadata: FAX0897.iso, 294526976 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-telefaxbuch-1997",
+        "name": "Telefaxbuch für Deutschland, Herbst 1997",
+        "publisher": "Deutsche Telekom Medien GmbH",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "vintage": "September 1997",
+        "format": "disc image (ISO, MDF/MDS)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/fax-0897",
+            "note": "IA item: Telefaxbuch für Deutschland Herbst 1997 (1997-10)"
+          }
+        ]
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Gelbe Seiten trade headings (Branchen)"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/kultcds_554",
+          "checked": "2026-11-25",
+          "method": "IA metadata: Image.iso, 589381632 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-gelbeseiten-regional-cd",
+        "name": "Gelbe Seiten … das Branchentelefonbuch auf CD-ROM (regional editions)",
+        "publisher": "DeTeMedien with the regional directory publishers (BFB Berlin, Dumrath & Fassnacht Hamburg, Müller Nürnberg, Keller München, …)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 1995,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "per directory region (Berlin, Hamburg, München/Oberbayern, Frankfurt, Franken, Mittelfranken, Leipzig/Halle/Dessau, Chemnitz/Dresden, Düsseldorf, Hannover, Münsterland, Thüringen …); the national disc is de-gelbeseiten-deutschland-cd",
+        "format": "disc images",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/kultcds_554",
+            "note": "IA item: GelbeSeiten Berlin 1995 1996 (1995)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_553",
+            "note": "IA item: GelbeSeiten Berlin 2002 2003 (2002)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_552",
+            "note": "IA item: GelbeSeiten Berlin 2003 2004 (2003)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_384",
+            "note": "IA item: GelbeSeiten Berlin 2004 2005 (2004)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_385",
+            "note": "IA item: GelbeSeiten Berlin 2007 2008 (2007)"
+          },
+          {
+            "url": "https://archive.org/details/gelbeseiten-20032004-fur-hamburg",
+            "note": "IA item: GelbeSeiten 2003/2004 Für Hamburg (no date)"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=30&query=tit%3DGelbe%20and%20tit%3DSeiten%20and%20tit%3DCD-ROM",
+            "note": "DNB SRU result: Gelbe Seiten für Hamburg: das Branchentelefonbuch auf CD-ROM (1997–2005) [IDN 018850596]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=30&query=tit%3DGelbe%20and%20tit%3DSeiten%20and%20tit%3DCD-ROM",
+            "note": "DNB SRU result: Gelbe Seiten für München (CD-ROM), ISSN 1431-7575 (1996–2009) [IDN 018817645]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=30&query=tit%3DGelbe%20and%20tit%3DSeiten%20and%20tit%3DCD-ROM",
+            "note": "DNB SRU result: Gelbe Seiten für Frankfurt am Main, Offenbach: CD-ROM inkl. Stadtpläne (1996–1999) [IDN 950493252]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=30&query=tit%3DGelbe%20and%20tit%3DSeiten%20and%20tit%3DCD-ROM",
+            "note": "DNB SRU result: Gelbe Seiten für Mittelfranken (1996) [IDN 019151853]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=30&query=tit%3DGelbe%20and%20tit%3DSeiten%20and%20tit%3DCD-ROM",
+            "note": "DNB SRU result: Gelbe Seiten für Thüringen (1999–2008) [IDN 019625472]"
+          }
+        ],
+        "caveats": "Business listings only (yellow pages). Several editions carry interactive city maps. IA also holds GelbeSeiten Berlin 2008 (kultcds_386), outside the window."
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/kultcds_380",
+          "checked": "2026-11-25",
+          "method": "IA metadata: WSB99.ISO, 565782528 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-telefonbuch-berlin-cd",
+        "name": "Das Telefonbuch Berlin (CD-ROM)",
+        "publisher": "Deutsche Telekom / TVG Verlag",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1999,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "Berlin only",
+        "format": "disc images",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/kultcds_380",
+            "note": "IA item: Das Telefonbuch Berlin 1999 2000 (1999)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_550",
+            "note": "IA item: Das Telefonbuch Berlin 2003 2004 (2003)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_381",
+            "note": "IA item: Das Telefonbuch Berlin 2004 2005 (2004)"
+          },
+          {
+            "url": "https://archive.org/details/kultcds_382",
+            "note": "IA item: Das Telefonbuch Berlin 2007 (2007)"
+          }
+        ],
+        "caveats": "Also 2008 on IA (kultcds_383), outside the window."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/2000-2001_202603",
+          "checked": "2026-11-25",
+          "method": "IA metadata: 2000_2001.iso, 498100224 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-compages-telefonbuch-2000",
+        "name": "compages Telefonbuch 2000/2001 and 2001/2002",
+        "publisher": "compages (Deutsche Telekom data, per IA creator)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 2000,
+        "years": [
+          {
+            "from": 2000,
+            "to": 2001,
+            "basis": "release"
+          }
+        ],
+        "format": "disc images (two ISO)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/2000-2001_202603",
+            "note": "IA item: compages Telefonbuch 2000, 2001 (no date)"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/telefonverzeichnis-deutschland-2002",
+          "checked": "2026-11-25",
+          "method": "IA metadata: telefonverzeichnis deutschland 2002/data/KochMedia.7z, 679065326 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-telefonverzeichnis-2002",
+        "name": "Telefonverzeichnis Deutschland 2002",
+        "publisher": "Koch Media",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 2002,
+        "years": [
+          {
+            "from": 2002,
+            "to": 2002,
+            "basis": "release"
+          }
+        ],
+        "format": "7z archive of disc contents",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/telefonverzeichnis-deutschland-2002",
+            "note": "IA item: Telefonverzeichnis Deutschland 2002 (2002)"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "yes",
+          "classificationNote": "Branchen (trade headings), per DNB title"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/kultcds_562",
+          "checked": "2026-11-25",
+          "method": "IA metadata: CD1/PowerInfoProfes.iso, 476327936 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-gdata-powerinfo",
+        "name": "PowerInfo Auskunft / PowerInfo & Route: Telefon, Telefax, Branchen",
+        "publisher": "G Data Software (Bochum)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1999,
+            "to": 2004,
+            "basis": "release"
+          }
+        ],
+        "format": "disc images (CD; professional edition on DVD)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/kultcds_562",
+            "note": "IA item: PowerInfo & Route 2004 Sommer/Herbst (2004-04)"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=10&query=tit%3DPowerInfo",
+            "note": "DNB SRU result: PowerInfo Auskunft: Telefon, Telefax, Branchen, AdressManager (1999–2001) [IDN 958421366]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=10&query=tit%3DPowerInfo",
+            "note": "DNB SRU result: PowerInfo: D-Telefonauskunft (1999) [IDN 957201109]"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=10&query=tit%3DPowerInfo",
+            "note": "DNB SRU result: PowerInfo ... professional, DVD-ROMs (1999–2001) [IDN 958419558]"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "shareware",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/infoboard-teleinfo-winhelp",
+          "checked": "2026-11-25",
+          "method": "IA metadata: INFOBRD.zip, 18293 B"
+        },
+        "decode": "not-decoded",
+        "id": "de-infoboard-teleinfo-1995",
+        "name": "Info-Board TeleInfo v1.0 (WinHelp directory of German service numbers)",
+        "publisher": "EP Soft (Ernst Pullnig)",
+        "medium": "data-file",
+        "listings": "business",
+        "edition": 1995,
+        "years": [
+          {
+            "from": 1995,
+            "to": 1995,
+            "basis": "release"
+          }
+        ],
+        "format": "WinHelp file (zip, 18 KB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/infoboard-teleinfo-winhelp",
+            "note": "IA item: Winhelp hypertext telephone directory of German numbers for businesses and interests"
+          }
+        ],
+        "caveats": "A small hand-made list of information/business numbers, not a full directory."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Gelbe Seiten trade headings"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "de-gelbeseiten-deutschland-cd",
+        "name": "Gelbe Seiten für Deutschland (national CD-ROM)",
+        "publisher": "TVG Telefon- und Verzeichnisverlag with DeTeMedien (Deutsche Telekom Medien)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 1996,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "vintage": "serial 1996–2009 (DNB); Herbst 2000 edition sold with Das Telefonbuch für Deutschland",
+        "format": "CD-ROM (Windows, Mac, Linux)",
+        "decodeNote": "no copy located",
+        "evidence": [
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=oai_dc&maximumRecords=20&query=tit%3D%22Gelbe%20Seiten%20f%C3%BCr%20Deutschland%22",
+            "note": "DNB SRU result: Gelbe Seiten für Deutschland, CD-ROMs, 1996–2009 [IDN 018212689]; Gelbe Seiten für Deutschland Herbst 2000, DeTeMedien, 1 CD-ROM"
+          }
+        ]
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Germany\" OR \"Deutschland\") OR subject:(\"Germany\" OR \"Deutschland\") OR description:(\"Germany\" OR \"Deutschland\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "de-teleinfo",
+          "de-teldainfo-1999",
+          "de-telefonverzeichnis-2002",
+          "de-gelbeseiten-regional-cd",
+          "de-dinfo",
+          "de-telefaxbuch-1997",
+          "de-detemedien-telefonbuch",
+          "de-klicktel"
+        ],
+        "note": "numFound 39; most hits are phone accessories"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-telefonbuch",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(telefonbuch) OR subject:(telefonbuch)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "de-detemedien-telefonbuch",
+          "de-telefonbuch-berlin-cd",
+          "de-compages-telefonbuch-2000",
+          "de-teldainfo-1999",
+          "de-teleinfo"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-gelbe",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"gelbe seiten\") OR subject:(\"gelbe seiten\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "de-gelbeseiten-regional-cd"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-oertliche",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"das örtliche\") OR subject:(\"das örtliche\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-dinfo",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"d-info\") OR subject:(\"d-info\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "de-dinfo"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-klicktel",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(klicktel) OR subject:(klicktel)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "de-klicktel"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-telverz",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(telefonverzeichnis) OR subject:(telefonverzeichnis)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "de-telefonverzeichnis-2002"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-branchenbuch",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(branchenbuch) OR subject:(branchenbuch)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-teleinfo",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"tele-info\") OR subject:(\"tele-info\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "de-teleinfo"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-telefon-cd",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"telefon-cd\") OR subject:(\"telefon-cd\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-teleauskunft",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(teleauskunft) OR subject:(teleauskunft)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-ia-meta",
+        "where": "archive.org metadata (ia.py meta)",
+        "query": "item metadata for every German candidate in sweep/candidates.tsv (37 items)",
+        "result": "hit",
+        "sources": [
+          "de-dinfo",
+          "de-klicktel",
+          "de-teleinfo",
+          "de-teldainfo-1999",
+          "de-detemedien-telefonbuch",
+          "de-telefaxbuch-1997",
+          "de-gelbeseiten-regional-cd",
+          "de-telefonbuch-berlin-cd",
+          "de-compages-telefonbuch-2000",
+          "de-telefonverzeichnis-2002",
+          "de-gdata-powerinfo",
+          "de-infoboard-teleinfo-1995"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-wp-dinfo",
+        "where": "de.wikipedia: D-Info",
+        "query": "D-Info",
+        "result": "hit",
+        "sources": [
+          "de-dinfo"
+        ],
+        "note": "also names the 1990 Deutsche Postreklame CD-ROM (recorded under 260-FRG)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-wp-klicktel",
+        "where": "de.wikipedia: KlickTel",
+        "query": "KlickTel",
+        "result": "hit",
+        "sources": [
+          "de-klicktel"
+        ],
+        "note": "11880 Internet Services AG, CD-ROM phone and business books"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-wp-telefonbuch",
+        "where": "de.wikipedia: Das Telefonbuch; Gelbe Seiten; Das Örtliche",
+        "query": "Das Telefonbuch / Gelbe Seiten / Das Örtliche",
+        "result": "hit",
+        "sources": [
+          "de-detemedien-telefonbuch"
+        ],
+        "note": "no CD-ROM editions named in Gelbe Seiten or Das Örtliche articles"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-dinfo",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=\"D-Info\"",
+        "result": "hit",
+        "sources": [
+          "de-dinfo"
+        ],
+        "note": "128 records, mostly 2008–2018 editions"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-klicktel",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=KlickTel",
+        "result": "hit",
+        "sources": [
+          "de-klicktel"
+        ],
+        "note": "31 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-teleinfo",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=\"Tele-Info\" and jhr<2008",
+        "result": "hit",
+        "sources": [
+          "de-teleinfo"
+        ],
+        "note": "12 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-11880",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=11880 and tit=Service-Auskunft",
+        "result": "hit",
+        "sources": [
+          "de-11880-service-auskunft-2000"
+        ],
+        "note": "1 record"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-powerinfo",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=PowerInfo",
+        "result": "hit",
+        "sources": [
+          "de-gdata-powerinfo"
+        ],
+        "note": "7 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-gelbe",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=Gelbe and tit=Seiten and tit=CD-ROM",
+        "result": "hit",
+        "sources": [
+          "de-gelbeseiten-regional-cd"
+        ],
+        "note": "15 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-tbfd",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=\"Telefonbuch für Deutschland\"",
+        "result": "hit",
+        "sources": [
+          "de-detemedien-telefonbuch"
+        ],
+        "note": "19 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-maproute",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=\"Map & Route\"",
+        "result": "hit",
+        "sources": [
+          "de-detemedien-telefonbuch"
+        ],
+        "note": "58 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-gs-de",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=\"Gelbe Seiten für Deutschland\"",
+        "result": "hit",
+        "sources": [
+          "de-gelbeseiten-deutschland-cd",
+          "de-detemedien-telefonbuch"
+        ],
+        "note": "4 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-tb-cd",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=\"Das Telefonbuch\" and tit=CD-ROM and jhr<2008",
+        "result": "blocked",
+        "note": "RemoteDisconnected; covered by the 'Telefonbuch für Deutschland' query"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-elektel",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=elektronisches and tit=Telefonbuch",
+        "result": "none",
+        "note": "1 record: a 1989 teaching unit ('Unterrichtseinheiten: Schulinformationssystem, Elektronisches Telefonbuch'), not a directory"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-cd-pre96",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=Telefonbuch and tit=CD-ROM and jhr<1996",
+        "result": "none",
+        "note": "1 unrelated record (a 1994 postcode CD)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-misc",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=Telefon* and jhr<1993 and mat=?",
+        "result": "none",
+        "note": "malformed query, 0 records"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-wp-404",
+        "where": "de.wikipedia: Klicktel; Tele-Info; Elektronisches Telefonbuch",
+        "query": "Klicktel / Tele-Info / Elektronisches Telefonbuch",
+        "result": "none",
+        "note": "HTTP 404 (no such articles); KlickTel found under its capitalised title"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "de-dnb-telefax",
+        "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
+        "query": "tit=Telefaxbuch",
+        "result": "blocked",
+        "note": "IncompleteRead; Telefaxbuch 1997 found on IA instead"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Dense market: D-Info, KlickTel, Tele-Info, DeTeMedien Das Telefonbuch and Telefaxbuch, regional Gelbe Seiten and Berlin discs, G Data PowerInfo; most series have editions on archive.org (one product per series, editions listed in evidence). Later post-2007 editions (D-Info to 2018, KlickTel to 2026) exist in the DNB."
+  }
+}

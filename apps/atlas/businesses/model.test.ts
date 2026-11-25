@@ -31,7 +31,7 @@ const row = (over: Partial<BusinessRow>): BusinessRow => ({
 const meta: BusinessesMeta = {
   tiles: "businesses/tiles.bin",
   states: ["CT", "CA"],
-  coverage: { CT: [1995, 1996, 1997, 1998, 2000], CA: [1995, 1996, 1997, 2000] },
+  coverage: { CT: [1995, 1996, 1997, 1998, 2000, 2002], CA: [1995, 1996, 1997, 2000, 2002] },
   headings6: { "581208": "Restaurants" },
   headings4: { "5541": "Gasoline Service Stations", "5251": "Hardware Stores" },
   count: 3,
@@ -125,6 +125,12 @@ describe("cards", () => {
     const ca = cardOfBusiness(row({ st: "CA", prec: 2, src: 3 }), meta);
     expect(ca.gap).toBe("1998, 1999 have no listings for CA");
     expect(ca.placed).toBe("Placed by Select Phone 2000, at the ZIP code's centre");
+    expect(cardOfBusiness(row({ prec: 0, src: 4 }), meta).placed).toBe(
+      "Placed by Business Credit Ratings 2002, at the address",
+    );
+    expect(cardOfBusiness(row({ prec: 3, src: 1 }), meta).placed).toBe(
+      "Placed by its ZIP+4 on the 1999 street map",
+    );
     expect(formatPhone("")).toBe("");
   });
 });

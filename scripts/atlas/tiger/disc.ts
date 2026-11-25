@@ -39,7 +39,13 @@ import {
   type Locality,
 } from "../../../apps/atlas/tiger/format.ts";
 import type { TopoChain } from "../../../apps/atlas/tiger/topology.ts";
-import { DIME_CODE, drawClass, isDimeCode } from "../../../apps/atlas/tiger/classes.ts";
+import {
+  DIME_CODE,
+  drawClass,
+  isDimeCode,
+  isExpediaCode,
+  isGhpCode,
+} from "../../../apps/atlas/tiger/classes.ts";
 import { stitchOverview, type OverviewSegment } from "./dime-overview.ts";
 import { AddressShard3Builder, type AddressPosting } from "../../../apps/atlas/tiger/address3.ts";
 import { encodeGraph3 } from "../../../apps/atlas/tiger/graph3.ts";
@@ -74,8 +80,17 @@ import { StreetsWriter } from "./streets-writer.ts";
 
 /** A disc's edition year: a fixed-width record release or a TIGER/Line shapefile year. */
 export type EditionYear = Vintage | ShpYear | NhpnYear;
-/** A disc's year: a TIGER edition's, or 1980 (the GBF/DIME city maps, `codes: "dime"`). */
-export type DiscYear = EditionYear | 1980;
+/**
+ * A disc's year: a TIGER edition's, 1980 (the GBF/DIME city maps, `codes:
+ * "dime"`) or 1994 (Strategic Mapping's TIGER 94 geocoder files, `codes:
+ * "ghp"`).
+ */
+export type DiscYear = EditionYear | 1980 | 1994;
+
+/** The code systems whose discs draw and find addresses but never route. */
+type DrawOnlyCodes = "dime" | "expedia" | "ghp";
+const isDrawOnly = (codes: string): codes is DrawOnlyCodes =>
+  codes === "dime" || codes === "expedia" || codes === "ghp";
 
 /** A 650 MiB CD: no disc's ISO may be larger (the shapefile years' gate). */
 export const CD_BYTES = 681_574_400;
@@ -412,7 +427,7 @@ export interface StreetResult {
 
 export class TigerDiscBuild {
   readonly #year: DiscYear;
-  readonly #codes: "cfcc" | "mtfcc" | "dime";
+  readonly #codes: "cfcc" | "mtfcc" | DrawOnlyCodes;
   readonly #routing: boolean;
   readonly #dpMeters: number;
   readonly #junctions: "layered" | "noded";
@@ -429,7 +444,7 @@ export class TigerDiscBuild {
   readonly #zips: Record<string, string> = {};
   readonly #countyFips: string[] = [];
   readonly #landmarks: Landmark[] = [];
-  /** A DIME build's major streets, for its overview lines (dime-overview.ts). */
+  /** A draw-only build's major streets, for its overview lines (dime-overview.ts). */
   readonly #overview: OverviewSegment[] = [];
   #bbox: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   readonly totals: StatTotals = {
@@ -457,8 +472,9 @@ export class TigerDiscBuild {
    * the default) or MTFCC (the shapefile years); `addAssembled` refuses a
    * chain of the other. `dpMeters`: the street pass's Douglas–Peucker
    * tolerance (default `STREET_DP_METERS`), the lever that keeps a large
-   * year on a CD. `codes: "dime"` is the 1980 GBF/DIME build: every chain
-   * carries a DIME draw code (dime-assemble.ts) and the disc has no routing
+   * year on a CD. `codes: "dime"` is the 1980 GBF/DIME build and `codes:
+   * "ghp"` the 1994 build: every chain carries the family's draw code
+   * (dime-assemble.ts, tiger94/assemble.ts) and the disc has no routing
    * (no graph and no highway rows; `buildStreets` writes the streets,
    * places, address shards and lines.bin of its major streets).
    */
@@ -467,7 +483,7 @@ export class TigerDiscBuild {
       year: DiscYear;
       work: string;
       keepStages?: boolean;
-      codes?: "cfcc" | "mtfcc" | "dime";
+      codes?: "cfcc" | "mtfcc" | DrawOnlyCodes;
       dpMeters?: number;
       /** street-pass.ts `StreetPassOptions.junctions` (a street build only). */
       junctions?: "layered" | "noded";
@@ -475,7 +491,7 @@ export class TigerDiscBuild {
   ) {
     this.#year = o.year;
     this.#codes = o.codes ?? "cfcc";
-    this.#routing = this.#codes !== "dime";
+    this.#routing = !isDrawOnly(this.#codes);
     this.#dpMeters = o.dpMeters ?? STREET_DP_METERS;
     this.#junctions = o.junctions ?? "layered";
     this.#work = o.work;
@@ -494,7 +510,7 @@ export class TigerDiscBuild {
   }
 
   /** The code system the build's chains carry (meta's `tiger.codes` when not "cfcc"). */
-  get codes(): "cfcc" | "mtfcc" | "dime" {
+  get codes(): "cfcc" | "mtfcc" | DrawOnlyCodes {
     return this.#codes;
   }
 
@@ -516,9 +532,9 @@ export class TigerDiscBuild {
   /** A record-year county from its RT files: `assembleCounty`, then `addAssembled`. */
   addCounty(state: string, county: string, files: Partial<Record<RecordType, string>>): void {
     const year = this.#year;
-    if (year === 1980)
+    if (year === 1980 || year === 1994)
       throw new Error(
-        "addCounty reads TIGER record files; 1980 is a DIME build (use addAssembled)",
+        `addCounty reads TIGER record files; ${String(year)} is a draw-only build (use addAssembled)`,
       );
     if (isShpYear(year) || isNhpnYear(year))
       throw new Error(
@@ -543,16 +559,30 @@ export class TigerDiscBuild {
     if (this.#countyFips.includes(fips)) throw new Error(`county ${fips} added twice`);
     const mtfcc = this.#codes === "mtfcc";
     const dime = this.#codes === "dime";
-    for (const c of a.chains)
-      if (dime ? !isDimeCode(c.cfcc) : isDimeCode(c.cfcc) || MTFCC_CODE.test(c.cfcc) !== mtfcc)
+    const expedia = this.#codes === "expedia";
+    const ghp = this.#codes === "ghp";
+    const drawOnly = dime || expedia || ghp;
+    for (const c of a.chains) {
+      const ok = dime
+        ? isDimeCode(c.cfcc)
+        : expedia
+          ? isExpediaCode(c.cfcc)
+          : ghp
+            ? isGhpCode(c.cfcc)
+            : !isDimeCode(c.cfcc) &&
+              !isExpediaCode(c.cfcc) &&
+              !isGhpCode(c.cfcc) &&
+              MTFCC_CODE.test(c.cfcc) === mtfcc;
+      if (!ok)
         throw new Error(
-          `county ${fips}: TLID ${String(c.tlid)} has code ${c.cfcc}, not ${dime ? DIME_CODE : mtfcc ? "an MTFCC" : "a CFCC"} (the build's codes)`,
+          `county ${fips}: TLID ${String(c.tlid)} has code ${c.cfcc}, not ${dime ? DIME_CODE : expedia ? "an Expedia code" : ghp ? "a GHP draw code" : mtfcc ? "an MTFCC" : "a CFCC"} (the build's codes)`,
         );
+    }
     const p = this.clock.time("county pass (bucket filing)", () =>
       countyPass(a, state, county, this.#o),
     );
-    // A DIME build's major streets, for its overview lines.
-    if (dime)
+    // A draw-only build's major streets, for its overview lines.
+    if (drawOnly)
       for (const c of a.chains) {
         const cls = drawClass(null, c.cfcc);
         if (cls === "L" || cls === "O") continue;
@@ -874,7 +904,7 @@ export class TigerDiscBuild {
   }
 }
 
-/** meta.json of a street-format TIGER (or 1980 DIME) disc. */
+/** meta.json of a street-format TIGER (or draw-only 1980 DIME, 1994 GHP) disc. */
 export function discMeta(o: {
   format: "street";
   year: DiscYear;
@@ -884,7 +914,7 @@ export function discMeta(o: {
   states: string[];
   classes: StreetClass[];
   /** Written as `tiger.codes` only when given (an MTFCC or DIME disc); absent means CFCC. */
-  codes?: "mtfcc" | "dime";
+  codes?: "mtfcc" | DrawOnlyCodes;
   /**
    * False for a disc with no routing (the 1980 DIME disc): no top-level
    * `routing` and no `graph` path (its lines.bin is the overview alone).

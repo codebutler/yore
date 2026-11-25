@@ -12,7 +12,7 @@ function loadHlpParser(): new (data: Uint8Array) => {
   topics: Array<{ title: string; text: string }>;
 } {
   const code = readFileSync(
-    resolve(import.meta.dir, "../../vendor/wine-assembly/lib/hlp-parser.js"),
+    resolve(import.meta.dir, "../../vendor/berrry-wine/lib/hlp-parser.js"),
     "utf8",
   );
   const sandbox: {

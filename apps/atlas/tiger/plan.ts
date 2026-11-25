@@ -268,16 +268,18 @@ export interface TigerPlanOptions {
 
 const citiesOf = new WeakMap<TigerSource, City[]>();
 
-/** The towns the itinerary names: the disc's localities (state as its full name). */
+/** The towns the itinerary names: the disc's localities, less postal names (state as its full name). */
 function localityCities(src: TigerSource): City[] {
   let c = citiesOf.get(src);
   if (!c) {
-    c = src.places.localities.map((l) => ({
-      name: l.name,
-      state: STATE_FIPS[l.state] ?? l.state,
-      lon: l.lon,
-      lat: l.lat,
-    }));
+    c = src.places.localities
+      .filter((l) => !l.zips)
+      .map((l) => ({
+        name: l.name,
+        state: STATE_FIPS[l.state] ?? l.state,
+        lon: l.lon,
+        lat: l.lat,
+      }));
     citiesOf.set(src, c);
   }
   return c;
@@ -440,12 +442,13 @@ export function countyLabel(stateFips: string, name: string): string {
  * is a cousub; a city filed as both is one row), in the file's order. A
  * town's `weight` is the larger of the two filings' road counts (a New
  * England city's cousub and place cover one area; a township's place may be
- * a small village inside it).
+ * a small village inside it). A postal name (`Locality.zips`) is no town.
  */
 export function tigerTowns(places: PlacesFile): SearchTown[] {
   const best = new Map<string, PlacesFile["localities"][number]>();
   const weight = new Map<string, number>();
   for (const l of places.localities) {
+    if (l.zips) continue;
     const k = `${l.name}|${l.state}${l.county}`;
     const have = best.get(k);
     if (!have || (have.kind === "cousub" && l.kind === "place")) best.set(k, l);

@@ -69,7 +69,7 @@ test("a year with no row of its own gets one, in order", () => {
   const rows = options(mapEntries({ map: "year", year: 1993 }, status({})));
   const at = rows.findIndex((r) => r.value === "y:1993");
   expect(rows[at - 1]?.value).toBe("y:1992");
-  expect(rows[at + 1]?.value).toBe("y:1995");
+  expect(rows[at + 1]?.value).toBe("y:1994");
   const hist = options(mapEntries({ map: "year", year: 1865 }, status({})));
   const h = hist.findIndex((r) => r.value === "y:1865");
   expect(hist[h - 1]?.value).toBe("y:1860");

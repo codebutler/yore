@@ -5,7 +5,7 @@
 // the businesses worker and the page all import it).
 
 /** The listing years: the phone-directory discs' editions. */
-export const BUSINESS_YEARS = [1995, 1996, 1997, 1998, 1999, 2000] as const;
+export const BUSINESS_YEARS = [1995, 1996, 1997, 1998, 1999, 2000, 2002] as const;
 export type BusinessYear = (typeof BUSINESS_YEARS)[number];
 
 /** A map year shows a listing year at most this many years older (spec ruling 7). */
@@ -39,15 +39,14 @@ export function shownYear(
   return best !== null && year - best <= SHOWN_YEARS_AFTER ? best : null;
 }
 
-/** "1995, 1997–2000" for an entry's years (a run of consecutive editions joined). */
+/** "1995, 1997–2000" for an entry's years (a run of consecutive years joined: 2000 and 2002 are not). */
 export function yearsLabel(mask: number): string {
   const ys = yearsOf(mask);
   const out: string[] = [];
   let i = 0;
   while (i < ys.length) {
     let j = i;
-    const at = (k: number) => BUSINESS_YEARS.indexOf(ys[k] ?? 1995);
-    while (j + 1 < ys.length && at(j + 1) === at(j) + 1) j++;
+    while (j + 1 < ys.length && (ys[j + 1] ?? 0) === (ys[j] ?? 0) + 1) j++;
     out.push(j > i ? `${String(ys[i])}–${String(ys[j])}` : String(ys[i]));
     i = j + 1;
   }
@@ -200,10 +199,20 @@ export const BASE_DEG = 0.2;
 export const TILE_TARGET = 3000;
 export const MAX_LEVEL = 6;
 
-/** Where an entry's point came from: a street disc's year, or Select Phone 2000's own geocode. */
-export const SOURCES = [1992, 1999, 2000, "Select Phone 2000"] as const;
-/** Precision codes. */
-export const PRECISIONS = ["interpolated", "street", "zip"] as const;
+/** Where an entry's point came from: a street disc's year, or a directory's own geocode. */
+export const SOURCES = [
+  1992,
+  1999,
+  2000,
+  "Select Phone 2000",
+  "Business Credit Ratings 2002",
+] as const;
+/**
+ * Precision codes. "zip4" (the house number interpolated on the street its
+ * ZIP+4 names in the 1996 ZIP+4 file) sits between "street" and "zip" in
+ * quality, but was added last so older discs keep their codes.
+ */
+export const PRECISIONS = ["interpolated", "street", "zip", "zip4"] as const;
 export type BusinessPrecision = (typeof PRECISIONS)[number];
 
 /** One business as the builder hands it to the writer. */
@@ -225,7 +234,7 @@ export interface BusinessRow {
   prec: number;
   /** Index into SOURCES. */
   src: number;
-  /** Select Phone 2000's raw precision code, −1 when the point is ours. */
+  /** The directory's raw precision code (Select Phone 2000's, Credit Ratings 2002's), −1 when the point is ours. */
   spc: number;
   /** "MM/YYYY" or "". */
   since: string;

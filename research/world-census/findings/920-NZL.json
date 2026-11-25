@@ -5,7 +5,7 @@
   "researchedBy": [
     "oceania"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "mi"
@@ -41,7 +41,12 @@
         "dc-nma-en-10",
         "ia-digital-en-18",
         "ia-gis-en-19",
-        "ia-digital-mi-24"
+        "ia-digital-mi-24",
+        "web2-terralink",
+        "doc2-geodatahub-topo",
+        "ia2-nz-terralink",
+        "ia2-nz-geo",
+        "wiki2-land-information-new-zealand"
       ]
     },
     "statistics": {
@@ -54,7 +59,8 @@
         "web-statsnz",
         "wiki-statistics-en-7",
         "dc-statistics-en-9",
-        "ia-statistics-en-25"
+        "ia-statistics-en-25",
+        "wiki2-statistics-new-zealand"
       ]
     },
     "historical-gis": {
@@ -62,12 +68,16 @@
       "sources": [],
       "searches": [
         "wiki-historical-gis-en-8",
-        "dc-historical-gis-en-11"
+        "dc-historical-gis-en-11",
+        "ipums2"
       ]
     },
     "commercial": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "terramap-digital-2002",
+        "polymedia-nz-mapped"
+      ],
       "searches": [
         "ia-nz-sw",
         "ia-nz-mappoint",
@@ -78,7 +88,14 @@
         "ia-route-en-16",
         "ia-cd-en-17",
         "ia-cd-mi-23",
-        "ia-commercial-en-26"
+        "ia-commercial-en-26",
+        "web2-wises",
+        "web2-navman",
+        "web2-polymedia",
+        "ia2-nz-street",
+        "ia2-nz-wises",
+        "ia2-nz-navman",
+        "wiki2-terralink-international"
       ]
     },
     "archive": {
@@ -93,16 +110,16 @@
         "ia-street-mi-20",
         "ia-city-mi-21",
         "ia-atlas-mi-22",
-        "ia-archive-en-27"
+        "ia-archive-en-27",
+        "ia2-nz-mi"
       ]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "natlib-robots",
-        "catalogue-datagovtnz",
-        "dc-academic-en-12"
+        "dc-academic-en-12",
+        "dc2-920nzl"
       ]
     }
   },
@@ -521,6 +538,95 @@
         "date": "2026-11-24"
       },
       "caveats": "Census meshblocks (the smallest statistical area, with area-unit correspondence), not streets. Stats NZ says digital boundary data became freely available on 1 July 2007."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "type": "commercial",
+      "datum": null,
+      "licence": null,
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-25"
+      },
+      "id": "terramap-digital-2002",
+      "name": "Terramap Digital (Terralink CD-ROMs: Auckland, Wellington, Christchurch, Queenstown/Dunedin)",
+      "publisher": "Terralink International",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "extentNote": "four regions' street and topographic maps per a search summary of the 2002 press release",
+      "format": "CD-ROM",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "press release at scoop.co.nz seen in search results; its page returned an empty body to the page-reading tool"
+      },
+      "evidence": [
+        {
+          "url": "https://www.scoop.co.nz/stories/BU0212/S00084/terralink-launches-unique-cd-rom-mapping-product.htm",
+          "note": "Terralink launches unique CD-Rom mapping product (URL date 2002-12); digitised street and topographic maps at various scales"
+        }
+      ],
+      "caveats": "Release date from the URL, regions from a search summary, not read. Also in the CD-ROM catalogue branch (Terralink 2002)."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "type": "commercial",
+      "datum": null,
+      "licence": null,
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-25"
+      },
+      "id": "polymedia-nz-mapped",
+      "name": "New Zealand Mapped (PolyMEDIA): LINZ 1:50,000 topographic maps on CD-ROM / DVD-ROM",
+      "publisher": "PolyMEDIA",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "CD-ROM / DVD-ROM (Windows, with GPS support)",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "advertisement in a 2001 NZ business magazine seen in a search summary (natlib periodical FORBI20011101); natlib is bot-gated"
+      },
+      "evidence": [
+        {
+          "url": "https://dynamic-rsnz.natlib.govt.nz/periodicals/FORBI20011101.2.2.1",
+          "note": "advert: 'entire LINZ collection of 1:50,000 scale maps', North/South Island sets and a one-DVD national set"
+        }
+      ],
+      "caveats": "Almost certainly scanned NZMS 260 sheets (raster), not vectors; unopened, so detail is unknown. Not downloadable here."
     }
   ],
   "searches": [
@@ -692,34 +798,6 @@
         "region": "oceania"
       },
       "note": "0 results."
-    },
-    {
-      "id": "natlib-robots",
-      "date": "2026-11-24",
-      "where": "natlib.govt.nz / DigitalNZ",
-      "query": "robots.txt and API",
-      "language": "en",
-      "category": "academic",
-      "result": "blocked",
-      "origin": {
-        "kind": "agent",
-        "region": "oceania"
-      },
-      "note": "digitalnz.org answers with a bot-challenge response (HTTP 202); natlib.govt.nz robots.txt is open but the catalogue is a JavaScript application. Not searched."
-    },
-    {
-      "id": "catalogue-datagovtnz",
-      "date": "2026-11-24",
-      "where": "catalogue.data.govt.nz",
-      "query": "dataset pages",
-      "language": "en",
-      "category": "academic",
-      "result": "blocked",
-      "origin": {
-        "kind": "agent",
-        "region": "oceania"
-      },
-      "note": "Bot interstitial (Pardon Our Interruption) on dataset pages; not evaded."
     },
     {
       "id": "wiki-street-en-1",
@@ -1098,6 +1176,239 @@
         "region": "oceania"
       },
       "note": "345 results; none about map data for this entity. Top: Pioneer work in the Alps of New Zealand; a record of the fir; Adventure in New Zealand, from 1839 to 1844; with some accou; Manual of the New Zealand mollusca"
+    },
+    {
+      "id": "dc2-920nzl",
+      "date": "2026-11-25",
+      "where": "DataCite API (REST /dois, query as written)",
+      "query": "(\"New Zealand\" OR Aotearoa) AND (GIS OR shapefile OR \"digital map\" OR \"road network\" OR \"topographic\" OR \"base map\" OR cadastre OR \"administrative boundaries\") [page 1 of 8 read]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "572 DOIs; none is a 1980-2007 map dataset. Top: 2026 AI Buildout Frontier · Administrative boundaries: world ADM0; 2026 AI Buildout Frontier · Administrative boundaries: world ADM0; 2015 Food for thought: analyzing the internal and external school; 2019 METEOR: Volcanic Ashfall Hazard footprints for Rungwe Volcan."
+    },
+    {
+      "id": "ipums2",
+      "date": "2026-11-25",
+      "where": "international.ipums.org GIS boundary list",
+      "query": "gis_yrspecific_2nd.shtml: row for this country",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Listing of 101 countries read in full: no row for this entity (only Fiji and Papua New Guinea in Oceania). robots.txt of international.ipums.org has no active Disallow."
+    },
+    {
+      "id": "web2-terralink",
+      "date": "2026-11-25",
+      "where": "web search (WebSearch tool)",
+      "query": "Terralink NZMS 260 digital topographic data 1990s CD-ROM New Zealand Mapping Digital Topo",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "No 1990s Terralink NZMS 260 CD found; the 2002 Terramap Digital CDs surfaced. Search summaries date NZMS 260 digitising from the late 1980s, capture programme complete 1997 (unread).",
+      "sources": [
+        "terramap-digital-2002"
+      ]
+    },
+    {
+      "id": "web2-wises",
+      "date": "2026-11-25",
+      "where": "web search",
+      "query": "Wises Maps KiwiMaps New Zealand street atlas CD-ROM 1990s digital",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Wises sells print street maps (c.1994 MOTAT record); a Herald column says it added directory services to mapping software for 'E-Map' and 'GISMap' (undated, unread); PolyMEDIA's New Zealand Mapped CD (c.2001) surfaced. No Wises or KiwiMaps CD-ROM found.",
+      "sources": [
+        "polymedia-nz-mapped"
+      ]
+    },
+    {
+      "id": "web2-navman",
+      "date": "2026-11-25",
+      "where": "web search",
+      "query": "Navman New Zealand maps disc 2004 SmartST iCN Australia New Zealand map CD",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "AA says the first NZ map for the Navman iCN530 came in November 2006; nothing earlier or on disc found for NZ."
+    },
+    {
+      "id": "web2-polymedia",
+      "date": "2026-11-25",
+      "where": "web search",
+      "query": "PolyMEDIA New Zealand Mapped CD-ROM LINZ 1:50,000 topographic maps",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Advert text with prices; no product page today.",
+      "sources": [
+        "polymedia-nz-mapped"
+      ]
+    },
+    {
+      "id": "doc2-geodatahub-topo",
+      "date": "2026-11-25",
+      "where": "geodatahub.library.auckland.ac.nz Topo_data.pdf (read with pdftotext)",
+      "query": "LINZ digital topographic data history",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "The University of Auckland's GeoDataHub sheet says LINZ in 2007 'embarked on re-building its digital topographic information', the first Topo series released in 2009; Cook Islands, Niue and Tokelau topo data came in 2014. No digital LINZ topographic dataset of 1980-2007 is offered; only scanned NZMS and Topo maps."
+    },
+    {
+      "id": "ia2-nz-street",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"new zealand\" OR \"n.z.\") AND (\"street map\" OR \"street atlas\" OR \"street guide\" OR \"city map\") AND (cd-rom OR cd OR digital)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "2 hits, both GitHub mirrors. (numFound 2; first 12 read)"
+    },
+    {
+      "id": "ia2-nz-wises",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(wises OR kiwimaps OR \"aa maps\" OR \"automobile association\") AND (\"new zealand\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "26 items: AA and other print guides; no map disc. (numFound 26; first 12 read)"
+    },
+    {
+      "id": "ia2-nz-terralink",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(terralink OR \"land information new zealand\" OR linz OR nzms OR \"new zealand map series\") AND (digital OR cd OR data OR gis)",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "458 hits, noise (Thingiverse terrain models). (numFound 458; first 12 read)"
+    },
+    {
+      "id": "ia2-nz-navman",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(navman OR \"tom tom\" OR tomtom OR \"garmin\") AND (\"new zealand\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "92 hits, GitHub mirrors. (numFound 92; first 12 read)"
+    },
+    {
+      "id": "ia2-nz-geo",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"new zealand\") AND (gis OR shapefile OR \"topographic\" OR \"digital map\" OR \"road network\") ",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "269 hits: Thingiverse terrain models, NASA stereo pairs, and a scan of the 1971-79 1:1M ONC chart (new-zealand--onc--001m--_1971-1979_, raster, data mediatype). (numFound 269; first 12 read)"
+    },
+    {
+      "id": "ia2-nz-mi",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(mi OR maori OR māori) AND (map OR \"te ika\" OR \"ngā\" OR atlas) AND \"new zealand\" AND (digital OR cd-rom)",
+      "language": "mi",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "21 hits, noise. (numFound 21; first 12 read)"
+    },
+    {
+      "id": "wiki2-terralink-international",
+      "date": "2026-11-25",
+      "where": "en.wikipedia.org/wiki/Terralink_International (HTML article)",
+      "query": "article read for digital product history",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Company history (Government-owned enterprise, over 100 years; sold to Property IQ 2014); no product dates."
+    },
+    {
+      "id": "wiki2-land-information-new-zealand",
+      "date": "2026-11-25",
+      "where": "en.wikipedia.org/wiki/Land_Information_New_Zealand (HTML article)",
+      "query": "article read for digital product history",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "No product dates or CD-ROM for 1980-2007."
+    },
+    {
+      "id": "wiki2-statistics-new-zealand",
+      "date": "2026-11-25",
+      "where": "en.wikipedia.org/wiki/Statistics_New_Zealand (HTML article)",
+      "query": "article read for digital product history",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "No product dates or CD-ROM for 1980-2007."
     }
   ],
   "manual": [
@@ -1120,5 +1431,32 @@
       "note": "robots.txt of services2.arcgis.com returned 403, so access rules are unknown: left for a person to fetch."
     }
   ],
-  "notes": "The CD-ROM catalogue branch had no Oceania document when checked (2026-11-24). Terralink New Zealand ran government mapping from 1996 (state-owned) before LINZ re-established production in 2007; no Terralink digital product was found."
+  "notes": "The CD-ROM catalogue branch had no Oceania document when checked (2026-11-24). Terralink New Zealand ran government mapping from 1996 (state-owned) before LINZ re-established production in 2007; no Terralink digital product was found. | Retry 2026-11-25: added Terramap Digital 2002 and PolyMEDIA New Zealand Mapped (both unverified, from search summaries); LINZ documents that its digital topographic data was rebuilt 2007-2009, so no vector NZMS 260 data survives online. natlib/DigitalNZ and catalogue.data.govt.nz remain bot-gated (problems).",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "natlib.govt.nz; digitalnz.org",
+      "query": "National Library of NZ / DigitalNZ catalogue search (terramap, wises, street map cd-rom)",
+      "error": "digitalnz.org answers HTTP 202 with a bot-challenge stub; natlib.govt.nz serves an Incapsula script on robots.txt and a self-redirecting 302 on /items?text=",
+      "attempts": [
+        "2026-11-24 digitalnz.org HTTP 202; natlib.govt.nz challenge (first pass)",
+        "2026-11-25T01:44Z digitalnz.org/records HTTP 202",
+        "2026-11-25T01:45Z digitalnz.org/records HTTP 202 after 30 s",
+        "2026-11-25T01:45Z natlib.govt.nz/items 302 to itself"
+      ]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "catalogue.data.govt.nz",
+      "query": "dataset search 'topographic road' and dataset pages",
+      "error": "'Pardon Our Interruption' bot interstitial (HTTP 200 with challenge page); also robots.txt Crawl-Delay 10 and Disallow /api/",
+      "attempts": [
+        "2026-11-24 dataset pages: interstitial (first pass)",
+        "2026-11-25T01:44Z /dataset/?q=topographic+road: interstitial",
+        "2026-11-25T01:44Z again after 12 s: interstitial"
+      ]
+    }
+  ]
 }

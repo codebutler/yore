@@ -5,7 +5,7 @@
   "researchedBy": [
     "oceania"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en"
   ],
@@ -47,14 +47,16 @@
       "searches": [
         "tiger-dirs",
         "dc-statistics-en-2",
-        "ia-statistics-en-12"
+        "ia-statistics-en-12",
+        "tiger2-dirs"
       ]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "dc-historical-gis-en-3"
+        "dc-historical-gis-en-3",
+        "ipums2"
       ]
     },
     "commercial": {
@@ -74,14 +76,18 @@
         "ia-street-en-5",
         "ia-city-en-6",
         "ia-atlas-en-7",
-        "ia-archive-en-14"
+        "ia-archive-en-14",
+        "ia2-gu-map",
+        "ia2-pacific",
+        "ia2-spc"
       ]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "dc-academic-en-4"
+        "dc-academic-en-4",
+        "dc2-xgum"
       ]
     }
   },
@@ -824,6 +830,93 @@
         "region": "oceania"
       },
       "note": "30 results; none about map data for this entity. Top: Dictionary and grammar of the Chamorro language of the islan; 1946 HOME MOVIES SHOT BY AMERICAN AIRMAN SHANGHAI & BEIJING ; Nouveau voyage autour du monde. : Où l'on décrit en particul"
+    },
+    {
+      "id": "dc2-xgum",
+      "date": "2026-11-25",
+      "where": "DataCite API (REST /dois, query as written)",
+      "query": "Guam AND (GIS OR shapefile OR \"digital map\" OR \"road network\" OR \"topographic\" OR \"base map\" OR cadastre OR \"administrative boundaries\") [page 1 of 8 read]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "63 DOIs; none is a 1980-2007 map dataset. Top: 2026 EnviroAtlas - Hydrologic Sinks for the U.S. Pacific Territor; 2026 EnviroAtlas - Hydrologic Sinks for the U.S. Pacific Territor; 2025 HIFLD OPEN Petroleum Refineries; 2026 National Park Service - SRI - Soil Survey Geographic (SSURGO."
+    },
+    {
+      "id": "ipums2",
+      "date": "2026-11-25",
+      "where": "international.ipums.org GIS boundary list",
+      "query": "gis_yrspecific_2nd.shtml: row for this country",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Listing of 101 countries read in full: no row for this entity (only Fiji and Papua New Guinea in Oceania). robots.txt of international.ipums.org has no active Disallow."
+    },
+    {
+      "id": "ia2-gu-map",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(guam) AND (map OR gis OR \"street\" OR atlas) AND (cd-rom OR data OR gis OR shapefile OR digital)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "234 hits, noise. (numFound 234; first 12 read)"
+    },
+    {
+      "id": "ia2-pacific",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(pacific OR oceania OR \"south pacific\") AND (gis OR \"digital map\" OR \"cd-rom\") AND (atlas OR map OR islands) AND mediatype:(software OR data OR texts)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "81 hits for the Pacific/Oceania GIS query, noise. (numFound 81; first 12 read)"
+    },
+    {
+      "id": "ia2-spc",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"pacific community\" OR spc OR \"south pacific commission\" OR sopac) AND (gis OR atlas OR map OR \"digital\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "268 hits for the SPC/SOPAC query, noise (an SPC telephone-exchange book; SOPAC matched NCompass talk). (numFound 268; first 12 read)"
+    },
+    {
+      "id": "tiger2-dirs",
+      "date": "2026-11-25",
+      "where": "www2.census.gov/geo/tiger/ directory listings (11 editions)",
+      "query": "state folders 60/64/66/68/69/70/72/78 in 1992-2009 editions",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Listings read 2026-11-25 (www2.census.gov, robots allows): TIGER1992 has state folders 60, 66, 69, 70, 72, 74, 78 (no 64 or 68); TIGER1999, tiger2k, TIGER2002, TIGER2003, tiger2005se, tiger2006se, TIGER2007FE, TIGER2008, TIGER2009 each hold American Samoa (60), Guam (66) and the Northern Marianas (69) (and the Virgin Islands, 78, and Puerto Rico); none holds 64 (Micronesia), 68 (Marshall Islands) or 70 (Palau) after 1992.",
+      "sources": [
+        "tiger-1992"
+      ]
     }
   ],
   "manual": [],

@@ -5,7 +5,7 @@
   "researchedBy": [
     "oceania"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "sm"
@@ -16,7 +16,8 @@
       "sources": [
         "vmap0",
         "groads",
-        "gmws10"
+        "gmws10",
+        "usgs-ds62-south-pacific"
       ],
       "searches": [
         "dcw-original",
@@ -46,7 +47,8 @@
       "state": "none-found",
       "sources": [],
       "searches": [
-        "dc-historical-gis-en-3"
+        "dc-historical-gis-en-3",
+        "ipums2"
       ]
     },
     "commercial": {
@@ -69,14 +71,18 @@
         "ia-atlas-en-7",
         "ia-street-sm-12",
         "ia-city-sm-13",
-        "ia-archive-en-17"
+        "ia-archive-en-17",
+        "ia2-ws-map",
+        "ia2-pacific",
+        "ia2-spc"
       ]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "dc-academic-en-4"
+        "dc-academic-en-4",
+        "dc2-990wsm"
       ]
     }
   },
@@ -217,6 +223,52 @@
       },
       "caveats": "README gives no content or production date; Global Map version 1.0 national releases date from the 2000s and 2.0 from the late 2000s–2010s, so the year range is a placeholder (basis unknown). 1 km-class 1:1M content: road lines, rail, boundaries, built-up areas, drainage; no road names assumed.",
       "globalId": "globalmap"
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "type": "open",
+      "datum": null,
+      "licence": null,
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-25"
+      },
+      "id": "usgs-ds62-south-pacific",
+      "globalId": "usgs-ds62",
+      "name": "Global GIS Database: Digital Atlas of South Pacific (USGS Data Series 62, CD-ROM)",
+      "publisher": "U.S. Geological Survey",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extentNote": "regional atlas of the South Pacific; coverage of this entity and its layers not established",
+      "format": "CD-ROM",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "University of Toronto Map & Data Library record read (CD #007); the USGS publication page returned HTTP 403, so layers and countries are unread"
+      },
+      "evidence": [
+        {
+          "url": "https://mdl-data.library.utoronto.ca/items/show/531",
+          "note": "'Global GIS Database: Digital Atlas of South Pacific', available on CD-ROM, CD #007 (the USGS citation gives 2001, Hearn et al., Data Series 62)"
+        }
+      ],
+      "caveats": "Same disc for every entity it covers: do not count twice. A regional GIS atlas, so layers (boundaries, roads, towns) are unconfirmed."
     }
   ],
   "searches": [
@@ -533,8 +585,90 @@
         "region": "oceania"
       },
       "note": "33 results; none about map data for this entity. Top: Die Samoa-Inseln : Entwurfeiner Monographie mit besonderer B; Samoafahrten. Reisen in Kaiser Wilhelms-Land und Englisch-Ne; Tala o le Vavau : the myths, legends, and customs of old Sam"
+    },
+    {
+      "id": "dc2-990wsm",
+      "date": "2026-11-25",
+      "where": "DataCite API (REST /dois, query as written)",
+      "query": "(Samoa NOT American) AND (GIS OR shapefile OR \"digital map\" OR \"road network\" OR \"topographic\" OR \"base map\" OR cadastre OR \"administrative boundaries\") [page 1 of 8 read]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "22 DOIs; none is a 1980-2007 map dataset. Top: 2018 GIS database of archaeological remains on Samoa; 2018 GIS database of archaeological remains on Samoa; 2026 National Transportation Atlas Database (NTAD) — Time Zones 2; 2026 National Transportation Atlas Database (NTAD) — Time Zones 2."
+    },
+    {
+      "id": "ipums2",
+      "date": "2026-11-25",
+      "where": "international.ipums.org GIS boundary list",
+      "query": "gis_yrspecific_2nd.shtml: row for this country",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Listing of 101 countries read in full: no row for this entity (only Fiji and Papua New Guinea in Oceania). robots.txt of international.ipums.org has no active Disallow."
+    },
+    {
+      "id": "ia2-ws-map",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(samoa OR \"western samoa\" OR \"american samoa\") AND (map OR gis OR atlas OR \"digital\" OR \"fa'afanua\") AND (data OR cd-rom OR shapefile OR gis)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "161 hits, noise. (numFound 161; first 12 read)"
+    },
+    {
+      "id": "ia2-pacific",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(pacific OR oceania OR \"south pacific\") AND (gis OR \"digital map\" OR \"cd-rom\") AND (atlas OR map OR islands) AND mediatype:(software OR data OR texts)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "81 hits for the Pacific/Oceania GIS query, noise. (numFound 81; first 12 read)"
+    },
+    {
+      "id": "ia2-spc",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"pacific community\" OR spc OR \"south pacific commission\" OR sopac) AND (gis OR atlas OR map OR \"digital\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "268 hits for the SPC/SOPAC query, noise (an SPC telephone-exchange book; SOPAC matched NCompass talk). (numFound 268; first 12 read)"
     }
   ],
   "manual": [],
-  "notes": "Small Pacific entity: beyond VMap0 (DIVA cut) and the searches recorded here, no national, commercial or academic digital map source was found for 1980–2007."
+  "notes": "Small Pacific entity: beyond VMap0 (DIVA cut) and the searches recorded here, no national, commercial or academic digital map source was found for 1980–2007.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "pacific-data.sprep.org",
+      "query": "Pacific Environment Data Portal (SPREP) record search for base maps/GIS layers",
+      "error": "robots.txt request answered with a Cloudflare managed challenge (HTTP 403, 'Just a moment...'); not evaded",
+      "attempts": [
+        "2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"
+      ]
+    }
+  ]
 }

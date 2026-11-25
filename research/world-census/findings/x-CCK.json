@@ -5,7 +5,7 @@
   "researchedBy": [
     "oceania"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en"
   ],
@@ -44,7 +44,8 @@
       "state": "none-found",
       "sources": [],
       "searches": [
-        "dc-historical-gis-en-3"
+        "dc-historical-gis-en-3",
+        "ipums2"
       ]
     },
     "commercial": {
@@ -63,14 +64,18 @@
         "ia-street-en-5",
         "ia-city-en-6",
         "ia-atlas-en-7",
-        "ia-archive-en-14"
+        "ia-archive-en-14",
+        "ia2-poly",
+        "ia2-pacific",
+        "ia2-spc"
       ]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "dc-academic-en-4"
+        "dc-academic-en-4",
+        "dc2-xcck"
       ]
     }
   },
@@ -420,6 +425,76 @@
         "region": "oceania"
       },
       "note": "0 results."
+    },
+    {
+      "id": "dc2-xcck",
+      "date": "2026-11-25",
+      "where": "DataCite API (REST /dois, query as written)",
+      "query": "\"Cocos (Keeling)\" AND (GIS OR shapefile OR \"digital map\" OR \"road network\" OR \"topographic\" OR \"base map\" OR cadastre OR \"administrative boundaries\") [page 1 of 8 read]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1 DOIs; none is a 1980-2007 map dataset. Top: 2009 Australian Bathymetry and Topography Grid, June 2009."
+    },
+    {
+      "id": "ipums2",
+      "date": "2026-11-25",
+      "where": "international.ipums.org GIS boundary list",
+      "query": "gis_yrspecific_2nd.shtml: row for this country",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Listing of 101 countries read in full: no row for this entity (only Fiji and Papua New Guinea in Oceania). robots.txt of international.ipums.org has no active Disallow."
+    },
+    {
+      "id": "ia2-poly",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"cook islands\" OR niue OR tokelau OR \"norfolk island\" OR pitcairn OR \"christmas island\" OR \"cocos (keeling)\" OR rarotonga) AND (map OR gis OR atlas) AND (digital OR cd-rom OR data OR shapefile OR gis)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "107 hits for the combined Polynesia/territories query, noise. (numFound 107; first 12 read)"
+    },
+    {
+      "id": "ia2-pacific",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(pacific OR oceania OR \"south pacific\") AND (gis OR \"digital map\" OR \"cd-rom\") AND (atlas OR map OR islands) AND mediatype:(software OR data OR texts)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "81 hits for the Pacific/Oceania GIS query, noise. (numFound 81; first 12 read)"
+    },
+    {
+      "id": "ia2-spc",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"pacific community\" OR spc OR \"south pacific commission\" OR sopac) AND (gis OR atlas OR map OR \"digital\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "268 hits for the SPC/SOPAC query, noise (an SPC telephone-exchange book; SOPAC matched NCompass talk). (numFound 268; first 12 read)"
     }
   ],
   "manual": [],

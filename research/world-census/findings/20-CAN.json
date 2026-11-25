@@ -68,7 +68,9 @@
       "sources": [
         "streets-and-trips",
         "dmti-canmap",
-        "garmin-topocanada-2003"
+        "garmin-topocanada-2003",
+        "mapart-ontario",
+        "garmin-metroguide-canada"
       ],
       "searches": [
         "ia-search-com",
@@ -80,7 +82,9 @@
     "archive": {
       "state": "found",
       "sources": [
-        "canada-phone-1994"
+        "canada-phone-1994",
+        "dmti-manuals",
+        "procd-canada-1997"
       ],
       "searches": [
         "ia-search-arc",
@@ -450,7 +454,7 @@
         }
       ],
       "detail": "street",
-      "format": "shapefile / GML / MapInfo (RNF); NAD83",
+      "format": "shapefile / GML / MapInfo; NAD83",
       "datum": null,
       "availability": {
         "state": "manual",
@@ -492,7 +496,7 @@
         }
       ],
       "detail": "street",
-      "format": "shapefile / GML / MapInfo (RNF); NAD83",
+      "format": "shapefile / GML / MapInfo; NAD83",
       "datum": null,
       "availability": {
         "state": "unknown",
@@ -535,7 +539,7 @@
         }
       ],
       "detail": "roads",
-      "format": "shapefile / GML / MapInfo (RNF); NAD83",
+      "format": "GML / shapefile (CanVec)",
       "datum": null,
       "availability": {
         "state": "manual",
@@ -577,7 +581,7 @@
         }
       ],
       "detail": "none",
-      "format": "shapefile / GML / MapInfo (RNF); NAD83",
+      "format": "shapefile (rail lines)",
       "datum": null,
       "availability": {
         "state": "manual",
@@ -615,7 +619,7 @@
         {
           "from": 1996,
           "to": 1996,
-          "basis": "content"
+          "basis": "unknown"
         }
       ],
       "detail": "street",
@@ -660,12 +664,12 @@
         {
           "from": 1991,
           "to": 1991,
-          "basis": "content"
+          "basis": "unknown"
         },
         {
           "from": 1996,
           "to": 1996,
-          "basis": "content"
+          "basis": "unknown"
         }
       ],
       "detail": "boundaries",
@@ -795,7 +799,7 @@
       "category": "commercial",
       "years": [
         {
-          "from": 1996,
+          "from": 2002,
           "to": 2003,
           "basis": "release"
         }
@@ -912,6 +916,178 @@
         "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md"
       },
       "caveats": "Listings only; no map."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "mapart-ontario",
+      "name": "MapArt Ontario Streets on CD-ROM; Canada Street Locator",
+      "publisher": "MapArt",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1990,
+          "to": 1999,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "library copies only (catalogue second pass)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://mdl.library.utoronto.ca/node/41628",
+          "note": "U Toronto library record (catalogue)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md"
+      },
+      "caveats": "Library copies; not downloadable."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "dmti-manuals",
+      "name": "DMTI CanMap v4.2 / Streetfiles v5.0 / RouteLogistics v5.0 user manuals",
+      "publisher": "DMTI Spatial",
+      "type": "commercial",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1999,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "none",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "manualzilla ids from the catalogue (not checked)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/blob/atlas-cdrom-catalogue/docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md",
+          "note": "catalogue second-pass row: manualzilla-id-5866892, -6861393, -6861440"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md"
+      },
+      "caveats": "Manuals only; they describe the street-file fields."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "procd-canada-1997",
+      "name": "Pro CD Canada Business and Residential Listings Deluxe (1997)",
+      "publisher": "ProCD",
+      "type": "commercial",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "none",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://archive.org/details/Camada_Business_and_Residential_Listings_Deluxe_Pro-CD_1997",
+        "checked": "2026-11-25",
+        "method": "catalogue lists the identifier; not checked"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/Camada_Business_and_Residential_Listings_Deluxe_Pro-CD_1997",
+          "note": "IA identifier from the catalogue (sic: \"Camada\")"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md"
+      },
+      "caveats": "Listings only."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "garmin-metroguide-canada",
+      "name": "Garmin MapSource MetroGuide Canada (1999)",
+      "publisher": "Garmin",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Garmin IMG",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "not found (catalogue)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/blob/atlas-cdrom-catalogue/docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md",
+          "note": "catalogue row: Garmin MetroGuide Canada 1999, not found"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md"
+      },
+      "caveats": "Not found on IA."
     }
   ],
   "searches": [
@@ -1371,7 +1547,7 @@
       "note": "borealisdata.ca robots allows only dataset pages."
     }
   ],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false.",
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | Not period sources (Canada/Mexico survey): the Atlas of Canada 1:1M (2014) and NRN editions before 2012; Global Map Canada exists only as gmca22 (2013). Mexico belongs to latam. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false.",
   "problems": [
     {
       "category": "statistics",

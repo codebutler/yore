@@ -67,7 +67,15 @@
         "rand-streetfinder",
         "etak-navigator",
         "mappoint-na",
-        "thomas-guide-digital"
+        "thomas-guide-digital",
+        "garmin-metroguide-usa",
+        "garmin-cityselect-na",
+        "precision-mapping",
+        "procd-select-street-atlas",
+        "rand-tripmaker",
+        "roadsearch-plus",
+        "usgs-2m-dlg",
+        "dynamap-gdt"
       ],
       "searches": [
         "ia-search-com",
@@ -924,6 +932,348 @@
         "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/us.md (and repo specs)"
       },
       "caveats": "Business and residence listings, not maps; see the phone-book sources spec."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "garmin-metroguide-usa",
+      "name": "Garmin MapSource MetroGuide U.S.A. v3.00 (Navigation Technologies data)",
+      "publisher": "Garmin / NavTech",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Garmin IMG",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/back_20250523",
+        "checked": "2026-11-25",
+        "method": "catalogue: IA item, 958 MB"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/back_20250523",
+          "note": "catalogue row, checked"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/us.md"
+      },
+      "caveats": "Non-TIGER street data (Navigation Technologies)."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "garmin-cityselect-na",
+      "name": "Garmin MapSource City Select North America v4.01 / 2004 (Navteq; US and Canada)",
+      "publisher": "Garmin / Navteq",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Garmin IMG",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/Garmin_MapSource_City_Select_North_America_v4.01",
+        "checked": "2026-11-25",
+        "method": "catalogue: IA items 1.2 GB (v4.01), 1.3 GB (na_cs)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/Garmin_MapSource_City_Select_North_America_v4.01",
+          "note": "catalogue row, checked"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/us.md"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "precision-mapping",
+      "name": "Precision Mapping Streets 2.0 / 3.0 / 3.5 SE (Chicago Map Corp.)",
+      "publisher": "Chicago Map Corp.",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/PrecisionMappingStreets3.01997",
+        "checked": "2026-11-25",
+        "method": "catalogue: IA items 650 MB–1.6 GB"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/PrecisionMappingStreets3.01997",
+          "note": "catalogue row, checked"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/us.md"
+      },
+      "caveats": "TIGER-derived per the catalogue."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "procd-select-street-atlas",
+      "name": "ProCD Select Street Atlas / Streetmap America (1995–97)",
+      "publisher": "ProCD",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/ListingsDeluxeSelectStreetAtlas10",
+        "checked": "2026-11-25",
+        "method": "catalogue: IA item 1.1 GB"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/ListingsDeluxeSelectStreetAtlas10",
+          "note": "catalogue row, checked"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/us.md"
+      },
+      "caveats": "TIGER-derived (catalogue)."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "rand-tripmaker",
+      "name": "Rand McNally TripMaker / Route Planner (highway networks)",
+      "publisher": "Rand McNally",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1996,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/TripMaker1996",
+        "checked": "2026-11-25",
+        "method": "catalogue: IA items 212–624 MB"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/TripMaker1996",
+          "note": "catalogue row, checked"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/us.md"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "roadsearch-plus",
+      "name": "Roadsearch-Plus USA-Canada (C64, Apple II floppy)",
+      "publisher": "Columbia Software",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1984,
+          "to": 1985,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/roadsearch-plus",
+        "checked": "2026-11-25",
+        "method": "catalogue: IA item 0.1 MB"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/roadsearch-plus",
+          "note": "catalogue row, checked"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/us.md"
+      },
+      "caveats": "Highway routes between towns; US and Canada."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "usgs-2m-dlg",
+      "name": "USGS 1:2,000,000 DLG (US GeoData)",
+      "publisher": "USGS",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1990,
+          "to": 1999,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/cdrinc_US_GeoData_1-2000000_Scale_DLG_Data_US_Geological_Survey",
+        "checked": "2026-11-25",
+        "method": "catalogue: IA item 552 MB"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/cdrinc_US_GeoData_1-2000000_Scale_DLG_Data_US_Geological_Survey",
+          "note": "catalogue row, checked"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/us.md"
+      },
+      "caveats": "Small scale, public domain data on a CD."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "dynamap-gdt",
+      "name": "GDT Dynamap/2000 street centrelines (TIGER-improved)",
+      "publisher": "Geographic Data Technology",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2002,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "not found (catalogue)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/blob/atlas-cdrom-catalogue/docs/superpowers/specs/atlas-cdrom-catalogue/us.md",
+          "note": "catalogue row: not found"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/us.md"
+      },
+      "caveats": "Not found online."
     }
   ],
   "searches": [

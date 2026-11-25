@@ -33,7 +33,9 @@
         "wb-cdx-gov",
         "web-budget",
         "ws-ant-kad",
-        "berkeley-aruba"
+        "berkeley-aruba",
+        "wiki-nl",
+        "wiki-pap"
       ]
     },
     "statistics": {
@@ -53,12 +55,15 @@
       ]
     },
     "commercial": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "aruba-interactive-1995"
+      ],
       "searches": [
         "ia-search-com",
         "ia-com-nl",
-        "ia-com-pap"
+        "ia-com-pap",
+        "ia-com-en"
       ]
     },
     "archive": {
@@ -69,7 +74,8 @@
       "searches": [
         "ia-search-arc",
         "ia-arc-nl",
-        "ia-arc-pap"
+        "ia-arc-pap",
+        "ia-arc-en"
       ]
     },
     "academic": {
@@ -85,7 +91,9 @@
         "dc-nl",
         "dv-nl",
         "dc-pap",
-        "dv-pap"
+        "dv-pap",
+        "dc-en",
+        "dv-en"
       ]
     }
   },
@@ -240,16 +248,16 @@
         {
           "from": 1990,
           "to": 2000,
-          "basis": "content"
+          "basis": "unknown"
         }
       ],
       "detail": "boundaries",
       "format": "shapefile and grids",
       "datum": null,
       "availability": {
-        "state": "account",
-        "url": "https://dataverse.harvard.edu/",
-        "checked": "2026-11-25",
+        "state": "unknown",
+        "url": null,
+        "checked": null,
         "method": "Harvard Dataverse search returned the GPWv3 / GRUMP records for this name; files not opened"
       },
       "licence": "CC BY (CIESIN)",
@@ -286,10 +294,10 @@
         {
           "from": 1995,
           "to": 1995,
-          "basis": "release"
+          "basis": "unknown"
         }
       ],
-      "detail": "roads",
+      "detail": "unknown",
       "format": "georeferenced raster; index as shapefile",
       "datum": null,
       "availability": {
@@ -361,6 +369,50 @@
         "date": "2026-11-25"
       },
       "caveats": "Raster scans of paper maps and aerial photographs from before 1980; not vector data. About 600 aerial-photo items in the Papiamento query."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "aruba-interactive-1995",
+      "name": "Aruba Interactive (BC Pictures, 1995), tourism CD-ROM image on archive.org",
+      "publisher": "BC Pictures",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1995,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/aruba_202204",
+        "checked": "2026-11-25",
+        "method": "archive.org metadata API: ARUBA.zip 126,726,060 B"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/metadata/aruba_202204",
+          "note": "item \"Aruba Interactive\", date 1995, \"Discover the beauty of Aruba on CD-ROM\""
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A tourism multimedia disc; whether it holds a usable island map was not opened."
     }
   ],
   "searches": [
@@ -742,6 +794,93 @@
         "region": "nam-car"
       },
       "note": "Anubis browser check; recorded in manual and problems."
+    },
+    {
+      "id": "ia-com-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Aruba\" AND (\"CD-ROM\" OR \"street map\" OR \"road atlas\" OR \"route planner\" OR \"digital map\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "aruba-interactive-1995"
+      ],
+      "note": "10 item(s). Top: BNA-DIG-RAPPORT-CBS-GAC-2021 (2021); BNA-DIG-RAPPORT-CBS-GAC-2025 (2025); aruba_202204 (1995)."
+    },
+    {
+      "id": "ia-arc-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Aruba\" AND (map OR atlas OR GIS OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "90 item(s). Top: BNA-DIG-WERBATA-000-LEGENDA (1912); BNA-EXT-NL-HaNA_4.VEL_649 (1773); BNA-DIG-KBF-2016-AUTEURSMAP (2016). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "dc-en",
+      "date": "2026-11-25",
+      "where": "api.datacite.org",
+      "query": "\"Aruba\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "22 item(s). Top: The Earth Remembers. Coral Above the Sea. Cur (2026); The Earth Remembers. Coral Above the Sea. Cur (2026); Infrastructure Climate Resilience Assessment  (2026). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "dv-en",
+      "date": "2026-11-25",
+      "where": "dataverse.harvard.edu/api/search",
+      "query": "\"Aruba\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "30 item(s). Top: Latin American and Caribbean population datab (2020); Gridded Population of the World, Version 3 (G (2026); Global Rural-Urban Mapping Project, Version 1 (2026). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "wiki-nl",
+      "date": "2026-11-25",
+      "where": "Wikipedia article read (nl.wikipedia.org/wiki/…; robots disallow only /w/ and Special:)",
+      "query": "Kadaster",
+      "language": "nl",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Article (7.6 kB) mentions nothing of the Antilles, Curaçao or Aruba."
+    },
+    {
+      "id": "wiki-pap",
+      "date": "2026-11-25",
+      "where": "Wikipedia article read (pap.wikipedia.org/wiki/…; robots disallow only /w/ and Special:)",
+      "query": "Aruba / Kòrsou",
+      "language": "pap",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Aruba and Kòrsou articles exist; no mapping-agency or digital-map content; pap.wikipedia has no Mapa article (404)."
     }
   ],
   "manual": [

@@ -32,7 +32,8 @@
         "wb-cdx-gov",
         "web-budget",
         "ws-leeward",
-        "ws-cdmp"
+        "ws-cdmp",
+        "wiki-en"
       ]
     },
     "statistics": {
@@ -656,6 +657,20 @@
         "region": "nam-car"
       },
       "note": "Search returned only UN-GGIM CARIGEO material; the Global Map repositories were checked directly instead (gm-github)."
+    },
+    {
+      "id": "wiki-en",
+      "date": "2026-11-25",
+      "where": "Wikipedia article read (en.wikipedia.org/wiki/…; robots disallow only /w/ and Special:)",
+      "query": "Ordnance Survey International (Directorate of Overseas Surveys)",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "History only: OS International from 1991 after the last aid-funded mapping projects; ceased 2001."
     }
   ],
   "manual": [],

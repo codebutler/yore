@@ -33,7 +33,8 @@
         "wb-cdx-gov",
         "web-budget",
         "ws-tto",
-        "berkeley-tto"
+        "berkeley-tto",
+        "wiki-en"
       ]
     },
     "statistics": {
@@ -381,10 +382,10 @@
         {
           "from": 1961,
           "to": 1981,
-          "basis": "content"
+          "basis": "unknown"
         }
       ],
-      "detail": "roads",
+      "detail": "unknown",
       "format": "georeferenced raster",
       "datum": null,
       "availability": {
@@ -760,6 +761,20 @@
         "region": "nam-car"
       },
       "note": "Anubis browser check; recorded in manual and problems."
+    },
+    {
+      "id": "wiki-en",
+      "date": "2026-11-25",
+      "where": "Wikipedia article read (en.wikipedia.org/wiki/…; robots disallow only /w/ and Special:)",
+      "query": "Ordnance Survey International (Directorate of Overseas Surveys)",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "History only: OS International from 1991 after the last aid-funded mapping projects; ceased 2001."
     }
   ],
   "manual": [

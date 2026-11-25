@@ -34,7 +34,8 @@
         "bnf-12",
         "bnf-13",
         "bnf-14",
-        "ws-spm-ign"
+        "ws-spm-ign",
+        "wiki-fr"
       ]
     },
     "statistics": {
@@ -66,7 +67,8 @@
         "bnf-8",
         "bnf-9",
         "bnf-10",
-        "bnf-11"
+        "bnf-11",
+        "ia-com-en"
       ]
     },
     "archive": {
@@ -74,7 +76,8 @@
       "sources": [],
       "searches": [
         "ia-search-arc",
-        "ia-arc-fr"
+        "ia-arc-fr",
+        "ia-arc-en"
       ]
     },
     "academic": {
@@ -85,7 +88,9 @@
         "dv-blocked",
         "zenodo-robots",
         "dc-fr",
-        "dv-fr"
+        "dv-fr",
+        "dc-en",
+        "dv-en"
       ]
     }
   },
@@ -284,7 +289,7 @@
         {
           "from": 1999,
           "to": 1999,
-          "basis": "content"
+          "basis": "unknown"
         }
       ],
       "detail": "boundaries",
@@ -727,6 +732,76 @@
         "region": "nam-car"
       },
       "note": "Metropolitan-only projects (COMMUNE-HisDBD, INED SIG-historique); IGN BD TOPO Historique archive covers overseas departments but how far back was not confirmed."
+    },
+    {
+      "id": "ia-com-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Saint Pierre and Miquelon\" AND (\"CD-ROM\" OR \"street map\" OR \"road atlas\" OR \"route planner\" OR \"digital map\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 item(s). Top: no results. None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "ia-arc-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Saint Pierre and Miquelon\" AND (map OR atlas OR GIS OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 item(s). Top: no results. None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "dc-en",
+      "date": "2026-11-25",
+      "where": "api.datacite.org",
+      "query": "\"Saint Pierre and Miquelon\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "4 item(s). Top: Infrastructure Climate Resilience Assessment  (2024); Infrastructure Climate Resilience Assessment  (2024); A New Wave of Prosopography: an Application t (2019). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "dv-en",
+      "date": "2026-11-25",
+      "where": "dataverse.harvard.edu/api/search",
+      "query": "\"Saint Pierre and Miquelon\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 item(s). Top: no results. None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "wiki-fr",
+      "date": "2026-11-25",
+      "where": "Wikipedia article read (fr.wikipedia.org/wiki/…; robots disallow only /w/ and Special:)",
+      "query": "Institut national de l'information géographique et forestière",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "BD CARTO described as decametric (1:50,000–1:200,000); no overseas edition years."
     }
   ],
   "manual": [],

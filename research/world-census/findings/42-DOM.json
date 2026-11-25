@@ -34,13 +34,15 @@
         "wb-cdx-gov",
         "web-budget",
         "ws-dr-ht",
-        "ws-dom-icm"
+        "ws-dom-icm",
+        "wiki-es"
       ]
     },
     "statistics": {
       "state": "found",
       "sources": [
-        "dom-one-cartography"
+        "dom-one-cartography",
+        "dom-census-2010-ev"
       ],
       "searches": [
         "wb-cdx-stats",
@@ -63,7 +65,8 @@
       "sources": [],
       "searches": [
         "ia-search-com",
-        "ia-com-es"
+        "ia-com-es",
+        "ia-com-en"
       ]
     },
     "archive": {
@@ -71,18 +74,24 @@
       "sources": [],
       "searches": [
         "ia-search-arc",
-        "ia-arc-es"
+        "ia-arc-es",
+        "ia-arc-en"
       ]
     },
     "academic": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "ciat-lac-pop"
+      ],
       "searches": [
         "crossref-a",
         "dv-blocked",
         "zenodo-robots",
         "dc-es",
-        "dv-es"
+        "dv-es",
+        "dv-ciat",
+        "dc-en",
+        "dv-en"
       ]
     }
   },
@@ -401,6 +410,96 @@
         "date": "2026-11-25"
       },
       "caveats": "Mostly 2005–2010 census preparation, so only the first years fall in range; nothing found for the 2002 census."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "ciat-lac-pop",
+      "name": "Latin American and Caribbean population database (administrative divisions with census counts)",
+      "publisher": "CIAT / Univ. of Georgia (Dataverse)",
+      "type": "open",
+      "category": "academic",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "vector and raster",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://doi.org/10.7910/DVN/AF4KGI",
+        "checked": "2026-11-25",
+        "method": "Dataverse record listed in search (16 files); files not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://doi.org/10.7910/DVN/AF4KGI",
+          "note": "Harvard Dataverse DOI 10.7910/DVN/AF4KGI: \"over 18,300 administrative districts\", census totals 1950–2000"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A CIAT report says its boundaries were mostly digitised in the 1990s from 1980s–90s paper maps at 1:50,000–1:1,125,000. It surfaced for this entity name in the Dataverse search; country coverage not confirmed.",
+      "globalId": "ciat-lac-pop"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "es",
+        "en"
+      ],
+      "id": "dom-census-2010-ev",
+      "name": "Latin American Census Data: Dominican Republic 2010 (six geospatial datasets from ONE, restructured by East View with IPUMS International)",
+      "publisher": "East View Cartographic / IPUMS Global Census Archive",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2010,
+          "to": 2010,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "account",
+        "url": "https://doi.org/10.58153/wa22z-10e23",
+        "checked": "2026-11-25",
+        "method": "DataCite record listed (2020); access not checked"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://doi.org/10.58153/wa22z-10e23",
+          "note": "DataCite DOI 10.58153/wa22z-10e23"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "2010 census, after the 1980–2007 range; shows the ONE barrio-level geography exists only from the 2010 census."
     }
   ],
   "searches": [
@@ -737,6 +836,96 @@
         "region": "nam-car"
       },
       "note": "Search returned only UN-GGIM CARIGEO material; the Global Map repositories were checked directly instead (gm-github)."
+    },
+    {
+      "id": "dv-ciat",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Latin American and Caribbean population database\" (surfaced by the name query)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ciat-lac-pop"
+      ],
+      "note": "surfaced in the name+GIS query; see dv-en"
+    },
+    {
+      "id": "ia-com-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Dominican Republic\" AND (\"CD-ROM\" OR \"street map\" OR \"road atlas\" OR \"route planner\" OR \"digital map\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "6 item(s). Top: communitiesaroun0000unse (2007); hidta_american-west (None); ERIC_ED389495 (1995). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "ia-arc-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Dominican Republic\" AND (map OR atlas OR GIS OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "31 item(s). Top: cia-readingroom-document-cia-rdp79-01009a0027 (1961); micro_IA41152806_0554 (1984); dr_map-title-page-179-180-north-america-polit (1967). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "dc-en",
+      "date": "2026-11-25",
+      "where": "api.datacite.org",
+      "query": "\"Dominican Republic\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "dom-census-2010-ev"
+      ],
+      "note": "76 item(s). Top: Geodatabase of ultramafic soils of the Americ (2024); Latin American Census Data: Dominican Republi (2020); Latin American Census Data: Dominican Republi (2020)."
+    },
+    {
+      "id": "dv-en",
+      "date": "2026-11-25",
+      "where": "dataverse.harvard.edu/api/search",
+      "query": "\"Dominican Republic\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "37 item(s). Top: CODATA Catalog of Roads Data Sets, Version 1 (2026); AReNA’s DHS-GIS Database (2020); Latin American and Caribbean population datab (2020). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "wiki-es",
+      "date": "2026-11-25",
+      "where": "Wikipedia article read (es.wikipedia.org/wiki/…; robots disallow only /w/ and Special:)",
+      "query": "Instituto Cartográfico Militar (República Dominicana)",
+      "language": "es",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Article (3.7 kB) lists no digital product or years."
     }
   ],
   "manual": [],

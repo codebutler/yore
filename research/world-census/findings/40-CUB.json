@@ -34,7 +34,8 @@
       "searches": [
         "wb-cdx-gov",
         "web-budget",
-        "ws-cub-nma"
+        "ws-cub-nma",
+        "wiki-es"
       ]
     },
     "statistics": {
@@ -64,7 +65,8 @@
       "searches": [
         "ia-search-com",
         "ia-com-es",
-        "ws-cub-cd"
+        "ws-cub-cd",
+        "ia-com-en"
       ]
     },
     "archive": {
@@ -72,18 +74,24 @@
       "sources": [],
       "searches": [
         "ia-search-arc",
-        "ia-arc-es"
+        "ia-arc-es",
+        "ia-arc-en"
       ]
     },
     "academic": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "ciat-lac-pop"
+      ],
       "searches": [
         "crossref-a",
         "dv-blocked",
         "zenodo-robots",
         "dc-es",
-        "dv-es"
+        "dv-es",
+        "dv-ciat",
+        "dc-en",
+        "dv-en"
       ]
     }
   },
@@ -280,9 +288,9 @@
       "category": "global",
       "years": [
         {
-          "from": 2000,
-          "to": 2008,
-          "basis": "unknown"
+          "from": 2007,
+          "to": 2007,
+          "basis": "release"
         }
       ],
       "detail": "roads",
@@ -292,13 +300,17 @@
         "state": "downloadable",
         "url": "https://github.com/globalmaps/gmcu10",
         "checked": "2026-11-25",
-        "method": "README read and file listing by GitHub contents API; roadl.shp 875,148 B (v1.0) and roadl_cub.shp (v2.0): Stanford/ISCGM catalogue says Global Map Cuba derives from a 1:250,000 digital topographic map supplied by GEOCUBA"
+        "method": "README read and file listing by GitHub contents API; roadl.shp 875,148 B (v1.0) and roadl_cub.shp (v2.0); metadata.csv: v1.0 released 2007-06-18, v2.0 2016-02-12, \"transformed from Digital Topographical Map 1:250 000 of Cuba provided by GEOCUBA\""
       },
       "licence": "free for non-commercial use with credit; commercial use by inquiry",
       "evidence": [
         {
           "url": "https://raw.githubusercontent.com/globalmaps/gmcu10/master/README.md",
           "note": "README credits ONHG (Oficina Nacional de Hidrografía y Geodesía)"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "ISCGM release dates (read 2026-11-25)"
         }
       ],
       "verified": true,
@@ -307,7 +319,7 @@
         "region": "nam-car",
         "date": "2026-11-25"
       },
-      "caveats": "Class-coded road lines (no street names); names on built-up areas. Repository commit dates (2016–2017) are uploads, not release dates; release year not established, so the basis is \"unknown\" unless the file itself is dated.",
+      "caveats": "Class-coded road lines (no street names); names on built-up areas. Release dates are from ISCGM metadata.csv; the content date is not stated (the national source is dated only as a digital 1:250k map or 1:50k sheets).",
       "globalId": "globalmap"
     },
     {
@@ -418,7 +430,7 @@
         {
           "from": 2002,
           "to": 2002,
-          "basis": "content"
+          "basis": "unknown"
         }
       ],
       "detail": "boundaries",
@@ -444,6 +456,51 @@
         "date": "2026-11-25"
       },
       "caveats": "Third-party commercial product; not from ONEI."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "ciat-lac-pop",
+      "name": "Latin American and Caribbean population database (administrative divisions with census counts)",
+      "publisher": "CIAT / Univ. of Georgia (Dataverse)",
+      "type": "open",
+      "category": "academic",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "vector and raster",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://doi.org/10.7910/DVN/AF4KGI",
+        "checked": "2026-11-25",
+        "method": "Dataverse record listed in search (16 files); files not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://doi.org/10.7910/DVN/AF4KGI",
+          "note": "Harvard Dataverse DOI 10.7910/DVN/AF4KGI: \"over 18,300 administrative districts\", census totals 1950–2000"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A CIAT report says its boundaries were mostly digitised in the 1990s from 1980s–90s paper maps at 1:50,000–1:1,125,000. It surfaced for this entity name in the Dataverse search; country coverage not confirmed.",
+      "globalId": "ciat-lac-pop"
     }
   ],
   "searches": [
@@ -783,6 +840,93 @@
         "region": "nam-car"
       },
       "note": "Search returned only UN-GGIM CARIGEO material; the Global Map repositories were checked directly instead (gm-github)."
+    },
+    {
+      "id": "dv-ciat",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Latin American and Caribbean population database\" (surfaced by the name query)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ciat-lac-pop"
+      ],
+      "note": "surfaced in the name+GIS query; see dv-en"
+    },
+    {
+      "id": "ia-com-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Cuba\" AND (\"CD-ROM\" OR \"street map\" OR \"road atlas\" OR \"route planner\" OR \"digital map\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "32 item(s). Top: 20250315_20250315_0400 (2026); cia-readingroom-document-cia-rdp82t00285r0001 (1974); cia-readingroom-document-cia-rdp80-00941a0007 (1978). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "ia-arc-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Cuba\" AND (map OR atlas OR GIS OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "479 item(s). Top: dr_text-page-to-cuba-hispaniola-iamaica-s-ioa (1607); dr_sheet-2-croquis-de-la-provincia-de-la-sant (1896); dr_composite-of-sheets-1-2-croquis-de-la-prov (1896). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "dc-en",
+      "date": "2026-11-25",
+      "where": "api.datacite.org",
+      "query": "\"Cuba\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "187 item(s). Top: Modelación espacial de la peligrosidad por vi (2026); Modelación espacial de la peligrosidad por vi (2026); Justicia y salud: estudios sobre responsabili (2026). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "dv-en",
+      "date": "2026-11-25",
+      "where": "dataverse.harvard.edu/api/search",
+      "query": "\"Cuba\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "53 item(s). Top: CODATA Catalog of Roads Data Sets, Version 1 (2026); Latin American and Caribbean population datab (2020); Executive Agreements Database, Background Sta (2020). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "wiki-es",
+      "date": "2026-11-25",
+      "where": "Wikipedia article read (es.wikipedia.org/wiki/…; robots disallow only /w/ and Special:)",
+      "query": "GEOCUBA (404) / Cartografía",
+      "language": "es",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No es.wikipedia article titled GEOCUBA; the general Cartografía article mentions no Cuban product."
     }
   ],
   "manual": [],

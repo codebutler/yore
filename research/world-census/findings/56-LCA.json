@@ -30,7 +30,8 @@
       "searches": [
         "wb-cdx-gov",
         "web-budget",
-        "ws-cdmp"
+        "ws-cdmp",
+        "wiki-en"
       ]
     },
     "statistics": {
@@ -236,9 +237,9 @@
       "category": "global",
       "years": [
         {
-          "from": 2000,
+          "from": 2008,
           "to": 2008,
-          "basis": "unknown"
+          "basis": "release"
         }
       ],
       "detail": "roads",
@@ -248,13 +249,17 @@
         "state": "downloadable",
         "url": "https://github.com/globalmaps/gmlc10",
         "checked": "2026-11-25",
-        "method": "README read and file listing by GitHub contents API; roadl.shp 1,101,188 B"
+        "method": "README read and file listing by GitHub contents API; roadl.shp 1,101,188 B; metadata.csv: v1.0 released 2008-05-13"
       },
       "licence": "free for non-commercial use with credit; commercial use by inquiry",
       "evidence": [
         {
           "url": "https://raw.githubusercontent.com/globalmaps/gmlc10/master/README.md",
           "note": "README credits Survey and Mapping Department, Ministry of Physical Development"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "ISCGM release dates (read 2026-11-25)"
         }
       ],
       "verified": true,
@@ -263,7 +268,7 @@
         "region": "nam-car",
         "date": "2026-11-25"
       },
-      "caveats": "Class-coded road lines (no street names); names on built-up areas. Repository commit dates (2016–2017) are uploads, not release dates; release year not established, so the basis is \"unknown\" unless the file itself is dated.",
+      "caveats": "Class-coded road lines (no street names); names on built-up areas. Release dates are from ISCGM metadata.csv; the content date is not stated (the national source is dated only as a digital 1:250k map or 1:50k sheets).",
       "globalId": "globalmap"
     },
     {
@@ -741,6 +746,20 @@
         "region": "nam-car"
       },
       "note": "No Caribbean historical-GIS project found; Barbados 2000 parish layer is modern, Harvard georeferenced maps are raster."
+    },
+    {
+      "id": "wiki-en",
+      "date": "2026-11-25",
+      "where": "Wikipedia article read (en.wikipedia.org/wiki/…; robots disallow only /w/ and Special:)",
+      "query": "Ordnance Survey International (Directorate of Overseas Surveys)",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "History only: OS International from 1991 after the last aid-funded mapping projects; ceased 2001."
     }
   ],
   "manual": [],

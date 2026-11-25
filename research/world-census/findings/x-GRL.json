@@ -35,7 +35,9 @@
         "wb-cdx-gov",
         "web-budget",
         "ws-grl-en",
-        "ws-grl-da"
+        "ws-grl-da",
+        "wiki-da",
+        "wiki-kl"
       ]
     },
     "statistics": {
@@ -61,7 +63,8 @@
       "searches": [
         "ia-search-com",
         "ia-com-da",
-        "ia-com-kl"
+        "ia-com-kl",
+        "ia-com-en"
       ]
     },
     "archive": {
@@ -70,7 +73,8 @@
       "searches": [
         "ia-search-arc",
         "ia-arc-da",
-        "ia-arc-kl"
+        "ia-arc-kl",
+        "ia-arc-en"
       ]
     },
     "academic": {
@@ -83,7 +87,9 @@
         "dc-da",
         "dv-da",
         "dc-kl",
-        "dv-kl"
+        "dv-kl",
+        "dc-en",
+        "dv-en"
       ]
     }
   },
@@ -237,11 +243,6 @@
       "category": "nma",
       "years": [
         {
-          "from": 1978,
-          "to": 1987,
-          "basis": "content"
-        },
-        {
           "from": 2003,
           "to": 2003,
           "basis": "release"
@@ -334,10 +335,10 @@
         {
           "from": 1991,
           "to": 2004,
-          "basis": "release"
+          "basis": "unknown"
         }
       ],
-      "detail": "roads",
+      "detail": "unknown",
       "format": "unknown",
       "datum": null,
       "availability": {
@@ -740,6 +741,90 @@
         "region": "nam-car"
       },
       "note": "Only current datasets (GEUS towns/settlements, Esri municipal boundaries) and a GEUS archive of historical geological map outlines."
+    },
+    {
+      "id": "ia-com-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Greenland\" AND (\"CD-ROM\" OR \"street map\" OR \"road atlas\" OR \"route planner\" OR \"digital map\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "6 item(s). Top: hpr1418 (2014); tomasparks-watched.201809 (2018); as-45-lego-origins-part-3 (2016). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "ia-arc-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Greenland\" AND (map OR atlas OR GIS OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "117 item(s). Top: cihm_38301 (1893); structuredevelop0000nato (1983); if-greenland-was-in-north-atlantic-ocean-by-b (2024). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "dc-en",
+      "date": "2026-11-25",
+      "where": "api.datacite.org",
+      "query": "\"Greenland\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "718 item(s). Top: 3D ICE: An Interactive Browser-Based Cryosphe (2026); 3D ICE: An Interactive Browser-Based Cryosphe (2026); Occurrence Download (2026). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "dv-en",
+      "date": "2026-11-25",
+      "where": "dataverse.harvard.edu/api/search",
+      "query": "\"Greenland\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "44 item(s). Top: Replication Data for: Nordhaus, Economics Gre (2019); Gridded Population of the World, Version 3 (G (2026); Global Rural-Urban Mapping Project, Version 1 (2026). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "wiki-da",
+      "date": "2026-11-25",
+      "where": "Wikipedia article read (da.wikipedia.org/wiki/…; robots disallow only /w/ and Special:)",
+      "query": "Geodatastyrelsen",
+      "language": "da",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Article says Asiaq (Grønlands Forundersøgelser) is the Greenland counterpart; no data or dates."
+    },
+    {
+      "id": "wiki-kl",
+      "date": "2026-11-25",
+      "where": "Wikipedia article read (kl.wikipedia.org/wiki/…; robots disallow only /w/ and Special:)",
+      "query": "Nunap assinga / Kalaallit Nunaat",
+      "language": "kl",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No kl.wikipedia article at either guessed title (404)."
     }
   ],
   "manual": [

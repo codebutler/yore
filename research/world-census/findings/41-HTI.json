@@ -33,7 +33,9 @@
         "wb-cdx-gov",
         "web-budget",
         "ws-dr-ht",
-        "ws-hti-fr"
+        "ws-hti-fr",
+        "wiki-fr",
+        "wiki-ht"
       ]
     },
     "statistics": {
@@ -63,7 +65,8 @@
       "searches": [
         "ia-search-com",
         "ia-com-fr",
-        "ia-com-ht"
+        "ia-com-ht",
+        "ia-com-en"
       ]
     },
     "archive": {
@@ -72,12 +75,15 @@
       "searches": [
         "ia-search-arc",
         "ia-arc-fr",
-        "ia-arc-ht"
+        "ia-arc-ht",
+        "ia-arc-en"
       ]
     },
     "academic": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "ciat-lac-pop"
+      ],
       "searches": [
         "crossref-a",
         "dv-blocked",
@@ -85,7 +91,10 @@
         "dc-fr",
         "dv-fr",
         "dc-ht",
-        "dv-ht"
+        "dv-ht",
+        "dv-ciat",
+        "dc-en",
+        "dv-en"
       ]
     }
   },
@@ -334,7 +343,7 @@
         {
           "from": 2003,
           "to": 2003,
-          "basis": "content"
+          "basis": "unknown"
         }
       ],
       "detail": "boundaries",
@@ -360,6 +369,51 @@
         "date": "2026-11-25"
       },
       "caveats": "Producer of the boundaries not stated."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "ciat-lac-pop",
+      "name": "Latin American and Caribbean population database (administrative divisions with census counts)",
+      "publisher": "CIAT / Univ. of Georgia (Dataverse)",
+      "type": "open",
+      "category": "academic",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "vector and raster",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://doi.org/10.7910/DVN/AF4KGI",
+        "checked": "2026-11-25",
+        "method": "Dataverse record listed in search (16 files); files not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://doi.org/10.7910/DVN/AF4KGI",
+          "note": "Harvard Dataverse DOI 10.7910/DVN/AF4KGI: \"over 18,300 administrative districts\", census totals 1950–2000"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A CIAT report says its boundaries were mostly digitised in the 1990s from 1980s–90s paper maps at 1:50,000–1:1,125,000. It surfaced for this entity name in the Dataverse search; country coverage not confirmed.",
+      "globalId": "ciat-lac-pop"
     }
   ],
   "searches": [
@@ -749,6 +803,107 @@
         "region": "nam-car"
       },
       "note": "Search returned only UN-GGIM CARIGEO material; the Global Map repositories were checked directly instead (gm-github)."
+    },
+    {
+      "id": "dv-ciat",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Latin American and Caribbean population database\" (surfaced by the name query)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ciat-lac-pop"
+      ],
+      "note": "surfaced in the name+GIS query; see dv-en"
+    },
+    {
+      "id": "ia-com-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Haiti\" AND (\"CD-ROM\" OR \"street map\" OR \"road atlas\" OR \"route planner\" OR \"digital map\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "7 item(s). Top: cia-readingroom-document-cia-rdp80-00941a0007 (1978); iuma-chomsky_noam (None); bc-1994-09-19 (1994). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "ia-arc-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Haiti\" AND (map OR atlas OR GIS OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "39 item(s). Top: HaitiEarthquake (None); tobacco_ggwn0004 (None); dr_jamaica-haiti-and-santo-domingo-published- (1901). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "dc-en",
+      "date": "2026-11-25",
+      "where": "api.datacite.org",
+      "query": "\"Haiti\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "134 item(s). Top: DR. DIEUDELIN ARCANGEL LEGRAND – BROTHERSWAGG (2026); DR. DIEUDELIN ARCANGEL LEGRAND – BROTHERSWAGG (2026); DR. DIEUDELIN ARCANGEL LEGRAND – BROTHERSWAGG (2026). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "dv-en",
+      "date": "2026-11-25",
+      "where": "dataverse.harvard.edu/api/search",
+      "query": "\"Haiti\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "38 item(s). Top: CODATA Catalog of Roads Data Sets, Version 1 (2026); AReNA’s DHS-GIS Database (2020); Latin American and Caribbean population datab (2020). None is a map product or dataset for this entity in the period."
+    },
+    {
+      "id": "wiki-fr",
+      "date": "2026-11-25",
+      "where": "Wikipedia article read (fr.wikipedia.org/wiki/…; robots disallow only /w/ and Special:)",
+      "query": "Institut national de l'information géographique et forestière",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Read as the French mapping-agency article for Haiti (former colonial power); no Haitian data."
+    },
+    {
+      "id": "wiki-ht",
+      "date": "2026-11-25",
+      "where": "Wikipedia article read (ht.wikipedia.org/wiki/…; robots disallow only /w/ and Special:)",
+      "query": "Kat / Ayiti",
+      "language": "ht",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Kat (2.6 kB) and Ayiti articles exist; neither mentions a mapping agency or digital maps."
     }
   ],
   "manual": [],

@@ -237,16 +237,16 @@
         {
           "from": 1990,
           "to": 2000,
-          "basis": "content"
+          "basis": "unknown"
         }
       ],
       "detail": "boundaries",
       "format": "shapefile and grids",
       "datum": null,
       "availability": {
-        "state": "account",
-        "url": "https://dataverse.harvard.edu/",
-        "checked": "2026-11-25",
+        "state": "unknown",
+        "url": null,
+        "checked": null,
         "method": "Harvard Dataverse search returned the GPWv3 / GRUMP records for this name; files not opened"
       },
       "licence": "CC BY (CIESIN)",

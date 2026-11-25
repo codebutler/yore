@@ -12,7 +12,9 @@
 //   /streets.bin            every street by 0.05° home tile, names per 0.5° bucket
 //   /lines.bin              the overview: Interstates, highways and state routes
 //   /address/<ss>.bin       address shards, v3 ("ATA3"), found by ZIP code
-//   /places.json.gz         the ZIP codes (no town names: the files carry none)
+//   /places.json.gz         the ZIP codes, and the towns: the Postal Service's
+//                           names for them, from the disc's city table
+//                           GC_CTYST.DB (tiger94/ctyst.ts), each with its ZIPs
 //   /find/highways.json.gz  empty: no road classes, no highway rows
 //
 // The ISO is checked against its pinned sha256 before anything is read; each
@@ -30,6 +32,7 @@
 // Never uploads anything.
 
 /** @import {GhpItem} from "./tiger94/ghp.ts" */
+/** @import {CityRow} from "./tiger94/ctyst.ts" */
 import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
 import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
 import { BUCKET_DEG } from "./tiger/buckets.ts";
@@ -37,8 +40,11 @@ import { TigerDiscBuild, cdVerdict, discMeta, gzip, peakRssMb, sampleRss } from 
 import { writeIsoReplacing } from "./tiger/iso-out.mjs";
 import { sha256File } from "./tiger/archive.mjs";
 import { STATE_NAMES } from "./tiger/states.ts";
+import { STATE_ABBR } from "../../apps/atlas/states.ts";
 import { decodePage, PAGE_BYTES } from "./tiger94/ghp.ts";
 import { assembleGhp } from "./tiger94/assemble.ts";
+import { chainsByZip, postalTowns, readCityTable } from "./tiger94/ctyst.ts";
+import { expandSzdd } from "./tiger94/szdd.ts";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -48,6 +54,10 @@ import { basename, dirname, join, resolve } from "node:path";
 /** The STREETS disc: ABI, "BUSINESS AMERICA ON CD-ROM 1996", mastered 1996-08-21. */
 export const STREETS_ISO_SHA256 =
   "37a4f8e54c2a521bbfe18eabfb88b315feef5a86115653e116f66313a60a4ae5";
+
+/** GC_CTYST.DB expanded from the disc's GC_CTYST.DB_: its sha256 and record count. */
+export const CITY_TABLE_SHA256 = "fff71cd9e73359e9f29c5244f87ec7b7f6f3391336a507633b514a5c2f0d36df";
+export const CITY_TABLE_RECORDS = 74001;
 
 /** @param {number} n */
 const mb = (n) =>
@@ -106,6 +116,33 @@ function main() {
   });
   const src = join(work, "ghp");
   mkdirSync(src, { recursive: true });
+
+  // The city table: the Postal Service's names for each ZIP (tiger94/ctyst.ts).
+  const ctystPath = join(src, "GC_CTYST.DB_");
+  const cx = spawnSync(
+    "xorriso",
+    ["-osirrox", "on", "-indev", iso, "-extract", "/GC_CTYST.DB_", ctystPath],
+    { encoding: "utf8" },
+  );
+  if (cx.status !== 0) throw new Error(`xorriso: could not extract /GC_CTYST.DB_: ${cx.stderr}`);
+  const ctyst = expandSzdd(new Uint8Array(readFileSync(ctystPath))).bytes;
+  rmSync(ctystPath, { force: true });
+  const ctystSha = createHash("sha256").update(ctyst).digest("hex");
+  if (ctystSha !== CITY_TABLE_SHA256)
+    throw new Error(`GC_CTYST.DB: sha256 ${ctystSha}, not ${CITY_TABLE_SHA256}`);
+  const cityTable = readCityTable(ctyst);
+  if (cityTable.rows.length + cityTable.deleted !== CITY_TABLE_RECORDS)
+    throw new Error(
+      `GC_CTYST.DB: ${String(cityTable.rows.length)} records, not ${String(CITY_TABLE_RECORDS)}`,
+    );
+  /** @type {Map<string, CityRow[]>} */
+  const cityRows = new Map();
+  for (const r of cityTable.rows) {
+    const list = cityRows.get(r.state);
+    if (list) list.push(r);
+    else cityRows.set(r.state, [r]);
+  }
+  const towns = { localities: 0, rowsOffDisc: 0, zipsWithoutTown: 0 };
   /** @type {object[]} */
   const files = [];
   /** @type {Record<string, number>} */
@@ -159,6 +196,17 @@ function main() {
       for (const it of r.items) list.push(it);
     }
     const a = assembleGhp(list, st);
+    const byZip = chainsByZip(a.assembled.chains);
+    const abbr = STATE_ABBR[STATE_NAMES[st] ?? ""];
+    if (abbr === undefined) throw new Error(`state ${st}: no postal abbreviation`);
+    const rows = cityRows.get(abbr);
+    if (!rows) throw new Error(`state ${st}: the city table has no rows for ${abbr}`);
+    const t = postalTowns(st, rows, byZip);
+    a.assembled.localities = t.localities;
+    towns.localities += t.localities.length;
+    towns.rowsOffDisc += t.rowsOffDisc;
+    const named = new Set(t.localities.flatMap((l) => l.zips ?? []));
+    for (const z of byZip.keys()) if (!named.has(z)) towns.zipsWithoutTown++;
     addCounts(items, a.items);
     addCounts(byCode, a.byCode);
     totals.chains += a.chains;
@@ -182,6 +230,7 @@ function main() {
       pages,
       items: list.length,
       chains: a.chains,
+      towns: t.localities.length,
     });
     rmSync(path, { force: true });
     console.log(
@@ -223,6 +272,12 @@ function main() {
       iso: basename(iso),
       isoSha256: isoSha,
       builtBy: "Strategic Mapping GCBUILD 3.0, August 1996, from TIGER/Line 1994",
+      cityTable: {
+        file: "GC_CTYST.DB",
+        sha256: ctystSha,
+        records: CITY_TABLE_RECORDS,
+        deleted: cityTable.deleted,
+      },
       files,
     },
     states: statesArg,
@@ -236,6 +291,7 @@ function main() {
       ...totals,
       offGrid,
       byCode,
+      towns,
       streetTiles: r.pass.tiles,
       drawnOnlyChains: r.pass.drawnOnly,
       duplicatesMerged: r.pass.merge.duplicates,

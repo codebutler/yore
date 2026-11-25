@@ -273,3 +273,30 @@ holds the first claim with one sha256.
   disassembly alone would have argued about for days.
 - **Compare against two years with the same yardstick.** An asymmetric
   tolerance invents change.
+
+### Addendum: the towns were in a dBASE table
+
+The street files name a ZIP for each range and no town, so the first 1994
+disc found "1325 Naylor Ct 20001" and nothing for "…, Washington". The same
+CD carries the geocoder's city table, `GC_CTYST.DB_`. It is COMPRESS.EXE's
+SZDD (a few dozen lines of LZSS) around an ordinary dBASE III file:
+74,001 rows of ZIP, post office, state and name.
+
+The table is not a gazetteer. It is every name the post office accepts for
+a ZIP: 10001 is New York, but also Empire State, G P O and Macys Finance,
+and 06001 is Avon, Auon and Av0n, misspellings kept so a geocoder would
+still match them. Nothing marks the main name. Checked against TIGER's own
+place names for each address range, the table names the right town for
+100% of DC's ranges and about 97% of Hartford and New Haven counties'; the
+rest are villages inside towns, such as Plantsville in Southington.
+
+So the disc now takes a town as a set of ZIP codes. "720 Main St, Winsted,
+CT" finds the address the post office files under 06098, and so does
+"…, Winchester". A first pass also listed the names as towns in Find. It
+was cut before it shipped, because a list that offers "Av0n" as a town is
+worse than none: a name with no main-name flag can match a query but
+should not be offered as one.
+
+- **A lookup table and a gazetteer are different things.** One answers
+  "does this name mean this ZIP?", the other "what is this place called?".
+  This table can answer only the first.

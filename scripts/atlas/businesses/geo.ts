@@ -3,24 +3,44 @@
 // ladder of spec ruling 4) and write one line per listing, in the spill's
 // order, under <work>/geo/<year>/<ST>.tsv.gz:
 //
-//   lon \t lat \t precision (0–2) \t source year \t the disc's own code (−1: ours) \t address kind
+//   lon \t lat \t precision (0–3) \t source year \t the disc's own code (−1: ours) \t address kind
 //
 // with lon empty when the listing could not be placed. Each (year, state) is
 // its own process, so a national run spreads over cores and every process
 // keeps a small heap; state.ts then joins the years without reading a disc.
 //
-//   bun scripts/atlas/businesses/geo.ts --work <dir> --year 1995 --state CT --disc 1992=<iso> …
+// A listing that would fall back to its ZIP's centre but carries a ZIP+4 and a
+// house number is placed through the 1996 ZIP+4 file (ninedigit.ts) when one
+// street of its ZIP+4 holds that number: the number is interpolated on that
+// street as the USPS spells it, and only an interpolated answer is kept.
+//
+//   bun scripts/atlas/businesses/geo.ts --work <dir> --year 1995 --state CT --disc 1992=<iso> … [--ninedigit <iso>] [--patch]
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { LISTING_YEARS, type ListingYear } from "./read.ts";
 import { readSpill } from "./spill.ts";
-import { StreetDisc, geocode, parseListingAddress, type Precision } from "./geocode.ts";
+import { StreetDisc, askDisc, geocode, parseListingAddress, type Precision } from "./geocode.ts";
+import { NineDigit, rangesHolding } from "./ninedigit.ts";
 import { discOrder } from "./years.ts";
 
-/** Precision codes as stored: 0 interpolated, 1 street, 2 zip. */
-export const PRECISIONS: readonly Precision[] = ["interpolated", "street", "zip"];
+/**
+ * Precision codes as stored: 0 interpolated, 1 street, 2 zip, 3 ZIP+4 (the
+ * number interpolated on its ZIP+4's street). 3 was added after 2, so an
+ * older disc's codes keep their meaning; rank them with `precisionRank`.
+ */
+export const PRECISIONS: readonly (Precision | "zip4")[] = [
+  "interpolated",
+  "street",
+  "zip",
+  "zip4",
+];
+
+/** How good a stored precision is, best first: interpolated, street, ZIP+4, ZIP, unplaced. */
+export function precisionRank(prec: number): number {
+  return [0, 1, 3, 2][prec] ?? 9;
+}
 
 /**
  * Select Phone 2000's own precision codes, as measured on CT, NY, CA and TX
@@ -82,14 +102,24 @@ export function parseGeoLine(line: string): GeoLine {
   };
 }
 
-/** Places one (year, state)'s listings; the lines in spill order. */
+/**
+ * Places one (year, state)'s listings; the lines in spill order. With
+ * `previous` (an earlier run's lines for the same spill), a line placed at
+ * an address or a street's middle is kept as it was and only the rest are
+ * placed again: the ladder gives them the same answer, so a run that only
+ * changes how ZIP-level lines are placed need not ask the street discs again.
+ */
 export async function geocodeYear(
   st: string,
   year: ListingYear,
   work: string,
   discs: ReadonlyMap<number, StreetDisc>,
+  zip4?: NineDigit,
+  previous?: readonly GeoLine[],
 ): Promise<GeoLine[]> {
   const listings = await readSpill(work, year, st);
+  if (previous && previous.length !== listings.length)
+    throw new Error(`geo: ${st} ${String(year)}: the previous run has another number of lines`);
   const order = discOrder(year)
     .map((y) => discs.get(y))
     .filter((d): d is StreetDisc => d !== undefined);
@@ -106,18 +136,29 @@ export async function geocodeYear(
   for (const i of idx) {
     const l = listings[i];
     if (!l) continue;
-    if (l.lon !== undefined && l.lat !== undefined && l.prec !== undefined) {
-      const own = ownPrecision(year, l.prec);
-      out[i] = {
-        lon: l.lon,
-        lat: l.lat,
-        prec: own.prec,
-        source: year,
-        sp: l.prec,
-        kind: own.kind,
-      };
+    const before = previous?.[i];
+    if (before && before.prec < 2) {
+      out[i] = before;
       continue;
     }
+    let own: GeoLine | null = null;
+    if (l.lon !== undefined && l.lat !== undefined && l.prec !== undefined) {
+      const p = ownPrecision(year, l.prec);
+      own = { lon: l.lon, lat: l.lat, prec: p.prec, source: year, sp: l.prec, kind: p.kind };
+      // A directory's own address or block point is used as it is (owner's
+      // rulings); its ZIP-level point is bettered only by the listing's ZIP+4.
+      if (own.prec < 2) {
+        out[i] = own;
+        continue;
+      }
+      if (year !== 2002) {
+        out[i] = (await byZip4(zip4, order, l)) ?? own;
+        continue;
+      }
+    }
+    // Credit Ratings 2002's uncorrected records are at their ZIP's centre on
+    // the disc: the street discs place them, and the disc's point is kept for
+    // a record they cannot place at all.
     const k = `${l.street}|${l.city}|${l.zip}`;
     let g = memo.get(k);
     if (!g) {
@@ -135,9 +176,49 @@ export async function geocodeYear(
         : { lon: NaN, lat: NaN, prec: 9, source: 0, sp: -1, kind: a.kind };
       memo.set(k, g);
     }
-    out[i] = g;
+    let line = g.prec === 2 || Number.isNaN(g.lon) ? ((await byZip4(zip4, order, l)) ?? g) : g;
+    if (Number.isNaN(line.lon) && own) line = own;
+    out[i] = line;
   }
   return out;
+}
+
+/**
+ * A listing's ZIP+4 placement: the one street of its ZIP+4 whose range holds
+ * its house number, interpolated there; null when there is no such street,
+ * or more than one, or the street discs cannot interpolate it.
+ */
+export async function byZip4(
+  zip4: NineDigit | undefined,
+  order: readonly StreetDisc[],
+  l: { street: string; city: string; st: string; zip: string; zip4: string },
+): Promise<GeoLine | null> {
+  if (!zip4 || !/^\d{4}$/.test(l.zip4)) return null;
+  const m = /^(\d+)\s/.exec(l.street);
+  if (!m) return null;
+  const n = Number(m[1]);
+  const ranges = (await zip4.rangesOf(l.zip)).get(l.zip4) ?? [];
+  const names = new Set(
+    rangesHolding(ranges, n).map((r) =>
+      [r.predir, r.name, r.suffix, r.postdir].filter(Boolean).join(" "),
+    ),
+  );
+  const [street] = names;
+  if (names.size !== 1 || !street) return null;
+  const a = parseListingAddress(`${String(n)} ${street}`, l.city, l.st, l.zip);
+  for (const d of order) {
+    const ans = await askDisc(d, a);
+    if (ans.interpolated)
+      return {
+        lon: ans.interpolated.lon,
+        lat: ans.interpolated.lat,
+        prec: 3,
+        source: d.year,
+        sp: -1,
+        kind: a.kind,
+      };
+  }
+  return null;
 }
 
 export function writeGeo(work: string, year: number, st: string, lines: readonly GeoLine[]): void {
@@ -164,8 +245,17 @@ if (import.meta.main) {
       if (discOrder(year).includes(Number(y)))
         discs.set(Number(y), await StreetDisc.open(Bun.file(p ?? "")));
     }
+  const nine = opt("--ninedigit");
+  const zip4 = nine ? await NineDigit.open(Bun.file(nine)) : undefined;
+  // --patch: keep the existing file's address- and street-level lines.
+  const previous = args.includes("--patch")
+    ? gunzipSync(readFileSync(geoPath(work, year, st)))
+        .toString("utf8")
+        .split("\n")
+        .map(parseGeoLine)
+    : undefined;
   const t0 = performance.now();
-  const lines = await geocodeYear(st, year, work, discs);
+  const lines = await geocodeYear(st, year, work, discs, zip4, previous);
   writeGeo(work, year, st, lines);
   const placed = lines.filter((g) => !Number.isNaN(g.lon)).length;
   console.log(

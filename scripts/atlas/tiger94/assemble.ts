@@ -20,7 +20,8 @@
 //   `addressed`, like the 1980 disc.
 // - Datum, measured (the spec § "Datum"): NAD27 in the lower 48 and Alaska,
 //   converted with NADCON; Hawaii's vertices are already on NAD83 to the
-//   file's 11 m grid and are kept as filed. A vertex no grid covers fails.
+//   file's 11 m grid and are kept as filed. A chain with a vertex no grid
+//   covers is a fault in the file; it is left out and listed by its key.
 //
 // Pure and headless (NADCON's grids are read from the repository).
 
@@ -60,6 +61,13 @@ export interface GhpAssembly {
   collapsed: number;
   /** The address ranges those chains carried, lost with them. */
   collapsedRanges: number;
+  /**
+   * Chains left out because a vertex lies outside every datum grid: a value
+   * the file itself carries out of the country (Alabama's page 938 item 54,
+   * which the engine reads the same way). By the first copy's key, with the
+   * vertex as filed.
+   */
+  offGrid: { page: number; item: number; vertex: [number, number] }[];
   /** Chains by draw code. */
   byCode: Record<string, number>;
 }
@@ -104,6 +112,13 @@ export function ghpDrawCode(layer: number, names: readonly Feature[], state: str
   if (layer === 1 || kinds.has("I") || kinds.has("US")) return "GHP-S";
   if (kinds.has("S")) return "GHP-A";
   return "GHP";
+}
+
+/** Whether a vertex (1e-4 degree, x positive west) lies in a grid `ghpToNad83` can convert. */
+export function onGrid(p: readonly [number, number]): boolean {
+  const lon = -p[0] * 100;
+  const lat = p[1] * 100;
+  return inHawaiiGrid(lon, lat) || nad27ToNad83Covered(lon, lat) !== null;
 }
 
 /** A vertex (1e-4 degree, x positive west, NAD27) in µdeg NAD83. Throws where no grid covers it. */
@@ -235,12 +250,22 @@ export function assembleGhp(items: readonly GhpItem[], state: string): GhpAssemb
   let collapsed = 0;
   let collapsedRanges = 0;
   const chains: TigerChain[] = [];
+  const offGrid: GhpAssembly["offGrid"] = [];
   for (const d of order) {
     const pts: [number, number][] = [];
+    let off: [number, number] | null = null;
     for (const p of d.pts) {
+      if (!onGrid(p)) {
+        off = p;
+        break;
+      }
       const q = ghpToNad83(p);
       const last = pts[pts.length - 1];
       if (!last || last[0] !== q[0] || last[1] !== q[1]) pts.push(q);
+    }
+    if (off) {
+      offGrid.push({ page: d.first.page, item: d.first.item, vertex: off });
+      continue;
     }
     if (pts.length < 2) {
       collapsed++;
@@ -279,6 +304,7 @@ export function assembleGhp(items: readonly GhpItem[], state: string): GhpAssemb
     repeatedRanges,
     collapsed,
     collapsedRanges,
+    offGrid,
     byCode,
   };
 }

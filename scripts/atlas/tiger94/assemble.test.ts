@@ -103,6 +103,25 @@ describe("ghpToNad83", () => {
   test("a point no grid covers fails", () => {
     expect(() => ghpToNad83([0, 0])).toThrow(/outside every NADCON grid/);
   });
+  test("a chain with a vertex out of the country is left out and listed", () => {
+    // Alabama's page 938 item 54 as filed (the engine reads it the same way).
+    const a = assembleGhp(
+      [
+        item({
+          page: 938,
+          item: 54,
+          pts: [
+            [881160, 314384],
+            [11299941, 4030112],
+          ],
+        }),
+        item({ item: 1, pts: [A, B] }),
+      ],
+      "01",
+    );
+    expect(a.chains).toBe(1);
+    expect(a.offGrid).toEqual([{ page: 938, item: 54, vertex: [11299941, 4030112] }]);
+  });
 });
 
 test("DC assembles: copies merge, no further name is left without its chain", () => {
@@ -115,7 +134,7 @@ test("DC assembles: copies merge, no further name is left without its chain", ()
     if (r.ok) items.push(...r.items);
   }
   const a = assembleGhp(items, "11");
-  expect(a.chains + a.collapsed + a.copiesMerged + a.alternates).toBe(
+  expect(a.chains + a.collapsed + a.offGrid.length + a.copiesMerged + a.alternates).toBe(
     items.length - (a.items.Railroads ?? 0),
   );
   expect(a.collapsed).toBe(13); // 14 items, one a ZIP copy of another

@@ -90,7 +90,9 @@ function main() {
     throw new Error(`${iso}: sha256 ${isoSha}, not the STREETS disc's ${STREETS_ISO_SHA256}`);
   const wanted =
     statesArg === "all"
-      ? Object.keys(STATE_NAMES).filter((s) => Number(s) <= 56)
+      ? Object.keys(STATE_NAMES)
+          .filter((s) => Number(s) <= 56)
+          .sort()
       : statesArg.split(",");
   for (const s of wanted)
     if (STATE_NAMES[s] === undefined) throw new Error(`--states: ${s} is not a state FIPS code`);
@@ -125,6 +127,8 @@ function main() {
   };
   /** @type {string[]} */
   const states = [];
+  /** @type {{state: string, page: number, item: number, vertex: [number, number]}[]} */
+  const offGrid = [];
   for (const st of wanted) {
     const name = `${String(Number(st))}.GHP`;
     const path = join(src, name);
@@ -165,6 +169,7 @@ function main() {
     totals.repeatedRanges += a.repeatedRanges;
     totals.collapsed += a.collapsed;
     totals.collapsedRanges += a.collapsedRanges;
+    for (const o of a.offGrid) offGrid.push({ state: st, ...o });
     for (const c of a.assembled.chains) totals.ranges += c.ranges.length;
     build.addAssembled(st, "000", a.assembled);
     states.push(st);
@@ -229,6 +234,7 @@ function main() {
       items,
       nonPageBlocks: nonPages,
       ...totals,
+      offGrid,
       byCode,
       streetTiles: r.pass.tiles,
       drawnOnlyChains: r.pass.drawnOnly,

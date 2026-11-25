@@ -165,10 +165,12 @@ export const DIME_1980: EditionSpec = Object.freeze({
 /**
  * The 1997 street map: Microsoft Expedia Streets 98's own road data (June
  * 1997), read from the product's `.mad` files (scripts/atlas/mappoint/,
- * spec 2026-11-24-atlas-commercial-atlases.md). Every road part with its
- * road category and, where the map labels it, its name; no address ranges
- * and no directions (its streets were not measured as a routing network).
- * The default map of 1997; the NHPN highways stay as 1997's alternate.
+ * spec 2026-11-24-atlas-commercial-atlases.md § 5.8–5.10). Every road part
+ * with its road category, its name where the map labels it, and the address
+ * ranges of its address index (GeoStreetFind), so Find searches addresses
+ * and the towns those ranges name. No directions: its roads failed the
+ * topology measurement (scripts/atlas/mappoint/expedia-topology.ts). The
+ * default map of 1997; the NHPN highways stay as 1997's alternate.
  */
 export const EXPEDIA_1997: EditionSpec = Object.freeze({
   id: "atlas-1997-streets",
@@ -180,14 +182,14 @@ export const EXPEDIA_1997: EditionSpec = Object.freeze({
   released: "Data June 1997",
   datum: "NAD83",
   routable: false,
-  addresses: false,
+  addresses: true,
   detail: "streets",
   // Not routable, so never compared.
   survey: "original",
   coverage: "Every state",
-  note: "From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Streets the original map leaves unlabelled are drawn without a name.",
+  note: "From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Addresses are its own ranges, found by town or ZIP code. Streets the original map leaves unnamed (mostly rural roads) are drawn without a name.",
   noDirections:
-    "The 1997 street map was not measured as a road network, so there are no directions on it. The 1997 highway map (NHPN) has directions.",
+    "The 1997 street map's roads do not join up into a network Atlas can trust (many meet without a junction), so there are no directions on it. The 1997 highway map (NHPN) has directions.",
   mapLabel: "1997 Streets (Expedia)",
 });
 

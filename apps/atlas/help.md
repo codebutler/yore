@@ -596,10 +596,11 @@ in **Layers**:
   how each road was drawn, not what kind of road it is: a ramp is filed as
   a street. So there are no directions on this map.
 - **1997 Streets** (Microsoft Expedia Streets 98): 1997's own street map,
-  and the year's default. From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Streets the original map leaves unlabelled are drawn without a name.
+  and the year's default. From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Addresses are its own ranges, found by town or ZIP code. Streets the original map leaves unnamed (mostly rural roads) are drawn without a name.
   Every road keeps the class the original map gave it (Interstates and
-  limited-access roads, other highways, major roads, local streets). It has
-  no street addresses and no directions. 1997 has two maps: the **Map** list
+  limited-access roads, other highways, major roads, local streets). Find
+  knows its towns and street addresses, but it has no directions: its roads
+  do not join up into a network Atlas can trust. 1997 has two maps: the **Map** list
   shows **1997 Streets (Expedia)** and **1997 Highways (NHPN)**; choose the
   highway map for directions that year.
 - **1995, 1997, 1998 and 2004 Editions** (NHPN): the years no Census

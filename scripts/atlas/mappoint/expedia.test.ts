@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { MadError } from "./mad.ts";
-import { expediaRoadCode, labelFeature } from "./expedia.ts";
+import { expediaRoadCode, labelFeature, rangeAt } from "./expedia.ts";
 
 describe("Expedia 98 road categories", () => {
   // The 21 road categories Expedia Streets 98's GeoObjGrid names (spec § 5.5).
@@ -43,5 +43,20 @@ describe("Expedia 98 road categories", () => {
       type: "Ave",
       dirs: "",
     });
+  });
+});
+
+describe("a piece cut from an address run", () => {
+  test("its numbers: interpolated, rounded, the side's parity kept", () => {
+    expect(rangeAt(100, 198, 0)).toBe(100);
+    expect(rangeAt(100, 198, 1)).toBe(198);
+    // 149 is on the other side: one down, to 148.
+    expect(rangeAt(100, 198, 0.5)).toBe(148);
+    // 101 + 98 × 0.3 = 130.4: rounded to 130, then onto the odd side.
+    expect(rangeAt(101, 199, 0.3) % 2).toBe(1);
+    expect(rangeAt(198, 100, 0.25)).toBe(174);
+    // Ends of mixed parity: plain rounding, never below the range.
+    expect(rangeAt(1, 0, 1)).toBe(0);
+    expect(rangeAt(0, 7, 0.5)).toBe(4);
   });
 });

@@ -216,6 +216,22 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Data 1992",
   },
+  // The 1994 edition: TIGER/Line 1994 read from Strategic Mapping's geocoder
+  // files on ABI's 1996 STREETS disc (scripts/atlas/build-tiger94-edition.mjs):
+  // every street, its names and address ranges, no routing. The source sits
+  // on the owner's NAS, so the disc is built locally; until it is published
+  // there is no seed object (bytes/sha256 zeroed, "not yet published").
+  "atlas-1994": {
+    pkgId: "atlas-1994",
+    title: "Atlas USA 1994",
+    isoName: "atlas-1994.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1994/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 1994",
+  },
   // The NHPN gap years (1995, 1997, 1998, 2004): major roads only, from the
   // FHWA National Highway Planning Network of a year no TIGER/Line copy
   // survives for (scripts/atlas/build-nhpn-edition.mjs). Channel packages,

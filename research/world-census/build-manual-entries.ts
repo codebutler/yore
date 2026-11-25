@@ -135,6 +135,7 @@ function sectionOf(s: Source, reasons: string[], text: string): string | null {
     s.availability.state === "account"
   )
     return "institution";
+  if (/library copy|on-site|on site/.test(t)) return "institution";
   if (s.availability.state === "account" || reasons.includes("account")) return "account";
   return "blocked";
 }
@@ -295,6 +296,7 @@ for (const c of cands.values()) {
     ? [{ name: fileName(c.url), url: c.url, ...(size ?? { sizeKind: "unknown" as const }) }]
     : [];
   const reason = c.reasons.length ? c.reasons.join(", ") : s.availability.state;
+  const onSite = /library copy|on-site|on site/i.test(text);
   generated.push({
     section,
     source: slug(s.globalId ?? s.id),
@@ -307,13 +309,17 @@ for (const c of cands.values()) {
         ? `Open ${c.url} in a browser${c.reasons.includes("bot-challenge") ? " and let the bot check pass" : ""}, then save ${files.length ? "the file" : "the downloads"} here.`
         : section === "purchase"
           ? `Order or request it from ${s.publisher} (${c.url}).`
-          : `Sign in at ${new URL(c.url).origin}, then download from ${c.url}.`,
+          : onSite
+            ? `A library holds the disc for consultation on site (${c.url}). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.`
+            : `Sign in at ${new URL(c.url).origin}, then download from ${c.url}.`,
     ...(section !== "blocked"
       ? {
           signup:
             section === "account"
               ? `Free account at ${new URL(c.url).origin} (self sign-up; the census did not register).`
-              : section === "institution"
+              : section === "institution" && onSite
+                ? `On-site consultation at ${new URL(c.url).hostname}; no download.`
+                : section === "institution"
                 ? `Only members of a subscribing institution (${new URL(c.url).hostname}); no self sign-up.`
                 : `Purchase or written request to ${s.publisher}.`,
         }

@@ -347,6 +347,35 @@ all. The rebuilt disc holds 28,141,426 entries, 4.4 million more than
 before, in 725 MiB. The years mask appends a bit, so an installed v2 disc
 reads exactly as before.
 
+### Its own points, after all
+
+That first 2002 build ignored the disc's coordinates and put every listing
+through our own TIGER geocoder, like the ABI years. The owner ruled the
+other way, as for Select Phone 2000: a directory that knows where a business
+is should be believed.
+
+The viewer was no help in saying how far to believe it. It shows a record's
+coordinates, but no precision. The answer was in the record itself. A record
+either carries a coordinate correction, a flag and two signed deltas off its
+ZIP's point, or it does not. Measured on Connecticut against our own TIGER
+interpolation:
+
+- Corrected records lie a median 120 to 132 m from it, whether or not other
+  records share their ZIP+4. Select Phone 2000's address points lie 138 m
+  away by the same measure.
+- Uncorrected records lie a median 4.2 km away. They sit at their ZIP's
+  centre.
+
+So a corrected record keeps its own point as an address point, and an
+uncorrected one goes through TIGER as before. On Middlesex County the
+disc's points lie a median 122 m from our interpolation (6,867 records,
+90th percentile 753 m).
+
+Nationally 91.7% of 2002's listings now sit at the disc's own points. With
+TIGER placing the rest, 92.3% of the year lands at an address, 1.7% at a
+street's middle, 5.7% at a ZIP's centre, and 0.4% finds no place. That is
+up from 79.6% at an address when everything went through TIGER.
+
 **Lesson: an oracle needs plumbing, and the plumbing belongs in the
 emulator.** Each obstacle looked like this app's quirk. Each was a missing
 piece of USER that any program could hit. Fixing those generically, rather

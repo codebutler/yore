@@ -213,7 +213,8 @@ places at address level, our geocode lies a median 138 m (90th percentile
 738 m) from Select Phone's point when ours is interpolated, 305 m at the
 street's middle and 2.5 km at a ZIP centroid.
 
-National (every listing; 2000 is Select Phone's own codes):
+National (every listing; 2000 is Select Phone's own codes, and 2002's
+corrected records, 91.7%, are the disc's own address points):
 
 | Year | Listings | Interpolated | Street | ZIP | Unmatched |
 |---|---:|---:|---:|---:|---:|
@@ -223,9 +224,13 @@ National (every listing; 2000 is Select Phone's own codes):
 | 1998 | 10,636,551 | 77.2% | 6.9% | 15.3% | 0.6% |
 | 1999 | 10,699,622 | 79.9% | 7.2% | 12.4% | 0.5% |
 | 2000 | 11,308,696 | 87.0% | 3.6% | 9.5% | 0.0% |
-| 2002 | 12,494,531 | 79.6% | 7.5% | 12.4% | 0.6% |
+| 2002 | 12,494,531 | 92.3% | 1.7% | 5.7% | 0.4% |
 
-The disc with Business Credit Ratings 2002 added (v3, 2026-11-24):
+The disc with 2002 at the Credit Ratings disc's own points (v4,
+2026-11-25): 28,158,271 entries (11,999,166 listed in 2002), 760,283,136
+bytes (725 MiB), 27 bytes an entry, sha256
+`c196f9dc86ee71a76156d26375641dff8f166aaa1c446cd120bb3838a70536b9`. Before
+it, the disc with Business Credit Ratings 2002 placed on TIGER (v3, 2026-11-24):
 28,141,426 entries (11,982,321 listed in 2002), 760,086,528 bytes (725 MiB),
 27 bytes an entry, sha256
 `23a6804745c231f59ccf6a95e1b91ba35df1a125a737edbfb3f350ad2004576b`; every

@@ -1,10 +1,14 @@
 {
   "schema": 1,
   "entity": "940-SLB",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "oceania"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -15,39 +19,62 @@
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "diva-rds",
+        "gm-repos"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dc-nma-en-3",
+        "ia-digital-en-11",
+        "ia-gis-en-12"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dc-statistics-en-4",
+        "ia-statistics-en-13"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dc-historical-gis-en-5"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wiki-street-en-1",
+        "ia-route-en-9",
+        "ia-cd-en-10",
+        "ia-commercial-en-14"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-q-pacific",
+        "ia-street-en-6",
+        "ia-city-en-7",
+        "ia-atlas-en-8",
+        "ia-archive-en-15"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dc-academic-en-2"
+      ]
     }
   },
   "sources": [
@@ -86,10 +113,14 @@
         {
           "url": "https://gis-lab.info/qa/vmap0-eng.html",
           "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/SLB_rds.zip",
+          "note": "DIVA-GIS road+rail cut of VMap0 for this entity: 26,119 B (HEAD 2026-11-24)"
         }
       ],
-      "verified": false,
-      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. Checked 2026-11-24: DIVA-GIS publishes a 26,119 B road+rail archive for this entity, so VMap0 does carry linework here.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
@@ -212,8 +243,263 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "diva-rds",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu/diva/rds (DIVA-GIS roads+rail by country)",
+      "query": "HEAD diva/rds/SLB_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "26,119 B road+rail archive exists: a VMap0 cut, 1:1M, not counted separately from vmap0.",
+      "sources": [
+        "vmap0"
+      ]
+    },
+    {
+      "id": "gm-repos",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps/projectmanagement REPOS.md (ISCGM Global Map national versions)",
+      "query": "list of national/regional Global Map repositories, Oceania section",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Oceania list names only gmau (at GA), gmnz10/20, gmpg10/20, gmws10: none for this entity."
+    },
+    {
+      "id": "ia-q-pacific",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "title:(fiji OR \"papua new guinea\" OR vanuatu OR tonga OR samoa OR \"solomon islands\") AND (map OR atlas OR gis OR street)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "180 results: 19th-century dictionaries and travel books, a tree guide, concert recordings; no map data."
+    },
+    {
+      "id": "wiki-street-en-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Solomon Islands street map",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "5 results; none about map data for this entity. Top: List of volcanoes in Solomon Islands; Kirakira, Solomon Islands; List of cities, towns and villages in Solomon Islands"
+    },
+    {
+      "id": "dc-academic-en-2",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Solomon Islands\" AND (GIS OR shapefile OR \"road network\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "20 results; none about map data for this entity. Top: Derived island datasets for \"Counting the Solomon Islands\": ; Derived island datasets for \"Counting the Solomon Islands\": ; Seagrass meadows of the Solomon Islands, derived from field "
+    },
+    {
+      "id": "dc-nma-en-3",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Solomon Islands\" AND (\"national mapping\" OR topographic OR \"survey department\" OR cadastre OR \"digital topographic\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "4 results; none about map data for this entity. Top: Isomorphic Closure in Global Geomythology: A Computational S; Isomorphic Closure in Global Geomythology: A Computational S; Delarbrea Vieill."
+    },
+    {
+      "id": "dc-statistics-en-4",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Solomon Islands\" AND (census OR \"statistical\") AND (boundaries OR \"enumeration area\" OR GIS)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "3 results; none about map data for this entity. Top: Data from: Giant coral reef fishes display markedly differen; Poyntonophrynus Frost & Grant & Faivovich & Bain & Haas & De; Poyntonophrynus Frost & Grant & Faivovich & Bain & Haas & De"
+    },
+    {
+      "id": "dc-historical-gis-en-5",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Solomon Islands\" AND (historical OR \"historical GIS\") AND (map OR GIS OR boundaries)",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "14 results; none about map data for this entity. Top: Distribution, diversity, and the potential effects of <em>Wo; Isomorphic Closure in Global Geomythology: A Computational S; Isomorphic Closure in Global Geomythology: A Computational S"
+    },
+    {
+      "id": "ia-street-en-6",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Solomon Islands\" AND (\"street map\" OR \"street directory\" OR \"street atlas\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-city-en-7",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Solomon Islands\" AND (\"city plan\" OR \"town plan\" OR \"city map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "2 results; none about map data for this entity. Top: CIA Reading Room cia-rdp79-01055a000200030001-5: NATIONAL IN; Amateur Radio Newsline 1835"
+    },
+    {
+      "id": "ia-atlas-en-8",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Solomon Islands\" AND (\"road atlas\" OR \"road map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1 results; none about map data for this entity. Top: Plan Routier de la Ville de Paris et de ses Faubourgs Nouvel"
+    },
+    {
+      "id": "ia-route-en-9",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Solomon Islands\" AND (\"route planner\" OR \"trip planner\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-cd-en-10",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Solomon Islands\" AND (\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "2 results; none about map data for this entity. Top: Ultra Fighters (Baltic Release); Global development finance 2012 : external debt of developin"
+    },
+    {
+      "id": "ia-digital-en-11",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Solomon Islands\" AND (\"digital map\" OR \"digital road map\" OR \"vector map\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-gis-en-12",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Solomon Islands\" AND (\"GIS data\" OR \"shapefile\" OR \"road network data\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-statistics-en-13",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Solomon Islands\" AND (census OR \"enumeration area\" OR \"statistical geography\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "12 results; none about map data for this entity. Top: CIA Reading Room cia-rdp79-01055a000200050001-3: NATIONAL IN; Bulletin of the United States Army Medical Department: June ; CIA Reading Room cia-rdp79-01055a000200040001-4: NATIONAL IN"
+    },
+    {
+      "id": "ia-commercial-en-14",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Solomon Islands\" AND (street OR navigation OR \"route planner\") AND mediatype:software",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1 results; none about map data for this entity. Top: Crash Dive 2 1.4.30 CSF"
+    },
+    {
+      "id": "ia-archive-en-15",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "title:(\"Solomon Islands\") AND (map OR atlas OR gis OR \"street guide\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "21 results; none about map data for this entity. Top: Dictionary and grammar of the language of Saʻa and Ulawa, So; Dictionary and grammar of the language of Saʻa and Ulawa, So; Customary Land Tenure in the British Solomon Islands Protect"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Small Pacific entity: beyond VMap0 (DIVA cut) and the searches recorded here, no national, commercial or academic digital map source was found for 1980–2007."
 }

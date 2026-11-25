@@ -1,53 +1,91 @@
 {
   "schema": 1,
   "entity": "910-PNG",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "oceania"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "tpi"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "gmpg10",
+        "gmpg20"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "diva-rds",
+        "gm-repos"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wiki-digital-en-3",
+        "dc-nma-en-8",
+        "ia-digital-en-16",
+        "ia-gis-en-17"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wiki-statistics-en-5",
+        "dc-statistics-en-9",
+        "ia-statistics-en-21"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wiki-historical-gis-en-6",
+        "dc-historical-gis-en-7"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wiki-street-en-1",
+        "wiki-atlas-en-2",
+        "wiki-street-tpi-4",
+        "ia-route-en-14",
+        "ia-cd-en-15",
+        "ia-cd-tpi-20",
+        "ia-commercial-en-22"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-q-pacific",
+        "ia-street-en-11",
+        "ia-city-en-12",
+        "ia-atlas-en-13",
+        "ia-street-tpi-18",
+        "ia-city-tpi-19",
+        "ia-archive-en-23"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dc-academic-en-10"
+      ]
     }
   },
   "sources": [
@@ -86,10 +124,14 @@
         {
           "url": "https://gis-lab.info/qa/vmap0-eng.html",
           "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/PNG_rds.zip",
+          "note": "DIVA-GIS road+rail cut of VMap0 for this entity: 138,523 B (HEAD 2026-11-24)"
         }
       ],
-      "verified": false,
-      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. Checked 2026-11-24: DIVA-GIS publishes a 138,523 B road+rail archive for this entity, so VMap0 does carry linework here.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
@@ -182,6 +224,96 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "gmpg10",
+      "name": "Global Map Papua New Guinea 1.0 (in preparation)",
+      "publisher": "ISCGM / National Mapping Bureau (PNG)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmpg10",
+        "checked": "2026-11-24",
+        "method": "GitHub contents API listing (roadl.shp 15,809,156 B; roadl.dbf split in two parts, ~114 MB)"
+      },
+      "licence": "LICENSE in repo (non-commercial attribution; commercial use asks for a report)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmpg10",
+          "note": "repo description \"Global Map Papua New Guinea 1.0 (in preparation)\""
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-24"
+      },
+      "caveats": "README gives no content or production date; Global Map version 1.0 national releases date from the 2000s and 2.0 from the late 2000s–2010s, so the year range is a placeholder (basis unknown). 1 km-class 1:1M content: road lines, rail, boundaries, built-up areas, drainage; no road names assumed. Repo description says \"in preparation\".",
+      "globalId": "globalmap"
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "gmpg20",
+      "name": "Global Map Papua New Guinea 2.0 (in preparation)",
+      "publisher": "ISCGM / National Mapping Bureau (PNG)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2008,
+          "to": 2015,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmpg20",
+        "checked": "2026-11-24",
+        "method": "GitHub contents API listing (roadl_png.shp 15,809,156 B)"
+      },
+      "licence": "LICENSE in repo (non-commercial attribution)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmpg20",
+          "note": "repo listing"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-24"
+      },
+      "caveats": "Same geometry sizes as 1.0 (roadl.shp 15,809,156 B), attributes differ. Later than the census range; content date not stated.",
+      "globalId": "globalmap"
     }
   ],
   "searches": [
@@ -212,8 +344,379 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "diva-rds",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu/diva/rds (DIVA-GIS roads+rail by country)",
+      "query": "HEAD diva/rds/PNG_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "138,523 B road+rail archive exists: a VMap0 cut, 1:1M, not counted separately from vmap0.",
+      "sources": [
+        "vmap0"
+      ]
+    },
+    {
+      "id": "gm-repos",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps/projectmanagement REPOS.md (ISCGM Global Map national versions)",
+      "query": "list of national/regional Global Map repositories, Oceania section",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Listed in the Oceania section.",
+      "sources": [
+        "gmpg10",
+        "gmpg20"
+      ]
+    },
+    {
+      "id": "ia-q-pacific",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "title:(fiji OR \"papua new guinea\" OR vanuatu OR tonga OR samoa OR \"solomon islands\") AND (map OR atlas OR gis OR street)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "180 results: 19th-century dictionaries and travel books, a tree guide, concert recordings; no map data."
+    },
+    {
+      "id": "wiki-street-en-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Papua New Guinea street map",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "5 results; none about map data for this entity. Top: Papua New Guinea; List of volcanoes in Papua New Guinea; List of airports in Papua New Guinea"
+    },
+    {
+      "id": "wiki-atlas-en-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Papua New Guinea road atlas",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "5 results; none about map data for this entity. Top: Papua New Guinea; Territory of New Guinea; Western Province (Papua New Guinea)"
+    },
+    {
+      "id": "wiki-digital-en-3",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Papua New Guinea digital map",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "5 results; none about map data for this entity. Top: List of volcanoes in Papua New Guinea; Australia (continent); New Guinea mangroves"
+    },
+    {
+      "id": "wiki-street-tpi-4",
+      "date": "2026-11-24",
+      "where": "tpi.wikipedia.org search API",
+      "query": "Papua Niugini map bilong rot",
+      "language": "tpi",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1 results; none about map data for this entity. Top: Is Sepik"
+    },
+    {
+      "id": "wiki-statistics-en-5",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Papua New Guinea census statistics office geography boundaries",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "5 results; none about map data for this entity. Top: Provinces of Papua New Guinea; Local-level governments of Papua New Guinea; Port Moresby"
+    },
+    {
+      "id": "wiki-historical-gis-en-6",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Papua New Guinea historical atlas gazetteer GIS dated boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "dc-historical-gis-en-7",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Papua New Guinea\" AND (historical OR \"historical GIS\") AND (map OR GIS OR boundaries)",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "23 results; none about map data for this entity. Top: Distribution, diversity, and the potential effects of <em>Wo; Ep. 1054: The Universal Source Code: Decoding the IPA; Absell-Federico-Tena World Trade Historical Database 1948-20"
+    },
+    {
+      "id": "dc-nma-en-8",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Papua New Guinea\" AND (\"national mapping\" OR topographic OR \"survey department\" OR cadastre OR \"digital topographic\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "18 results; none about map data for this entity. Top: Data and code from: Drivers of tropical rainforest biomass i; Language density hotspots; Language density hotspots"
+    },
+    {
+      "id": "dc-statistics-en-9",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Papua New Guinea\" AND (census OR \"statistical\") AND (boundaries OR \"enumeration area\" OR GIS)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "8 results; none about map data for this entity. Top: USAID DHS Spatial Data Repository; USAID DHS Spatial Data Repository; Social reproduction and ethnic boundaries: Marriage patterns"
+    },
+    {
+      "id": "dc-academic-en-10",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Papua New Guinea\" AND (GIS OR shapefile OR \"road network\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "22 results; none about map data for this entity. Top: tidymapr: Tidy Mapping, Spatial Analysis and Publication Car; tidymapr: Tidy Mapping, Spatial Analysis and Publication Car; tidymapr: Tidy Mapping, Spatial Analysis and Publication Car"
+    },
+    {
+      "id": "ia-street-en-11",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Papua New Guinea\" AND (\"street map\" OR \"street directory\" OR \"street atlas\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1 results; none about map data for this entity. Top: Missionaries, Mercenaries and Misfits"
+    },
+    {
+      "id": "ia-city-en-12",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Papua New Guinea\" AND (\"city plan\" OR \"town plan\" OR \"city map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1 results; none about map data for this entity. Top: CIA Reading Room cia-rdp86s00596r000200670001-5: PHILIPPINES"
+    },
+    {
+      "id": "ia-atlas-en-13",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Papua New Guinea\" AND (\"road atlas\" OR \"road map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1 results; none about map data for this entity. Top: CIA Reading Room cia-rdp86s00596r000200670001-5: PHILIPPINES"
+    },
+    {
+      "id": "ia-route-en-14",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Papua New Guinea\" AND (\"route planner\" OR \"trip planner\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-cd-en-15",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Papua New Guinea\" AND (\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "2 results; none about map data for this entity. Top: Papua New Guinea images & sound; Global development finance 2012 : external debt of developin"
+    },
+    {
+      "id": "ia-digital-en-16",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Papua New Guinea\" AND (\"digital map\" OR \"digital road map\" OR \"vector map\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-gis-en-17",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Papua New Guinea\" AND (\"GIS data\" OR \"shapefile\" OR \"road network data\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-street-tpi-18",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Papua Niugini\" AND (\"map bilong rot\")",
+      "language": "tpi",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-city-tpi-19",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Papua Niugini\" AND (\"map bilong taun\")",
+      "language": "tpi",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-cd-tpi-20",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Papua Niugini\" AND (\"CD-ROM\")",
+      "language": "tpi",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-statistics-en-21",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Papua New Guinea\" AND (census OR \"enumeration area\" OR \"statistical geography\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "12 results; none about map data for this entity. Top: media monarchy episode167; Virtual roots 2.0 : a guide to genealogy and local history o; CIA Reading Room cia-rdp08-00534r000100180001-3: FACTBOOK 19"
+    },
+    {
+      "id": "ia-commercial-en-22",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Papua New Guinea\" AND (street OR navigation OR \"route planner\") AND mediatype:software",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "2 results; none about map data for this entity. Top: 123a Various Appleworks Data; RIAG Crate 010: 110 Volume 110"
+    },
+    {
+      "id": "ia-archive-en-23",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "title:(\"Papua New Guinea\") AND (map OR atlas OR gis OR \"street guide\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "22 results; none about map data for this entity. Top: Dictionaries of Papua New Guinea: Kaman-Kafe' Kemofo agafa'e; Dictionaries of Papua New Guinea, 13; Oksapmin Dictionary; O; Dictionaries of Papua New Guinea"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "The seeded Global Map PNG repos say \"in preparation\". National Mapping Bureau (PNG) site www.pngmapping.gov.pg did not answer (no connection). Small Pacific entity: beyond VMap0 (DIVA cut) and the searches recorded here, no national, commercial or academic digital map source was found for 1980–2007."
 }

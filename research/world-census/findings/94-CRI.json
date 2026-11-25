@@ -2,47 +2,24 @@
   "schema": 1,
   "entity": "94-CRI",
   "status": "complete",
-  "researchedBy": [
-    "latam"
-  ],
-  "updated": "2026-11-24",
-  "languagesSearched": [
-    "en",
-    "es"
-  ],
+  "researchedBy": ["latam"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "es"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "diva-gis-roads"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "gl-3",
-        "gl-4"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads"],
+      "searches": ["dcw-original", "natural-earth", "gl-3", "gl-4"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "topo-series-eastview"
-      ],
-      "searches": [
-        "cdx-5",
-        "wp-r-1"
-      ]
+      "sources": ["topo-series-eastview"],
+      "searches": ["cdx-5", "wp-r-1"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "cdx-6",
-        "wp-r-2"
-      ]
+      "searches": ["cdx-6", "wp-r-2"]
     },
     "historical-gis": {
       "state": "none-found",
@@ -70,18 +47,11 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-12",
-        "ia-14",
-        "ia-r-en-b",
-        "ia-r-es-b"
-      ]
+      "searches": ["ia-12", "ia-14", "ia-r-en-b", "ia-r-es-b"]
     },
     "academic": {
       "state": "found",
-      "sources": [
-        "atlas-digital-cr"
-      ],
+      "sources": ["atlas-digital-cr"],
       "searches": [
         "ws-2",
         "dv-7",
@@ -102,9 +72,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -146,9 +114,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -188,11 +154,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -201,29 +165,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 2003,
+          "to": 2003,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "downloadable",
-        "url": "https://web.archive.org/web/20140510094012id_/http://sedac.ciesin.columbia.edu/downloads/data/groads/groads-global-roads-open-access-v1/groads-v1-americas-shp.zip",
-        "checked": "2026-11-24",
-        "method": "Wayback HEAD 200, 65 MB (Americas file)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-americas-shp.zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local americas zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 americas shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 14,493 km in 5,904 features. By source id: s039_0001 ISCGM / CIESIN 99%; s038_0001 ISCGM / CIESIN 1%; s039_0002 ISCGM / CIESIN 0%. By vintage class: CCAD-Banco Mundial 2003 (s039_0001, dated by the gROADS documentation) 99%. VMap0 lineage 0% of km (strict s034_0001 plus s035_0001: 0%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 4%, functional class coded 100%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -262,9 +226,7 @@
           "note": "HEAD 200 on the per-country road file"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -307,9 +269,7 @@
           "note": "Atlas Digital de Costa Rica 2008 record: DVD, third stage, ten years of compiled layers"
         }
       ],
-      "languages": [
-        "es"
-      ],
+      "languages": ["es"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -351,9 +311,7 @@
           "note": "Series table: 1:50,000 IGNCR 1962-2004 (133 sheets); 1:200,000 IGNCR 2005-2005 (9 sheets)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -418,9 +376,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "atlas-digital-cr"
-      ],
+      "sources": ["atlas-digital-cr"],
       "note": "Atlas Digital de Costa Rica 2004 (second stage), 2008 (DVD, third stage, ten years of compiled layers), 2014; ITCR Escuela de Ingeniería Forestal."
     },
     {
@@ -449,9 +405,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "diva-gis-roads"
-      ],
+      "sources": ["diva-gis-roads"],
       "note": "HEAD 200, 52,359 B (VMap0 cut)."
     },
     {
@@ -849,9 +803,7 @@
       "host": "catalogo.bncr.go.cr (national library catalogue, host guessed)",
       "query": "map CD-ROM / digital map catalogue search",
       "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
-      "attempts": [
-        "2026-11-24 GET /robots.txt -> curl 000 (no connection)"
-      ]
+      "attempts": ["2026-11-24 GET /robots.txt -> curl 000 (no connection)"]
     }
   ],
   "directories": {

@@ -8,7 +8,7 @@
 //
 // Read out of MP4-16.DLL (its third segment, disassembled with its NE
 // relocations resolved) and checked against ZIP.EXE itself, run in the
-// wine-assembly runner: every range it listed for eight Middlefield, CT
+// berrry-wine runner: every range it listed for eight Middlefield, CT
 // streets (Algonquin, Bittersweet, Burt, Cherry Hill, Chipeway, Hubbard,
 // Kickapoo, Laurel Brook) and Middle Haddam's PO boxes, the ZIP+4 it gave
 // 245 DeKoven Drive, Middletown, and the predirections of Middletown's Main

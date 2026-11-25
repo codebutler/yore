@@ -2,30 +2,14 @@
   "schema": 1,
   "entity": "70-MEX",
   "status": "complete",
-  "researchedBy": [
-    "latam"
-  ],
-  "updated": "2026-11-24",
-  "languagesSearched": [
-    "en",
-    "es"
-  ],
+  "researchedBy": ["latam"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "es"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "diva-gis-roads",
-        "global-map-mx"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "gl-9",
-        "gl-10"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads", "global-map-mx"],
+      "searches": ["dcw-original", "natural-earth", "gl-9", "gl-10"]
     },
     "nma": {
       "state": "found",
@@ -36,35 +20,16 @@
         "inegi-topo-250k-2004",
         "inegi-topo-1m-2000"
       ],
-      "searches": [
-        "ws-1",
-        "ws-8",
-        "cdx-11",
-        "wp-r-1",
-        "mx-r-50k",
-        "mx-r-spec"
-      ]
+      "searches": ["ws-1", "ws-8", "cdx-11", "wp-r-1", "mx-r-50k", "mx-r-spec"]
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "inegi-marco-geoestadistico",
-        "inegi-urban-cartography"
-      ],
-      "searches": [
-        "inegi",
-        "cdx-12",
-        "wp-r-2",
-        "mx-ws-r1",
-        "mx-r-urban"
-      ]
+      "sources": ["inegi-marco-geoestadistico", "inegi-urban-cartography"],
+      "searches": ["inegi", "cdx-12", "wp-r-2", "mx-ws-r1", "mx-r-urban"]
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "ipums-geo2-mx",
-        "geo-mex-1990"
-      ],
+      "sources": ["ipums-geo2-mx", "geo-mex-1990"],
       "searches": [
         "ws-4",
         "ws-5",
@@ -98,18 +63,11 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-18",
-        "ia-20",
-        "ia-r-en-b",
-        "ia-r-es-b"
-      ]
+      "searches": ["ia-18", "ia-20", "ia-r-en-b", "ia-r-es-b"]
     },
     "academic": {
       "state": "found",
-      "sources": [
-        "macon95-mex"
-      ],
+      "sources": ["macon95-mex"],
       "searches": [
         "ws-6",
         "dv-13",
@@ -130,9 +88,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -174,9 +130,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -216,11 +170,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -229,29 +181,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "downloadable",
-        "url": "https://web.archive.org/web/20140510094012id_/http://sedac.ciesin.columbia.edu/downloads/data/groads/groads-global-roads-open-access-v1/groads-v1-americas-shp.zip",
-        "checked": "2026-11-24",
-        "method": "Wayback HEAD 200, 65 MB (Americas file)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-americas-shp.zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local americas zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 americas shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 168,332 km in 11,989 features. By source id: s034_0001 ITOS baseline (VMap0) 100%; s034_0002 ITOS baseline (VMap0) 0%; s042_0001 ISCGM Global Map, USGS National Atlas 0%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 8%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -290,9 +242,7 @@
           "note": "HEAD 200 on the per-country road file"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -335,9 +285,7 @@
           "note": "repo exists; README credits the national agency"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -380,10 +328,7 @@
           "note": "GEO2_MX: municipalities with consistent boundaries and GIS support"
         }
       ],
-      "languages": [
-        "en",
-        "es"
-      ],
+      "languages": ["en", "es"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -425,10 +370,7 @@
           "note": "data.gov record for the 1990 states/municipalities GIS"
         }
       ],
-      "languages": [
-        "en",
-        "es"
-      ],
+      "languages": ["en", "es"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -470,9 +412,7 @@
           "note": "metadata page listed for the GfK MACON search"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -514,9 +454,7 @@
           "note": "Metadata: information derived from the 1:250,000 topographic data sets, series II, updated"
         }
       ],
-      "languages": [
-        "es"
-      ],
+      "languages": ["es"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -558,9 +496,7 @@
           "note": "Guadalajara Oeste sheet zip, reachable"
         }
       ],
-      "languages": [
-        "es"
-      ],
+      "languages": ["es"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -606,9 +542,7 @@
           "note": "Chilango: the sons finished digitising the maps in 2005 and sold them on CD"
         }
       ],
-      "languages": [
-        "es"
-      ],
+      "languages": ["es"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -655,9 +589,7 @@
           "note": "2003 post: Mexico coverage is thin"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -699,9 +631,7 @@
           "note": "Covers the whole population (about 100 million) with detailed coverage in Mexico City, Monterrey and Guadalajara"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -744,9 +674,7 @@
           "note": "Tele Atlas acquired detailed source data of Mexico's highway and street network, May 2006"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -807,9 +735,7 @@
           "note": "INEGI Marco Geoestadístico downloads section (per a web search summary); AGEM counts by edition 1990-2010 are in an INEGI 2015 presentation"
         }
       ],
-      "languages": [
-        "es"
-      ],
+      "languages": ["es"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -851,9 +777,7 @@
           "note": "Series table: 1:20,000 INEGI 2007-2017 (2,378 sheets); 1:50,000 INEGI 1983-2021 (2,293 sheets); 1:250,000 INEGI 1982-2020 (443 sheets); 1:500,000 INEGI 2012-2021 (4 sheets)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -867,9 +791,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "tripmaker-1996",
       "name": "TripMaker 1996 (US, Canada and Mexico road atlas)",
       "publisher": "Rand McNally",
@@ -912,9 +834,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "es"
-      ],
+      "languages": ["es"],
       "id": "inegi-urban-cartography",
       "name": "INEGI Cartografía censal urbana 2000 and Cartografía geoestadística urbana 2004/2005",
       "publisher": "INEGI",
@@ -965,9 +885,7 @@
       "routing": "unknown",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "es"
-      ],
+      "languages": ["es"],
       "id": "inegi-topo-250k-2004",
       "name": "INEGI topographic vector data 1:250 000 (2004, 32 state files)",
       "publisher": "INEGI",
@@ -1008,9 +926,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "es"
-      ],
+      "languages": ["es"],
       "id": "inegi-topo-1m-2000",
       "name": "INEGI serie topográfica 1:1 000 000 (2000)",
       "publisher": "INEGI",
@@ -1060,9 +976,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "inegi-marco-geoestadistico"
-      ],
+      "sources": ["inegi-marco-geoestadistico"],
       "note": "Recovered. The seeded record was blocked (HTML soft 404 on a guessed zip). The four Marco Geoestadístico editions 1995, 2000, 2005 and 2007 answer with real zips (sizes in the source). Red de Carreteras: INEGI's Red Nacional de Caminos has editions only from 2014, so none for 2000 apart from the carr2000 layer already listed."
     },
     {
@@ -1105,9 +1019,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "carr2000"
-      ],
+      "sources": ["carr2000"],
       "note": "CentroGeo IDEGeo record 'carr2000' says roads were derived from the 1:250,000 topographic data sets, series II; INEGI's own RNC dates from 2010+."
     },
     {
@@ -1122,9 +1034,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "guia-roji-cd-2002"
-      ],
+      "sources": ["guia-roji-cd-2002"],
       "note": "Texas A&M library catalogue records a Guía Roji CD-ROM, Mexico City 2002 (Windows 95-XP, with a security-key disk). Chilango reports the founders' sons finished digitising the maps in 2005 and sold CDs."
     },
     {
@@ -1139,10 +1049,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "guia-roji-cd-2002",
-        "ms-streets-trips-2000"
-      ],
+      "sources": ["guia-roji-cd-2002", "ms-streets-trips-2000"],
       "note": "Regional query; per-entity hits listed in the sources. Tele Atlas bought Mexico data in May 2006 and already had Brazil and Argentina; Microsoft chose Navteq Mexico in Sept 2007."
     },
     {
@@ -1157,11 +1064,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "geo-mex-1990",
-        "ipums-geo2-mx",
-        "macon95-mex"
-      ],
+      "sources": ["geo-mex-1990", "ipums-geo2-mx", "macon95-mex"],
       "note": "SEDAC GEO-MEX (1990 states, municipalities, islands); IPUMS-International GEO2_MX municipalities 1960-2020; GfK MACON 1995 municipalities and 1997 highways at Princeton."
     },
     {
@@ -1176,10 +1079,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "ipums-geo2-mx",
-        "geo-mex-1990"
-      ],
+      "sources": ["ipums-geo2-mx", "geo-mex-1990"],
       "note": "IPUMS-International GIS boundary files (harmonized first level; Argentina GEO1_AR 1970-2010; Chile has two harmonized sets); access terms not confirmed."
     },
     {
@@ -1194,9 +1094,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "macon95-mex"
-      ],
+      "sources": ["macon95-mex"],
       "note": "Princeton holds GfK MACON 1995 layers for Chile (municipalities, provinces, lakes, cities by population band; restricted), Belize major roads, Mexico municipalities (1995) and highways (1997), Nicaragua cities. None found for Argentina, Colombia or Venezuela."
     },
     {
@@ -1211,10 +1109,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "guia-roji-cd-2002",
-        "ms-streets-trips-2000"
-      ],
+      "sources": ["guia-roji-cd-2002", "ms-streets-trips-2000"],
       "note": "Regional query. Streets & Trips 2000 (1999) covers the US, Canada and Mexico (6 million miles; Mexico thin per a 2003 post); Navteq Mexico chosen for Microsoft products Sept 2007; no Brazil or Argentina coverage found."
     },
     {
@@ -1229,9 +1124,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "inegi-topo-50k"
-      ],
+      "sources": ["inegi-topo-50k"],
       "note": "INEGI 1:50,000 topographic chart started 1968; Series I converted to digital (1994-1999 per INEGI dictionary; a paper says 212 sheets 1994-95, 1089 sheets 1997-2001, 988 sheets 2001-2004) yielding Series II."
     },
     {
@@ -1246,9 +1139,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "global-map-mx"
-      ],
+      "sources": ["global-map-mx"],
       "note": "Repository exists for Mexico."
     },
     {
@@ -1263,9 +1154,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "diva-gis-roads"
-      ],
+      "sources": ["diva-gis-roads"],
       "note": "HEAD 200, 1,506,928 B (VMap0 cut)."
     },
     {
@@ -1448,9 +1337,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "tripmaker-1996"
-      ],
+      "sources": ["tripmaker-1996"],
       "note": "291 result(s) at 2026-11-25T01:26Z; first 12 reviewed. Found 'TripMaker 1996' (Rand McNally), a Windows 95 road-atlas CD-ROM image covering the United States, Canada and Mexico (item metadata read). Other matches are the printed AAA atlas and games."
     },
     {
@@ -1647,9 +1534,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "inegi-marco-geoestadistico"
-      ],
+      "sources": ["inegi-marco-geoestadistico"],
       "note": "Summary says INEGI's downloads section holds the editions; the 1990, 1995, 2000, 2005 and 2010 municipal counts are in an INEGI 2015 presentation. The editions were then confirmed directly by ranged GET (see source)."
     },
     {
@@ -1664,9 +1549,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "inegi-topo-50k"
-      ],
+      "sources": ["inegi-topo-50k"],
       "note": "Sheet zip reachable (6,509,743 B); layers per the Canada/Mexico survey."
     },
     {
@@ -1681,10 +1564,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "inegi-topo-250k-2004",
-        "inegi-topo-1m-2000"
-      ],
+      "sources": ["inegi-topo-250k-2004", "inegi-topo-1m-2000"],
       "note": "Folded in from the survey: 1:250 000 (2004), 1:1 000 000 (2000), urban cartography 2000/2004/2005 are period vector sources. Serie I (1970-1992) is PDF scans only; Red Nacional de Caminos starts 2014; no period source has named, addressed street centrelines."
     },
     {
@@ -1699,9 +1579,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "inegi-urban-cartography"
-      ],
+      "sources": ["inegi-urban-cartography"],
       "note": "Cartografía censal urbana 2000 and geoestadística urbana 2004/2005 (blocks, AGEBs, street labels)."
     },
     {
@@ -1747,9 +1625,7 @@
       "host": "catalogo.bnm.unam.mx (national library catalogue, host guessed)",
       "query": "map CD-ROM / digital map catalogue search",
       "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
-      "attempts": [
-        "2026-11-24 GET /robots.txt -> curl 000 (no connection)"
-      ]
+      "attempts": ["2026-11-24 GET /robots.txt -> curl 000 (no connection)"]
     }
   ],
   "directories": {

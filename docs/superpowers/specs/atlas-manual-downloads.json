@@ -1543,12 +1543,41 @@
       "page": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
       "steps": "Sign in with Earthdata and download the shapefile zip for each continent.",
       "signup": "NASA Earthdata Login (free): https://urs.earthdata.nasa.gov/users/new",
-      "gotchas": "The live SEDAC site timed out during the world survey.",
+      "gotchas": "The live SEDAC site timed out during the world survey. Obtained 2026-11-25: the six regional zips are in place. The archive has no source table (SOURCEID is an opaque code); see research/world-census/groads-measurements.json.",
       "licence": "CC BY 4.0",
-      "files": [],
-      "tree": {
-        "pattern": "groads-v1-*.zip"
-      }
+      "files": [
+        {
+          "name": "groads-v1-africa-shp.zip",
+          "size": 216343062,
+          "sizeKind": "exact"
+        },
+        {
+          "name": "groads-v1-americas-shp.zip",
+          "size": 65052640,
+          "sizeKind": "exact"
+        },
+        {
+          "name": "groads-v1-asia-shp.zip",
+          "size": 203249579,
+          "sizeKind": "exact"
+        },
+        {
+          "name": "groads-v1-europe-shp.zip",
+          "size": 85883714,
+          "sizeKind": "exact"
+        },
+        {
+          "name": "groads-v1-oceania-east-shp.zip",
+          "size": 14235506,
+          "sizeKind": "exact"
+        },
+        {
+          "name": "groads-v1-oceania-west-shp.zip",
+          "size": 429807,
+          "sizeKind": "exact"
+        }
+      ],
+      "obtained": "2026-11-25"
     },
     {
       "section": "account",
@@ -1623,12 +1652,16 @@
       "page": "https://microdata.worldbank.org//catalog/7070/variable/GEO1_RO",
       "steps": "Sign in at https://international.ipums.org, then download from https://international.ipums.org/international/gis_enuts.shtml.",
       "signup": "Free account at https://international.ipums.org (self sign-up; the census did not register).",
-      "gotchas": "Why manual: account. search-result summary; IPUMS downloads need a free registration",
+      "gotchas": "Obtained 2026-11-25. The file is IPUMS's pan-European ENUTS3 layer (481 polygons, 48 countries, WGS84), not a Romania-only file; Romania is its 42 NUTS 3 units (41 judete plus Bucuresti).",
       "licence": "not recorded",
-      "files": [],
-      "tree": {
-        "pattern": "*"
-      }
+      "files": [
+        {
+          "name": "ENUTS3.zip",
+          "size": 15552627,
+          "sizeKind": "exact"
+        }
+      ],
+      "obtained": "2026-11-25"
     },
     {
       "section": "account",

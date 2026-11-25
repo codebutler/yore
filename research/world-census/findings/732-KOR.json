@@ -2,23 +2,13 @@
   "schema": 1,
   "entity": "732-KOR",
   "status": "complete",
-  "researchedBy": [
-    "asia"
-  ],
+  "researchedBy": ["asia"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "ko"
-  ],
+  "languagesSearched": ["en", "ko"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "diva-gis-roads"
-      ],
+      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads"],
       "searches": [
         "dcw-original",
         "natural-earth",
@@ -31,32 +21,19 @@
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "ngii-sujichido"
-      ],
-      "searches": [
-        "a003-nma-ko",
-        "a004-nma-ko",
-        "a013-nma-en",
-        "a023-nma-ko"
-      ]
+      "sources": ["ngii-sujichido"],
+      "searches": ["a003-nma-ko", "a004-nma-ko", "a013-nma-en", "a023-nma-ko"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a014-statistics-en",
-        "a024-statistics-ko"
-      ],
+      "searches": ["a014-statistics-en", "a024-statistics-ko"],
       "note": "searched in en, ko: nothing found"
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a015-historical-gis-en",
-        "a025-historical-gis-ko"
-      ],
+      "searches": ["a015-historical-gis-en", "a025-historical-gis-ko"],
       "note": "searched in en, ko: nothing found"
     },
     "commercial": {
@@ -79,23 +56,13 @@
     },
     "archive": {
       "state": "found",
-      "sources": [
-        "ngii-wayback"
-      ],
-      "searches": [
-        "a006-archive-en",
-        "a007-archive-en",
-        "a017-archive-en",
-        "a027-archive-ko"
-      ]
+      "sources": ["ngii-wayback"],
+      "searches": ["a006-archive-en", "a007-archive-en", "a017-archive-en", "a027-archive-ko"]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a016-academic-en",
-        "a026-academic-ko"
-      ],
+      "searches": ["a016-academic-en", "a026-academic-ko"],
       "note": "searched in en, ko: nothing found"
     }
   },
@@ -105,9 +72,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -149,9 +114,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -191,11 +154,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -204,29 +165,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-asia-shp.zip (sha256 c35bae995bb56817d030615c3d0a43b8ddde473a409abe717ce860faff45b31d); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local asia zip (sha256 c35bae995bb56817d030615c3d0a43b8ddde473a409abe717ce860faff45b31d); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 asia shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 10,972 km in 911 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 18%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -265,9 +226,7 @@
           "note": "per-country road shapefile exists (HEAD only, not opened)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -314,9 +273,7 @@
           "note": "Seoul page: 1:5,000 and 1:25,000 digital maps made and managed nationally by NGII"
         }
       ],
-      "languages": [
-        "ko"
-      ],
+      "languages": ["ko"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -358,9 +315,7 @@
           "note": "CDX listing"
         }
       ],
-      "languages": [
-        "ko"
-      ],
+      "languages": ["ko"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -412,9 +367,7 @@
         "kind": "agent",
         "region": "asia"
       },
-      "sources": [
-        "diva-gis-roads"
-      ],
+      "sources": ["diva-gis-roads"],
       "note": "HEAD 200, 156409 bytes"
     },
     {
@@ -443,9 +396,7 @@
         "kind": "agent",
         "region": "asia"
       },
-      "sources": [
-        "ngii-sujichido"
-      ],
+      "sources": ["ngii-sujichido"],
       "note": "Found the NGIS phase-1 plan; no 1995 CD-ROM product listing"
     },
     {
@@ -487,9 +438,7 @@
         "kind": "agent",
         "region": "asia"
       },
-      "sources": [
-        "ngii-wayback"
-      ],
+      "sources": ["ngii-wayback"],
       "note": "400+ captures, earliest 2006"
     },
     {

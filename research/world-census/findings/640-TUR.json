@@ -2,98 +2,50 @@
   "schema": 1,
   "entity": "640-TUR",
   "status": "complete",
-  "researchedBy": [
-    "mena"
-  ],
+  "researchedBy": ["mena"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "tr"
-  ],
+  "languagesSearched": ["en", "tr"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "g1-global",
-        "g2-global"
-      ],
+      "sources": ["vmap0", "cshapes", "groads"],
+      "searches": ["dcw-original", "natural-earth", "g1-global", "g2-global"],
       "note": "see searches; sources as listed"
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "hgk-vector-25k"
-      ],
-      "searches": [
-        "w2-nma",
-        "w28-nma"
-      ],
+      "sources": ["hgk-vector-25k"],
+      "searches": ["w2-nma", "w28-nma"],
       "note": "see searches; sources as listed"
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "ipums-gis"
-      ],
-      "searches": [
-        "w31-statistics",
-        "w36-statistics",
-        "h1-statistics",
-        "ipums-login"
-      ],
+      "sources": ["ipums-gis"],
+      "searches": ["w31-statistics", "w36-statistics", "h1-statistics", "ipums-login"],
       "note": "see searches; sources as listed"
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "w37-historical-gis",
-        "a2-historical-gis"
-      ],
+      "searches": ["w37-historical-gis", "a2-historical-gis"],
       "note": "nothing found in the searches listed"
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "basarsoft-map",
-        "navteq-tr-jo",
-        "ibb-istanbul-cdrom-1995"
-      ],
-      "searches": [
-        "w4-commercial",
-        "w4b-commercial",
-        "w11-commercial",
-        "ws-tr-cd"
-      ],
+      "sources": ["basarsoft-map", "navteq-tr-jo", "ibb-istanbul-cdrom-1995"],
+      "searches": ["w4-commercial", "w4b-commercial", "w11-commercial", "ws-tr-cd"],
       "note": "see searches; sources as listed"
     },
     "archive": {
       "state": "found",
-      "sources": [
-        "sokak-sokak-istanbul-cd"
-      ],
-      "searches": [
-        "ia-en-archive",
-        "ia-tr-archive",
-        "ia-tr-sokak"
-      ],
+      "sources": ["sokak-sokak-istanbul-cd"],
+      "searches": ["ia-en-archive", "ia-tr-archive", "ia-tr-sokak"],
       "note": "see searches; sources as listed"
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a2-academic",
-        "dv-academic",
-        "datacite-academic"
-      ],
+      "searches": ["a2-academic", "dv-academic", "datacite-academic"],
       "note": "nothing found in the searches listed"
     }
   },
@@ -103,9 +55,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -147,9 +97,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -189,11 +137,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -202,29 +148,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-asia-shp.zip (sha256 c35bae995bb56817d030615c3d0a43b8ddde473a409abe717ce860faff45b31d); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local asia zip (sha256 c35bae995bb56817d030615c3d0a43b8ddde473a409abe717ce860faff45b31d); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 asia shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 83,088 km in 5,434 features. By source id: s034_0001 ITOS baseline (VMap0) 100%; s018_0002 ITOS-compiled 0%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 10%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -267,9 +213,7 @@
           "note": "article: HGK produced 1:25,000 maps from digital vector data from 2003 (TOPOVT database later, 2019)"
         }
       ],
-      "languages": [
-        "tr"
-      ],
+      "languages": ["tr"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -311,9 +255,7 @@
           "note": "2026 interview: company digital map data in the field from 2006 (search-result summary)"
         }
       ],
-      "languages": [
-        "tr"
-      ],
+      "languages": ["tr"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -355,9 +297,7 @@
           "note": "\"Company Expands Beyond Its Arabian Gulf-Wide Map to Turkey and Jordan\" (title and summary read via search)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -374,9 +314,7 @@
       "addressRanges": "unknown",
       "datum": null,
       "licence": "IPUMS terms (free; citation required)",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "origin": {
         "kind": "agent",
         "region": "mena",
@@ -432,9 +370,7 @@
       "addressRanges": "unknown",
       "datum": null,
       "licence": null,
-      "languages": [
-        "tr"
-      ],
+      "languages": ["tr"],
       "origin": {
         "kind": "agent",
         "region": "mena",
@@ -481,9 +417,7 @@
       "addressRanges": "unknown",
       "datum": null,
       "licence": null,
-      "languages": [
-        "tr"
-      ],
+      "languages": ["tr"],
       "origin": {
         "kind": "agent",
         "region": "mena",
@@ -560,9 +494,7 @@
         "kind": "agent",
         "region": "mena"
       },
-      "sources": [
-        "hgk-vector-25k"
-      ]
+      "sources": ["hgk-vector-25k"]
     },
     {
       "id": "w4-commercial",
@@ -590,10 +522,7 @@
         "kind": "agent",
         "region": "mena"
       },
-      "sources": [
-        "basarsoft-map",
-        "navteq-tr-jo"
-      ],
+      "sources": ["basarsoft-map", "navteq-tr-jo"],
       "note": "Found Basarsoft (2006) and an undated \"Navturk\" 35-province product; nothing for 1998-2003"
     },
     {
@@ -608,9 +537,7 @@
         "kind": "agent",
         "region": "mena"
       },
-      "sources": [
-        "navteq-tr-jo"
-      ],
+      "sources": ["navteq-tr-jo"],
       "note": "No Navteq or Tele Atlas Israel coverage found; Navteq Egypt first map is 2009 (out of range)"
     },
     {
@@ -722,9 +649,7 @@
         "kind": "agent",
         "region": "mena"
       },
-      "sources": [
-        "groads"
-      ],
+      "sources": ["groads"],
       "note": "gROADSv1 dated 1980s-2010 by country, mostly unconfirmed; the per-country source table was not read"
     },
     {
@@ -809,9 +734,7 @@
         "kind": "agent",
         "region": "mena"
       },
-      "sources": [
-        "ipums-gis"
-      ],
+      "sources": ["ipums-gis"],
       "note": "Answer: no. The listing pages link each shapefile zip directly and a HEAD on them returns 200 and application/zip with no cookie or redirect; the Register / Download-my-data links are for microdata extracts."
     },
     {
@@ -826,9 +749,7 @@
         "kind": "agent",
         "region": "mena"
       },
-      "sources": [
-        "sokak-sokak-istanbul-cd"
-      ],
+      "sources": ["sokak-sokak-istanbul-cd"],
       "note": "2026-11-25. Turkish street/plan terms, title-restricted. Hit: sokak-sokak-istanbul and sokak-sokak-istanbul-bin. Also seen and not map data: 'CD-ROM Data Türkiye 2000 Haziran' and 'Level Türkiye Nisan 2001 CD' (magazine cover discs), 'Istanbul Sehir Plani' (a scanned print plan)."
     },
     {
@@ -844,9 +765,7 @@
         "region": "mena"
       },
       "note": "Second Turkish-language pass. Only the 1995 İBB CD-ROM and printed Istanbul guides (1989, 1996, 1998) came back; no Türkiye road-atlas CD and no HGK digital product for the period.",
-      "sources": [
-        "ibb-istanbul-cdrom-1995"
-      ]
+      "sources": ["ibb-istanbul-cdrom-1995"]
     }
   ],
   "manual": [],
@@ -871,9 +790,7 @@
       "host": "nli.org.il",
       "query": "National Library of Israel record NNL_ALEPH990026062220205171",
       "error": "HTTP 403 to an automated fetch; not circumvented.",
-      "attempts": [
-        "2026-11-25T01:19Z HTTP 403"
-      ]
+      "attempts": ["2026-11-25T01:19Z HTTP 403"]
     }
   ],
   "directories": {

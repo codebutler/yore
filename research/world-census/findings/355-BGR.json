@@ -2,65 +2,36 @@
   "schema": 1,
   "entity": "355-BGR",
   "status": "complete",
-  "researchedBy": [
-    "e-europe"
-  ],
-  "updated": "2026-11-24",
-  "languagesSearched": [
-    "en",
-    "bg"
-  ],
+  "researchedBy": ["e-europe"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "bg"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "global-map",
-        "global-map-v2"
-      ],
-      "searches": [
-        "en-global-1",
-        "en-global-2",
-        "bg-global-1"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "global-map", "global-map-v2"],
+      "searches": ["en-global-1", "en-global-2", "bg-global-1"]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-nma-1",
-        "bg-nma-1",
-        "r-bg-nma-1"
-      ],
+      "searches": ["en-nma-1", "bg-nma-1", "r-bg-nma-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-statistics-1",
-        "bg-statistics-1",
-        "r-en-statistics-1"
-      ],
+      "searches": ["en-statistics-1", "bg-statistics-1", "r-en-statistics-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-historical-gis-1",
-        "bg-historical-gis-1"
-      ],
+      "searches": ["en-historical-gis-1", "bg-historical-gis-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "navteq-bulgaria-2005",
-        "datamap-europe-1991"
-      ],
+      "sources": ["navteq-bulgaria-2005", "datamap-europe-1991"],
       "searches": [
         "bg-commercial-1",
         "en-commercial-1",
@@ -72,21 +43,13 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-archive-1",
-        "bg-archive-1",
-        "r-en-archive-1",
-        "r-en-archive-2"
-      ],
+      "searches": ["en-archive-1", "bg-archive-1", "r-en-archive-1", "r-en-archive-2"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-academic-1",
-        "bg-academic-1"
-      ],
+      "searches": ["en-academic-1", "bg-academic-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     }
   },
@@ -96,9 +59,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -140,9 +101,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -182,11 +141,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -195,29 +152,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 15,263 km in 1,803 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 25%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -228,9 +185,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "global-map",
       "globalId": "global-map",
       "name": "ISCGM Global Map gmbg10",
@@ -300,9 +255,7 @@
           "note": "NAVTEQ releases first map of Bulgaria (road network, July 2005 per summary)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "Search-result summary only; page not read.",
       "origin": {
@@ -344,9 +297,7 @@
           "note": "Release dates of the 2.0 datasets"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "Per-country release years differ (2010 to 2016); the seed lists only the v1.0 releases. Repository contents for v2 not individually listed here except where shown on another source.",
       "origin": {
@@ -374,9 +325,7 @@
       "licence": null,
       "caveats": "Only a company citation survives in a search summary; products, years and extent unknown. End year unknown; clipped to 2007 (end of the census range).",
       "verified": false,
-      "languages": [
-        "bg"
-      ],
+      "languages": ["bg"],
       "id": "datamap-europe-1991",
       "name": "DataMap Europe Ltd. digital vector data (Sofia)",
       "publisher": "DataMap Europe Ltd (Canadian-Bulgarian joint venture)",
@@ -456,9 +405,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "navteq-bulgaria-2005"
-      ],
+      "sources": ["navteq-bulgaria-2005"],
       "note": "NAVTEQ first Bulgaria map, July 2005."
     },
     {
@@ -473,10 +420,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "global-map-v2",
-        "global-map"
-      ],
+      "sources": ["global-map-v2", "global-map"],
       "note": "Release rows and repository listings checked; Global Map list covers KAZ, KGZ, LVA, GEO, AZE, MDA, ROU, BGR, MKD (seeded) plus ALB, SRB, XKX (added)."
     },
     {
@@ -728,9 +672,7 @@
       "language": "bg",
       "category": "commercial",
       "result": "hit",
-      "sources": [
-        "datamap-europe-1991"
-      ],
+      "sources": ["datamap-europe-1991"],
       "note": "Only DataMap Europe (1991, Sofia) surfaced; no Bulgarian city-plan CD found.",
       "origin": {
         "kind": "agent",

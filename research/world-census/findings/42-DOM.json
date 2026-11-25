@@ -2,87 +2,43 @@
   "schema": 1,
   "entity": "42-DOM",
   "status": "complete",
-  "researchedBy": [
-    "nam-car"
-  ],
+  "researchedBy": ["nam-car"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "es"
-  ],
+  "languagesSearched": ["en", "es"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "diva-rds"
-      ],
-      "searches": [
-        "diva-head",
-        "gm-github",
-        "ws-gm"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "diva-rds"],
+      "searches": ["diva-head", "gm-github", "ws-gm"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "dom-icm-digitization"
-      ],
-      "searches": [
-        "wb-cdx-gov",
-        "web-budget",
-        "ws-dr-ht",
-        "ws-dom-icm",
-        "wiki-es"
-      ]
+      "sources": ["dom-icm-digitization"],
+      "searches": ["wb-cdx-gov", "web-budget", "ws-dr-ht", "ws-dom-icm", "wiki-es"]
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "dom-one-cartography",
-        "dom-census-2010-ev"
-      ],
-      "searches": [
-        "wb-cdx-stats",
-        "ws-dom-one"
-      ]
+      "sources": ["dom-one-cartography", "dom-census-2010-ev"],
+      "searches": ["wb-cdx-stats", "ws-dom-one"]
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "ipums-i-geo1"
-      ],
-      "searches": [
-        "crossref-h",
-        "ipums-i",
-        "ws-hgis"
-      ]
+      "sources": ["ipums-i-geo1"],
+      "searches": ["crossref-h", "ipums-i", "ws-hgis"]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-search-com",
-        "ia-com-es",
-        "ia-com-en"
-      ]
+      "searches": ["ia-search-com", "ia-com-es", "ia-com-en"]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-search-arc",
-        "ia-arc-es",
-        "ia-arc-en"
-      ]
+      "searches": ["ia-search-arc", "ia-arc-es", "ia-arc-en"]
     },
     "academic": {
       "state": "found",
-      "sources": [
-        "ciat-lac-pop"
-      ],
+      "sources": ["ciat-lac-pop"],
       "searches": [
         "crossref-a",
         "dv-blocked",
@@ -101,9 +57,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -145,9 +99,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -187,11 +139,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -200,29 +150,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "downloadable",
-        "url": "https://web.archive.org/web/20140510094012id_/http://sedac.ciesin.columbia.edu/downloads/data/groads/groads-global-roads-open-access-v1/groads-v1-americas-shp.zip",
-        "checked": "2026-11-24",
-        "method": "Wayback HEAD 200, 65 MB (Americas file)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-americas-shp.zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local americas zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 americas shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 5,970 km in 472 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 17%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -233,9 +183,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "diva-rds",
       "name": "DIVA-GIS country roads (VMap0 cut): Dominican Republic",
       "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
@@ -278,9 +226,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "ipums-i-geo1",
       "name": "IPUMS International year-specific first-level boundaries (GIS shapefiles, one per census sample)",
       "publisher": "IPUMS / Minnesota Population Center",
@@ -328,9 +274,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "es"
-      ],
+      "languages": ["es"],
       "id": "dom-icm-digitization",
       "name": "Instituto Cartográfico Militar: digitisation of the national base cartography (1:50,000 and smaller)",
       "publisher": "Instituto Cartográfico Militar (Ministry of Defence)",
@@ -372,9 +316,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "es"
-      ],
+      "languages": ["es"],
       "id": "dom-one-cartography",
       "name": "ONE digitised census cartography (CD and web), political-administrative map",
       "publisher": "Oficina Nacional de Estadística",
@@ -416,9 +358,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "ciat-lac-pop",
       "name": "Latin American and Caribbean population database (administrative divisions with census counts)",
       "publisher": "CIAT / Univ. of Georgia (Dataverse)",
@@ -461,10 +401,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "es",
-        "en"
-      ],
+      "languages": ["es", "en"],
       "id": "dom-census-2010-ev",
       "name": "Latin American Census Data: Dominican Republic 2010 (six geospatial datasets from ONE, restructured by East View with IPUMS International)",
       "publisher": "East View Cartographic / IPUMS Global Census Archive",
@@ -669,9 +606,7 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": [
-        "diva-rds"
-      ],
+      "sources": ["diva-rds"],
       "note": "HEAD 200, 72,573 B"
     },
     {
@@ -700,9 +635,7 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": [
-        "ipums-i-geo1"
-      ],
+      "sources": ["ipums-i-geo1"],
       "note": "samples with shapefile: 1960, 1970, 1981, 2002, 2010"
     },
     {
@@ -787,9 +720,7 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": [
-        "dom-icm-digitization"
-      ],
+      "sources": ["dom-icm-digitization"],
       "note": "CEPAL presentation lists ICM digitisation of the 1:50,000 base cartography as a project; date not given."
     },
     {
@@ -804,9 +735,7 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": [
-        "dom-one-cartography"
-      ],
+      "sources": ["dom-one-cartography"],
       "note": "ONE has digitised census maps since 2005 (CD and web by 2009); nothing found for 2002."
     },
     {
@@ -849,9 +778,7 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": [
-        "ciat-lac-pop"
-      ],
+      "sources": ["ciat-lac-pop"],
       "note": "surfaced in the name+GIS query; see dv-en"
     },
     {
@@ -894,9 +821,7 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": [
-        "dom-census-2010-ev"
-      ],
+      "sources": ["dom-census-2010-ev"],
       "note": "76 item(s). Top: Geodatabase of ultramafic soils of the Americ (2024); Latin American Census Data: Dominican Republi (2020); Latin American Census Data: Dominican Republi (2020)."
     },
     {

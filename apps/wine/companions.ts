@@ -5,7 +5,7 @@
 // LoadLibrary's RICHED20.DLL at runtime (not in its PE import table), so the
 // guest VFS needs that file beside it.
 
-/** Catalog demo id → remote paths under the wine-assembly demo root. */
+/** Catalog demo id → remote paths under the berrry-wine demo root. */
 export const DEMO_COMPANION_REMOTES: Partial<Record<string, string[]>> = {
   write: ["binaries/win98-apps/wordpad.exe"],
 };

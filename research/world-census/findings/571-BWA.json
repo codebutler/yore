@@ -2,87 +2,44 @@
   "schema": 1,
   "entity": "571-BWA",
   "status": "complete",
-  "researchedBy": [
-    "africa-es"
-  ],
+  "researchedBy": ["africa-es"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en"
-  ],
+  "languagesSearched": ["en"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "gm-bw10",
-        "gm-bw20"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "a001"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "gm-bw10", "gm-bw20"],
+      "searches": ["dcw-original", "natural-earth", "a001"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "dsm-1-50k-digital"
-      ],
-      "searches": [
-        "a002"
-      ]
+      "sources": ["dsm-1-50k-digital"],
+      "searches": ["a002"]
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "ipums-bnd"
-      ],
-      "searches": [
-        "a014",
-        "r003",
-        "r004"
-      ]
+      "sources": ["ipums-bnd"],
+      "searches": ["a014", "r003", "r004"]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a013"
-      ]
+      "searches": ["a013"]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a003"
-      ]
+      "searches": ["a003"]
     },
     "archive": {
       "state": "found",
-      "sources": [
-        "ia-botswana-map-scans"
-      ],
-      "searches": [
-        "a004",
-        "a005",
-        "a006"
-      ]
+      "sources": ["ia-botswana-map-scans"],
+      "searches": ["a004", "a005", "a006"]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a007",
-        "a008",
-        "a009",
-        "a010",
-        "a011",
-        "a012",
-        "r001",
-        "r002"
-      ]
+      "searches": ["a007", "a008", "a009", "a010", "a011", "a012", "r001", "r002"]
     }
   },
   "sources": [
@@ -91,9 +48,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -135,9 +90,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -177,11 +130,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -189,6 +140,11 @@
       "type": "open",
       "category": "global",
       "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        },
         {
           "from": 1980,
           "to": 2010,
@@ -199,20 +155,20 @@
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-africa-shp.zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local africa zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 africa shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 19,732 km in 964 features. By source id: s034_0001 ITOS baseline (VMap0) 93%; s010_0001 GRIP 5%; s003_0001 ITOS-compiled 1%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 93%, national set with no stated date 7%. VMap0 lineage 93% of km (strict s034_0001 plus s035_0001: 93%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 22%, functional class coded 27%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -255,9 +211,7 @@
           "note": "release date and source remark"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "ISCGM Global Map gmbw10, released 2003 (metadata.csv of github.com/globalmaps/metadata). No source information in the metadata. 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
       "globalId": "iscgm-global-map",
@@ -304,9 +258,7 @@
           "note": "release date and source remark"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "ISCGM Global Map gmbw20, released 2012 (metadata.csv of github.com/globalmaps/metadata). Version 2 developed from surveyed data and 1 m orthophotos. 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
       "globalId": "iscgm-global-map",
@@ -353,9 +305,7 @@
           "note": "price list: Gaborone street map 1:5,000; 50K series"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "caveats": "Current series 2007-2014 (1,014 sheets per a vendor); earlier digital capture years not stated.",
       "origin": {
@@ -397,9 +347,7 @@
           "note": "collection item named in search results"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "Raster scans of paper charts (jog 1967-1981; tpc 1990; onc 1977-1984; ams 1968), not vector digital data; a georeferencing base, not road or street data. Years are the years in the identifiers.",
       "origin": {
@@ -459,9 +407,7 @@
           "note": "third-level table"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -512,10 +458,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "gm-bw10",
-        "gm-bw20"
-      ]
+      "sources": ["gm-bw10", "gm-bw20"]
     },
     {
       "id": "a002",
@@ -529,9 +472,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "dsm-1-50k-digital"
-      ],
+      "sources": ["dsm-1-50k-digital"],
       "note": "Digital 1:50,000 programme and price list found."
     },
     {
@@ -588,9 +529,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "ia-botswana-map-scans"
-      ],
+      "sources": ["ia-botswana-map-scans"],
       "note": "Country map-scan items found; raster paper charts."
     },
     {
@@ -759,9 +698,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "ipums-bnd"
-      ],
+      "sources": ["ipums-bnd"],
       "note": "years [1981, 1991, 2001]; levels [1]; robots.txt has only a commented-out rule"
     }
   ],

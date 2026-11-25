@@ -2,85 +2,50 @@
   "schema": 1,
   "entity": "680-YMD",
   "status": "complete",
-  "researchedBy": [
-    "mena"
-  ],
+  "researchedBy": ["mena"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "ar",
-    "en",
-    "ru"
-  ],
+  "languagesSearched": ["ar", "en", "ru"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "g1-global",
-        "g2-global"
-      ],
+      "sources": ["vmap0", "cshapes", "groads"],
+      "searches": ["dcw-original", "natural-earth", "g1-global", "g2-global"],
       "note": "see searches; sources as listed"
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "eastview-ye-city-plans"
-      ],
-      "searches": [
-        "w21-nma"
-      ],
+      "sources": ["eastview-ye-city-plans"],
+      "searches": ["w21-nma"],
       "note": "see searches; sources as listed"
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "h1-statistics"
-      ],
+      "searches": ["h1-statistics"],
       "note": "nothing found in the searches listed"
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a4-historical-gis"
-      ],
+      "searches": ["a4-historical-gis"],
       "note": "nothing found in the searches listed"
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "w21-commercial",
-        "ws-ymd-ru"
-      ],
+      "searches": ["w21-commercial", "ws-ymd-ru"],
       "note": "nothing found in the searches listed"
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-en-archive",
-        "ia-ar-archive",
-        "ia-ru-archive"
-      ],
+      "searches": ["ia-en-archive", "ia-ar-archive", "ia-ru-archive"],
       "note": "nothing found in the searches listed"
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a4-academic",
-        "a6-academic",
-        "dv-academic",
-        "datacite-academic"
-      ],
+      "searches": ["a4-academic", "a6-academic", "dv-academic", "datacite-academic"],
       "note": "nothing found in the searches listed"
     }
   },
@@ -90,9 +55,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -134,9 +97,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -178,9 +139,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -198,10 +157,10 @@
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "the six gROADS v1 regional zips are in /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/ (checked 2026-11-25); this entity could not be separated in them"
       },
       "licence": "CC BY 4.0",
       "evidence": [
@@ -211,7 +170,7 @@
         }
       ],
       "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "caveats": "This entity ended before 2010; gROADS v1 draws the 2010 borders, so it is not separable by this entity's own territory (see its successor entities). Years stay 1980-2010 unknown. gROADS carries no per-feature dates.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -250,9 +209,7 @@
           "note": "East View country profile listing the series and its dates"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -304,9 +261,7 @@
         "kind": "agent",
         "region": "mena"
       },
-      "sources": [
-        "eastview-ye-city-plans"
-      ],
+      "sources": ["eastview-ye-city-plans"],
       "note": "Found only East View city-plan listing and print city maps"
     },
     {
@@ -391,9 +346,7 @@
         "kind": "agent",
         "region": "mena"
       },
-      "sources": [
-        "groads"
-      ],
+      "sources": ["groads"],
       "note": "gROADSv1 dated 1980s-2010 by country, mostly unconfirmed; the per-country source table was not read"
     },
     {
@@ -493,9 +446,7 @@
         "region": "mena"
       },
       "note": "Russian-language pass. The only hit is the Soviet 1:25,000 city plans of Aden and Sana'a (1975–78), sold by East View in print, raster and vector; the Russian-language query returned English pages. Indiana, Berkeley, UGA and Stanford hold Soviet topographic sheets (not confirmed for Yemen).",
-      "sources": [
-        "eastview-ye-city-plans"
-      ]
+      "sources": ["eastview-ye-city-plans"]
     }
   ],
   "manual": [],

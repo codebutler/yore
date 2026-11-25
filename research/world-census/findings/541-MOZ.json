@@ -2,80 +2,39 @@
   "schema": 1,
   "entity": "541-MOZ",
   "status": "complete",
-  "researchedBy": [
-    "africa-es"
-  ],
+  "researchedBy": ["africa-es"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "pt"
-  ],
+  "languagesSearched": ["en", "pt"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "gm-mz10",
-        "gm-mz20"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "a001"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "gm-mz10", "gm-mz20"],
+      "searches": ["dcw-original", "natural-earth", "a001"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "cenacarta-shapefiles"
-      ],
-      "searches": [
-        "a002",
-        "r004",
-        "r005",
-        "r006"
-      ]
+      "sources": ["cenacarta-shapefiles"],
+      "searches": ["a002", "r004", "r005", "r006"]
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "ipums-bnd"
-      ],
-      "searches": [
-        "a003",
-        "a022",
-        "r003"
-      ]
+      "sources": ["ipums-bnd"],
+      "searches": ["a003", "a022", "r003"]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a020",
-        "a021"
-      ]
+      "searches": ["a020", "a021"]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a004",
-        "a006"
-      ]
+      "searches": ["a004", "a006"]
     },
     "archive": {
       "state": "found",
-      "sources": [
-        "ia-mozambique-map-scans"
-      ],
-      "searches": [
-        "a005",
-        "a007",
-        "a008",
-        "a009"
-      ]
+      "sources": ["ia-mozambique-map-scans"],
+      "searches": ["a005", "a007", "a008", "a009"]
     },
     "academic": {
       "state": "none-found",
@@ -102,9 +61,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -146,9 +103,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -188,11 +143,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -204,26 +157,31 @@
           "from": 1980,
           "to": 2010,
           "basis": "unknown"
+        },
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-africa-shp.zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local africa zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 africa shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 61,258 km in 24,150 features. By source id: s031_0007 ITOS-compiled 53%; s034_0006 ITOS baseline (VMap0) 19%; s031_0002 ITOS-compiled 13%. By vintage class: national set with no stated date 71%, VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 29%. VMap0 lineage 29% of km (strict s034_0001 plus s035_0001: 10%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 0%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -266,9 +224,7 @@
           "note": "release date and source remark"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "ISCGM Global Map gmmz10, released 2008 (metadata.csv of github.com/globalmaps/metadata). Built from CENACARTA shapefiles of the 1:250,000 and 1:50,000 maps developed 1996-1999 plus airport data. 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
       "globalId": "iscgm-global-map",
@@ -315,9 +271,7 @@
           "note": "release date and source remark"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "ISCGM Global Map gmmz20, released 2013 (metadata.csv of github.com/globalmaps/metadata). Version 2 updates version 1. 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
       "globalId": "iscgm-global-map",
@@ -364,10 +318,7 @@
           "note": "gmmz10 remark: shapefiles Map 1:250.000 & 1:50.000 developed 1996-1999"
         }
       ],
-      "languages": [
-        "en",
-        "pt"
-      ],
+      "languages": ["en", "pt"],
       "verified": false,
       "caveats": "Not found as a standalone release; the full-resolution data may exist at CENACARTA (metadata lists a contact).",
       "origin": {
@@ -409,9 +360,7 @@
           "note": "collection item named in search results"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "Raster scans of paper charts (gs 1980; onc 1981-1983; tpc 1991-1996), not vector digital data; useful as a georeferencing base, not as road or street data. Years are the years in the identifiers.",
       "origin": {
@@ -466,9 +415,7 @@
           "note": "third-level table"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -519,10 +466,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "gm-mz10",
-        "gm-mz20"
-      ]
+      "sources": ["gm-mz10", "gm-mz20"]
     },
     {
       "id": "a002",
@@ -536,9 +480,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "cenacarta-shapefiles"
-      ],
+      "sources": ["cenacarta-shapefiles"],
       "note": "The 1996-1999 national shapefiles found only as the source of Global Map; no CENACARTA page."
     },
     {
@@ -637,9 +579,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "ia-mozambique-map-scans"
-      ],
+      "sources": ["ia-mozambique-map-scans"],
       "note": "Country map-scan items found; raster paper charts."
     },
     {
@@ -864,9 +804,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "ipums-bnd"
-      ],
+      "sources": ["ipums-bnd"],
       "note": "years [1997, 2007]; levels [1, 2, 3]; robots.txt has only a commented-out rule"
     },
     {
@@ -909,9 +847,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "cenacarta-shapefiles"
-      ],
+      "sources": ["cenacarta-shapefiles"],
       "note": "Global Map Mozambique 1.0 was built from CENACARTA 1:250,000 and 1:50,000 shapefiles of 1996-1999 (already recorded); a 1997 provincial/district/administrative-post division set is the same data IPUMS carries (ipums-bnd)."
     }
   ],
@@ -945,9 +881,7 @@
       "host": "porbase.bnportugal.gov.pt",
       "query": "Mozambique mapa digital CD-ROM (national library of the former colonial power)",
       "error": "HTTP 403 forbidden by administrative rules",
-      "attempts": [
-        "2026-11-25T01:36Z robots.txt HTTP 403"
-      ],
+      "attempts": ["2026-11-25T01:36Z robots.txt HTTP 403"],
       "language": "pt"
     }
   ],

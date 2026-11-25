@@ -2,76 +2,39 @@
   "schema": 1,
   "entity": "516-BDI",
   "status": "complete",
-  "researchedBy": [
-    "africa-es"
-  ],
+  "researchedBy": ["africa-es"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "fr"
-  ],
+  "languagesSearched": ["en", "fr"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "a001"
-      ]
+      "sources": ["vmap0", "cshapes", "groads"],
+      "searches": ["dcw-original", "natural-earth", "a001"]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a002",
-        "r005",
-        "r007",
-        "r008",
-        "r009"
-      ]
+      "searches": ["a002", "r005", "r007", "r008", "r009"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a021",
-        "r003"
-      ]
+      "searches": ["a021", "r003"]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a019",
-        "a020",
-        "r006"
-      ]
+      "searches": ["a019", "a020", "r006"]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a003",
-        "a005",
-        "r004"
-      ]
+      "searches": ["a003", "a005", "r004"]
     },
     "archive": {
       "state": "found",
-      "sources": [
-        "ia-burundi-map-scans"
-      ],
-      "searches": [
-        "a004",
-        "a006",
-        "a007",
-        "a008"
-      ]
+      "sources": ["ia-burundi-map-scans"],
+      "searches": ["a004", "a006", "a007", "a008"]
     },
     "academic": {
       "state": "none-found",
@@ -98,9 +61,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -142,9 +103,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -184,11 +143,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -206,20 +163,20 @@
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-africa-shp.zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local africa zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 africa shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 17,754 km in 10,811 features. By source id: s012_0001 ITOS-compiled 96%; s027_0000 ITOS-compiled 3%; s012_0002 ITOS-compiled 0%. By vintage class: national set with no stated date 100%. VMap0 lineage 0% of km (strict s034_0001 plus s035_0001: 0%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 8%, functional class coded 0%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -258,9 +215,7 @@
           "note": "collection item named in search results"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "Raster scans of paper charts (jog 1965-1975, 1992; gs 1980; tpc 1996), not vector digital data; useful as a georeferencing base, not as road or street data. Years are the years in the identifiers.",
       "origin": {
@@ -409,9 +364,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "ia-burundi-map-scans"
-      ],
+      "sources": ["ia-burundi-map-scans"],
       "note": "Country map-scan items found; raster paper charts."
     },
     {

@@ -173,9 +173,9 @@ any work on the format must be done on `BUSNLITE.DBS` (business-only, with
 `PhoneDisc 1997 Businesses.txt` as its export) and must locate the
 business flag before a regional record is looked at.
 
-### The viewers as oracles (wine-assembly's runner)
+### The viewers as oracles (berrry-wine's runner)
 
-Both remaining Win32 viewers were run headless under the wine-assembly
+Both remaining Win32 viewers were run headless under the berrry-wine
 fork's Node runner (`node test/run.js`, fork `main` of 2026-11-22, no
 emulator changes):
 
@@ -215,7 +215,7 @@ round; what each reached is below.
 
 ### Business Credit Ratings 2002: the viewer runs and opens the disc
 
-Under wine-assembly's Node runner, `CDUSA.EXE` stopped first at its check
+Under berrry-wine's Node runner, `CDUSA.EXE` stopped first at its check
 of system file versions. That was not an emulator gap: the check reads
 `C:\WINDOWS\SYSTEM\msvcirt.dll`, `comctl32.dll` and `Roboex32.dll`, which
 its installer copies there. Giving the guest those files fixes it: the VC6
@@ -228,7 +228,7 @@ Past that it died with exception `0xC06D007E`: the VC6 delay-load helper
 calls `LoadLibraryA("SHELL32.dll")`, and with no SHELL32 file the emulator
 refused, although static imports of the same DLL fall through to its
 builtin handlers. That was an emulator bug. It is fixed in the fork
-(`codebutler/wine-assembly` `51b8cc3e2`, "LoadLibrary: SHELL32 and SHLWAPI
+(`codebutler/berrry-wine` `51b8cc3e2`, "LoadLibrary: SHELL32 and SHLWAPI
 fall back to their builtin modules"). The fix gives both DLLs the same
 "real file if installed, builtin module otherwise" policy that ole32 and
 comctl32 have, and the policy test covers it.
@@ -350,9 +350,9 @@ which adds the 2002 listing year.
 
 ### The oracle
 
-`CDUSA.EXE` runs in the wine-assembly runner as in the second round, now
+`CDUSA.EXE` runs in the berrry-wine runner as in the second round, now
 past its start-up dialogs and into a search. Three emulator gaps stood in
-the way, each generic and each fixed in the fork (`codebutler/wine-assembly`
+the way, each generic and each fixed in the fork (`codebutler/berrry-wine`
 `main`):
 
 - `9f3742d56` EDIT: a press on a multiline edit's own scrollbar scrolled
@@ -467,7 +467,7 @@ a firm at an address, and the reader does not keep those names.
 
 **The oracle.** `ZIP.EXE` runs in the fork's runner. It needs `CTL3D.DLL`
 from the disc's root as a Win16 library and `MAILERS.INI` in the Windows
-directory. Typing into it needed one emulator fix (codebutler/wine-assembly
+directory. Typing into it needed one emulator fix (codebutler/berrry-wine
 `55bc33e3d`): Win16's `EM_SETSEL` packs its range as
 `MAKELPARAM(start, end)`, and the runner renumbered the message without
 repacking it. The app's upper-casing edits select everything after each

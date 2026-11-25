@@ -2,75 +2,29 @@
   "schema": 1,
   "entity": "230-ESP",
   "status": "complete",
-  "researchedBy": [
-    "w-europe"
-  ],
+  "researchedBy": ["w-europe"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "ca",
-    "en",
-    "es",
-    "eu",
-    "fr",
-    "gl"
-  ],
+  "languagesSearched": ["ca", "en", "es", "eu", "fr", "gl"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "gisco"
-      ],
-      "searches": [
-        "egm-old",
-        "dcw-original",
-        "natural-earth",
-        "s001",
-        "s002"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "gisco"],
+      "searches": ["egm-old", "dcw-original", "natural-earth", "s001", "s002"]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s026",
-        "s027",
-        "s028",
-        "s030"
-      ]
+      "searches": ["s026", "s027", "s028", "s030"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s006",
-        "s010",
-        "s014",
-        "s018",
-        "s022",
-        "s029",
-        "s031"
-      ]
+      "searches": ["s006", "s010", "s014", "s018", "s022", "s029", "s031"]
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "cora-rail"
-      ],
-      "searches": [
-        "s004",
-        "s005",
-        "s008",
-        "s009",
-        "s012",
-        "s013",
-        "s016",
-        "s017",
-        "s020",
-        "s021"
-      ]
+      "sources": ["cora-rail"],
+      "searches": ["s004", "s005", "s008", "s009", "s012", "s013", "s016", "s017", "s020", "s021"]
     },
     "commercial": {
       "state": "found",
@@ -88,34 +42,17 @@
         "cat-2004-gu-a-campsa-espa-a-2004",
         "cat-2007-gu-a-campsa-espa-a-2007"
       ],
-      "searches": [
-        "s023",
-        "s034"
-      ]
+      "searches": ["s023", "s034"]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s024",
-        "s025",
-        "s036",
-        "s037",
-        "s038",
-        "s039",
-        "s040"
-      ]
+      "searches": ["s024", "s025", "s036", "s037", "s038", "s039", "s040"]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s003",
-        "s007",
-        "s011",
-        "s015",
-        "s019"
-      ]
+      "searches": ["s003", "s007", "s011", "s015", "s019"]
     }
   },
   "sources": [
@@ -124,9 +61,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -172,9 +107,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -214,11 +147,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -227,29 +158,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 56,576 km in 5,571 features. By source id: s034_0001 ITOS baseline (VMap0) 99%; s021_0005 OpenStreetMap 1%; s021_0006 OpenStreetMap 0%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 99%. VMap0 lineage 99% of km (strict s034_0001 plus s035_0001: 99%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 26%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -260,9 +191,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -304,10 +233,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "es",
-        "en"
-      ],
+      "languages": ["es", "en"],
       "id": "cora-rail",
       "name": "Railways of Spain GIS (1848–2023)",
       "publisher": "Universitat de Lleida (CORA)",
@@ -348,9 +274,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "mappoint-eu-2006",
       "name": "Microsoft MapPoint 2006 Europe",
       "publisher": "Microsoft",
@@ -391,9 +315,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "autoroute-2003-eur",
       "globalId": "autoroute-2003-eur",
       "name": "Microsoft AutoRoute 2003 (Europe edition)",
@@ -441,9 +363,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "autoroute-2005-eur",
       "globalId": "autoroute-2005-eur",
       "name": "Microsoft AutoRoute 2005 (Europe)",
@@ -491,9 +411,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "de"
-      ],
+      "languages": ["de"],
       "id": "visual-map-europa-1997",
       "globalId": "visual-map-europa-1997",
       "name": "Visual map Europa (route planner with digital travel information system)",
@@ -537,9 +455,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "fr"
-      ],
+      "languages": ["fr"],
       "id": "viamichelin-navigation-mapsonic",
       "globalId": "viamichelin-navigation-mapsonic",
       "name": "ViaMichelin Navigation mapsonic CD-ROMs (France-Luxembourg-Belgium-Switzerland; Belgium-Netherlands-Luxembourg; Spain-Portugal; Italy-Switzerland)",
@@ -604,9 +520,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "autoroute-express-eur-2000",
       "globalId": "autoroute-express-eur-2000",
       "name": "Microsoft AutoRoute Express Europe 2000",
@@ -654,9 +568,7 @@
       "routing": "unknown",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1995-gu-a-informatizada-de-calles-de-palma-v2-0-",
       "globalId": "cat-1995-gu-a-informatizada-de-calles-de-palma-v2-0-",
       "name": "Guía informatizada de calles de Palma v2.0 (computerised street guide of Palma) ()",
@@ -699,9 +611,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2000-gu-a-campsa-2000-campsa-road-guide",
       "globalId": "cat-2000-gu-a-campsa-2000-campsa-road-guide",
       "name": "Guía Campsa 2000 (Campsa road guide) (Repsol-YPF / Campsa)",
@@ -744,9 +654,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2000-cd-rom-interactivo-gu-a-campsa-2001",
       "globalId": "cat-2000-cd-rom-interactivo-gu-a-campsa-2001",
       "name": "CD-ROM Interactivo Guía Campsa 2001 (Campsa)",
@@ -789,9 +697,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2003-gu-a-campsa-espa-a-2003",
       "globalId": "cat-2003-gu-a-campsa-espa-a-2003",
       "name": "Guía Campsa España 2003 (Campsa)",
@@ -834,9 +740,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2004-gu-a-campsa-espa-a-2004",
       "globalId": "cat-2004-gu-a-campsa-espa-a-2004",
       "name": "Guía Campsa España 2004 (Campsa)",
@@ -879,9 +783,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2007-gu-a-campsa-espa-a-2007",
       "globalId": "cat-2007-gu-a-campsa-espa-a-2007",
       "name": "Guía Campsa España 2007 (Campsa)",
@@ -970,9 +872,7 @@
       "language": "en",
       "category": "global",
       "result": "hit",
-      "sources": [
-        "vmap0"
-      ],
+      "sources": ["vmap0"],
       "note": "693,504 B, 3669 road features",
       "origin": {
         "kind": "agent",
@@ -1281,9 +1181,7 @@
       "language": "fr",
       "category": "commercial",
       "result": "hit",
-      "sources": [
-        "viamichelin-navigation-mapsonic"
-      ],
+      "sources": ["viamichelin-navigation-mapsonic"],
       "note": "ViaMichelin CD-ROM series: FR-LU-BE-CH (1997, 2003), BE-NL-LU, ES-PT, IT-CH (2003); 2005 \"Navigation\" edition with Tele Atlas data.",
       "origin": {
         "kind": "agent",
@@ -1298,9 +1196,7 @@
       "language": "en",
       "category": "archive",
       "result": "hit",
-      "sources": [
-        "autoroute-2003-eur"
-      ],
+      "sources": ["autoroute-2003-eur"],
       "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
       "origin": {
         "kind": "agent",
@@ -1315,9 +1211,7 @@
       "language": "en",
       "category": "archive",
       "result": "hit",
-      "sources": [
-        "autoroute-2005-eur"
-      ],
+      "sources": ["autoroute-2005-eur"],
       "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
       "origin": {
         "kind": "agent",
@@ -1503,10 +1397,7 @@
       "host": "datos.bne.es",
       "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://datos.bne.es/",
       "error": "robots.txt is a 404 page, but /find?s=… answers HTTP 403 (the library's firewall page); catalogo.bne.es robots.txt disallows /discovery/search; not worked around",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:52Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:52Z"]
     },
     {
       "category": "commercial",
@@ -1514,10 +1405,7 @@
       "host": "search.worldcat.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
       "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:50Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:50Z"]
     },
     {
       "category": "commercial",
@@ -1525,10 +1413,7 @@
       "host": "catalog.hathitrust.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:51Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
     }
   ],
   "directories": {

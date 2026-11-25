@@ -39,6 +39,7 @@ interface Entry {
   signup?: string;
   gotchas?: string;
   licence: string;
+  obtained?: string;
   files: File_[];
   tree?: { pattern: string; count?: number };
 }
@@ -226,7 +227,8 @@ for (const f of findings) {
 }
 
 // Kept entries: hand-written ones (not ours) win over a generated duplicate.
-const handWritten = manifest.entries.filter((e) => !e.adds.startsWith(MARK));
+// An obtained entry is the owner's record that the file is in hand: kept even once its source is `local`.
+const handWritten = manifest.entries.filter((e) => !e.adds.startsWith(MARK) || e.obtained);
 const known = new Set(
   handWritten.flatMap((e) => [e.page, ...e.files.map((x) => x.url ?? "")]).filter(Boolean),
 );

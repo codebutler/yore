@@ -215,6 +215,8 @@ export function validateFindings(
       ) {
         c.fail(`${p}.availability`, `${state} needs url and checked`);
       }
+      if (state === "local" && checked === null)
+        c.fail(`${p}.availability`, "local needs checked (the day the file was read from disk)");
     }
     c.str(s.licence, `${p}.licence`, { nullable: true });
     for (const [j, e] of c.arr(s.evidence, `${p}.evidence`, 1).entries()) {

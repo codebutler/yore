@@ -2,64 +2,34 @@
   "schema": 1,
   "entity": "950-FJI",
   "status": "complete",
-  "researchedBy": [
-    "oceania"
-  ],
+  "researchedBy": ["oceania"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en"
-  ],
+  "languagesSearched": ["en"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "usgs-ds62-south-pacific"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "diva-rds",
-        "gm-repos"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "usgs-ds62-south-pacific"],
+      "searches": ["dcw-original", "natural-earth", "diva-rds", "gm-repos"]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "dc-nma-en-1",
-        "ia-digital-en-10",
-        "ia-gis-en-11"
-      ]
+      "searches": ["dc-nma-en-1", "ia-digital-en-10", "ia-gis-en-11"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "dc-statistics-en-3",
-        "ia-statistics-en-12"
-      ]
+      "searches": ["dc-statistics-en-3", "ia-statistics-en-12"]
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "ipums-fiji-province"
-      ],
-      "searches": [
-        "dc-historical-gis-en-2",
-        "ipums2"
-      ]
+      "sources": ["ipums-fiji-province"],
+      "searches": ["dc-historical-gis-en-2", "ipums2"]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-route-en-8",
-        "ia-cd-en-9",
-        "ia-commercial-en-13"
-      ]
+      "searches": ["ia-route-en-8", "ia-cd-en-9", "ia-commercial-en-13"]
     },
     "archive": {
       "state": "none-found",
@@ -78,10 +48,7 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "dc-academic-en-4",
-        "dc2-950fji"
-      ]
+      "searches": ["dc-academic-en-4", "dc2-950fji"]
     }
   },
   "sources": [
@@ -90,9 +57,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -138,9 +103,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -180,11 +143,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -193,29 +154,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-oceania-east-shp.zip (sha256 4d64f4a6355d5834ea709ee25bb6a5b87214a703eb2460f2d8cb3652bc34133c); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local oceania-east zip (sha256 4d64f4a6355d5834ea709ee25bb6a5b87214a703eb2460f2d8cb3652bc34133c); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 oceania-east shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 1,880 km in 171 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 4%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -226,9 +187,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "type": "open",
       "datum": null,
       "licence": "IPUMS terms of use (free; attribution)",
@@ -290,9 +249,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "type": "open",
       "datum": null,
       "licence": null,
@@ -374,9 +331,7 @@
         "region": "oceania"
       },
       "note": "36,003 B road+rail archive exists: a VMap0 cut, 1:1M, not counted separately from vmap0.",
-      "sources": [
-        "vmap0"
-      ]
+      "sources": ["vmap0"]
     },
     {
       "id": "gm-repos",
@@ -629,9 +584,7 @@
         "region": "oceania"
       },
       "note": "Row found; one zip HEADed.",
-      "sources": [
-        "ipums-fiji-province"
-      ]
+      "sources": ["ipums-fiji-province"]
     },
     {
       "id": "ia2-fj-map",
@@ -685,9 +638,7 @@
       "host": "pacific-data.sprep.org",
       "query": "Pacific Environment Data Portal (SPREP) record search for base maps/GIS layers",
       "error": "robots.txt request answered with a Cloudflare managed challenge (HTTP 403, 'Just a moment...'); not evaded",
-      "attempts": [
-        "2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"
-      ]
+      "attempts": ["2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"]
     }
   ],
   "directories": {

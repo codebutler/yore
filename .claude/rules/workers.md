@@ -207,7 +207,7 @@ when the work is merely queued. A
 vendored engine that owns its context cannot be asked to, so
 `watchCanvasCommits` (`sdk/platform/worker-canvas-commits.ts`) wraps the
 context's pixel-producing calls and reports one commit per turn (ScummVM, the
-Wine Assembly shell, TIC-80, DOSBox, framed Executor). Measured stale under the
+berrry-wine shell, TIC-80, DOSBox, framed Executor). Measured stale under the
 compositor before this: ScummVM 13 frames drawn and 0 shown, Wine Notepad 26
 and 1, TIC-80 13 and 1. An engine that redraws every frame regardless of
 change (ScummVM, TIC-80) commits 60 times a second; telling a redraw from a

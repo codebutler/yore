@@ -2,53 +2,24 @@
   "schema": 1,
   "entity": "135-PER",
   "status": "complete",
-  "researchedBy": [
-    "latam"
-  ],
-  "updated": "2026-11-24",
-  "languagesSearched": [
-    "en",
-    "es"
-  ],
+  "researchedBy": ["latam"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "es"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "diva-gis-roads"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "gl-4",
-        "gl-5"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads"],
+      "searches": ["dcw-original", "natural-earth", "gl-4", "gl-5"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "ign-peru-cn-100k"
-      ],
-      "searches": [
-        "ws-1",
-        "cdx-6",
-        "wp-r-1",
-        "pe-ws-r2"
-      ]
+      "sources": ["ign-peru-cn-100k"],
+      "searches": ["ws-1", "cdx-6", "wp-r-1", "pe-ws-r2"]
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "inei-digital-census-cartography"
-      ],
-      "searches": [
-        "ws-2",
-        "cdx-7",
-        "wp-r-2",
-        "pe-ws-r1"
-      ]
+      "sources": ["inei-digital-census-cartography"],
+      "searches": ["ws-2", "cdx-7", "wp-r-2", "pe-ws-r1"]
     },
     "historical-gis": {
       "state": "none-found",
@@ -77,12 +48,7 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-13",
-        "ia-15",
-        "ia-r-en-b",
-        "ia-r-es-b"
-      ]
+      "searches": ["ia-13", "ia-15", "ia-r-en-b", "ia-r-es-b"]
     },
     "academic": {
       "state": "none-found",
@@ -106,9 +72,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -150,9 +114,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -192,11 +154,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -205,29 +165,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "downloadable",
-        "url": "https://web.archive.org/web/20140510094012id_/http://sedac.ciesin.columbia.edu/downloads/data/groads/groads-global-roads-open-access-v1/groads-v1-americas-shp.zip",
-        "checked": "2026-11-24",
-        "method": "Wayback HEAD 200, 65 MB (Americas file)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-americas-shp.zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local americas zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 americas shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 50,518 km in 2,825 features. By source id: s034_0001 ITOS baseline (VMap0) 99%; s034_0006 ITOS baseline (VMap0) 1%; s005_0003 ITOS-compiled 0%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 99%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 10%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -266,9 +226,7 @@
           "note": "HEAD 200 on the per-country road file"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -315,9 +273,7 @@
           "note": "NLA record: Peru 1:100,000 with DMA and IAGS, 1990"
         }
       ],
-      "languages": [
-        "es"
-      ],
+      "languages": ["es"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -331,9 +287,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "es"
-      ],
+      "languages": ["es"],
       "id": "inei-digital-census-cartography",
       "name": "INEI Cartografía Digital Censal",
       "publisher": "INEI (Instituto Nacional de Estadística e Informática)",
@@ -412,9 +366,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "ign-peru-cn-100k"
-      ],
+      "sources": ["ign-peru-cn-100k"],
       "note": "National 1:100,000 map completed in 1996 and moved to a new computer system; the IGN geoportal now offers the 1:100,000 vector data."
     },
     {
@@ -471,9 +423,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "diva-gis-roads"
-      ],
+      "sources": ["diva-gis-roads"],
       "note": "HEAD 200, 510,460 B (VMap0 cut)."
     },
     {
@@ -852,9 +802,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "inei-digital-census-cartography"
-      ],
+      "sources": ["inei-digital-census-cartography"],
       "note": "A 2001 decree (DS 002-2001-EM) authorised using INEI's digital census cartography for district and province boundaries; its year and format are not stated; summary only."
     },
     {
@@ -869,9 +817,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "ign-peru-cn-100k"
-      ],
+      "sources": ["ign-peru-cn-100k"],
       "note": "El Peruano says the 1:100 000 Carta Nacional was completed in 1996 and later moved to the new digital system; no 1990s digital release is documented (supports the existing ign-peru-cn-100k source)."
     },
     {
@@ -912,9 +858,7 @@
       "host": "opac.bnp.gob.pe (national library catalogue, host guessed)",
       "query": "map CD-ROM / digital map catalogue search",
       "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
-      "attempts": [
-        "2026-11-24 GET /robots.txt -> curl 000 (no connection)"
-      ]
+      "attempts": ["2026-11-24 GET /robots.txt -> curl 000 (no connection)"]
     }
   ],
   "directories": {

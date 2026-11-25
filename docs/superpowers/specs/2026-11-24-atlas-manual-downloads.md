@@ -9,7 +9,7 @@ Generated from `docs/superpowers/specs/atlas-manual-downloads.json` by `bun scri
 - Keep the original file names. Do not unzip anything.
 - Login-gated downloads go in the same structure.
 - Done check: dropping a file in place is all there is to do. The script reports present, missing and wrong-size files; it compares sizes only where the size is exact, allows ±15% where it is approximate, and only looks for the file where it is unknown. `--mkdirs` creates every folder.
-- 26 single files, 2.50 GB where the size is known (3 unknown), plus 169 folders of many files (12,794 tiles counted).
+- 33 single files, 3.06 GB where the size is known (3 unknown), plus 90 folders of many files (12,794 tiles counted).
 - URLs, sizes and robots rules checked 2026-11-25. Atlas code never fetches any of these URLs.
 
 ## Robots-forbidden or challenged, no account needed
@@ -313,17 +313,6 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
-### Canada Business and Residential Listings Deluxe, 1997 (IA title spelled 'Camada') (Canada)
-
-- What it adds: World census: phone-directory data, 1997, for Canada. Phone directory (mixed listings; residential records are never fetched or stored). The IA metadata never says Canada: the tie is the title ('Camada', taken as a typo) and a WebSearch snippet of a Sources.com review of Pro-CD's 1997 Canada Phone (Canadian residential and business listings), which was not fetched (robots names AI agents). Mixed listings: disc not read.
-- Page: https://archive.org/details/Camada_Business_and_Residential_Listings_Deluxe_Pro-CD_1997
-- Steps: Open https://Sources.com/SSR/Docs/SSR40-8-PhoneCD.htm in a browser, then save the downloads here.
-- Gotchas: Why manual: robots. IA metadata: Camada_Business_and_Residential_Listings_Deluxe_Pro-CD_1997.iso, 403564544 B Review 'Electronic Phone Books are Useful Tools' describing Pro-CD's 1997 Canada Phone; robots.txt disallows ClaudeBot/anthropic-ai. A person can read it to confirm the 1997 Canadian disc.
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/ca-procd-canada-listings-1997/1997/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
 ### Guía Roji CD-ROM (Mexico City, 2002) (Mexico)
 
 - What it adds: World census: street data, 2002, for Mexico. Which of the two TAMU records is the CD was not opened (the second, in00002047367, was also returned). Coverage (Mexico City metropolitan area only, or more) not seen. Disc not located on archive.org.
@@ -572,28 +561,6 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
-### www.econbiz.de: 4 searches for Bulgaria, Romania, Russia, Ukraine
-
-- What it adds: World census: catalogue searches the census could not run (4 entities). A hit may add a source the census missed.
-- Page: https://www.econbiz.de/
-- Steps: In a browser, open https://www.econbiz.de/ and run: Search/Results?type=AllFields&lookfor=CD-ROM business directory <country> / Kompass Russia [en]. Save useful record pages or files here.
-- Gotchas: Automated access failed: Anubis proof-of-work bot challenge page instead of results (robots.txt allows /Search/Results)
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/www.econbiz.de/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### www.infotoday.com: 2 searches for Ghana, Nigeria
-
-- What it adds: World census: catalogue searches the census could not run (2 entities). A hit may add a source the census missed.
-- Page: https://www.infotoday.com/
-- Steps: In a browser, open https://www.infotoday.com/ and run: https://www.infotoday.com/ibi/ (IBI Directory index, to date the link list) [en]. Save useful record pages or files here.
-- Gotchas: Automated access failed: HTTP 403 Forbidden
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/www.infotoday.com/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
 ### snk.sk: 2 searches for Czechoslovakia, Slovakia
 
 - What it adds: World census: catalogue searches the census could not run (2 entities). A hit may add a source the census missed.
@@ -613,17 +580,6 @@ Highest value first.
 - Gotchas: Automated access failed: robots.txt is a 404 page, but /find?s=… answers HTTP 403 (the library's firewall page); catalogo.bne.es robots.txt disallows /discovery/search; not worked around
 - Licence: per record
 - Destination: `/Volumes/mediaz/Data/GIS/manual/datos.bne.es/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### catalogue.nla.gov.au: 2 searches for Australia
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://catalogue.nla.gov.au/
-- Steps: In a browser, open https://catalogue.nla.gov.au/ and run: National Library of Australia catalogue search for UBD / Gregory's / Melway / Navman digital products [en]; catalog?q="white pages" cd-rom (not fetched) [en]. Save useful record pages or files here.
-- Gotchas: Automated access failed: robots.txt Disallow: /search?*, /catalog?* (catalogue); Trove Disallow: /api/search/* and its search is a JavaScript page; api.trove.nla.gov.au robots.txt is 'Disallow: /'. Individual record pages are allowed but need a known identifier. / robots.txt disallows /catalog?* and /search?*; not fetched. A person can search the NLA catalogue for legal-deposit directory CD-ROMs (White Pages on CD, PhoneDisc, Kompass Australia).
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/catalogue.nla.gov.au/searches/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -649,28 +605,6 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
-### natlib.govt.nz: 2 searches for New Zealand
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://natlib.govt.nz/
-- Steps: In a browser, open https://natlib.govt.nz/ and run: National Library of NZ / DigitalNZ catalogue search (terramap, wises, street map cd-rom) [en]; robots.txt (before catalogue search for directory CD-ROMs) [en]. Save useful record pages or files here.
-- Gotchas: Automated access failed: digitalnz.org answers HTTP 202 with a bot-challenge stub; natlib.govt.nz serves an Incapsula script on robots.txt and a self-redirecting 302 on /items?text= / Incapsula bot challenge (HTML with _Incapsula_Resource script) instead of robots.txt
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/natlib.govt.nz/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### finna.fi: 2 searches for Finland
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://finna.fi/
-- Steps: In a browser, open https://finna.fi/ and run: catalogue search: digital map, street atlas, route planner, CD-ROM [fi]; robots.txt / api.finna.fi [fi]. Save useful record pages or files here.
-- Gotchas: Automated access failed: Cloudflare managed challenge on robots.txt and api.finna.fi (HTTP 403, cf-mitigated: challenge); not evaded / Cloudflare managed challenge ('Just a moment...')
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/finna.fi/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
 ### geodata.lib.berkeley.edu: 2 searches for Aruba, Trinidad and Tobago
 
 - What it adds: World census: catalogue searches the census could not run (2 entities). A hit may add a source the census missed.
@@ -679,17 +613,6 @@ Highest value first.
 - Gotchas: Automated access failed: Anubis bot challenge (307) / Anubis bot challenge (307 to browser-check.lib.berkeley.edu)
 - Licence: per record
 - Destination: `/Volumes/mediaz/Data/GIS/manual/geodata.lib.berkeley.edu/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### libcat.library.tamu.edu: 1 search for Puerto Rico
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://libcat.library.tamu.edu/
-- Steps: In a browser, open https://libcat.library.tamu.edu/ and run: catalogue records in00002007269, in00001078809 (phone directory CD-ROM search). Save useful record pages or files here.
-- Gotchas: Automated access failed: robots.txt disallows ClaudeBot and anthropic-ai; not fetched
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/libcat.library.tamu.edu/searches/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -737,80 +660,14 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
-### www.independent.com.mt: 1 search for Malta
+### catalogue.nla.gov.au: 1 search for Australia
 
 - What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://www.independent.com.mt/
-- Steps: In a browser, open https://www.independent.com.mt/ and run: robots.txt and /articles/2023-07-02/newspaper-lifestyleculture/Early-Malta-telephone-directories-6736253011 [en]. Save useful record pages or files here.
-- Gotchas: Automated access failed: robots.txt HTTP 403; article returned a 5.7 kB page with no article text (likely a bot block); the article was requested once after the 403 robots.txt (in error)
+- Page: https://catalogue.nla.gov.au/
+- Steps: In a browser, open https://catalogue.nla.gov.au/ and run: National Library of Australia catalogue search for UBD / Gregory's / Melway / Navman digital products [en]. Save useful record pages or files here.
+- Gotchas: Automated access failed: robots.txt Disallow: /search?*, /catalog?* (catalogue); Trove Disallow: /api/search/* and its search is a JavaScript page; api.trove.nla.gov.au robots.txt is 'Disallow: /'. Individual record pages are allowed but need a known identifier.
 - Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/www.independent.com.mt/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### www.caymancompass.com: 1 search for Cayman Islands
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://www.caymancompass.com/
-- Steps: In a browser, open https://www.caymancompass.com/ and run: 2006 article 'New phone books available' (C&W directory by Caribbean Publishing Company). Save useful record pages or files here.
-- Gotchas: Automated access failed: robots.txt returned HTTP 403; host not fetched
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/www.caymancompass.com/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### blackwells.co.uk: 1 search for Jordan
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://blackwells.co.uk/
-- Steps: In a browser, open https://blackwells.co.uk/ and run: Major Companies of the Arab World 1996-97 CD-Rom (ISBN 9781860990519) product page [en]. Save useful record pages or files here.
-- Gotchas: Automated access failed: Cloudflare bot challenge on robots.txt (HTTP 403); not fetched
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/blackwells.co.uk/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### yellowpages.com.eg: 1 search for Egypt
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://yellowpages.com.eg/
-- Steps: In a browser, open https://yellowpages.com.eg/ and run: https://yellowpages.com.eg/en/about-us.html (publisher history: print only until 2000) [en]. Save useful record pages or files here.
-- Gotchas: Automated access failed: Cloudflare bot challenge (HTTP 403); not retried
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/yellowpages.com.eg/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### www.spyur.am: 1 search for Armenia
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://www.spyur.am/
-- Steps: In a browser, open https://www.spyur.am/ and run: robots.txt (before /en/cd_edition/, Spyur computer directory-program) [en]. Save useful record pages or files here.
-- Gotchas: Automated access failed: Cloudflare managed challenge (HTTP 403) on robots.txt
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/www.spyur.am/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### teleservices.yolasite.com: 1 search for Mauritius
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://teleservices.yolasite.com/
-- Steps: In a browser, open https://teleservices.yolasite.com/ and run: robots.txt (before reading Teleservices' directory pages) [en]. Save useful record pages or files here.
-- Gotchas: Automated access failed: Cloudflare managed challenge on robots.txt (HTTP 403 'Just a moment...'); not evaded
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/teleservices.yolasite.com/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### www.telecom.mu: 1 search for Mauritius
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://www.telecom.mu/
-- Steps: In a browser, open https://www.telecom.mu/ and run: https://www.telecom.mu/our-company/pdf/annual-reports/MTAR2007.pdf (directory services in the 2007 annual report) [en]. Save useful record pages or files here.
-- Gotchas: Automated access failed: robots.txt and the PDF URL both return the single-page app's HTML shell (200 text/html), no PDF; host not requested further
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/www.telecom.mu/searches/`
+- Destination: `/Volumes/mediaz/Data/GIS/manual/catalogue.nla.gov.au/searches/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -822,17 +679,6 @@ Highest value first.
 - Gotchas: Automated access failed: HTTP 403 to the page-reading tool; the /ds/ds62... paths 404
 - Licence: per record
 - Destination: `/Volumes/mediaz/Data/GIS/manual/pubs.usgs.gov/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### trove.nla.gov.au: 1 search for Australia
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://trove.nla.gov.au/
-- Steps: In a browser, open https://trove.nla.gov.au/ and run: search/category/books?keyword="white pages" cd-rom [en]. Save useful record pages or files here.
-- Gotchas: Automated access failed: JavaScript-only search page (7.6 kB shell, no results); the results API needs a key (account). A person can search Trove for White Pages/Yellow Pages CD-ROMs and PhoneDisc editions.
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/trove.nla.gov.au/searches/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -869,17 +715,6 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
-### itforum.com.br: 1 search for Brazil
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://itforum.com.br/
-- Steps: In a browser, open https://itforum.com.br/ and run: https://itforum.com.br/?p=88104 (Lista telefônica agora em CD) [pt]. Save useful record pages or files here.
-- Gotchas: Automated access failed: HTTP 403 (robots allows the path)
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/itforum.com.br/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
 ### library.mcmaster.ca: 1 search for Canada
 
 - What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
@@ -888,39 +723,6 @@ Highest value first.
 - Gotchas: Automated access failed: bot-check interstitial (HTTP 200, 1,578 B)
 - Licence: per record
 - Destination: `/Volumes/mediaz/Data/GIS/manual/library.mcmaster.ca/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### recherche-collection-search.bac-lac.gc.ca: 1 search for Canada
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://recherche-collection-search.bac-lac.gc.ca/
-- Steps: In a browser, open https://recherche-collection-search.bac-lac.gc.ca/ and run: Canadian phone and business directories on CD-ROM. Save useful record pages or files here.
-- Gotchas: Automated access failed: robots.txt disallows ClaudeBot and anthropic-ai (Content-Signal ai-train=no); not fetched
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/recherche-collection-search.bac-lac.gc.ca/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### trademarks.justia.com: 1 search for Canada
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://trademarks.justia.com/
-- Steps: In a browser, open https://trademarks.justia.com/ and run: CANADA HOME PHONE trademark 74716648. Save useful record pages or files here.
-- Gotchas: Automated access failed: HTTP 403 'cookies to continue' challenge after robots allowed the path
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/trademarks.justia.com/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### bac-lac.wayback.archive-it.org: 1 search for Canada
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://bac-lac.wayback.archive-it.org/
-- Steps: In a browser, open https://bac-lac.wayback.archive-it.org/ and run: scottsinfo.com 2006 capture (Scott's Directories). Save useful record pages or files here.
-- Gotchas: Automated access failed: robots.txt request answered with a 'Session Verification' challenge page; host not fetched
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/bac-lac.wayback.archive-it.org/searches/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -935,6 +737,17 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
+### natlib.govt.nz: 1 search for New Zealand
+
+- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
+- Page: https://natlib.govt.nz/
+- Steps: In a browser, open https://natlib.govt.nz/ and run: National Library of NZ / DigitalNZ catalogue search (terramap, wises, street map cd-rom) [en]. Save useful record pages or files here.
+- Gotchas: Automated access failed: digitalnz.org answers HTTP 202 with a bot-challenge stub; natlib.govt.nz serves an Incapsula script on robots.txt and a self-redirecting 302 on /items?text=
+- Licence: per record
+- Destination: `/Volumes/mediaz/Data/GIS/manual/natlib.govt.nz/searches/`
+
+- [ ] the whole folder: files matching `*` (file count unknown)
+
 ### catalogue.data.govt.nz: 1 search for New Zealand
 
 - What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
@@ -943,17 +756,6 @@ Highest value first.
 - Gotchas: Automated access failed: 'Pardon Our Interruption' bot interstitial (HTTP 200 with challenge page); also robots.txt Crawl-Delay 10 and Disallow /api/
 - Licence: per record
 - Destination: `/Volumes/mediaz/Data/GIS/manual/catalogue.data.govt.nz/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### plus.cobiss.net: 1 search for Slovenia
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://plus.cobiss.net/
-- Steps: In a browser, open https://plus.cobiss.net/ and run: COBISS+ records for Telefonski imenik / CD-ROM (e.g. /cobiss/si/en/bib/4045852) [sl]. Save useful record pages or files here.
-- Gotchas: Automated access failed: robots.txt disallows ClaudeBot (User-agent: * allowed); not fetched
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/plus.cobiss.net/searches/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -979,14 +781,14 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
-### lursoft.lv: 1 search for Latvia
+### finna.fi: 1 search for Finland
 
 - What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://lursoft.lv/
-- Steps: In a browser, open https://lursoft.lv/ and run: Lursoft enterprise databases history [lv]. Save useful record pages or files here.
-- Gotchas: Automated access failed: robots.txt disallows ClaudeBot; not fetched
+- Page: https://finna.fi/
+- Steps: In a browser, open https://finna.fi/ and run: catalogue search: digital map, street atlas, route planner, CD-ROM [fi]. Save useful record pages or files here.
+- Gotchas: Automated access failed: Cloudflare managed challenge on robots.txt and api.finna.fi (HTTP 403, cf-mitigated: challenge); not evaded
 - Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/lursoft.lv/searches/`
+- Destination: `/Volumes/mediaz/Data/GIS/manual/finna.fi/searches/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -1009,17 +811,6 @@ Highest value first.
 - Gotchas: Automated access failed: HTTP 403 to an automated fetch; not circumvented.
 - Licence: per record
 - Destination: `/Volumes/mediaz/Data/GIS/manual/geospatialworld.net/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### www.ftc.gov.bb: 1 search for Barbados
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://www.ftc.gov.bb/
-- Steps: In a browser, open https://www.ftc.gov.bb/ and run: 2004-11-15 Fair Trading Commission report on directory service. Save useful record pages or files here.
-- Gotchas: Automated access failed: robots.txt disallows ClaudeBot and anthropic-ai; not fetched
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/www.ftc.gov.bb/searches/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -1070,11 +861,17 @@ Highest value first.
 - Page: https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download
 - Steps: Sign in with Earthdata and download the shapefile zip for each continent.
 - Sign up: NASA Earthdata Login (free): https://urs.earthdata.nasa.gov/users/new
-- Gotchas: The live SEDAC site timed out during the world survey.
+- Gotchas: The live SEDAC site timed out during the world survey. Obtained 2026-11-25: the six regional zips are in place. The archive has no source table (SOURCEID is an opaque code); see research/world-census/groads-measurements.json.
 - Licence: CC BY 4.0
 - Destination: `/Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/`
+- Obtained: 2026-11-25
 
-- [ ] the whole folder: files matching `groads-v1-*.zip` (file count unknown)
+- [x] `groads-v1-africa-shp.zip` (206.3 MB, 216,343,062 B)
+- [x] `groads-v1-americas-shp.zip` (62.0 MB, 65,052,640 B)
+- [x] `groads-v1-asia-shp.zip` (193.8 MB, 203,249,579 B)
+- [x] `groads-v1-europe-shp.zip` (81.9 MB, 85,883,714 B)
+- [x] `groads-v1-oceania-east-shp.zip` (13.6 MB, 14,235,506 B)
+- [x] `groads-v1-oceania-west-shp.zip` (420 kB, 429,807 B)
 
 ### LINZ Data Service (New Zealand)
 
@@ -1130,11 +927,12 @@ Highest value first.
 - Page: https://microdata.worldbank.org//catalog/7070/variable/GEO1_RO
 - Steps: Sign in at https://international.ipums.org, then download from https://international.ipums.org/international/gis_enuts.shtml.
 - Sign up: Free account at https://international.ipums.org (self sign-up; the census did not register).
-- Gotchas: Why manual: account. search-result summary; IPUMS downloads need a free registration
+- Gotchas: Obtained 2026-11-25. The file is IPUMS's pan-European ENUTS3 layer (481 polygons, 48 countries, WGS84), not a Romania-only file; Romania is its 42 NUTS 3 units (41 judete plus Bucuresti).
 - Licence: not recorded
 - Destination: `/Volumes/mediaz/Data/GIS/manual/ipums-ro2002-geo/2002/`
+- Obtained: 2026-11-25
 
-- [ ] the whole folder: files matching `*` (file count unknown)
+- [x] `ENUTS3.zip` (14.8 MB, 15,552,627 B)
 
 ### 수치지도 (digital topographic maps 1:1,000 / 1:5,000 / 1:25,000) (South Korea)
 
@@ -1202,30 +1000,6 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
-### Cẩm nang trang vàng Việt Nam 2007 (Vietnam yellow pages handbook, CD-ROM) (Vietnam)
-
-- What it adds: World census: phone-directory data, 2007, for Vietnam. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000021241
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000021241). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/vn-trang-vang-2007/2007/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Vietnam business directory 2004 (CD-ROM) (Vietnam)
-
-- What it adds: World census: phone-directory data, 2004, for Vietnam. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000016047
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000016047). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/vn-vcci-business-directory-2004/2004/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
 ### UKBORDERS / Census boundary data (enumeration-district and later census geographies) (United Kingdom)
 
 - What it adds: World census: boundaries data, 1981-2001, for United Kingdom. Years are the census years the service is known to hold (1981, 1991, 2001); not confirmed this session because the site is robots-forbidden and login-gated.
@@ -1235,66 +1009,6 @@ Highest value first.
 - Gotchas: Why manual: robots. robots.txt of the host disallows generic crawlers; not fetched. Access needs UK academic (Shibboleth) login robots.txt disallows generic crawlers; also login-gated (UK academic Shibboleth). Not fetched.
 - Licence: UK academic licence (Census data, OGL for later boundary sets)
 - Destination: `/Volumes/mediaz/Data/GIS/manual/ukborders-census-boundaries/1981-2001/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### The Gulf directory: industrial & commercial guide, 2007 ed. (CD-ROM) (Bahrain, Egypt, Iran, Kuwait, Oman, Qatar, Saudi Arabia, Turkey and 1 more)
-
-- What it adds: World census: phone-directory data, 2007, for Bahrain, Egypt, Iran, Kuwait, Oman, Qatar, Saudi Arabia, Turkey and 1 more. Phone directory (business listings). Coverage comes from catalogue subject headings only; listing counts and fields unknown. The catalogue also holds 2012 and 2013-14 editions (outside the census window).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000019981/Details
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000019981/Details). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE VuFind record: holdings CD-ROM, AV Collection library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/gulf-directory-2007/2007/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Top Singapore importers & exporters directory 2003/04 (CD-ROM) (Singapore)
-
-- What it adds: World census: phone-directory data, 2003-2004, for Singapore. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000016056
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000016056). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/sg-ie-top-traders-2003/2003-2004/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Singapore yellow pages: commercial/industrial guide 2005/2006 (CD-ROM) (Singapore)
-
-- What it adds: World census: phone-directory data, 2005-2006, for Singapore. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000018441
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000018441). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/sg-yellow-pages-cd-2005/2005-2006/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Singapore exporter 2003/2004: eBizAsiaLink, 20th ed. (Singapore)
-
-- What it adds: World census: phone-directory data, 2003-2004, for Singapore. Phone directory (business listings). Call number in the AV (CD) collection, but the holding's format field reads 'Directories', not CD-ROM.
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000016209
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000016209). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/sg-exporter-2003/2003-2004/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Kompass Asia Pacific (CD-ROM) (Australia, India, Malaysia, New Zealand, Philippines, Singapore, Taiwan, Thailand)
-
-- What it adds: World census: phone-directory data, 1999, for Australia, India, Malaysia, New Zealand, Philippines, Singapore, Taiwan, Thailand. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000008032
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000008032). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. catalogue record (MARC): call no. CD-ROM 141 KOM, accession B000011465 library copy, on-site: MATRADE Business Information Centre, Kuala Lumpur.
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/kompass-asia-pacific-1999/1999/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -1322,306 +1036,6 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
-### 黒船CD-ROM電話番号事典 全国版 (Kurofune CD-ROM telephone number encyclopedia, national edition) (Japan)
-
-- What it adds: World census: phone-directory data, 1994, for Japan. Phone directory (mixed listings; residential records are never fetched or stored). The NDL record does not say whether the discs hold business, residential or both listings; recorded as mixed (the conservative value for a national 電話番号 product). Not opened.
-- Page: https://ndlsearch.ndl.go.jp/books/R100000002-I000008576684
-- Steps: A library holds the disc for consultation on site (https://ndlsearch.ndl.go.jp/books/R100000002-I000008576684). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at ndlsearch.ndl.go.jp; no download.
-- Gotchas: Why manual: other. NDL catalogue record: call number YH21-132, library copy library copy, on-site (National Diet Library, YH21-132)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/jp-kurofune-denwa-bango-jiten-1994/1994/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### CD・Eyes: Corporate data eyes / TSR企業情報ファイル (CD-ROM serial) (Japan)
-
-- What it adds: World census: phone-directory data, 1994-1998, for Japan. Phone directory (business listings). Company credit-information file (corporate profiles with addresses and phone numbers expected but not confirmed by the record).
-- Page: https://ndlsearch.ndl.go.jp/books/R100000002-I000004279469
-- Steps: A library holds the disc for consultation on site (https://ndlsearch.ndl.go.jp/books/R100000002-I000004279469). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at ndlsearch.ndl.go.jp; no download.
-- Gotchas: Why manual: other. NDL catalogue record: serial YH31-57, 1994.11-1998.5 held library copy, on-site (National Diet Library, YH31-57)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/jp-tsr-cd-eyes/1994-1998/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### 流通会社年鑑 CD-ROM版 (Nikkei almanac of the distribution industry) (Japan)
-
-- What it adds: World census: phone-directory data, 1999-2004, for Japan. Phone directory (business listings).
-- Page: https://ndlsearch.ndl.go.jp/books/R100000002-I000007551890
-- Steps: A library holds the disc for consultation on site (https://ndlsearch.ndl.go.jp/books/R100000002-I000007551890). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at ndlsearch.ndl.go.jp; no download.
-- Gotchas: Why manual: other. NDL catalogue record: YH247-288, 2003-2004 editions held library copy, on-site (National Diet Library, YH247-288)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/jp-nikkei-ryutsu-kaisha-nenkan-cd/1999-2004/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Japan trade directory 2005-2007 (CD-ROM) (Japan)
-
-- What it adds: World census: phone-directory data, 2005-2007, for Japan. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000015717
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000015717). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/jp-weis-japan-trade-directory/2005-2007/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Thailand export-import yellow pages 2004-2006 (CD-ROM) (Thailand)
-
-- What it adds: World census: phone-directory data, 2004-2006, for Thailand. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000016066
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000016066). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/th-teleinfo-export-import-yp/2004-2006/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Thailand business pages 2004-2005 (CD-ROM) (Thailand)
-
-- What it adds: World census: phone-directory data, 2004-2005, for Thailand. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000016148
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000016148). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/th-business-pages-2004/2004-2005/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Thailand's exporters directory 2003-2004 (CD-ROM) (Thailand)
-
-- What it adds: World census: phone-directory data, 2003-2004, for Thailand. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000014559
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000014559). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/th-dep-exporters-2003/2003-2004/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Top 5,000 companies in Thailand (search directory, CD-ROM) (Thailand)
-
-- What it adds: World census: phone-directory data, 1999, for Thailand. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000007509
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000007509). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/th-dnb-top-5000-1999/1999/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### 2006 Hong Kong yellow pages (CD-ROM) (Hong Kong)
-
-- What it adds: World census: phone-directory data, 2006, for Hong Kong. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000020494
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000020494). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/hk-yellow-pages-2006/2006/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Infot business databases: business directory of Hong Kong (CD-ROM) (Hong Kong)
-
-- What it adds: World census: phone-directory data, 2004, for Hong Kong. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000014511
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000014511). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/hk-infot-business-directory-2004/2004/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Hong Kong industries: manufacturing resources in Hong Kong and Southern China (CD-ROM) (Hong Kong)
-
-- What it adds: World census: phone-directory data, 2007, for Hong Kong. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000020493
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000020493). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/hk-hkpc-industries-2007/2007/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Telefonbuch-CD Schweiz, Einzelplatzversion (CD de l'annuaire téléphonique / Elenco telefonico su CD) (Switzerland)
-
-- What it adds: World census: phone-directory data, 1997-1998, for Switzerland. Phone directory (mixed listings; residential records are never fetched or stored). DNB holds the 1997-1998 run; the national phone book holds residential and business entries.
-- Page: https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3D%28telefonbuch+and+%28schweiz+or+%C3%B6sterreich%29%29&recordSchema=oai_dc&maximumRecords=30
-- Steps: A library holds the disc for consultation on site (https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3D%28telefonbuch-cd+and+schweiz%29&recordSchema=oai_dc&maximumRecords=10). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at services.dnb.de; no download.
-- Gotchas: Why manual: other. DNB catalogue record (SRU): held, on-site use Held by the Deutsche Nationalbibliothek (DNB id 983531528; on-site use). Mixed listings: business records only if consulted.
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/ch-swisscom-telefonbuch-cd-1997/1997-1998/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Algeria & Tunisia Kompass on disk (1998) (Algeria, Tunisia)
-
-- What it adds: World census: phone-directory data, 1998, for Algeria, Tunisia. Phone directory (business listings). One disc for Algeria and Tunisia; per-country counts unknown.
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000008051/Details
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000008051/Details). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE VuFind record: holdings CD-ROM, AV Collection library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/kompass-algeria-tunisia-1998/1998/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Algeria & Tunisia Kompass on disk (1999) (Algeria, Tunisia)
-
-- What it adds: World census: phone-directory data, 1999, for Algeria, Tunisia. Phone directory (business listings). One disc for Algeria and Tunisia; per-country counts unknown.
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000008066
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000008066). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE VuFind record: holdings CD-ROM, AV Collection library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/kompass-algeria-tunisia-1999/1999/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Al Ahram business guide 2004 [Egypt] (CD-ROM) (Egypt)
-
-- What it adds: World census: phone-directory data, 2004, for Egypt. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000018442/Details
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000018442/Details). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE VuFind record: holdings CD-ROM, AV Collection library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/eg-al-ahram-business-guide-2004/2004/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Egyptian exports & investment development program (CD-ROM) (Egypt)
-
-- What it adds: World census: phone-directory data, 1998, for Egypt. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000008056/Details
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000008056/Details). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE VuFind record: holdings CD-ROM, AV Collection library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/eg-exports-investment-1998/1998/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Taiwan yellow pages, 2007 ed. (CD-ROM) (Taiwan)
-
-- What it adds: World census: phone-directory data, 2007, for Taiwan. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000020767
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000020767). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/tw-yellow-pages-2007/2007/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Taipei World Trade Center trader directories on CD-ROM (Importers & exporters in Taiwan 2000; Taiwan exporters 2003; Taiwan importers 2003) (Taiwan)
-
-- What it adds: World census: phone-directory data, 2000-2003, for Taiwan. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000012174
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000012174). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/tw-twtc-importers-exporters/2000-2003/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### White Pages directory on CD: the Australia White Pages telephone directories on CD (Australia)
-
-- What it adds: World census: phone-directory data, 1995-1996, for Australia. Phone directory (mixed listings; residential records are never fetched or stored). National white pages: residential and business together. Only the August 1996 edition is catalogued; other annual discs (1995–2000s) not located.
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000008057
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000008057). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. catalogue record (MARC): call no. CD-ROM 100 WHI, accession 0000011421, MATRADE Business Information Centre library copy, on-site: MATRADE Business Information Centre, Kuala Lumpur (CD-ROM 100 WHI).
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/au-telstra-whitepages-cd/1995-1996/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### KOMPASS Australia book-based CD-ROM (Australia)
-
-- What it adds: World census: phone-directory data, 1999, for Australia. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000008048
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000008048). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. catalogue record (MARC): call no. CD-ROM 101 KOM, accession 0000011529 library copy, on-site: MATRADE Business Information Centre, Kuala Lumpur.
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/au-kompass-cd-1999/1999/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Kompass United Arab Emirates 2004 (CD-ROM) (United Arab Emirates)
-
-- What it adds: World census: phone-directory data, 2004, for United Arab Emirates. Phone directory (business listings). Catalogue notes 'Company Information', 'Product & services'; Kompass classification presumed but not documented here.
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000016142/Details
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000016142/Details). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE VuFind record: holdings CD-ROM, AV Collection library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/ae-kompass-uae-2004/2004/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Dubai commercial directory 2004-2005 (CD-ROM) (United Arab Emirates)
-
-- What it adds: World census: phone-directory data, 2004-2005, for United Arab Emirates. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000016063/Details
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000016063/Details). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE VuFind record: holdings CD-ROM, AV Collection library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/ae-dubai-commercial-directory-2004/2004-2005/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Hawk UAE business pages 2004 (CD-ROM) (United Arab Emirates)
-
-- What it adds: World census: phone-directory data, 2004, for United Arab Emirates. Phone directory (business listings). Catalogue imprint date 2005 for the 2004 edition.
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000016145/Details
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000016145/Details). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE VuFind record: holdings CD-ROM, AV Collection library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/ae-hawk-business-pages-2004/2004/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### The UAE in one volume: abc business pages (CD-ROM) (United Arab Emirates)
-
-- What it adds: World census: phone-directory data, 2005, for United Arab Emirates. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000016151/Details
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000016151/Details). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE VuFind record: holdings CD-ROM, AV Collection library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/ae-uae-in-one-volume-2005/2005/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### 2007 Yellow & white pages on CD-ROM (UAE) (United Arab Emirates)
-
-- What it adds: World census: phone-directory data, 2007, for United Arab Emirates. Phone directory (mixed listings; residential records are never fetched or stored). Catalogue subjects: Yellow pages and Telephone directories -- United Arab Emirates; white pages imply residential listings (not examined). A 2008 edition 'covering the entire UAE' (record 0000022567) is outside the census window.
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000020491/Details
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000020491/Details). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE VuFind record: holdings CD-ROM, AV Collection library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/ae-yellow-white-pages-2007/2007/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
 ### DMTI Spatial CanMap Streetfiles (CanMap RouteLogistics) (Canada)
 
 - What it adds: World census: street data, 2002-2003, for Canada. Earliest release not found; user manuals survive (manualzilla ids in the catalogue).
@@ -1634,42 +1048,6 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
-### China telephone directory 2003/2004 (CD-ROM) (China)
-
-- What it adds: World census: phone-directory data, 2003-2004, for China. Phone directory (business listings). Subject headings say yellow pages (business); white-page content not ruled out.
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000012360
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000012360). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/cn-china-telephone-directory-2003/2003-2004/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### China: Telephone directory (China Big Yellow), CD-ROM (China)
-
-- What it adds: World census: phone-directory data, 2004, for China. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000013857
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000013857). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/cn-china-big-yellow-2004/2004/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Directory of China importers 2002 (CD-ROM) (China)
-
-- What it adds: World census: phone-directory data, 2002, for China. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000012164
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000012164). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/cn-directory-of-china-importers-2002/2002/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
 ### GfK MACON Mexico municipality boundaries 1995 and major highways 1997 (Mexico)
 
 - What it adds: World census: roads data, 1995-1997, for Mexico. Which of the Princeton records is the highways layer was not opened. Access appears restricted.
@@ -1679,282 +1057,6 @@ Highest value first.
 - Gotchas: Why manual: account. record seen in search results (UWM mirror of the Princeton record); portal not fetched Princeton records for GfK MACON layers are marked restricted/in copyright; not fetched.
 - Licence: restricted to Princeton affiliates per the record
 - Destination: `/Volumes/mediaz/Data/GIS/manual/macon95-mex/1995-1997/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### SMI business directory: profiles & listing of SMIs in Malaysia (CD-ROM) (Malaysia)
-
-- What it adds: World census: phone-directory data, 2003, for Malaysia. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000012170
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000012170). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/my-smi-business-directory-2003/2003/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Malaysian business pages 2007 (CD-ROM) (Malaysia)
-
-- What it adds: World census: phone-directory data, 2007, for Malaysia. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000020482
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000020482). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/my-business-pages-2007/2007/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Directory of Malaysian products and services: Malaysia exporters 2003/04 (CD-ROM) (Malaysia)
-
-- What it adds: World census: phone-directory data, 2003-2004, for Malaysia. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000012351
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000012351). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/my-matrade-exporters-2003/2003-2004/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Malaysia SME business directory 2007 (CD-ROM) (Malaysia)
-
-- What it adds: World census: phone-directory data, 2007, for Malaysia. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000020769
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000020769). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/my-sme-business-directory-2007/2007/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### MAICCI trade directory 2005/06 (CD-ROM) (Malaysia)
-
-- What it adds: World census: phone-directory data, 2005-2006, for Malaysia. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000016867
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000016867). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/my-maicci-2005/2005-2006/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Infotoday Malaysia business directory (e-directory CD-ROM), 2005/06 and 2007/08 (Malaysia)
-
-- What it adds: World census: phone-directory data, 2005-2007, for Malaysia. Phone directory (business listings). Two editions held: 2005/06 and 2007/08 (edition years as catalogued).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000016978
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000016978). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/my-infotoday-2007/2005-2007/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Indian Biz.org commercial, industrial and information directory (2003) / Global indianbiz trade directory 2006-2007, 3rd ed. (CD-ROM) (Malaysia)
-
-- What it adds: World census: phone-directory data, 2003-2007, for Malaysia. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000014600
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000014600). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/my-indianbiz-directory/2003-2007/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### FMM directory: Malaysian industries (CD-ROM; 33rd ed. 2002, 35th ed. 2004, 36th ed. 2005) (Malaysia)
-
-- What it adds: World census: phone-directory data, 2002-2005, for Malaysia. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000014422
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000014422). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/my-fmm-directory/2002-2005/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Kompass Maroc 2006 (CD-ROM) (Morocco)
-
-- What it adds: World census: phone-directory data, 2006, for Morocco. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000020495/Details
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000020495/Details). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE VuFind record: holdings CD-ROM, AV Collection library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/ma-kompass-maroc-2006/2006/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### The New Zealand Business Who's Who (CD-ROM) (New Zealand)
-
-- What it adds: World census: phone-directory data, 1997, for New Zealand. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000007517
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000007517). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. catalogue record (MARC): call no. CD-ROM 103 NEW, accession 0000011398 library copy, on-site: MATRADE Business Information Centre, Kuala Lumpur.
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/nz-business-whos-who-cd-1997/1997/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Palestine exporters directory 2007/2008 (CD-ROM) (Palestinian territories)
-
-- What it adds: World census: phone-directory data, 2007-2008, for Palestinian territories. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000022573/Details
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000022573/Details). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE VuFind record: holdings CD-ROM, AV Collection library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/ps-paltrade-exporters-2007/2007-2008/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### The Directory of Brunei Darussalam products (CD-ROM) (Brunei)
-
-- What it adds: World census: phone-directory data, 2003, for Brunei. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000017415
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000017415). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/bn-products-directory-2003/2003/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### EKOD: business disc Europe (European Kompass on disk) (Belgium, France)
-
-- What it adds: World census: phone-directory data, 1994-1996, for Belgium, France. Phone directory (business listings). Run dates beyond 1994-1996 not stated.
-- Page: https://catalogue.bnf.fr/ark:/12148/cb37722238p
-- Steps: A library holds the disc for consultation on site (https://catalogue.bnf.fr/ark:/12148/cb37722238p). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at catalogue.bnf.fr; no download.
-- Gotchas: Why manual: other. BnF catalogue record: held, on-site consultation Held by the BnF (on-site consultation only); country coverage not stated.
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/kompass-ekod-europe/1994-1996/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Algerian Kompass on disc, version 4.0 (Algeria)
-
-- What it adds: World census: phone-directory data, 2003, for Algeria. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000013477/Details
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000013477/Details). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE VuFind record: holdings CD-ROM, AV Collection library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/dz-kompass-algeria-2003/2003/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Algerian Kompass on disc 2004 (Algeria)
-
-- What it adds: World census: phone-directory data, 2004, for Algeria. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000016051/Details
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000016051/Details). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE VuFind record: holdings CD-ROM, AV Collection library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/dz-kompass-algeria-2004/2004/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Algerian export directory 2005 = Annuaire des exportateurs algériens 2005 (CD-ROM) (Algeria)
-
-- What it adds: World census: phone-directory data, 2005, for Algeria. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000017414/Details
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000017414/Details). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE VuFind record: holdings CD-ROM, AV Collection library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/dz-export-directory-2005/2005/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Cambodia yellow pages 2005-2006 (CD-ROM) (Cambodia)
-
-- What it adds: World census: phone-directory data, 2005-2006, for Cambodia. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000017436
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000017436). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/kh-yellow-pages-2005/2005-2006/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Kompass France sur CD-ROM (France)
-
-- What it adds: World census: phone-directory data, 1996-2007, for France. Phone directory (business listings). First issue date unknown (199?); 1996 is the earliest issue described.
-- Page: https://catalogue.bnf.fr/ark:/12148/cb37722237b
-- Steps: A library holds the disc for consultation on site (https://catalogue.bnf.fr/ark:/12148/cb37722237b). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at catalogue.bnf.fr; no download.
-- Gotchas: Why manual: other. BnF catalogue record: held, on-site consultation Held by the BnF (on-site consultation only); not purchasable today.
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/fr-kompass-france-cd/1996-2007/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Kompass Southern Africa: incorporating South Africa exporters: product locator, 2004 ed. (CD-ROM) (South Africa)
-
-- What it adds: World census: phone-directory data, 2004, for South Africa. Phone directory (business listings). Titled 'Southern Africa' but the catalogue's subjects name only South Africa, so it is recorded here alone. Fields are not described by any fetched page.
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000013478
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000013478). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE catalogue: call no. CD 338 7025 KOM S AF, accession CDR000373H, AV collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur, CDR000373H)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/za-kompass-southern-africa-2004/2004/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Romania your business partner, 1999/2000 edition (CD-ROM) (Romania)
-
-- What it adds: World census: phone-directory data, 1999-2000, for Romania. Phone directory (business listings). An exporters/importers and companies directory, not a telephone book.
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000009583
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000009583). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. catalogue record: CD ROM 159 ROM, MATRADE Business Information Centre library copy, on-site: MATRADE Business Information Centre, Kuala Lumpur, call no. CD ROM 159 ROM
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/ro-aneir-business-partner-1999/1999-2000/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Confederation of Indian Industry: directory (CD-ROM) (India)
-
-- What it adds: World census: phone-directory data, 1999, for India. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000014555
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000014555). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/in-cii-directory-1999/1999/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Trade India.com, 2007 ed. (CD-ROM) (India)
-
-- What it adds: World census: phone-directory data, 2007, for India. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000020766
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000020766). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/in-tradeindia-2007/2007/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### NICE Korea company guide CD, spring 2000 (South Korea)
-
-- What it adds: World census: phone-directory data, 2000, for South Korea. Phone directory (business listings).
-- Page: https://seal.matrade.gov.my/neuaxis-e/Record/0000008077
-- Steps: A library holds the disc for consultation on site (https://seal.matrade.gov.my/neuaxis-e/Record/0000008077). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
-- Sign up: On-site consultation at seal.matrade.gov.my; no download.
-- Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
-- Licence: commercial
-- Destination: `/Volumes/mediaz/Data/GIS/manual/kr-nice-company-guide-cd-2000/2000/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 

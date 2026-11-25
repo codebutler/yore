@@ -191,7 +191,7 @@ three cases, not one:
 
 - **Strategy C — synchronous write-through over a non-emscripten guest FS.**
   **Wine** has no emscripten FS; it uses a vendored Map-based `VirtualFS`
-  (`vendor/wine-assembly/lib/filesystem.js`) inside its worker. ✅ **Shipped
+  (`vendor/berrry-wine/lib/filesystem.js`) inside its worker. ✅ **Shipped
   (this branch):** every guest mutation writes straight through to Yore's VFS via
   the `SyncVfsClient` (`apps/wine/live-fs.ts`'s `wrapVfsWriteThrough`) — the
   debounced two-way `createVfsMirror`/`mirror-ops`/`persistMirrorOps` apparatus

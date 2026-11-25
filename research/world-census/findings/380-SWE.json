@@ -2,29 +2,14 @@
   "schema": 1,
   "entity": "380-SWE",
   "status": "complete",
-  "researchedBy": [
-    "nc-europe"
-  ],
+  "researchedBy": ["nc-europe"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "sv"
-  ],
+  "languagesSearched": ["en", "sv"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "gisco"
-      ],
-      "searches": [
-        "dcw-original",
-        "egm-old",
-        "iscgm",
-        "natural-earth"
-      ],
+      "sources": ["vmap0", "cshapes", "groads", "gisco"],
+      "searches": ["dcw-original", "egm-old", "iscgm", "natural-earth"],
       "note": "seeded sources"
     },
     "nma": {
@@ -38,58 +23,33 @@
         "lm-terrangkarta",
         "lm-oversiktskarta"
       ],
-      "searches": [
-        "sv-nma",
-        "r2-libris-cd"
-      ]
+      "searches": ["sv-nma", "r2-libris-cd"]
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "scb-digital-boundaries"
-      ],
-      "searches": [
-        "sv-stat"
-      ]
+      "sources": ["scb-digital-boundaries"],
+      "searches": ["sv-stat"]
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "sweboundaries"
-      ],
-      "searches": [
-        "en-hgis-nordic"
-      ]
+      "sources": ["sweboundaries"],
+      "searches": ["en-hgis-nordic"]
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "mappoint-eu-2006"
-      ],
-      "searches": [
-        "ia-en-commercial",
-        "ia-sv-commercial",
-        "sv-eniro",
-        "r2-libris-gatukarta"
-      ],
+      "sources": ["mappoint-eu-2006"],
+      "searches": ["ia-en-commercial", "ia-sv-commercial", "sv-eniro", "r2-libris-gatukarta"],
       "note": "seeded sources"
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-en-archive",
-        "ia-sv-archive"
-      ]
+      "searches": ["ia-en-archive", "ia-sv-archive"]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "b2find",
-        "dataverse",
-        "zenodo"
-      ],
+      "searches": ["b2find", "dataverse", "zenodo"],
       "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
@@ -99,9 +59,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -143,9 +101,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -185,11 +141,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -198,29 +152,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 50,462 km in 4,762 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 16%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -231,9 +185,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -275,9 +227,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "mappoint-eu-2006",
       "name": "Microsoft MapPoint 2006 Europe",
       "publisher": "Microsoft",
@@ -346,9 +296,7 @@
           "note": "README describing county and municipality boundaries 1977–2008"
         }
       ],
-      "languages": [
-        "sv"
-      ],
+      "languages": ["sv"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -394,9 +342,7 @@
           "note": "SAMS created by SCB with the municipalities in 1994 (search snippet)"
         }
       ],
-      "languages": [
-        "sv"
-      ],
+      "languages": ["sv"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -442,9 +388,7 @@
           "note": "price list naming the historical-maps contact"
         }
       ],
-      "languages": [
-        "sv"
-      ],
+      "languages": ["sv"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -486,9 +430,7 @@
           "note": "Libris record"
         }
       ],
-      "languages": [
-        "sv"
-      ],
+      "languages": ["sv"],
       "verified": true,
       "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
       "origin": {
@@ -530,9 +472,7 @@
           "note": "Libris record"
         }
       ],
-      "languages": [
-        "sv"
-      ],
+      "languages": ["sv"],
       "verified": true,
       "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
       "origin": {
@@ -574,9 +514,7 @@
           "note": "Libris record"
         }
       ],
-      "languages": [
-        "sv"
-      ],
+      "languages": ["sv"],
       "verified": true,
       "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
       "origin": {
@@ -618,9 +556,7 @@
           "note": "Libris record"
         }
       ],
-      "languages": [
-        "sv"
-      ],
+      "languages": ["sv"],
       "verified": true,
       "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
       "origin": {
@@ -662,9 +598,7 @@
           "note": "Libris record"
         }
       ],
-      "languages": [
-        "sv"
-      ],
+      "languages": ["sv"],
       "verified": true,
       "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
       "origin": {
@@ -706,9 +640,7 @@
           "note": "Libris record"
         }
       ],
-      "languages": [
-        "sv"
-      ],
+      "languages": ["sv"],
       "verified": true,
       "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
       "origin": {
@@ -829,9 +761,7 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": [
-        "lantmateriet-historical"
-      ],
+      "sources": ["lantmateriet-historical"],
       "note": "No product page for 1990s GSD releases; historical maps via historiska-kartor@lm.se; open data needs an account."
     },
     {
@@ -846,9 +776,7 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": [
-        "scb-digital-boundaries"
-      ],
+      "sources": ["scb-digital-boundaries"],
       "note": "SAMS 1994, NYKO, a list of municipal changes since 1974; no confirmation of 1990s digital historical boundaries."
     },
     {
@@ -863,9 +791,7 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": [
-        "sweboundaries"
-      ],
+      "sources": ["sweboundaries"],
       "note": "SweBoundaries (R package) 1977–2008."
     },
     {
@@ -991,9 +917,7 @@
       "host": "zenodo.org",
       "query": "Sweden digital map GIS road data",
       "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
-      "attempts": [
-        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
-      ]
+      "attempts": ["2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"]
     },
     {
       "category": "academic",

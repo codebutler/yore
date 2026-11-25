@@ -2,65 +2,29 @@
   "schema": 1,
   "entity": "210-NLD",
   "status": "complete",
-  "researchedBy": [
-    "w-europe"
-  ],
+  "researchedBy": ["w-europe"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "fr",
-    "nl"
-  ],
+  "languagesSearched": ["en", "fr", "nl"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "gisco"
-      ],
-      "searches": [
-        "egm-old",
-        "dcw-original",
-        "natural-earth",
-        "s001",
-        "s002"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "gisco"],
+      "searches": ["egm-old", "dcw-original", "natural-earth", "s001", "s002"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "nwb-wegen"
-      ],
-      "searches": [
-        "s016",
-        "s017",
-        "s019"
-      ]
+      "sources": ["nwb-wegen"],
+      "searches": ["s016", "s017", "s019"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s006",
-        "s010",
-        "s018",
-        "s020"
-      ]
+      "searches": ["s006", "s010", "s018", "s020"]
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "nlgis-historical-boundaries"
-      ],
-      "searches": [
-        "s004",
-        "s005",
-        "s008",
-        "s009",
-        "s015"
-      ]
+      "sources": ["nlgis-historical-boundaries"],
+      "searches": ["s004", "s005", "s008", "s009", "s015"]
     },
     "commercial": {
       "state": "found",
@@ -99,30 +63,17 @@
         "cat-2000-anwb-stratenplanner-nederland-plan-your-rou",
         "cat-2000-travelmanager-europa-route-compact-europe-e"
       ],
-      "searches": [
-        "s011",
-        "s023",
-        "s027"
-      ]
+      "searches": ["s011", "s023", "s027"]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s012",
-        "s013",
-        "s014",
-        "s025",
-        "s026"
-      ]
+      "searches": ["s012", "s013", "s014", "s025", "s026"]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s003",
-        "s007"
-      ]
+      "searches": ["s003", "s007"]
     }
   },
   "sources": [
@@ -131,9 +82,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -179,9 +128,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -221,11 +168,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -234,29 +179,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 5,231 km in 720 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 0%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -267,9 +212,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -311,10 +254,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "yes",
-      "languages": [
-        "nl",
-        "en"
-      ],
+      "languages": ["nl", "en"],
       "id": "nwb-wegen",
       "name": "Nationaal Wegenbestand (NWB-Wegen)",
       "publisher": "Rijkswaterstaat",
@@ -360,9 +300,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "mappoint-eu-2006",
       "name": "Microsoft MapPoint 2006 Europe",
       "publisher": "Microsoft",
@@ -403,9 +341,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "citydisc-nl",
       "name": "CityDisc Nederland",
       "publisher": "not checked",
@@ -445,9 +381,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "route66-benelux-1997",
       "name": "ROUTE 66 Streets Benelux v2.00",
       "publisher": "ROUTE 66",
@@ -487,9 +421,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "blaupunkt-benelux-2001",
       "name": "Blaupunkt Tele Atlas Benelux 2001 (navigation CD)",
       "publisher": "Blaupunkt / Tele Atlas",
@@ -529,9 +461,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "autoroute-2003-eur",
       "globalId": "autoroute-2003-eur",
       "name": "Microsoft AutoRoute 2003 (Europe edition)",
@@ -579,9 +509,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "autoroute-2005-eur",
       "globalId": "autoroute-2005-eur",
       "name": "Microsoft AutoRoute 2005 (Europe)",
@@ -629,9 +557,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "de"
-      ],
+      "languages": ["de"],
       "id": "visual-map-europa-1997",
       "globalId": "visual-map-europa-1997",
       "name": "Visual map Europa (route planner with digital travel information system)",
@@ -675,9 +601,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "fr"
-      ],
+      "languages": ["fr"],
       "id": "viamichelin-navigation-mapsonic",
       "globalId": "viamichelin-navigation-mapsonic",
       "name": "ViaMichelin Navigation mapsonic CD-ROMs (France-Luxembourg-Belgium-Switzerland; Belgium-Netherlands-Luxembourg; Spain-Portugal; Italy-Switzerland)",
@@ -742,10 +666,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "nl",
-        "en"
-      ],
+      "languages": ["nl", "en"],
       "id": "routeplanner-benelux-europa-1999",
       "globalId": "routeplanner-benelux-europa-1999",
       "name": "RoutePlanner Benelux en Europa (Easy Computing / VTV Belgium) and AND Routeplanner 99 / Route Planner Europe 2003",
@@ -797,10 +718,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "nl",
-        "en"
-      ],
+      "languages": ["nl", "en"],
       "id": "nlgis-historical-boundaries",
       "globalId": "nlgis-historical-boundaries",
       "name": "NLGis: historical municipal boundaries of the Netherlands 1812-1997",
@@ -847,9 +765,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "autoroute-express-eur-2000",
       "globalId": "autoroute-express-eur-2000",
       "name": "Microsoft AutoRoute Express Europe 2000",
@@ -897,9 +813,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1992-alhroute-1992-alh-routeplanner",
       "globalId": "cat-1992-alhroute-1992-alh-routeplanner",
       "name": "ALHRoute 1992 (ALH Routeplanner) (ALH)",
@@ -942,9 +856,7 @@
       "routing": "unknown",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1994-citydisc-v2-3-tilburg-dos",
       "globalId": "cat-1994-citydisc-v2-3-tilburg-dos",
       "name": "CityDisc v2.3 Tilburg (DOS) ()",
@@ -991,9 +903,7 @@
       "routing": "unknown",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1994-citydisc-v2-3-amsterdam",
       "globalId": "cat-1994-citydisc-v2-3-amsterdam",
       "name": "CityDisc v2.3 Amsterdam ()",
@@ -1036,9 +946,7 @@
       "routing": "unknown",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1994-citydisc-v2-3-den-bosch",
       "globalId": "cat-1994-citydisc-v2-3-den-bosch",
       "name": "CityDisc v2.3 Den Bosch ()",
@@ -1081,9 +989,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1995-alh-routeplanner-95",
       "globalId": "cat-1995-alh-routeplanner-95",
       "name": "ALH Routeplanner 95 (ALH)",
@@ -1126,9 +1032,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1990-bruna-routeplanner-ms-dos",
       "globalId": "cat-1990-bruna-routeplanner-ms-dos",
       "name": "BRUNA Routeplanner (MS-DOS) (Bruna)",
@@ -1171,9 +1075,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1997-atlas-van-nederland-thematic",
       "globalId": "cat-1997-atlas-van-nederland-thematic",
       "name": "Atlas van Nederland (thematic) ()",
@@ -1220,9 +1122,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1996-historische-gemeente-atlas-van-nederland",
       "globalId": "cat-1996-historische-gemeente-atlas-van-nederland",
       "name": "Historische Gemeente Atlas van Nederland ()",
@@ -1265,9 +1165,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1999-routeplanner-nederland-99-routeplanner-euro",
       "globalId": "cat-1999-routeplanner-nederland-99-routeplanner-euro",
       "name": "Routeplanner Nederland 99; Routeplanner Europa 99 (\"Refresh Your Trip!\") (Coca-Cola (promo))",
@@ -1314,9 +1212,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1999-topo-rom-de-educatieve-atlas-van-nederland",
       "globalId": "cat-1999-topo-rom-de-educatieve-atlas-van-nederland",
       "name": "TOPO-ROM: de educatieve atlas van Nederland ()",
@@ -1359,9 +1255,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2000-routeplanner-nederland-europa-2000",
       "globalId": "cat-2000-routeplanner-nederland-europa-2000",
       "name": "Routeplanner Nederland / Europa (2000) (MMI)",
@@ -1412,9 +1306,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2001-benelux-toeristische-routeplanner-planifica",
       "globalId": "cat-2001-benelux-toeristische-routeplanner-planifica",
       "name": "Benelux Toeristische Routeplanner / Planificateur d'itinéraires touristiques ()",
@@ -1457,9 +1349,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1990-cd-foon-gids-landelijke-telefoongids-op-cd-",
       "globalId": "cat-1990-cd-foon-gids-landelijke-telefoongids-op-cd-",
       "name": "CD-foon gids: landelijke telefoongids op CD-ROM (national phone book on CD-ROM) (PTT Telecom)",
@@ -1502,9 +1392,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1996-anwb-routeplanner-routeplanner-benelux",
       "globalId": "cat-1996-anwb-routeplanner-routeplanner-benelux",
       "name": "ANWB Routeplanner; Routeplanner Benelux (ANWB)",
@@ -1547,9 +1435,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1996-mobidisk-de-complete-routeplanner-car-train",
       "globalId": "cat-1996-mobidisk-de-complete-routeplanner-car-train",
       "name": "MobiDisk: de complete routeplanner (car, train, Interliner) (Multimodale Reisinformatie)",
@@ -1592,9 +1478,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1996-route-66-first-catalogued-edition",
       "globalId": "cat-1996-route-66-first-catalogued-edition",
       "name": "Route 66 (first catalogued edition) (Route 66 Geographic Information Systems (Veenendaal))",
@@ -1637,9 +1521,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1997-routeplanner-nederland-europa",
       "globalId": "cat-1997-routeplanner-nederland-europa",
       "name": "Routeplanner Nederland & Europa (ANWB / Tirion)",
@@ -1682,9 +1564,7 @@
       "routing": "unknown",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1997-de-complete-stratengids-van-nederland-the-c",
       "globalId": "cat-1997-de-complete-stratengids-van-nederland-the-c",
       "name": "De complete stratengids van Nederland (the complete street guide of the Netherlands) (Robas)",
@@ -1727,9 +1607,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1998-routeplanner-van-straat-naar-straat-street-",
       "globalId": "cat-1998-routeplanner-van-straat-naar-straat-street-",
       "name": "Routeplanner van straat naar straat (street-to-street): Benelux; Routeplanner van stad naar stad: Europe (Route 66)",
@@ -1772,9 +1650,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1998-musea-in-kaart-99",
       "globalId": "cat-1998-musea-in-kaart-99",
       "name": "Musea in kaart '99 (AND Publishers)",
@@ -1817,9 +1693,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1999-alle-straten-van-nederland-op-cd-rom-routep",
       "globalId": "cat-1999-alle-straten-van-nederland-op-cd-rom-routep",
       "name": "Alle straten van Nederland op CD-Rom: routeplanner Nederland (all streets of the Netherlands) (Andes VSP (Eindhoven))",
@@ -1862,9 +1736,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2000-anwb-stratenplanner-nederland-plan-your-rou",
       "globalId": "cat-2000-anwb-stratenplanner-nederland-plan-your-rou",
       "name": "ANWB stratenplanner Nederland (plan your route from street to street; annual) (ANWB Media)",
@@ -1907,9 +1779,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2000-travelmanager-europa-route-compact-europe-e",
       "globalId": "cat-2000-travelmanager-europa-route-compact-europe-e",
       "name": "Travelmanager Europa (Route compact Europe; Europe deluxe; France); Travelmanager Nederland professional; Alle straten van Nederland (2001) (Andes / Falkplan)",
@@ -1998,9 +1868,7 @@
       "language": "en",
       "category": "global",
       "result": "hit",
-      "sources": [
-        "vmap0"
-      ],
+      "sources": ["vmap0"],
       "note": "81,573 B, 682 road features",
       "origin": {
         "kind": "agent",
@@ -2141,9 +2009,7 @@
       "language": "fr",
       "category": "commercial",
       "result": "hit",
-      "sources": [
-        "viamichelin-navigation-mapsonic"
-      ],
+      "sources": ["viamichelin-navigation-mapsonic"],
       "note": "ViaMichelin CD-ROM series: FR-LU-BE-CH (1997, 2003), BE-NL-LU, ES-PT, IT-CH (2003); 2005 \"Navigation\" edition with Tele Atlas data.",
       "origin": {
         "kind": "agent",
@@ -2158,9 +2024,7 @@
       "language": "en",
       "category": "archive",
       "result": "hit",
-      "sources": [
-        "autoroute-2003-eur"
-      ],
+      "sources": ["autoroute-2003-eur"],
       "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
       "origin": {
         "kind": "agent",
@@ -2175,9 +2039,7 @@
       "language": "en",
       "category": "archive",
       "result": "hit",
-      "sources": [
-        "autoroute-2005-eur"
-      ],
+      "sources": ["autoroute-2005-eur"],
       "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
       "origin": {
         "kind": "agent",
@@ -2192,9 +2054,7 @@
       "language": "en",
       "category": "archive",
       "result": "hit",
-      "sources": [
-        "routeplanner-benelux-europa-1999"
-      ],
+      "sources": ["routeplanner-benelux-europa-1999"],
       "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
       "origin": {
         "kind": "agent",
@@ -2209,9 +2069,7 @@
       "language": "nl",
       "category": "historical-gis",
       "result": "hit",
-      "sources": [
-        "nlgis-historical-boundaries"
-      ],
+      "sources": ["nlgis-historical-boundaries"],
       "note": "download endpoint returns /get?nlgis=1982_TXGE_.tar.gz",
       "origin": {
         "kind": "agent",
@@ -2360,10 +2218,7 @@
       "host": "jsru.kb.nl",
       "query": "catalogue search for CD-ROM / digital map editions (not run); URL http://jsru.kb.nl/sru/sru",
       "error": "robots.txt (HTTP 200) is 'User-agent: * Disallow: /'; not queried",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:52Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:52Z"]
     },
     {
       "category": "commercial",
@@ -2371,10 +2226,7 @@
       "host": "search.worldcat.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
       "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:50Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:50Z"]
     },
     {
       "category": "commercial",
@@ -2382,10 +2234,7 @@
       "host": "catalog.hathitrust.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:51Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
     }
   ],
   "directories": {

@@ -2,68 +2,29 @@
   "schema": 1,
   "entity": "325-ITA",
   "status": "complete",
-  "researchedBy": [
-    "w-europe"
-  ],
+  "researchedBy": ["w-europe"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "de",
-    "en",
-    "fr",
-    "it"
-  ],
+  "languagesSearched": ["de", "en", "fr", "it"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "gisco"
-      ],
-      "searches": [
-        "egm-old",
-        "dcw-original",
-        "natural-earth",
-        "s001",
-        "s002",
-        "s017"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "gisco"],
+      "searches": ["egm-old", "dcw-original", "natural-earth", "s001", "s002", "s017"]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s025",
-        "s031",
-        "s033"
-      ]
+      "searches": ["s025", "s031", "s033"]
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "istat-basi-territoriali"
-      ],
-      "searches": [
-        "s013",
-        "s020",
-        "s026",
-        "s030",
-        "s032",
-        "s034"
-      ]
+      "sources": ["istat-basi-territoriali"],
+      "searches": ["s013", "s020", "s026", "s030", "s032", "s034"]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s011",
-        "s012",
-        "s018",
-        "s019",
-        "s023",
-        "s024"
-      ]
+      "searches": ["s011", "s012", "s018", "s019", "s023", "s024"]
     },
     "commercial": {
       "state": "found",
@@ -100,27 +61,13 @@
     },
     "archive": {
       "state": "found",
-      "sources": [
-        "androute-97-europe-ia"
-      ],
-      "searches": [
-        "s004",
-        "s015",
-        "s022",
-        "s028",
-        "s029",
-        "s043",
-        "s044"
-      ]
+      "sources": ["androute-97-europe-ia"],
+      "searches": ["s004", "s015", "s022", "s028", "s029", "s043", "s044"]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s003",
-        "s014",
-        "s021"
-      ]
+      "searches": ["s003", "s014", "s021"]
     }
   },
   "sources": [
@@ -129,9 +76,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -177,9 +122,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -219,11 +162,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -232,29 +173,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 43,176 km in 4,094 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 15%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -265,9 +206,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -309,9 +248,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "mappoint-eu-2006",
       "name": "Microsoft MapPoint 2006 Europe",
       "publisher": "Microsoft",
@@ -352,9 +289,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "autoroute-2003-eur",
       "globalId": "autoroute-2003-eur",
       "name": "Microsoft AutoRoute 2003 (Europe edition)",
@@ -402,9 +337,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "autoroute-2005-eur",
       "globalId": "autoroute-2005-eur",
       "name": "Microsoft AutoRoute 2005 (Europe)",
@@ -452,9 +385,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "de"
-      ],
+      "languages": ["de"],
       "id": "visual-map-europa-1997",
       "globalId": "visual-map-europa-1997",
       "name": "Visual map Europa (route planner with digital travel information system)",
@@ -498,9 +429,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "fr"
-      ],
+      "languages": ["fr"],
       "id": "viamichelin-navigation-mapsonic",
       "globalId": "viamichelin-navigation-mapsonic",
       "name": "ViaMichelin Navigation mapsonic CD-ROMs (France-Luxembourg-Belgium-Switzerland; Belgium-Netherlands-Luxembourg; Spain-Portugal; Italy-Switzerland)",
@@ -565,9 +494,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "it"
-      ],
+      "languages": ["it"],
       "id": "istat-basi-territoriali",
       "globalId": "istat-basi-territoriali",
       "name": "ISTAT basi territoriali: census sections 1991 and 2001",
@@ -623,9 +550,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "autoroute-express-eur-2000",
       "globalId": "autoroute-express-eur-2000",
       "name": "Microsoft AutoRoute Express Europe 2000",
@@ -673,9 +598,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "de"
-      ],
+      "languages": ["de"],
       "id": "ptv-map-travel-europe-2006",
       "globalId": "ptv-map-travel-europe-2006",
       "name": "Map & Travel: Travel Planner Europe 2006 - Premium Edition (per-country editions)",
@@ -723,9 +646,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1998-atlante-multimediale-d-italia-multimedia-at",
       "globalId": "cat-1998-atlante-multimediale-d-italia-multimedia-at",
       "name": "Atlante Multimediale d'Italia (multimedia atlas of Italy) (Istituto Geografico De Agostini)",
@@ -768,9 +689,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2000-route-italia-2000",
       "globalId": "cat-2000-route-italia-2000",
       "name": "Route Italia 2000 (ROUTE 66)",
@@ -846,10 +765,7 @@
           "note": "IA item 'VisualMap - Win3.1 - Dosbox' (1996), Olivetti Lexikon special edition, digital road map of Europe"
         }
       ],
-      "languages": [
-        "it",
-        "en"
-      ],
+      "languages": ["it", "en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -893,9 +809,7 @@
           "note": "SBN record: 1 CD-ROM, Milano: Mondadori Informatica c1998, 'Applicazione del programma ANDRoute', calculates distances and travel times"
         }
       ],
-      "languages": [
-        "it"
-      ],
+      "languages": ["it"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -938,9 +852,7 @@
           "note": "SBN record: Novara: Istituto Geografico De Agostini, c1999, 'il trip maker per organizzare e pianificare i vostri viaggi'"
         }
       ],
-      "languages": [
-        "it"
-      ],
+      "languages": ["it"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -984,10 +896,7 @@
           "note": "IA item 'andRoute Europe incl. Turkey' (1996), ANDROUTE.iso 10,051,584 B"
         }
       ],
-      "languages": [
-        "en",
-        "it"
-      ],
+      "languages": ["en", "it"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -1048,9 +957,7 @@
       "language": "en",
       "category": "global",
       "result": "hit",
-      "sources": [
-        "vmap0"
-      ],
+      "sources": ["vmap0"],
       "note": "582,144 B, 3537 road features",
       "origin": {
         "kind": "agent",
@@ -1112,9 +1019,7 @@
         "region": "w-europe"
       },
       "result": "hit",
-      "sources": [
-        "visual-map-europa-1997"
-      ],
+      "sources": ["visual-map-europa-1997"],
       "note": "5 records; top: Reise- & Sprachpaket Italienisch : Urlaubsvorbereitung stres [2004] | Rad.RoutenPlaner : die Software für ambitionierte Rennradfah [2003] | Italien [2001]"
     },
     {
@@ -1418,9 +1323,7 @@
       "language": "fr",
       "category": "commercial",
       "result": "hit",
-      "sources": [
-        "viamichelin-navigation-mapsonic"
-      ],
+      "sources": ["viamichelin-navigation-mapsonic"],
       "note": "ViaMichelin CD-ROM series: FR-LU-BE-CH (1997, 2003), BE-NL-LU, ES-PT, IT-CH (2003); 2005 \"Navigation\" edition with Tele Atlas data.",
       "origin": {
         "kind": "agent",
@@ -1435,9 +1338,7 @@
       "language": "en",
       "category": "archive",
       "result": "hit",
-      "sources": [
-        "autoroute-2003-eur"
-      ],
+      "sources": ["autoroute-2003-eur"],
       "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
       "origin": {
         "kind": "agent",
@@ -1452,9 +1353,7 @@
       "language": "en",
       "category": "archive",
       "result": "hit",
-      "sources": [
-        "autoroute-2005-eur"
-      ],
+      "sources": ["autoroute-2005-eur"],
       "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
       "origin": {
         "kind": "agent",
@@ -1469,9 +1368,7 @@
       "language": "it",
       "category": "statistics",
       "result": "hit",
-      "sources": [
-        "istat-basi-territoriali"
-      ],
+      "sources": ["istat-basi-territoriali"],
       "note": "HEAD 200 on 1991 and 2001 R01 zips",
       "origin": {
         "kind": "agent",
@@ -1548,9 +1445,7 @@
         "region": "w-europe"
       },
       "id": "s035",
-      "sources": [
-        "sbn-strade-ditalia-androute-1998"
-      ]
+      "sources": ["sbn-strade-ditalia-androute-1998"]
     },
     {
       "date": "2026-11-25",
@@ -1593,10 +1488,7 @@
       },
       "result": "hit",
       "note": "5 records: VisualMap: atlante stradale interattivo su Cd-Rom (Italsel; Visual Gis Engineering, c1997; volumes Europa and Italia), Strade d'Italia e d'Europa: atlante stradale interattivo (De Agostini, c1999), and 'In viaggio tra i sapori d'Italia: atlante stradale d'Italia interattivo' (De Agostini, 2001, a food-themed disc, not attached).",
-      "sources": [
-        "sbn-visualmap-1997",
-        "sbn-strade-ditalia-europa-1999"
-      ]
+      "sources": ["sbn-visualmap-1997", "sbn-strade-ditalia-europa-1999"]
     },
     {
       "id": "s041",
@@ -1639,9 +1531,7 @@
       },
       "result": "hit",
       "note": "1 record: package_202404 'VisualMap - Win3.1 - Dosbox' (1996, 27 MB), the Visual GIS road map of Europe (Olivetti Lexikon special edition).",
-      "sources": [
-        "sbn-visualmap-1997"
-      ]
+      "sources": ["sbn-visualmap-1997"]
     },
     {
       "id": "s044",
@@ -1656,9 +1546,7 @@
       },
       "result": "hit",
       "note": "title:(ANDRoute): androute_202606 'andRoute Europe incl. Turkey' (1996, ISO 10 MB). The other three title queries: 0 records.",
-      "sources": [
-        "androute-97-europe-ia"
-      ]
+      "sources": ["androute-97-europe-ia"]
     }
   ],
   "manual": [],
@@ -1670,10 +1558,7 @@
       "host": "search.worldcat.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
       "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:50Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:50Z"]
     },
     {
       "category": "commercial",
@@ -1681,10 +1566,7 @@
       "host": "catalog.hathitrust.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:51Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
     }
   ],
   "directories": {

@@ -1,7 +1,7 @@
 import { environmentOf } from "../../sdk/gui/environment.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // wine-worker-shell.ts — the MAIN-THREAD side of Wine's worker runner (issue
-// #594). The whole vendored wine-assembly interpreter stack — wasm run loop,
+// #594). The whole vendored berrry-wine interpreter stack — wasm run loop,
 // renderer, managed compositor, guest-coordinate input mapping, guest VFS —
 // lives in ONE dedicated Worker (./worker/guest-worker.js); this driver is a
 // thin shell implementing the WineDriver surface (wine-common.ts) that:
@@ -162,7 +162,7 @@ export function debugHangGuests(): number {
 
 function ensureApiTable(): Promise<unknown> {
   if (!apiTablePromise) {
-    const p = fetch(new URL("../../vendor/wine-assembly/src/api_table.json", import.meta.url)).then(
+    const p = fetch(new URL("../../vendor/berrry-wine/src/api_table.json", import.meta.url)).then(
       (r) => {
         if (!r.ok) throw new Error("api_table.json: HTTP " + String(r.status));
         return r.json();
@@ -1357,6 +1357,7 @@ export function createWineWorkerDriver(
         args: input.args,
         winver: input.winver,
         dlls: input.dlls,
+        setup: input.setup,
         mirror: !!input.mirrorDir,
         sab,
         hostSab,
@@ -1369,7 +1370,7 @@ export function createWineWorkerDriver(
         wasmModule: cachedWasmModule,
         apiTable,
         storageSeed,
-        vendorBase: new URL("../../vendor/wine-assembly/", import.meta.url).href,
+        vendorBase: new URL("../../vendor/berrry-wine/", import.meta.url).href,
         runtimeDllBase: new URL("../../vendor/wine-runtime/", import.meta.url).href,
         dropdownDisplayPaced: dropdownTransfer.displayPaced,
         // Opt-in guest/host API tracing: localStorage["yore.wine.verbose"]="1"

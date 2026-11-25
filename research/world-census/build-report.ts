@@ -72,6 +72,7 @@ const DETAIL_RANK: Record<string, number> = {
   unknown: 0,
 };
 const AVAIL_RANK: Record<string, number> = {
+  local: 5,
   downloadable: 4,
   manual: 3,
   account: 2,
@@ -109,6 +110,7 @@ function cell(e: Entity, y: number): Cell {
 }
 
 const AV_LETTER: Record<string, string> = {
+  local: "H",
   downloadable: "D",
   manual: "M",
   account: "A",
@@ -744,6 +746,7 @@ th.yr{font-weight:normal;font-size:11px;padding:2px}
 .c-unres{background:repeating-linear-gradient(45deg,#fff,#fff 3px,#e3e3e3 3px,#e3e3e3 6px)}
 td.a-manual,td.a-account{outline:2px solid #d07b00;outline-offset:-3px}
 td.a-lost{outline:2px dashed #b00;outline-offset:-3px}
+td.a-local{outline:2px solid #1f7a3a;outline-offset:-3px}
 td.a-unknown{opacity:.75}
 td.unver{font-style:italic;background-image:repeating-linear-gradient(135deg,transparent,transparent 4px,rgba(255,255,255,.45) 4px,rgba(255,255,255,.45) 6px)}
 .unver-badge{background:#fde2e1;color:#8a1c1c;border:1px solid #e9a5a2}

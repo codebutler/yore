@@ -2,87 +2,46 @@
   "schema": 1,
   "entity": "390-DNK",
   "status": "complete",
-  "researchedBy": [
-    "nc-europe"
-  ],
+  "researchedBy": ["nc-europe"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "da",
-    "en"
-  ],
+  "languagesSearched": ["da", "en"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "gisco"
-      ],
-      "searches": [
-        "dcw-original",
-        "egm-old",
-        "iscgm",
-        "natural-earth"
-      ],
+      "sources": ["vmap0", "cshapes", "groads", "gisco"],
+      "searches": ["dcw-original", "egm-old", "iscgm", "natural-earth"],
       "note": "seeded sources"
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "top10dk",
-        "vejnetdk"
-      ],
-      "searches": [
-        "da-nma"
-      ]
+      "sources": ["top10dk", "vejnetdk"],
+      "searches": ["da-nma"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "da-stat"
-      ]
+      "searches": ["da-stat"]
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "digdag"
-      ],
-      "searches": [
-        "da-digdag",
-        "en-hgis-nordic"
-      ]
+      "sources": ["digdag"],
+      "searches": ["da-digdag", "en-hgis-nordic"]
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "mappoint-eu-2006",
-        "krak-cdrom"
-      ],
-      "searches": [
-        "da-vej",
-        "ia-da-commercial",
-        "ia-en-commercial"
-      ],
+      "sources": ["mappoint-eu-2006", "krak-cdrom"],
+      "searches": ["da-vej", "ia-da-commercial", "ia-en-commercial"],
       "note": "seeded sources"
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-da-archive",
-        "ia-en-archive"
-      ]
+      "searches": ["ia-da-archive", "ia-en-archive"]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "b2find",
-        "dataverse",
-        "zenodo"
-      ],
+      "searches": ["b2find", "dataverse", "zenodo"],
       "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
@@ -92,9 +51,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -136,9 +93,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -178,11 +133,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -191,29 +144,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 6,854 km in 790 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 13%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -224,9 +177,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -268,9 +219,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "mappoint-eu-2006",
       "name": "Microsoft MapPoint 2006 Europe",
       "publisher": "Microsoft",
@@ -339,9 +288,7 @@
           "note": "Danish encyclopedia text: TOP10DK started 1994 with municipalities; KMS used digital methods for all maps by end 1997 (search snippet)"
         }
       ],
-      "languages": [
-        "da"
-      ],
+      "languages": ["da"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -383,9 +330,7 @@
           "note": "Danish paper describing VejnetDK v1.0 based on a 1 Jan 1994 count"
         }
       ],
-      "languages": [
-        "da"
-      ],
+      "languages": ["da"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -427,9 +372,7 @@
           "note": "abstract text on Krak's vectorized maps and CD-ROM products"
         }
       ],
-      "languages": [
-        "da"
-      ],
+      "languages": ["da"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -475,9 +418,7 @@
           "note": "press story: maps 1660–2012, ~80 administrative units (search snippet)"
         }
       ],
-      "languages": [
-        "da"
-      ],
+      "languages": ["da"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -598,9 +539,7 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": [
-        "top10dk"
-      ],
+      "sources": ["top10dk"],
       "note": "TOP10DK from 1994, KMS fully digital by 1997; no confirmed archive of 1990s releases."
     },
     {
@@ -615,9 +554,7 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": [
-        "krak-cdrom"
-      ],
+      "sources": ["krak-cdrom"],
       "note": "Krak vectorized all maps by 1997 (ESRI abstract); VejnetDK v1.0 (1994) paper found (nma source)."
     },
     {
@@ -646,9 +583,7 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": [
-        "digdag"
-      ],
+      "sources": ["digdag"],
       "note": "Viewer of historical-administrative geography; download not offered on the page."
     },
     {
@@ -731,9 +666,7 @@
       "host": "zenodo.org",
       "query": "Denmark digital map GIS road data",
       "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
-      "attempts": [
-        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
-      ]
+      "attempts": ["2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"]
     },
     {
       "category": "academic",
@@ -752,9 +685,7 @@
       "host": "soeg.kb.dk (Royal Danish Library)",
       "query": "catalogue search: digital map, street atlas, route planner, CD-ROM",
       "error": "robots.txt Disallow: /discovery/search, /primaws, /nde/search; not queried",
-      "attempts": [
-        "2026-11-25T00:47Z robots.txt HTTP 200"
-      ]
+      "attempts": ["2026-11-25T00:47Z robots.txt HTTP 200"]
     }
   ],
   "directories": {

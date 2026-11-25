@@ -2,79 +2,39 @@
   "schema": 1,
   "entity": "u-SOL",
   "status": "complete",
-  "researchedBy": [
-    "africa-es"
-  ],
+  "researchedBy": ["africa-es"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "ar",
-    "en",
-    "so"
-  ],
+  "languagesSearched": ["ar", "en", "so"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "groads"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "a001"
-      ]
+      "sources": ["vmap0", "groads"],
+      "searches": ["dcw-original", "natural-earth", "a001"]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a002",
-        "r004",
-        "r005",
-        "r007"
-      ]
+      "searches": ["a002", "r004", "r005", "r007"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "r003"
-      ]
+      "searches": ["r003"]
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "swalim-roads-2005",
-        "hargeisa-gis-2004"
-      ],
-      "searches": [
-        "a003",
-        "a026",
-        "a027",
-        "a028",
-        "r006",
-        "r008"
-      ]
+      "sources": ["swalim-roads-2005", "hargeisa-gis-2004"],
+      "searches": ["a003", "a026", "a027", "a028", "r006", "r008"]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a004",
-        "a006",
-        "a008"
-      ]
+      "searches": ["a004", "a006", "a008"]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a005",
-        "a007",
-        "a009",
-        "a010",
-        "a011"
-      ]
+      "searches": ["a005", "a007", "a009", "a010", "a011"]
     },
     "academic": {
       "state": "none-found",
@@ -105,9 +65,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -149,9 +107,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -169,10 +125,10 @@
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "the six gROADS v1 regional zips are in /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/ (checked 2026-11-25); this entity could not be separated in them"
       },
       "licence": "CC BY 4.0",
       "evidence": [
@@ -182,7 +138,7 @@
         }
       ],
       "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "caveats": "CShapes 2.0 has no polygon for this dependency, territory or microstate in force on 2010-07-01, so its gROADS features could not be separated by country (5,076 km across all six tiles fall outside every polygon: VMap0 about 79%, USGS via ISCGM about 21%, a little OpenStreetMap). Whether gROADS covers it is not established. Years stay 1980-2010 unknown. gROADS carries no per-feature dates.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -225,9 +181,7 @@
           "note": "major and secondary roads"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "caveats": "Digitised from older 1:100,000 topographic maps; the map dates are not stated. Roads only.",
       "origin": {
@@ -270,9 +224,7 @@
           "note": "Somaliland Chronicle: UN-Habitat created a GIS-based land management system for many Somaliland municipalities including Hargeisa 'as far back as 2004'"
         }
       ],
-      "languages": [
-        "so"
-      ],
+      "languages": ["so"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -352,9 +304,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "swalim-roads-2005"
-      ],
+      "sources": ["swalim-roads-2005"],
       "note": "Incidental result of the same query: Somalia-wide FAO SWALIM roads (2005)."
     },
     {
@@ -817,9 +767,7 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": [
-        "hargeisa-gis-2004"
-      ],
+      "sources": ["hargeisa-gis-2004"],
       "note": "UN-Habitat built a GIS-based land-management system for Somaliland municipalities including Hargeisa from 2004; GIS work in Somaliland dates from the late 1990s (UN agencies and NGOs)."
     }
   ],

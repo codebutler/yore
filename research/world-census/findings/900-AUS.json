@@ -2,38 +2,18 @@
   "schema": 1,
   "entity": "900-AUS",
   "status": "complete",
-  "researchedBy": [
-    "oceania"
-  ],
+  "researchedBy": ["oceania"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en"
-  ],
+  "languagesSearched": ["en"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "global-map-au"
-      ],
-      "searches": [
-        "global-map-au",
-        "dcw-original",
-        "natural-earth",
-        "diva-rds",
-        "gm-repos"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "global-map-au"],
+      "searches": ["global-map-au", "dcw-original", "natural-earth", "diva-rds", "gm-repos"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "topo250k-s3",
-        "geodata-topo-250k-s1-s2",
-        "gnaf-2004-licensed",
-        "topo-10m-2002"
-      ],
+      "sources": ["topo250k-s3", "geodata-topo-250k-s1-s2", "gnaf-2004-licensed", "topo-10m-2002"],
       "searches": [
         "topo250k-s12",
         "web-geodata",
@@ -80,15 +60,8 @@
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "vic-lga-1991-historic"
-      ],
-      "searches": [
-        "wiki-historical-gis-en-5",
-        "dc-historical-gis-en-9",
-        "ipums2",
-        "ckan2-hist"
-      ]
+      "sources": ["vic-lga-1991-historic"],
+      "searches": ["wiki-historical-gis-en-5", "dc-historical-gis-en-9", "ipums2", "ckan2-hist"]
     },
     "commercial": {
       "state": "found",
@@ -134,11 +107,7 @@
     },
     "archive": {
       "state": "found",
-      "sources": [
-        "ia-ubd-sydney-2006",
-        "ia-navman-au",
-        "ia-ubd-sydney-2001"
-      ],
+      "sources": ["ia-ubd-sydney-2006", "ia-navman-au", "ia-ubd-sydney-2001"],
       "searches": [
         "ia-ubd-archive",
         "ia-au-streetcd",
@@ -156,10 +125,7 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "dc-academic-en-7",
-        "dc2-900aus"
-      ]
+      "searches": ["dc-academic-en-7", "dc2-900aus"]
     }
   },
   "sources": [
@@ -168,9 +134,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -216,9 +180,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -258,11 +220,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -271,29 +231,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-oceania-east-shp.zip (sha256 4d64f4a6355d5834ea709ee25bb6a5b87214a703eb2460f2d8cb3652bc34133c); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local oceania-east zip (sha256 4d64f4a6355d5834ea709ee25bb6a5b87214a703eb2460f2d8cb3652bc34133c); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 oceania-east shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 463,264 km in 30,529 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 5%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -304,9 +264,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "topo250k-s3",
       "name": "GEODATA TOPO 250K Series 3",
       "publisher": "Geoscience Australia",
@@ -347,9 +305,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "global-map-au",
       "name": "Global Map Australia",
       "publisher": "ISCGM / Geoscience Australia (catalogue 48006)",
@@ -392,9 +348,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "geodata-topo-250k-s1-s2",
       "name": "GEODATA TOPO 250K Series 1 and Series 2 (and earlier AUSLIG 1:250,000 digital data)",
       "publisher": "AUSLIG / Geoscience Australia",
@@ -459,9 +413,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "yes",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "gnaf-2004-licensed",
       "name": "Geocoded National Address File (G-NAF), licensed releases 2004 onwards",
       "publisher": "PSMA Australia Limited",
@@ -507,9 +459,7 @@
       "routing": "unknown",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "ubd-sydney-pc-2006",
       "name": "UBD 2006 Sydney Street Directory for PC, version 3",
       "publisher": "Universal Publishers (UBD), software by Manly Multimedia",
@@ -552,9 +502,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "ia-ubd-sydney-2006",
       "name": "Internet Archive item ubdsydneycd (UBD 2006 Sydney Street Directory for PC v3)",
       "publisher": "Internet Archive (uploaded 2025-03-21)",
@@ -597,9 +545,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "navman-smartst-au-2003",
       "name": "Navman SmartST Maps for Australia 2003 (and the SmartST V2 installer CD)",
       "publisher": "Navman",
@@ -641,9 +587,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "navman-smartst-au-2006",
       "name": "Navman Smart ST Maps For Australia 2006",
       "publisher": "Navman",
@@ -685,9 +629,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "ia-navman-au",
       "name": "Internet Archive items: Navman SmartST Maps for Australia 2003 and 2006",
       "publisher": "Internet Archive",
@@ -729,9 +671,7 @@
       "routing": "unknown",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "ubd-sydney-2001-cd",
       "name": "UBD Sydney 2001 Street Directory on CD-ROM",
       "publisher": "Universal Publishers (UBD)",
@@ -774,9 +714,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "ia-ubd-sydney-2001",
       "name": "Internet Archive item Sydney37 (UBD Sydney 2001 Street Directory on CD-ROM)",
       "type": "commercial",
@@ -819,9 +757,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "type": "commercial",
       "datum": null,
       "licence": null,
@@ -867,9 +803,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "type": "open",
       "datum": null,
       "licence": "CC BY 2.5 AU",
@@ -911,9 +845,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "type": "open",
       "datum": null,
       "licence": "CC BY 2.5 AU",
@@ -955,9 +887,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "type": "open",
       "datum": null,
       "licence": "CC BY 2.5 AU",
@@ -999,9 +929,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "type": "commercial",
       "datum": null,
       "licence": "unknown (priced product)",
@@ -1043,9 +971,7 @@
       "routing": "no",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "type": "open",
       "datum": null,
       "licence": "CC BY 3.0 AU",
@@ -1087,9 +1013,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "type": "open",
       "datum": null,
       "licence": "CC BY 3.0 AU",
@@ -1198,9 +1122,7 @@
         "region": "oceania"
       },
       "note": "4,355,808 B road+rail archive exists: a VMap0 cut, 1:1M, not counted separately from vmap0.",
-      "sources": [
-        "vmap0"
-      ]
+      "sources": ["vmap0"]
     },
     {
       "id": "gm-repos",
@@ -1215,9 +1137,7 @@
         "region": "oceania"
       },
       "note": "Listed in the Oceania section.",
-      "sources": [
-        "global-map-au"
-      ]
+      "sources": ["global-map-au"]
     },
     {
       "id": "ia-ubd",
@@ -1232,9 +1152,7 @@
         "region": "oceania"
       },
       "note": "One item: ubdsydneycd (2006).",
-      "sources": [
-        "ubd-sydney-pc-2006"
-      ]
+      "sources": ["ubd-sydney-pc-2006"]
     },
     {
       "id": "ia-ubd-archive",
@@ -1249,9 +1167,7 @@
         "region": "oceania"
       },
       "note": "Same query; item ubdsydneycd is a software disc image.",
-      "sources": [
-        "ia-ubd-sydney-2006"
-      ]
+      "sources": ["ia-ubd-sydney-2006"]
     },
     {
       "id": "ia-gregorys",
@@ -1364,10 +1280,7 @@
         "region": "oceania"
       },
       "note": "Navman SmartST Maps for Australia 2003 and 2006; installer CD 2003.",
-      "sources": [
-        "navman-smartst-au-2003",
-        "navman-smartst-au-2006"
-      ]
+      "sources": ["navman-smartst-au-2003", "navman-smartst-au-2006"]
     },
     {
       "id": "ia-au-navman-archive",
@@ -1382,9 +1295,7 @@
         "region": "oceania"
       },
       "note": "Same query; the items are software disc images on archive.org.",
-      "sources": [
-        "ia-navman-au"
-      ]
+      "sources": ["ia-navman-au"]
     },
     {
       "id": "ia-au-software-maps",
@@ -1413,9 +1324,7 @@
         "region": "oceania"
       },
       "note": "Series 3 is listed on data.gov.au and the FSDF link page (personal geodatabase, shapefile, MapInfo, KML; GDA94). No result mentions Series 1 or 2.",
-      "sources": [
-        "topo250k-s3"
-      ]
+      "sources": ["topo250k-s3"]
     },
     {
       "id": "web-psma",
@@ -1430,9 +1339,7 @@
         "region": "oceania"
       },
       "note": "G-NAF first released March 2004 (licensed); open from 2015–2016. No dated release found for PSMA Transport & Topography and no mention of StreetPro.",
-      "sources": [
-        "gnaf-2004-licensed"
-      ]
+      "sources": ["gnaf-2004-licensed"]
     },
     {
       "id": "web-ubd-sydway",
@@ -1825,10 +1732,7 @@
         "region": "oceania"
       },
       "note": "443 results: Series 3 in four formats (already known) and GEODATA TOPO 10M 2002 (new). Retry of blocked 'data-gov-au': the /data/api/ path is robots-allowed and answered 200 to every query, 3 s apart.",
-      "sources": [
-        "topo250k-s3",
-        "topo-10m-2002"
-      ]
+      "sources": ["topo250k-s3", "topo-10m-2002"]
     },
     {
       "id": "ckan2-gnaf",
@@ -1857,9 +1761,7 @@
         "region": "oceania"
       },
       "note": "678 results: ASGC 1991 Edition boundaries and ABS 1991 census tables by CD/SLA/LGA (data, not boundaries). Retry of blocked 'data-gov-au': the /data/api/ path is robots-allowed and answered 200 to every query, 3 s apart.",
-      "sources": [
-        "asgc-1991-gpkg"
-      ]
+      "sources": ["asgc-1991-gpkg"]
     },
     {
       "id": "ckan2-asgc96",
@@ -1874,10 +1776,7 @@
         "region": "oceania"
       },
       "note": "Two GeoPackage records found. Retry of blocked 'data-gov-au': the /data/api/ path is robots-allowed and answered 200 to every query, 3 s apart.",
-      "sources": [
-        "asgc-1996-gpkg",
-        "asgc-2001-gpkg"
-      ]
+      "sources": ["asgc-1996-gpkg", "asgc-2001-gpkg"]
     },
     {
       "id": "ckan2-hist",
@@ -1892,9 +1791,7 @@
         "region": "oceania"
       },
       "note": "1,493 results: City of Sydney historic council/ward boundaries (current releases) and Victoria's LGA boundaries 1991 historic. Retry of blocked 'data-gov-au': the /data/api/ path is robots-allowed and answered 200 to every query, 3 s apart.",
-      "sources": [
-        "vic-lga-1991-historic"
-      ]
+      "sources": ["vic-lga-1991-historic"]
     },
     {
       "id": "ckan2-cd",
@@ -1979,9 +1876,7 @@
         "region": "oceania"
       },
       "note": "GA mapspecs Appendix N and a State Library of NSW record for GEODATA 250K (1996 CD-ROM).",
-      "sources": [
-        "geodata-topo-250k-s1-s2"
-      ]
+      "sources": ["geodata-topo-250k-s1-s2"]
     },
     {
       "id": "web2-nsw",
@@ -2010,9 +1905,7 @@
         "region": "oceania"
       },
       "note": "Series 1 coverage complete 1994; Series 2 complete early 2006; no dates of CD release.",
-      "sources": [
-        "geodata-topo-250k-s1-s2"
-      ]
+      "sources": ["geodata-topo-250k-s1-s2"]
     },
     {
       "id": "wf2-abs-cd",
@@ -2027,9 +1920,7 @@
         "region": "oceania"
       },
       "note": "CD-ROM of ASGC boundaries 1981-2000, MapInfo format, released 30/04/2002.",
-      "sources": [
-        "abs-asgc-historic-cd-2000"
-      ]
+      "sources": ["abs-asgc-historic-cd-2000"]
     },
     {
       "id": "ia2-au-hema",
@@ -2156,9 +2047,7 @@
         "region": "oceania"
       },
       "note": "The 2006 UBD Sydney disc (known); the 2001 disc is found by title in the metadata search below. (numFound 13; first 12 read)",
-      "sources": [
-        "ubd-sydney-pc-2006"
-      ]
+      "sources": ["ubd-sydney-pc-2006"]
     },
     {
       "id": "ia2-au-esri",
@@ -2187,10 +2076,7 @@
         "region": "oceania"
       },
       "note": "Item Sydney37: ISO of the UBD Sydney 2001 CD.",
-      "sources": [
-        "ia-ubd-sydney-2001",
-        "ubd-sydney-2001-cd"
-      ]
+      "sources": ["ia-ubd-sydney-2001", "ubd-sydney-2001-cd"]
     },
     {
       "id": "ia2-meta-ubdsydneycd",
@@ -2205,9 +2091,7 @@
         "region": "oceania"
       },
       "note": "Re-read: SYDV3.ISO 430,899,200 B.",
-      "sources": [
-        "ia-ubd-sydney-2006"
-      ]
+      "sources": ["ia-ubd-sydney-2006"]
     },
     {
       "id": "ia2-meta-phonedisc",
@@ -2222,9 +2106,7 @@
         "region": "oceania"
       },
       "note": "Both PhoneDisc items exist (April and October 1994).",
-      "sources": [
-        "phonedisc-au-1994"
-      ]
+      "sources": ["phonedisc-au-1994"]
     },
     {
       "id": "wiki2-melway",
@@ -2421,9 +2303,7 @@
       "host": "devfeature-collection.sl.nsw.gov.au",
       "query": "State Library of NSW record 74Vvw6RODb0y (GEODATA 250K, 1996 CD-ROM)",
       "error": "HTTP 500 to the page-reading tool (record seen only in a search summary)",
-      "attempts": [
-        "2026-11-25 (time not logged) HTTP 500"
-      ]
+      "attempts": ["2026-11-25 (time not logged) HTTP 500"]
     },
     {
       "category": "academic",

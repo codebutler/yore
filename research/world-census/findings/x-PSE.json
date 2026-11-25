@@ -2,88 +2,50 @@
   "schema": 1,
   "entity": "x-PSE",
   "status": "complete",
-  "researchedBy": [
-    "mena"
-  ],
+  "researchedBy": ["mena"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "ar",
-    "en",
-    "he"
-  ],
+  "languagesSearched": ["ar", "en", "he"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "groads"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "g1-global",
-        "g2-global"
-      ],
+      "sources": ["vmap0", "groads"],
+      "searches": ["dcw-original", "natural-earth", "g1-global", "g2-global"],
       "note": "see searches; sources as listed"
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "w23-nma",
-        "ws-pse-ar-nma"
-      ],
+      "searches": ["w23-nma", "ws-pse-ar-nma"],
       "note": "nothing found in the searches listed"
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "pcbs-census-1997",
-        "ipums-gis"
-      ],
-      "searches": [
-        "w23-statistics",
-        "h1-statistics",
-        "ipums-login"
-      ],
+      "sources": ["pcbs-census-1997", "ipums-gis"],
+      "searches": ["w23-statistics", "h1-statistics", "ipums-login"],
       "note": "see searches; sources as listed"
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ws-pse-hgis",
-        "ws-pse-he"
-      ],
+      "searches": ["ws-pse-hgis", "ws-pse-he"],
       "note": "nothing found in the searches listed"
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "w23-commercial"
-      ],
+      "searches": ["w23-commercial"],
       "note": "nothing found in the searches listed"
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-en-archive",
-        "ia-ar-archive",
-        "ia-he-archive",
-        "ia-en-title"
-      ],
+      "searches": ["ia-en-archive", "ia-ar-archive", "ia-he-archive", "ia-en-title"],
       "note": "nothing found in the searches listed"
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a6-academic",
-        "dv-academic",
-        "datacite-academic"
-      ],
+      "searches": ["a6-academic", "dv-academic", "datacite-academic"],
       "note": "nothing found in the searches listed"
     }
   },
@@ -93,9 +55,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -137,9 +97,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -157,10 +115,10 @@
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "the six gROADS v1 regional zips are in /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/ (checked 2026-11-25); this entity could not be separated in them"
       },
       "licence": "CC BY 4.0",
       "evidence": [
@@ -170,7 +128,7 @@
         }
       ],
       "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "caveats": "CShapes 2.0 has no polygon for this dependency, territory or microstate in force on 2010-07-01, so its gROADS features could not be separated by country (5,076 km across all six tiles fall outside every polygon: VMap0 about 79%, USGS via ISCGM about 21%, a little OpenStreetMap). Whether gROADS covers it is not established. Years stay 1980-2010 unknown. gROADS carries no per-feature dates.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -213,10 +171,7 @@
           "note": "PCBS Statistical Atlas of Palestine: map of localities 1997 (via search)"
         }
       ],
-      "languages": [
-        "en",
-        "ar"
-      ],
+      "languages": ["en", "ar"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -262,9 +217,7 @@
           "note": "second-level (district) listing, read in full on 2026-11-24"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -315,9 +268,7 @@
         "kind": "agent",
         "region": "mena"
       },
-      "sources": [
-        "pcbs-census-1997"
-      ]
+      "sources": ["pcbs-census-1997"]
     },
     {
       "id": "w23-nma",
@@ -385,9 +336,7 @@
         "kind": "agent",
         "region": "mena"
       },
-      "sources": [
-        "groads"
-      ],
+      "sources": ["groads"],
       "note": "gROADSv1 dated 1980s-2010 by country, mostly unconfirmed; the per-country source table was not read"
     },
     {
@@ -402,9 +351,7 @@
         "kind": "agent",
         "region": "mena"
       },
-      "sources": [
-        "ipums-gis"
-      ],
+      "sources": ["ipums-gis"],
       "note": "Egypt 1986/1996/2006, Iran 2006/2011, Iraq 1997, Israel 1972/1983/1995/2008, Jordan 2004, Morocco 1982/1994/2004/2014, Palestine 1997/2007/2017 (first level only), Sudan 2008. Not listed: Algeria, Tunisia, Libya, Syria, Lebanon, Yemen, Saudi Arabia, Kuwait, Bahrain, Qatar, UAE, Oman, Turkey, Cyprus"
     },
     {
@@ -503,9 +450,7 @@
         "kind": "agent",
         "region": "mena"
       },
-      "sources": [
-        "ipums-gis"
-      ],
+      "sources": ["ipums-gis"],
       "note": "Answer: no. The listing pages link each shapefile zip directly and a HEAD on them returns 200 and application/zip with no cookie or redirect; the Register / Download-my-data links are for microdata extracts."
     },
     {
@@ -573,9 +518,7 @@
       "host": "pcbs.gov.ps",
       "query": "PCBS digital boundary files",
       "error": "Microdata pages say the user must be logged in; no boundary download is listed. Not logged in (rule 2).",
-      "attempts": [
-        "2026-11-25 search-result summary only; login-gated page not opened"
-      ]
+      "attempts": ["2026-11-25 search-result summary only; login-gated page not opened"]
     }
   ],
   "directories": {

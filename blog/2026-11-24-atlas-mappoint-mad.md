@@ -265,6 +265,27 @@ So I never needed the emulator. There is still no disc: the 1997 edition
 needs a class scheme in the app and a state for each street, and that build
 is the next PR.
 
+## Fourth pass: a disc
+
+With the names and classes read, the 1997 map became a build. It follows the
+1980 DIME disc's shape: drawn only, no routing, its own draw codes. The 21
+road categories became four codes from their names: limited access, other
+primary, major, local. Each part gets the name of the label that points at
+it, and its state comes from the Census county polygon holding its middle
+point.
+
+Two things bit. The disc's volume label, "Atlas Data 1997 Streets", mounted
+as "Atlas Data 1997": Joliet keeps 16 characters, and that is the NHPN 1997
+disc's mount. The label is now "Atlas Sts 1997". The other was the catalog.
+It held one map per year, so 1997 could have streets or highways, not both.
+Rather than drop NHPN, years can now carry alternates. The Map list shows
+"1997 Streets (Expedia)" first and "1997 Highways (NHPN)" under it, and a
+saved trip remembers which.
+
+`GeoStreetFind`, where the address ranges live, holds no text at all, and I
+did not decode it. So the 1997 disc has no addresses, and the parts no label
+names stay unnamed: 12% in Connecticut.
+
 ## What to take from it
 
 - **Let the format check itself.** The lookup ending exactly at the stream
@@ -295,3 +316,5 @@ is the next PR.
 - **A one-unit error that is half right is a rounding mode.** Half the
   edges exact and the rest off by exactly one step is the signature of
   nearest against up; the answer was the first call in the function.
+- **Check what a label's length limit does to its mount.** An ISO volume id
+  allows 32 characters; Joliet's allows 16, and Joliet named the mount.

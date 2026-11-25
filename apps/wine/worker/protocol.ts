@@ -96,7 +96,7 @@ export interface BootMessage {
   /** Snapshot of localStorage "reg:*" / "ini:*" keys — seeds the worker-local
    *  registry store; writes stream back via storage-set. */
   storageSeed: Record<string, string>;
-  /** Absolute URL base of vendor/wine-assembly/ (trailing slash). */
+  /** Absolute URL base of vendor/berrry-wine/ (trailing slash). */
   vendorBase: string;
   /** Absolute URL base of vendor/wine-runtime/ (bundled DLL fallback). */
   runtimeDllBase: string;

@@ -1,5 +1,5 @@
 // Wine — runs Windows 98 (Win32 PE) executables via the vendored
-// wine-assembly interpreter. One app, two jobs:
+// berrry-wine interpreter. One app, two jobs:
 //   • a catalog window (Start-menu launch) that browses ~60 demo programs,
 //     downloads them on first run, and has an "Open…" button to run a local
 //     .exe from your files;
@@ -15,7 +15,7 @@
 // openFile sniffs the exe header (pe.ts): Win32 PE boots here; a DOS-only MZ
 // (or NE) program hands off to DOSBox's openFile — so ".exe opens the right
 // machine" regardless of which app the extension routed to. `.hlp` files boot
-// the vendored Microsoft winhlp32.exe under wine-assembly.
+// the vendored Microsoft winhlp32.exe under berrry-wine.
 
 import { isAppWindowVisible, loadAppModule } from "../../sdk/system/apps.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";

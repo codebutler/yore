@@ -23,7 +23,7 @@ function isIcon(value) {
     (value.pixels instanceof Uint8Array || value.pixels instanceof Uint8ClampedArray)
   );
 }
-/** @type {unknown} */ const extractor = require("../vendor/wine-assembly/lib/resources-icon.js");
+/** @type {unknown} */ const extractor = require("../vendor/berrry-wine/lib/resources-icon.js");
 if (extractor === null || typeof extractor !== "object")
   throw new TypeError("Wine icon extractor module missing");
 /** @param {string} name @param {Uint8Array} bytes */
@@ -44,7 +44,7 @@ const output = join(root, "apps/wine/icons");
 const previewBase = "https://pc-previews.eric-c6b.workers.dev/wine-assembly/";
 const demos = [...WINE_LOCAL_DEMOS, ...WINE_DEMOS];
 const stockIcon = extractIcoFileRgba(
-  await readFile(join(root, "vendor/wine-assembly/icons/system/oic_sample.ico")),
+  await readFile(join(root, "vendor/berrry-wine/icons/system/oic_sample.ico")),
 );
 if (!stockIcon) throw new Error("Cannot decode the stock Windows program icon");
 await mkdir(output, { recursive: true });

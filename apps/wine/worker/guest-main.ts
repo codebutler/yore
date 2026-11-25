@@ -1,5 +1,5 @@
 // guest-main.ts — the engine half of the Wine worker split (issue #594): the
-// whole vendored wine-assembly stack — wasm run loop, Win98Renderer, managed
+// whole vendored berrry-wine stack — wasm run loop, Win98Renderer, managed
 // compositor, input mapping, guest C:\ — runs HERE, in one dedicated worker,
 // so a busy (or wedged) guest can never jank the Yore desktop. The main-thread
 // shell (wine-worker-shell.ts) owns the Yore windows and talks to us only

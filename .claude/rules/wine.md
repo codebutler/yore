@@ -1,26 +1,27 @@
-# Wine Assembly — the fork, and NO app-specific hacks
+# berrry-wine — the fork, and NO app-specific hacks
 
-`vendor/wine-assembly/` is an x86 + Win32 interpreter written in WAT. pc runs
+`vendor/berrry-wine/` is an x86 + Win32 interpreter written in WAT (the
+project was called wine-assembly until upstream renamed it). pc runs
 real Win32 PE executables on it (`apps/wine/`). Two rules dominate everything
 else in this area, and both were learned the expensive way (PR #802):
 
-1. **The `codebutler/wine-assembly` fork is the source of record. Generic fixes
+1. **The `codebutler/berrry-wine` fork is the source of record. Generic fixes
    go UP to the fork.**
 2. **No app-specific hacks in the emulator. Ever.** An emulator implements
    Win32; it must never know which program is running.
 
 ## The fork
 
-- **Source of record: https://github.com/codebutler/wine-assembly** (Eric's
-  fork). `vendor/wine-assembly/fetch.sh` clones it.
+- **Source of record: https://github.com/codebutler/berrry-wine** (Eric's
+  fork). `vendor/berrry-wine/fetch.sh` clones it.
 - **NEVER contact the original upstream repo or author, in any way.** Not the
-  repo, not issues, not PRs, not the `wine-assembly.berrry.app` demo host (which
-  `fetch.sh` used to curl). Don't "report it upstream" — fix it in the fork.
+  repo, not issues, not PRs, not the `berrry.wine` demo site or the older
+  `wine-assembly.berrry.app` host (which `fetch.sh` used to curl). Don't "report it upstream" — fix it in the fork.
 - **Push generic fixes directly to the fork's `main`. Do NOT open PRs on the
   fork.** Commit, verify (below), push.
 - **Nothing in the fork may mention pc or Yore** — not code, comments, tests,
   docs, commit messages or file names. The fork's work is meant to go back to
-  upstream wine-assembly, so it must read as a standalone emulator. Say "a
+  upstream berrry-wine, so it must read as a standalone emulator. Say "a
   host" or "an embedder" where pc is the one meant. Before every push to the
   fork, grep the diff and the new commit messages:
   `git log --format=%B <old>..HEAD; git diff <old> | grep -i -E "\byore|\bpc's|\bin pc\b|codebutler/pc"`.
@@ -30,7 +31,7 @@ else in this area, and both were learned the expensive way (PR #802):
   (`ctx.netUplink` + `ctx.vlanWire`) is where pc plugs in, and
   `apps/wine/worker/uplink.ts` relays those streams to Yore's vnet/Wisp
   seam. Keep
-  `vendor/wine-assembly/patches/` absent. If standalone behavior must change,
+  `vendor/berrry-wine/patches/` absent. If standalone behavior must change,
   change the fork first.
 - **Order matters: fork-first.** Land the fix upstream in the fork, then
   re-vendor. Re-vendoring first and re-porting fixes as pc patches is backwards
@@ -55,7 +56,7 @@ else in this area, and both were learned the expensive way (PR #802):
 
 The emulator's job is to implement x86 + Win32 semantics correctly. It must
 behave identically no matter which program is loaded. **Banned outright**, in
-both `vendor/wine-assembly/` and pc's `apps/wine/`:
+both `vendor/berrry-wine/` and pc's `apps/wine/`:
 
 - Matching on a window title, class name, or module/exe name to change behavior
   (`/Comic Chat/i.test(win.title)`, `if (exe === "putty.exe")`, …).
@@ -92,7 +93,7 @@ done.
 
 ## Where the boundary is
 
-- **Emulator (`vendor/wine-assembly/`, the fork):** x86 execution, Win32/GDI/
+- **Emulator (`vendor/berrry-wine/`, the fork):** x86 execution, Win32/GDI/
   comctl32 semantics, the WAT-native controls, the renderer's window model.
   Knows nothing about pc.
 - **pc's app layer (`apps/wine/`):** the pc window, canvas transfer/
@@ -140,7 +141,7 @@ that entry point did on the *new* version — the contract can grow.
 
 ## Re-vendoring
 
-`bash vendor/wine-assembly/fetch.sh` fetches the exact fork commit pinned in the
+`bash vendor/berrry-wine/fetch.sh` fetches the exact fork commit pinned in the
 script, builds the engine with the fork's `tools/build-compile-wat.js` (the WATX
 sources cannot be compiled in the browser any more, so the wasm is vendored
 prebuilt), and copies `host.js`, the `lib/` scripts the worker loads, the
@@ -151,7 +152,7 @@ patches. Afterwards:
 - Run the wine e2e (`scripts/e2e/wine-ws2-surface.mjs`) **and** eyeball PuTTY
   against a reference render. `wine-ws2` is the only CI-gated wine test, so a
   green CI does not mean the UI still renders.
-- Confirm `vendor/wine-assembly/patches/` remains absent; any emulator change
+- Confirm `vendor/berrry-wine/patches/` remains absent; any emulator change
   belongs in the fork before the pinned commit is advanced.
 
 **Do not triage patches by grepping the new tree for marker strings.** That

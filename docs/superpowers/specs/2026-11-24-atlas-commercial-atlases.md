@@ -252,7 +252,7 @@ The reader is `scripts/atlas/mappoint/mad.ts`. Its header names the
 `Mobb200.dll` function behind each rule. The disc's own data files
 (`EUR_CD.mad` sha256 `a976941f…8ba3`, `EUR_HD.mad` `08767eee…f217`) were
 decoded statically: the engine DLL was decompiled with r2ghidra, and the
-format's own counts were checked. The wine-assembly runner was not needed
+format's own counts were checked. The berrry-wine runner was not needed
 and no fork change was made.
 
 ### 5.1 What the format is

@@ -2,7 +2,7 @@
 
 Wine runs real **Windows 98 programs** — unmodified Win32 `.exe` files — right
 on the desktop. There's no machine emulator underneath: an x86 interpreter
-written in WebAssembly ([wine-assembly](https://github.com/vgrichina/wine-assembly))
+written in WebAssembly ([berrry-wine](https://github.com/vgrichina/berrry-wine))
 decodes the program's machine code and services its Win32 API calls, drawing
 authentic Win98 windows.
 
@@ -10,7 +10,7 @@ authentic Win98 windows.
 
 Launching **Wine** from the Start menu opens a catalog of classic Windows 98
 programs — games, accessories, screensavers, and DirectX samples from the
-wine-assembly demo collection. From here you can:
+berrry-wine demo collection. From here you can:
 
 - **Browse by category** in the left rail, or sort the table by name/category/status.
 - **Double-click a program** (or select it and press **Run**): the first run
@@ -55,6 +55,6 @@ Screensavers launch straight into their preview.
 - The guest desktop is 640×480 (managed mode).
 - Programs run in a sandboxed C: drive — files they save stay in that session
   unless the exe folder is writable (then saves write through).
-- wine-assembly is an interpreter, not a full Windows: most era-typical
+- berrry-wine is an interpreter, not a full Windows: most era-typical
   programs work, some of the ambitious ones (big game demos, installers) are
   experiments.

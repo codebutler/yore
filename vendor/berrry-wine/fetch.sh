@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Re-vendor the wine-assembly runtime from the codebutler fork.
-# Usage: bash vendor/wine-assembly/fetch.sh
+# Re-vendor the berrry-wine runtime from the codebutler fork.
+# Usage: bash vendor/berrry-wine/fetch.sh
 #
-# Source of record is the codebutler/wine-assembly fork (NOT the original
+# Source of record is the codebutler/berrry-wine fork (NOT the original
 # upstream repo or demo host — pc never contacts either). Copy the runtime from
 # the exact reviewed fork commit below so a re-vendor is reproducible.
 #
@@ -15,7 +15,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-FORK_URL="${WINE_ASSEMBLY_FORK_URL:-https://github.com/codebutler/wine-assembly}"
+FORK_URL="${BERRRY_WINE_FORK_URL:-https://github.com/codebutler/berrry-wine}"
 FORK_REF="da2c3c011ed1951fff270fe0e864a5e5ac808dab"
 
 # The classic scripts the worker importScripts, in load order

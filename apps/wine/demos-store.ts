@@ -97,7 +97,7 @@ export interface InstallProgress {
 // demo tolerates stragglers (mirrors upstream loadFiles semantics).
 function installBase(demo: WineDemo): string {
   // Local/vendored demos (catalog-local.ts) ship beside the app — fetch
-  // same-origin instead of through the wine-assembly CORP proxy.
+  // same-origin instead of through the berrry-wine CORP proxy.
   if (demo.localBase) return demo.localBase;
   return demoBaseUrl();
 }

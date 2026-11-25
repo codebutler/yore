@@ -64,7 +64,7 @@ export function wineInstanceToken(key: string): string {
   return key.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "x";
 }
 
-export const VENDOR_BASE = "vendor/wine-assembly/";
+export const VENDOR_BASE = "vendor/berrry-wine/";
 
 // The classic scripts the guest worker loads, in the runtime's own dependency
 // order (upstream index.html's WINE_RUNTIME_SCRIPTS, minus everything that is
@@ -73,7 +73,7 @@ export const VENDOR_BASE = "vendor/wine-assembly/";
 // threads, the recorder, and lib/app-profiles.js, whose per-program byte
 // patches are exactly what pc never runs). region-map.generated.js must stay
 // first: several libraries read its global at evaluation time.
-// vendor/wine-assembly/fetch.sh's LIB_FILES vendors exactly these.
+// vendor/berrry-wine/fetch.sh's LIB_FILES vendors exactly these.
 export const WORKER_RUNTIME_SCRIPTS = [
   "lib/region-map.generated.js",
   "lib/mem-utils.js",

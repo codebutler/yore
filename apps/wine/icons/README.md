@@ -7,4 +7,4 @@ Wine resource extractor to preserve each program's own icon.
 
 59 catalog executables contain embedded icons. Six DirectX SDK samples do not
 contain an icon resource, so their PNGs use the runtime's stock
-`IDI_APPLICATION` icon from `vendor/wine-assembly/icons/system/oic_sample.ico`.
+`IDI_APPLICATION` icon from `vendor/berrry-wine/icons/system/oic_sample.ico`.

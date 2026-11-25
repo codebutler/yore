@@ -52,7 +52,7 @@ So **default to vendoring engines under `vendor/`**, exactly like DOOM/ScummVM/x
 Some vendored deps have an Eric-owned fork upstream of pc. For those, a generic
 fix goes **into the fork**, not into pc's `patches/`:
 
-- **`vendor/wine-assembly/`** → https://github.com/codebutler/wine-assembly.
+- **`vendor/berrry-wine/`** → https://github.com/codebutler/berrry-wine.
   `fetch.sh` clones it. Push generic emulator fixes straight to the fork's
   `main` (no PRs on the fork); keep a pc patch only for integration a standalone
   build couldn't want. **Never contact the original upstream repo, author, or

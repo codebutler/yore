@@ -116,7 +116,7 @@ the native renderer boundary without a document. These boots do not yet cover
 all bundled Mac apps, multiple concurrent instances, clipboard, MacTCP, menus,
 audio, or quit/restart fault injection.
 
-Wine Assembly now starts in a native Bun worker and paints a real PuTTY
+berrry-wine now starts in a native Bun worker and paints a real PuTTY
 configuration window through native Skia. The worker resolves its bundled API
 table from its module URL, loads the vendored classic scripts into one global
 scope, and realizes each view and dropdown descriptor as a software pixel
@@ -475,7 +475,7 @@ migration safeguard, not the final definition of support.
 | ScummVM | Classic worker; transferred canvas; Emscripten compatibility adapter | Same transport/runtime work; resolution negotiation, game data and saves, audio/input |
 | TIC-80 | Classic worker; transferred canvas; SDL compatibility and live filesystem | Same transport/runtime work; fixed logical display sizing, text input, cart editing/run/save |
 | Executor | Module worker; framed transferred canvas or rootless shared-pixel windows | Both presentation paths; native execution services; resource forks, cursors, menus, clipboard and MacTCP |
-| Wine Assembly | Worker; Canvas2D rendering; rootless windows and dropdown canvas | Real worker Canvas2D/raster support, multiple frame streams, existing guest chrome/focus/resize semantics, VFS/audio/network |
+| berrry-wine | Worker; Canvas2D rendering; rootless windows and dropdown canvas | Real worker Canvas2D/raster support, multiple frame streams, existing guest chrome/focus/resize semantics, VFS/audio/network |
 | Machines: v86 | Worker creates browser canvases internally and publishes pixel frames | Preserve pixel output; remove worker browser dependencies, support graphics and text modes, disks/audio/network/clipboard/input |
 | Machines: QEMU | Worker/pthreads; pixel frames; guest I/O bridges | Runtime/pthread/assets support, remove `ImageData` dependency from value transport, preserve every offered architecture/profile family |
 | Machines: Mini vMac | Emulator worker + control/framebuffer SAB; host polling and blitting | Coherent frame reads, host-neutral scheduling/pixels/audio, disk persistence and Mac input |

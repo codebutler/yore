@@ -1,6 +1,6 @@
 // pe.ts — pure executable-header sniffing (bun-tested leaf, no DOM/VFS).
 // Wine claims .exe by extension, but the extension can't say whether the
-// program is Win32 (PE — wine-assembly runs it) or DOS/Win16 (MZ-only or NE —
+// program is Win32 (PE — berrry-wine runs it) or DOS/Win16 (MZ-only or NE —
 // DOSBox territory). Answered from the bytes: every exe starts with the MZ
 // stub; a Win32 one carries a "PE\0\0" signature at the e_lfanew offset.
 

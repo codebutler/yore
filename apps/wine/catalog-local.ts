@@ -1,4 +1,4 @@
-// Yore-local Wine demos that aren't on the upstream wine-assembly site.
+// Yore-local Wine demos that aren't on the upstream berrry-wine site.
 // Merged into the catalog at runtime (see index.ts). Keep this hand-edited —
 // `scripts/build-wine-catalog.mjs` only regenerates catalog.ts from upstream.
 
@@ -7,7 +7,7 @@ import type { WineDemo } from "./catalog.ts";
 /** Same shape as WineDemo, plus a same-origin base for install fetches. */
 export type LocalWineDemo = WineDemo & {
   /** Absolute base URL (trailing slash). `installDemo` fetches files from here
-   *  instead of the wine-assembly CORP proxy. */
+   *  instead of the berrry-wine CORP proxy. */
   localBase: string;
 };
 

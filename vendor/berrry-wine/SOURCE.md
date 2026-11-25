@@ -1,12 +1,12 @@
-# wine-assembly — x86 PE interpreter in WebAssembly
+# berrry-wine — x86 PE interpreter in WebAssembly
 
 Runs unmodified Windows 98 (Win32 PE) executables in the browser: an x86
 interpreter and Win32 API layer hand-written in WebAssembly Text, with a JS
 host that composites GDI into canvases and services filesystem, registry,
 audio, threading and network imports.
 
-- **Source of record: the `codebutler/wine-assembly` fork** (MIT),
-  https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
+- **Source of record: the `codebutler/berrry-wine` fork** (MIT),
+  https://github.com/codebutler/berrry-wine. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
 - **Vendored snapshot:** fork commit `da2c3c011ed1951fff270fe0e864a5e5ac808dab` (2026-11-11).
@@ -48,7 +48,7 @@ Not vendored, on purpose: the page chrome (browser shell, touch/phone UI,
 media import, LAN lobby), the D3D/GL renderers, guest threads, the recorder,
 and `lib/app-profiles.js`, whose per-program byte patches pc never runs.
 
-**Re-vendor:** `bash vendor/wine-assembly/fetch.sh` (after bumping
+**Re-vendor:** `bash vendor/berrry-wine/fetch.sh` (after bumping
 `FORK_REF`), then update this file.
 
 ## How pc drives it

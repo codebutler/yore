@@ -40,7 +40,9 @@ const R = Number(radiusS ?? 30);
 
 // ---- TIGER 1999: RT1 (FENAME 20–49, FRADDL…TOADDR 59–102, end points) + RT2 shape.
 const unzip = (pat: string) =>
-  execFileSync("unzip", ["-p", zip, pat], { maxBuffer: 1 << 30 }).toString("latin1").split(/\r?\n/);
+  execFileSync("unzip", ["-p", zip, pat], { maxBuffer: 1 << 30 })
+    .toString("latin1")
+    .split(/\r?\n/);
 const rt1 = unzip("*.RT1");
 const rt2 = unzip("*.RT2");
 const shape = new Map<string, string[]>();
@@ -106,8 +108,16 @@ let lat0 = 0;
       const y0 = (pts[i - 1]?.[1] ?? 0) * 110574;
       const x1 = (pts[i]?.[0] ?? 0) * mx0;
       const y1 = (pts[i]?.[1] ?? 0) * 110574;
-      for (let gx = Math.floor(Math.min(x0, x1) / 50); gx <= Math.floor(Math.max(x0, x1) / 50); gx++)
-        for (let gy = Math.floor(Math.min(y0, y1) / 50); gy <= Math.floor(Math.max(y0, y1) / 50); gy++) {
+      for (
+        let gx = Math.floor(Math.min(x0, x1) / 50);
+        gx <= Math.floor(Math.max(x0, x1) / 50);
+        gx++
+      )
+        for (
+          let gy = Math.floor(Math.min(y0, y1) / 50);
+          gy <= Math.floor(Math.max(y0, y1) / 50);
+          gy++
+        ) {
           const k = `${String(gx)},${String(gy)}`;
           const a = segs.get(k) ?? [];
           a.push([x0, y0, x1, y1, nm, ci]);
@@ -151,7 +161,8 @@ const wanted = (cell: number) => {
   let w = inBox.get(cell);
   if (w === undefined) {
     const [lon, lat] = toLonLat97(placeCell(levels, cell), 512, 512);
-    w = lon >= (box[0] ?? 0) && lon <= (box[2] ?? 0) && lat >= (box[1] ?? 0) && lat <= (box[3] ?? 0);
+    w =
+      lon >= (box[0] ?? 0) && lon <= (box[2] ?? 0) && lat >= (box[1] ?? 0) && lat <= (box[3] ?? 0);
     inBox.set(cell, w);
   }
   return w;
@@ -173,7 +184,9 @@ let bareNear = 0;
 let bareNamed = 0;
 for (const [cell, b] of gl.cells) {
   if (cell < l9.first || !wanted(cell)) continue;
-  const covered = new Set((byCell.get(cell) ?? []).map(({ r }) => `${String(r.geometry)}/${String(r.part)}`));
+  const covered = new Set(
+    (byCell.get(cell) ?? []).map(({ r }) => `${String(r.geometry)}/${String(r.part)}`),
+  );
   const keys = new Map(lk.geometries.map((q, i) => [`${String(q.object)}/${String(q.sub)}`, i]));
   const place = placeCell(levels, cell);
   const g = readGeometryCell97(tables, kinds, rd(G.offset + b.offset, b.size));
@@ -195,7 +208,10 @@ for (const [cell, b] of gl.cells) {
         for (const [x0, y0, x1, y1, nm] of segs.get(`${String(gx)},${String(gy)}`) ?? []) {
           const vx = x1 - x0;
           const vy = y1 - y0;
-          const t = Math.max(0, Math.min(1, ((x - x0) * vx + (y - y0) * vy) / (vx * vx + vy * vy || 1)));
+          const t = Math.max(
+            0,
+            Math.min(1, ((x - x0) * vx + (y - y0) * vy) / (vx * vx + vy * vy || 1)),
+          );
           const d = Math.hypot(x - x0 - t * vx, y - y0 - t * vy);
           if (d <= bestD) {
             bestD = d;
@@ -259,7 +275,10 @@ for (const [cell, list] of byCell) {
           const [x0, y0, x1, y1] = s;
           const vx = x1 - x0;
           const vy = y1 - y0;
-          const t = Math.max(0, Math.min(1, ((x - x0) * vx + (y - y0) * vy) / (vx * vx + vy * vy || 1)));
+          const t = Math.max(
+            0,
+            Math.min(1, ((x - x0) * vx + (y - y0) * vy) / (vx * vx + vy * vy || 1)),
+          );
           const d = Math.hypot(x - x0 - t * vx, y - y0 - t * vy);
           if (d > R) continue;
           if (s[4] !== "") any = true;
@@ -306,8 +325,12 @@ const pc = (a: number, b: number) =>
   `${String(a)}/${String(b)} (${b ? ((100 * a) / b).toFixed(1) : "-"}%)`;
 console.log(`${zip}: radius ${String(R)} m`);
 console.log(`  runs in cells over the county ${String(runs)}, with numbers ${String(numbered)}`);
-console.log(`  within ${String(R)} m of a named TIGER road ${String(inCounty)}; of a TIGER road of the same name ${pc(matched, inCounty)}`);
-console.log(`  side 0 has the parity of the right side (vertex order) ${pc(rightN, rightN + leftN)}`);
+console.log(
+  `  within ${String(R)} m of a named TIGER road ${String(inCounty)}; of a TIGER road of the same name ${pc(matched, inCounty)}`,
+);
+console.log(
+  `  side 0 has the parity of the right side (vertex order) ${pc(rightN, rightN + leftN)}`,
+);
 console.log(`  numbers rise the same way as TIGER's ${pc(sameWay, sameWayN)}`);
 console.log(`  a side's range overlaps TIGER's on that side ${pc(overlap, overlapN)}`);
 console.log(

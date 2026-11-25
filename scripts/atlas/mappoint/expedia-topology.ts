@@ -61,12 +61,18 @@ const link = (c: TigerChain, state: string): MeasureLink => ({
 });
 
 /** Chain ends on another chain: at its end (noded) or at one of its inner vertices. */
-function noding(chains: TigerChain[]): { ends: number; atEnd: number; atInner: number; free: number } {
+function noding(chains: TigerChain[]): {
+  ends: number;
+  atEnd: number;
+  atInner: number;
+  free: number;
+} {
   const key = (p: [number, number]) => `${String(p[0])},${String(p[1])}`;
   const endCount = new Map<string, number>();
   const inner = new Set<string>();
   for (const c of chains) {
-    for (const p of [c.pts[0], c.pts[c.pts.length - 1]]) if (p) endCount.set(key(p), (endCount.get(key(p)) ?? 0) + 1);
+    for (const p of [c.pts[0], c.pts[c.pts.length - 1]])
+      if (p) endCount.set(key(p), (endCount.get(key(p)) ?? 0) + 1);
     for (let i = 1; i + 1 < c.pts.length; i++) {
       const p = c.pts[i];
       if (p) inner.add(key(p));
@@ -97,7 +103,8 @@ function repaired(chains: TigerChain[], snap: number): TigerChain[] {
   const key = (p: [number, number]) => `${String(p[0])},${String(p[1])}`;
   // Snap ends onto a grid of the first end met within `snap`.
   const grid = new Map<string, [number, number][]>();
-  const g = (p: [number, number]) => `${String(Math.floor(p[0] / 8))},${String(Math.floor(p[1] / 8))}`;
+  const g = (p: [number, number]) =>
+    `${String(Math.floor(p[0] / 8))},${String(Math.floor(p[1] / 8))}`;
   const snapEnd = (p: [number, number]): [number, number] => {
     const gx = Math.floor(p[0] / 8);
     const gy = Math.floor(p[1] / 8);
@@ -117,7 +124,8 @@ function repaired(chains: TigerChain[], snap: number): TigerChain[] {
     return { ...c, pts };
   });
   const ends = new Set<string>();
-  for (const c of snapped) for (const p of [c.pts[0], c.pts[c.pts.length - 1]]) if (p) ends.add(key(p));
+  for (const c of snapped)
+    for (const p of [c.pts[0], c.pts[c.pts.length - 1]]) if (p) ends.add(key(p));
   const out: TigerChain[] = [];
   for (const c of snapped) {
     let cur: [number, number][] = [c.pts[0] ?? [0, 0]];
@@ -134,7 +142,8 @@ function repaired(chains: TigerChain[], snap: number): TigerChain[] {
   return out;
 }
 
-const pc = (a: number, b: number) => `${String(a)}/${String(b)} (${b ? ((100 * a) / b).toFixed(1) : "-"}%)`;
+const pc = (a: number, b: number) =>
+  `${String(a)}/${String(b)} (${b ? ((100 * a) / b).toFixed(1) : "-"}%)`;
 const reasons: string[] = [];
 if (argv.includes("--conus")) {
   // The lower 48 and DC: components over exact chain ends, km per component.
@@ -206,7 +215,9 @@ for (const [st, postal, bbox] of [
     const r = repaired(chains, Number(arg("--snap", "3")));
     chains.length = 0;
     chains.push(...r);
-    console.log(`${postal}: WHAT-IF, chains split at inner vertices other chains end on, ends snapped within ${arg("--snap", "3") ?? ""} µdeg`);
+    console.log(
+      `${postal}: WHAT-IF, chains split at inner vertices other chains end on, ends snapped within ${arg("--snap", "3") ?? ""} µdeg`,
+    );
   }
   const links = chains.map((c) => link(c, st));
   const conn = connectivity(links);
@@ -232,11 +243,16 @@ for (const [st, postal, bbox] of [
   console.log(
     `  chain ends: ${String(nd.ends)}; on another chain's end ${pc(nd.atEnd, nd.ends)}, on an inner vertex only ${pc(nd.atInner, nd.ends)}, on no other chain ${pc(nd.free, nd.ends)}`,
   );
-  if (conn.largestShare < CONNECTED_SHARE) reasons.push(`${postal}: largest piece ${String(conn.largestShare)} of km`);
+  if (conn.largestShare < CONNECTED_SHARE)
+    reasons.push(`${postal}: largest piece ${String(conn.largestShare)} of km`);
   if (j.junctions === 0) reasons.push(`${postal}: no freeway junctions`);
-  else if (j.share < JUNCTION_SHARE) reasons.push(`${postal}: ${String(j.share)} of freeway junctions near a ramp`);
-  else if (j.share <= j.baseShare) reasons.push(`${postal}: junctions no nearer ramps than freeway points`);
+  else if (j.share < JUNCTION_SHARE)
+    reasons.push(`${postal}: ${String(j.share)} of freeway junctions near a ramp`);
+  else if (j.share <= j.baseShare)
+    reasons.push(`${postal}: junctions no nearer ramps than freeway points`);
   if (nd.atInner > nd.atEnd * 0.05)
-    reasons.push(`${postal}: ${pc(nd.atInner, nd.ends)} of chain ends meet a road between its ends`);
+    reasons.push(
+      `${postal}: ${pc(nd.atInner, nd.ends)} of chain ends meet a road between its ends`,
+    );
 }
 console.log(reasons.length ? `NOT ROUTABLE: ${reasons.join("; ")}` : "ROUTABLE");

@@ -155,7 +155,9 @@ if (cdDir.version === 0x65) {
   const sfl = stream(cdDir, "GeoStreetFindLookup");
   const sfs = stream(cdDir, "GeoStreetFind");
   const findLookup = readStreetFindLookup97(readRange(cdPath, sfl.offset, sfl.size), sfs.size);
-  const findKeys = new Map(findLookup.geometries.map((g, i) => [`${String(g.object)}/${String(g.sub)}`, i]));
+  const findKeys = new Map(
+    findLookup.geometries.map((g, i) => [`${String(g.object)}/${String(g.sub)}`, i]),
+  );
   const vertsByOffset = new Map<number, number[][]>();
   if (gem.gs.flags) {
     console.log(
@@ -277,7 +279,14 @@ if (cdDir.version === 0x65) {
         if (c !== undefined && r.first + r.count <= c) shifted++;
       }
     }
-    const expected = ["60th@2959944", "Airport@2957896", "Arlington@3011159", "Avenue@2968138", "Beeline@2988624", "Beroon@2959956"];
+    const expected = [
+      "60th@2959944",
+      "Airport@2957896",
+      "Arlington@3011159",
+      "Avenue@2968138",
+      "Beeline@2988624",
+      "Beroon@2959956",
+    ];
     const unexpected = misfits.filter((m) => !expected.includes(m));
     console.log(
       `${cdDir.tag} GeoStreetFind: ${String(findLookup.streets.names.length)} streets, ${String(findLookup.places.length)} places, chunks tile ${String(sfs.size)} B; ${String(runs)} runs, ${String(chunkBad)} chunks failed; ${String(fit)}/${String(runs)} inside their part (misfits: ${misfits.join(", ")}); control (next geometry) ${String(shifted)}`,

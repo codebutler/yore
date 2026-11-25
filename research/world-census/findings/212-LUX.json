@@ -77,7 +77,9 @@
         "viamichelin-navigation-mapsonic",
         "routeplanner-benelux-europa-1999",
         "autoroute-express-eur-2000",
-        "cat-2001-benelux-toeristische-routeplanner-planifica"
+        "cat-2001-benelux-toeristische-routeplanner-planifica",
+        "cat-1996-anwb-routeplanner-routeplanner-benelux",
+        "cat-1998-routeplanner-van-straat-naar-straat-street-"
       ],
       "searches": [
         "s004",
@@ -839,6 +841,96 @@
       },
       "extentNote": "Catalogue coverage cell: Benelux",
       "caveats": "Catalogue row, first reading (detail codes 'M R P', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1996-anwb-routeplanner-routeplanner-benelux",
+      "globalId": "cat-1996-anwb-routeplanner-routeplanner-benelux",
+      "name": "ANWB Routeplanner; Routeplanner Benelux (ANWB)",
+      "publisher": "ANWB",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1996,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: NL; Benelux",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1998-routeplanner-van-straat-naar-straat-street-",
+      "globalId": "cat-1998-routeplanner-van-straat-naar-straat-street-",
+      "name": "Routeplanner van straat naar straat (street-to-street): Benelux; Routeplanner van stad naar stad: Europe (Route 66)",
+      "publisher": "Route 66",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: Benelux streets; Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'S A R', data: not stated); provenance Cat. Not checked this session."
     }
   ],
   "searches": [
@@ -1541,5 +1633,5 @@
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (68 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Tele Atlas Route Planner (consumer) (Benelux). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Tele Atlas Route Planner (consumer) (Benelux). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
 }

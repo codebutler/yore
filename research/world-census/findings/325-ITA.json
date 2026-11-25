@@ -34,8 +34,9 @@
       "state": "none-found",
       "sources": [],
       "searches": [
-        "s030",
-        "s032"
+        "s025",
+        "s031",
+        "s033"
       ]
     },
     "statistics": {
@@ -46,10 +47,10 @@
       "searches": [
         "s013",
         "s020",
-        "s025",
-        "s029",
-        "s031",
-        "s033"
+        "s026",
+        "s030",
+        "s032",
+        "s034"
       ]
     },
     "historical-gis": {
@@ -85,11 +86,11 @@
         "s009",
         "s010",
         "s016",
-        "s026",
-        "s034",
+        "s027",
         "s035",
         "s036",
-        "s037"
+        "s037",
+        "s038"
       ]
     },
     "archive": {
@@ -99,8 +100,8 @@
         "s004",
         "s015",
         "s022",
-        "s027",
-        "s028"
+        "s028",
+        "s029"
       ]
     },
     "academic": {
@@ -1187,6 +1188,20 @@
     {
       "id": "s025",
       "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Istituto Geografico Militare cartografia numerica\")",
+      "language": "it",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s026",
+      "date": "2026-11-24",
       "where": "DataCite REST",
       "query": "titles.title:\"Italia\" AND \"censimento\"",
       "language": "it",
@@ -1213,7 +1228,7 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s026"
+      "id": "s027"
     },
     {
       "date": "2026-11-24",
@@ -1230,7 +1245,7 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s027"
+      "id": "s028"
     },
     {
       "date": "2026-11-24",
@@ -1247,7 +1262,7 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s028"
+      "id": "s029"
     },
     {
       "date": "2026-11-24",
@@ -1264,7 +1279,7 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s029"
+      "id": "s030"
     },
     {
       "date": "2026-11-24",
@@ -1278,7 +1293,7 @@
       },
       "result": "blocked",
       "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
-      "id": "s030"
+      "id": "s031"
     },
     {
       "date": "2026-11-24",
@@ -1292,7 +1307,7 @@
       },
       "result": "blocked",
       "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
-      "id": "s031"
+      "id": "s032"
     },
     {
       "date": "2026-11-24",
@@ -1306,7 +1321,7 @@
       },
       "result": "none",
       "note": "article read (9,004 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
-      "id": "s032"
+      "id": "s033"
     },
     {
       "date": "2026-11-24",
@@ -1320,7 +1335,7 @@
       },
       "result": "none",
       "note": "article read (31,357 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
-      "id": "s033"
+      "id": "s034"
     },
     {
       "date": "2026-11-24",
@@ -1334,7 +1349,7 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s034"
+      "id": "s035"
     },
     {
       "date": "2026-11-24",
@@ -1348,7 +1363,7 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s035"
+      "id": "s036"
     },
     {
       "date": "2026-11-24",
@@ -1362,7 +1377,7 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s036"
+      "id": "s037"
     },
     {
       "date": "2026-11-24",
@@ -1376,9 +1391,9 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s037"
+      "id": "s038"
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (68 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Atlante stradale d'Italia on CD (road atlas) (Italy); 1990s TuttoCittà (city street guides) / PagineBianche on CD (Italian cities); 1990s Stradario / route planner Italia (Italy); 1990s digital 1:25k/1:100k on CD (Italy). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Atlante stradale d'Italia on CD (road atlas) (Italy); 1990s TuttoCittà (city street guides) / PagineBianche on CD (Italian cities); 1990s Stradario / route planner Italia (Italy); 1990s digital 1:25k/1:100k on CD (Italy). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
 }

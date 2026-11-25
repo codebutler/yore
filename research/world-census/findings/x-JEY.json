@@ -20,30 +20,32 @@
         "dcw-original",
         "natural-earth",
         "s001",
-        "s002"
+        "s002",
+        "s006"
       ]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "s007",
-        "s008"
+        "s009",
+        "s011",
+        "s012"
       ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "s006"
+        "s010"
       ]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "s004",
-        "s005"
+        "s007",
+        "s008"
       ]
     },
     "commercial": {
@@ -52,18 +54,19 @@
         "autoroute-express-eur-2000"
       ],
       "searches": [
-        "s009",
-        "s010",
-        "s011",
-        "s012",
-        "s013"
+        "s005",
+        "s013",
+        "s014",
+        "s015",
+        "s016",
+        "s017"
       ]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "s014"
+        "s004"
       ]
     },
     "academic": {
@@ -291,10 +294,52 @@
         "region": "w-europe"
       },
       "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(11644 bytes read)"
+      "note": "request failed: ERR IncompleteRead(15810 bytes read)"
     },
     {
       "id": "s004",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\" OR CD-ROM OR DVD-ROM OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR shapefile OR \"road network data\") AND (Jersey)",
+      "language": "en",
+      "category": "archive",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "118 records; top by relevance: CIA Reading Room cia-rdp79-01096a000100040001-0: PUBLICATION [1955] | Beating the odds : jump-starting developing countries [2017] | Real estate sales exam [2007]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s005",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(AutoRoute OR MapPoint OR \"Tele Atlas\" OR Falk OR Michelin OR Navteq OR \"ROUTE 66\" OR \"Street Atlas\" OR Stadtplan OR callejero) AND (Jersey)",
+      "language": "en",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "50 records; top by relevance: Hagstrom Morris, Sussex, Warren counties, New Jersey : stree [2008] | gov.uscourts.njd.283396 | Congressional Court Watcher: Circuit Splits from February 20 [2026]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s006",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"VMap0\" OR \"Vector Map Level 0\" OR \"Digital Chart of the World\" OR \"EuroGlobalMap\" OR \"EuroRegionalMap\" OR \"Global Map\" ISCGM OR \"Digital Chart of the World\" OR DCW) AND (Jersey)",
+      "language": "en",
+      "category": "global",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "1 records; top by relevance: International Responses to the 2022 Monkeypox Outbreak (IF12 [2022]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s007",
       "date": "2026-11-24",
       "where": "DataCite REST",
       "query": "titles.title:\"Jersey\" AND \"historical GIS\"",
@@ -308,7 +353,7 @@
       "note": "0 records"
     },
     {
-      "id": "s005",
+      "id": "s008",
       "date": "2026-11-24",
       "where": "Harvard Dataverse search",
       "query": "+\"Jersey\" +\"historical GIS\"",
@@ -322,7 +367,21 @@
       "note": "0 records"
     },
     {
-      "id": "s006",
+      "id": "s009",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Jersey digital map data\")",
+      "language": "en",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s010",
       "date": "2026-11-24",
       "where": "DataCite REST",
       "query": "titles.title:\"Jersey\" AND \"census\"",
@@ -347,7 +406,7 @@
       },
       "result": "none",
       "note": "capture exists (20030129002838): https://web.archive.org/web/20030129002838/http://www.gov.je:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
-      "id": "s007"
+      "id": "s011"
     },
     {
       "date": "2026-11-24",
@@ -361,7 +420,7 @@
       },
       "result": "none",
       "note": "article read (127,168 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
-      "id": "s008"
+      "id": "s012"
     },
     {
       "date": "2026-11-24",
@@ -375,7 +434,7 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s009"
+      "id": "s013"
     },
     {
       "date": "2026-11-24",
@@ -389,7 +448,7 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s010"
+      "id": "s014"
     },
     {
       "date": "2026-11-24",
@@ -403,7 +462,7 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s011"
+      "id": "s015"
     },
     {
       "date": "2026-11-24",
@@ -417,7 +476,7 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s012"
+      "id": "s016"
     },
     {
       "date": "2026-11-24",
@@ -431,23 +490,9 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s013"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Jersey'] in language en (not completed)",
-      "language": "en",
-      "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s014"
+      "id": "s017"
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (68 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
 }

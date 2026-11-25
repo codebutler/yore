@@ -76,9 +76,11 @@
         "cat-1991-cd-atlas-de-france-v1-00-of-14-08-91",
         "cat-1995-autoroute-express-france",
         "cat-1990-guide-rouge-red-guide-on-cd",
+        "cat-199-cartes-ign-sur-cd-rom-top25-top-25-by-d-part",
         "cat-2002-ign-rando-alpes-du-nord",
         "cat-2003-carto-exploreur-3-bretagne-r-gion-compl-te",
         "cat-2003-carto-exploreur-3-morbihan-56-partie-est",
+        "cat-1990-mappy-city-map-cd",
         "cat-2002-atlas-routier-et-plans-de-villes-road-atlas",
         "cat-2001-le-cd-atlas-de-france",
         "cat-2004-clarion-navigation-france-2004-cd-3-sud",
@@ -1020,6 +1022,51 @@
       "languages": [
         "en"
       ],
+      "id": "cat-199-cartes-ign-sur-cd-rom-top25-top-25-by-d-part",
+      "globalId": "cat-199-cartes-ign-sur-cd-rom-top25-top-25-by-d-part",
+      "name": "Cartes IGN sur CD-ROM: TOP25 / TOP 25 by département, with Carto Exploreur (IGN / Bayo)",
+      "publisher": "IGN / Bayo",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat (second pass))"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat (second pass)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: per département",
+      "caveats": "Catalogue row, first reading (detail codes 'T', data: IGN SCAN25); provenance Cat (second pass). Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
       "id": "cat-2002-ign-rando-alpes-du-nord",
       "globalId": "cat-2002-ign-rando-alpes-du-nord",
       "name": "IGN Rando – Alpes du Nord (IGN)",
@@ -1146,6 +1193,51 @@
       },
       "extentNote": "Catalogue coverage cell: Morbihan",
       "caveats": "Catalogue row, first reading (detail codes 'T', data: IGN); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1990-mappy-city-map-cd",
+      "globalId": "cat-1990-mappy-city-map-cd",
+      "name": "Mappy city-map CD (Visiodis / Mappy)",
+      "publisher": "Visiodis / Mappy",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1990,
+          "to": 1990,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Src (second pass: CD-ROM 1996))"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Src (second pass: CD-ROM 1996)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: Paris, French cities",
+      "caveats": "Catalogue row, first reading (detail codes 'S', data: not stated); provenance Src (second pass: CD-ROM 1996). Not checked this session."
     },
     {
       "extent": "national",
@@ -3169,5 +3261,5 @@
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (68 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Itinéraires Michelin / Michelin Route Planner Europe CD (France, Europe); 1990s–2000s Carte de France / France entière road maps on CD (France); ~1998– Cartes IGN sur CD-ROM: TOP25 / TOP 25 by département, with Carto Exploreur (per département); 1990s Route 500 / BD Carto / BD Topo / Géoroute (data products) (France); 1990s Route 66 Géo (France) (France); 1990s Mappy city-map CD (Paris, French cities); 1990s Annuaire / PagesJaunes on CD (France). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Itinéraires Michelin / Michelin Route Planner Europe CD (France, Europe); 1990s–2000s Carte de France / France entière road maps on CD (France); 1990s Route 500 / BD Carto / BD Topo / Géoroute (data products) (France); 1990s Route 66 Géo (France) (France); 1990s Annuaire / PagesJaunes on CD (France). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
 }

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "entity": "223-LIE",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "w-europe"
   ],
@@ -23,34 +23,36 @@
         "dcw-original",
         "natural-earth",
         "s001",
-        "s002"
+        "s002",
+        "s018"
       ]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "s017",
-        "s019"
+        "s013",
+        "s022",
+        "s024"
       ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "s012",
-        "s016",
-        "s018"
+        "s014",
+        "s021",
+        "s023"
       ]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "s010",
         "s011",
-        "s014",
-        "s015"
+        "s012",
+        "s019",
+        "s020"
       ]
     },
     "commercial": {
@@ -60,23 +62,24 @@
         "autoroute-express-eur-2000"
       ],
       "searches": [
-        "s004",
         "s005",
         "s006",
         "s007",
         "s008",
         "s009",
-        "s020",
-        "s021",
-        "s022"
+        "s010",
+        "s017",
+        "s025",
+        "s026",
+        "s027"
       ]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
       "searches": [
-        "s023",
-        "s024"
+        "s004",
+        "s016"
       ]
     },
     "academic": {
@@ -84,7 +87,7 @@
       "sources": [],
       "searches": [
         "s003",
-        "s013"
+        "s015"
       ]
     }
   },
@@ -414,6 +417,20 @@
     {
       "id": "s004",
       "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Straßenkarte OR Straßenverzeichnis OR Stadtplan OR Straßenatlas OR Autoatlas OR Routenplaner OR CD-ROM OR \"digitale Karte\" OR \"digitaler Stadtplan\" OR GIS-Daten OR Geodaten OR \"Straßennetz Vektordaten\") AND (Liechtenstein)",
+      "language": "de",
+      "category": "archive",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "2 records; top by relevance: Enciclopédia Digital MARKVISION (1995) [CDRM1-OEM] [1995] | Biografisches Lexikon der Schweizer Kunst : unter Einschluss [1998]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s005",
+      "date": "2026-11-24",
       "where": "Deutsche Nationalbibliothek SRU",
       "query": "(WOE=\"Routenplaner\") and (WOE=\"Liechtenstein\") and WOE=\"CD-ROM\"",
       "language": "de",
@@ -429,7 +446,7 @@
       "note": "3 records; top: Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000] | Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000] | Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000]"
     },
     {
-      "id": "s005",
+      "id": "s006",
       "date": "2026-11-24",
       "where": "Deutsche Nationalbibliothek SRU",
       "query": "(WOE=\"Stadtplan\") and (WOE=\"Liechtenstein\") and WOE=\"CD-ROM\"",
@@ -443,7 +460,7 @@
       "note": "0 records"
     },
     {
-      "id": "s006",
+      "id": "s007",
       "date": "2026-11-24",
       "where": "Deutsche Nationalbibliothek SRU",
       "query": "(WOE=\"Straßenatlas\" or WOE=\"Autoatlas\") and (WOE=\"Liechtenstein\") and WOE=\"CD-ROM\"",
@@ -457,7 +474,7 @@
       "note": "0 records"
     },
     {
-      "id": "s007",
+      "id": "s008",
       "date": "2026-11-24",
       "where": "Deutsche Nationalbibliothek SRU",
       "query": "(WOE=\"Straßenkarte\" or WOE=\"Straßenverzeichnis\") and (WOE=\"Liechtenstein\") and WOE=\"CD-ROM\"",
@@ -471,7 +488,7 @@
       "note": "0 records"
     },
     {
-      "id": "s008",
+      "id": "s009",
       "date": "2026-11-24",
       "where": "Deutsche Nationalbibliothek SRU",
       "query": "(WOE=\"digitale Karte\" or WOE=\"digitaler Stadtplan\") and (WOE=\"Liechtenstein\") and WOE=\"CD-ROM\"",
@@ -485,7 +502,7 @@
       "note": "0 records"
     },
     {
-      "id": "s009",
+      "id": "s010",
       "date": "2026-11-24",
       "where": "Deutsche Nationalbibliothek SRU",
       "query": "WOE=\"CD-ROM\" and (WOE=\"Liechtenstein\") and (WOE=\"Karte\" or WOE=\"Stadtplan\" or WOE=\"Routenplaner\")",
@@ -502,7 +519,7 @@
       "note": "3 records; top: Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000] | Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000] | Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000]"
     },
     {
-      "id": "s010",
+      "id": "s011",
       "date": "2026-11-24",
       "where": "DataCite REST",
       "query": "titles.title:\"Liechtenstein\" AND \"historisches GIS\"",
@@ -516,7 +533,7 @@
       "note": "0 records"
     },
     {
-      "id": "s011",
+      "id": "s012",
       "date": "2026-11-24",
       "where": "Harvard Dataverse search",
       "query": "+\"Liechtenstein\" +\"historisches GIS\"",
@@ -530,7 +547,21 @@
       "note": "0 records"
     },
     {
-      "id": "s012",
+      "id": "s013",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Landesvermessung Liechtenstein\")",
+      "language": "de",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s014",
       "date": "2026-11-24",
       "where": "DataCite REST",
       "query": "titles.title:\"Liechtenstein\" AND \"Volkszählung\"",
@@ -544,7 +575,7 @@
       "note": "0 records"
     },
     {
-      "id": "s013",
+      "id": "s015",
       "date": "2026-11-24",
       "where": "DataCite REST",
       "query": "titles.title:\"Liechtenstein\" AND (\"GIS data\" OR \"digital map\")",
@@ -558,7 +589,49 @@
       "note": "0 records"
     },
     {
-      "id": "s014",
+      "id": "s016",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\" OR CD-ROM OR DVD-ROM OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR shapefile OR \"road network data\") AND (Liechtenstein)",
+      "language": "en",
+      "category": "archive",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "7 records; top by relevance: CIA Reading Room cia-rdp61-00391r000200050013-0: CARTOGRAPHY [1958] | CIA Reading Room cia-rdp61-00391r000200050015-8: (UNTITLED) [1958] | CIA Reading Room cia-rdp79-01055a000200030001-5: NATIONAL IN [1951]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s017",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(AutoRoute OR MapPoint OR \"Tele Atlas\" OR Falk OR Michelin OR Navteq OR \"ROUTE 66\" OR \"Street Atlas\" OR Stadtplan OR callejero) AND (Liechtenstein)",
+      "language": "en",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "2 records; top by relevance: CIA Reading Room cia-rdp08-00534r000100180001-3: FACTBOOK 19 [1982] | West Europe Map V17 8557 RNS 510 [2020]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s018",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"VMap0\" OR \"Vector Map Level 0\" OR \"Digital Chart of the World\" OR \"EuroGlobalMap\" OR \"EuroRegionalMap\" OR \"Global Map\" ISCGM OR \"Digital Chart of the World\" OR DCW) AND (Liechtenstein)",
+      "language": "en",
+      "category": "global",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "1 records; top by relevance: The world-renowned Hauslab-Liechtenstein world global map of [1950]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s019",
       "date": "2026-11-24",
       "where": "DataCite REST",
       "query": "titles.title:\"Liechtenstein\" AND \"historical GIS\"",
@@ -572,7 +645,7 @@
       "note": "0 records"
     },
     {
-      "id": "s015",
+      "id": "s020",
       "date": "2026-11-24",
       "where": "Harvard Dataverse search",
       "query": "+\"Liechtenstein\" +\"historical GIS\"",
@@ -586,7 +659,7 @@
       "note": "request failed: ERR Remote end closed connection without response"
     },
     {
-      "id": "s016",
+      "id": "s021",
       "date": "2026-11-24",
       "where": "DataCite REST",
       "query": "titles.title:\"Liechtenstein\" AND \"census\"",
@@ -611,7 +684,7 @@
       },
       "result": "none",
       "note": "capture exists (20030221075017): https://web.archive.org/web/20030221075017/http://www.llv.li:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
-      "id": "s017"
+      "id": "s022"
     },
     {
       "date": "2026-11-24",
@@ -625,7 +698,7 @@
       },
       "result": "none",
       "note": "no HTTP-200 capture in 2002-2004",
-      "id": "s018"
+      "id": "s023"
     },
     {
       "date": "2026-11-24",
@@ -639,7 +712,7 @@
       },
       "result": "none",
       "note": "no article at this title (ERR HTTP Error 404: Not Found)",
-      "id": "s019"
+      "id": "s024"
     },
     {
       "date": "2026-11-24",
@@ -653,7 +726,7 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s020"
+      "id": "s025"
     },
     {
       "date": "2026-11-24",
@@ -667,7 +740,7 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s021"
+      "id": "s026"
     },
     {
       "date": "2026-11-24",
@@ -681,37 +754,9 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s022"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Liechtenstein'] in language en (not completed)",
-      "language": "en",
-      "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s023"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Liechtenstein'] in language de (not completed)",
-      "language": "de",
-      "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s024"
+      "id": "s027"
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (68 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
 }

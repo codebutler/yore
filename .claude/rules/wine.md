@@ -15,8 +15,22 @@ else in this area, and both were learned the expensive way (PR #802):
 - **Source of record: https://github.com/codebutler/berrry-wine** (Eric's
   fork). `vendor/berrry-wine/fetch.sh` clones it.
 - **NEVER contact the original upstream repo or author, in any way.** Not the
-  repo, not issues, not PRs, not the `berrry.wine` demo site or the older
-  `wine-assembly.berrry.app` host (which `fetch.sh` used to curl). Don't "report it upstream" — fix it in the fork.
+  repo, not issues, not PRs, not comments. Don't "report it upstream" — fix it
+  in the fork.
+- **Exception: the program catalog reads from berrry.wine.** The Wine app's
+  catalog is every program the berrry.wine site runs, so its tooling and the
+  app may read that site as a plain asset host: `scripts/build-wine-catalog.mjs`
+  fetches the big demos' file manifests and checks each exe is served, the
+  icon extractor downloads exes, and installs download program files through
+  the preview Worker's `/wine-assembly/` proxy (`wine-assembly.berrry.app`,
+  the same files). Read-only GETs of published files only — never post,
+  log in, report, or otherwise interact with the site or its author.
+- **The catalog's programs are served on purpose.** Win98 accessories,
+  Entertainment Pack and Plus! games, screen savers and the game demos are
+  historic artifacts; redistributing them is Eric's call and has been made.
+  Do not drop a program over its licence. The one exception is a program the
+  asset host itself does not serve (the GTA2 demo): the generator leaves it
+  out because there is nothing to download.
 - **Push generic fixes directly to the fork's `main`. Do NOT open PRs on the
   fork.** Commit, verify (below), push.
 - **Nothing in the fork may mention pc or Yore** — not code, comments, tests,

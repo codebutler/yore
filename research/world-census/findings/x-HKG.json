@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "x-HKG",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "asia"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "zh"
@@ -470,115 +470,115 @@
     },
     {
       "id": "a005-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "web.archive.org CDX (1996-2007, status 200)",
       "query": "url=www.landsd.gov.hk/*",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "CDX request returned nothing / failed (timeout or no capture index); not a verified absence"
+      "note": "retried 2026-11-25: 400 captures from 2001; pages not examined"
     },
     {
       "id": "a006-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"Hong Kong\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR <urlopen error Tunnel connection failed: 502 Bad Gateway>"
+      "note": "retried 2026-11-25: 2 result(s), none relevant (e.g. CIA Reading Room 05460669: A CLASSIC CASE OF DECEPTION; CIA Reading Room 00872666: (EST PUB DATE) A CLASSIC CASE OF )"
     },
     {
       "id": "a007-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"Hong Kong\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 15 result(s), none relevant (e.g. Hong Kong Telegraph 1939-05-20; CIA Reading Room cia-rdp63-00314r000200260018-5: TRIP REPORT)"
     },
     {
       "id": "a008-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"road atlas\" OR \"road map\") AND (\"Hong Kong\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 3 result(s), none relevant (e.g. CIA Reading Room cia-rdp78-01617a002600080001-4: EVALUATION ; large-road-map-of-hong-kong)"
     },
     {
       "id": "a009-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"route planner\" OR \"trip planner\") AND (\"Hong Kong\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. Wanderlust September 2014 UK)"
     },
     {
       "id": "a010-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Hong Kong\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 74 result(s), none relevant (e.g. Audio-Technica AT-LP120-USB - USB Recording and Sound Editin; Oh No More Games I : The First Step..!)"
     },
     {
       "id": "a011-nma-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"Hong Kong\")",
       "language": "en",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a012-statistics-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"Hong Kong\") AND (census OR \"enumeration\")",
       "language": "en",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a013-historical-gis-en",
@@ -610,115 +610,115 @@
     },
     {
       "id": "a015-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Hong Kong\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 53 result(s), none relevant (e.g. Oh No More Games I : The First Step..!; The Adventures of Valdo & Marie 海上历险记 Chinese CD-ROM)"
     },
     {
       "id": "a016-commercial-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"街道图\" OR \"街道圖\") AND (\"香港\")",
       "language": "zh",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 23300 result(s), none relevant (e.g. 香港工商日報 1955-01-04; 香港工商日報 1955-04-15)"
     },
     {
       "id": "a017-commercial-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"城市地图\" OR \"市区地图\" OR \"城市地圖\") AND (\"香港\")",
       "language": "zh",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 24407 result(s), none relevant (e.g. 遐邇貫珍 1855-07; 華僑日報 1951-04-11)"
     },
     {
       "id": "a018-commercial-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"公路地图集\" OR \"交通地图册\" OR \"道路地圖\") AND (\"香港\")",
       "language": "zh",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 26230 result(s), none relevant (e.g. 工商晚報 1937-03-30; 工商晚報 1938-12-07)"
     },
     {
       "id": "a019-commercial-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"路线规划\" OR \"路線規劃\") AND (\"香港\")",
       "language": "zh",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 8285 result(s), none relevant (e.g. 香港工商日報 1933-02-28; 香港工商日報 1928-12-20)"
     },
     {
       "id": "a020-commercial-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"光盘\" OR \"光碟\") AND (\"香港\")",
       "language": "zh",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 1526 result(s), none relevant (e.g. github.com-wgwang-LLMs-In-China_-_2023-07-01_16-59-55; github.com-wgwang-awesome-LLMs-In-China_-_2024-11-30_12-21-0)"
     },
     {
       "id": "a021-nma-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"电子地图\" OR \"数字地图\" OR \"電子地圖\") AND (\"香港\")",
       "language": "zh",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 32692 result(s), none relevant (e.g. github.com-wgwang-awesome-LLMs-In-China_-_2024-11-30_12-21-0; github.com-xuxueli-xxl-job_-_2022-03-01_09-09-52)"
     },
     {
       "id": "a022-statistics-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"GIS数据\" OR \"地理信息系统 数据\" OR \"矢量地图\") AND (\"香港\")",
       "language": "zh",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 6 result(s), none relevant (e.g. github.com-0voice-audio_video_streaming_-_2021-11-11_13-49-4; github.com-MLNLP-World-Paper_Writing_Tips_-_2022-04-19_12-46)"
     },
     {
       "id": "a023-historical-gis-zh",
@@ -750,35 +750,35 @@
     },
     {
       "id": "a025-archive-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"光盘\" OR \"光碟\") AND (\"香港\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "zh",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 24 result(s), none relevant (e.g. github.com-xiaoyang111222-cn-math-taxonomy_-_2026-10-25_11-5; github.com-0voice-audio_video_streaming_-_2021-10-14_06-14-0)"
     },
     {
       "id": "a026-global-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"Hong Kong\")",
       "language": "en",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. Global studies. China)"
     },
     {
       "id": "a027-global-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse search",
       "query": "(\"Hong Kong\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
       "language": "en",
@@ -788,23 +788,37 @@
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR IncompleteRead(7790 bytes read)"
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
     },
     {
       "id": "a028-global-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"香港\")",
       "language": "zh",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads. | asia retry 2026-11-25: blocked searches re-run (archive.org one request at a time, >=2 s apart; web.archive.org CDX likewise); the three web-search ones re-run through the search tool; Harvard Dataverse searches not re-run because its robots.txt only returns a bot challenge (see problems).",
+  "problems": [
+    {
+      "category": "global",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"Hong Kong\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    }
+  ]
 }

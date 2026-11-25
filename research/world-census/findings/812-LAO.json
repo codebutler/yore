@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "812-LAO",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "asia"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "lo",
@@ -457,115 +457,115 @@
     },
     {
       "id": "a004-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "web.archive.org CDX (1996-2007, status 200)",
       "query": "url=www.laogov.gov.la/*",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "CDX request returned nothing / failed (timeout or no capture index); not a verified absence"
+      "note": "retried 2026-11-25: 0 captures"
     },
     {
       "id": "a005-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"Laos\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a006-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"Laos\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 20 result(s), none relevant (e.g. CIA Reading Room cia-rdp61-00391r000200050015-8: (UNTITLED); CIA Reading Room cia-rdp61-00391r000200050019-4: CARTOGRAPHY)"
     },
     {
       "id": "a007-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"road atlas\" OR \"road map\") AND (\"Laos\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 6 result(s), none relevant (e.g. CIA Reading Room cia-rdp95m00249r000801130025-2: TALKING POI; CIA Reading Room cia-rdp63-00314r000200240003-3: GRA ACTIVIT)"
     },
     {
       "id": "a008-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"route planner\" OR \"trip planner\") AND (\"Laos\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a009-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Laos\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 3 result(s), none relevant (e.g. Enciclopédia Digital MARKVISION (1995) [CDRM1-OEM]; Universal Tripitaka: Siam Rath Edition (Pali in Lao Script))"
     },
     {
       "id": "a010-nma-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"Laos\")",
       "language": "en",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a011-statistics-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"Laos\") AND (census OR \"enumeration\")",
       "language": "en",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a012-historical-gis-en",
@@ -597,87 +597,87 @@
     },
     {
       "id": "a014-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Laos\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 3 result(s), none relevant (e.g. Enciclopédia Digital MARKVISION (1995) [CDRM1-OEM]; Universal Tripitaka: Siam Rath Edition (Pali in Lao Script))"
     },
     {
       "id": "a015-commercial-lo",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"ແຜນທີ່ຖະໜົນ\") AND (\"ລາວ\")",
       "language": "lo",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a016-commercial-lo",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"ແຜນທີ່ນະຄອນ\") AND (\"ລາວ\")",
       "language": "lo",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a017-commercial-lo",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"CD-ROM\") AND (\"ລາວ\")",
       "language": "lo",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a018-nma-lo",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"ແຜນທີ່ດິຈິຕອນ\") AND (\"ລາວ\")",
       "language": "lo",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a019-statistics-lo",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"ຂໍ້ມູນ GIS\") AND (\"ລາວ\")",
       "language": "lo",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a020-historical-gis-lo",
@@ -709,115 +709,115 @@
     },
     {
       "id": "a022-archive-lo",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"CD-ROM\") AND (\"ລາວ\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "lo",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a023-commercial-fr",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"plan des rues\" OR \"répertoire des rues\") AND (\"Laos\")",
       "language": "fr",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a024-commercial-fr",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"plan de ville\" OR \"plan de la ville\") AND (\"Laos\")",
       "language": "fr",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a025-commercial-fr",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"atlas routier\" OR \"carte routière\") AND (\"Laos\")",
       "language": "fr",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. CIA Reading Room cia-rdp08c01297r000300070002-2: POSITION OF)"
     },
     {
       "id": "a026-commercial-fr",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\") AND (\"Laos\")",
       "language": "fr",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a027-commercial-fr",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"CD-ROM\" OR \"cédérom\") AND (\"Laos\")",
       "language": "fr",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 3 result(s), none relevant (e.g. Universal Tripitaka: Siam Rath Edition (Pali in Lao Script); Nat Geo War Maps)"
     },
     {
       "id": "a028-nma-fr",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"carte numérique\" OR \"cartographie numérique\") AND (\"Laos\")",
       "language": "fr",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a029-statistics-fr",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\") AND (\"Laos\")",
       "language": "fr",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a030-historical-gis-fr",
@@ -849,35 +849,35 @@
     },
     {
       "id": "a032-archive-fr",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"CD-ROM\" OR \"cédérom\") AND (\"Laos\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "fr",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 3 result(s), none relevant (e.g. Universal Tripitaka: Siam Rath Edition (Pali in Lao Script); Nat Geo War Maps)"
     },
     {
       "id": "a033-global-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"Laos\")",
       "language": "en",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a034-global-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse search",
       "query": "(\"Laos\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
       "language": "en",
@@ -887,37 +887,51 @@
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR Remote end closed connection without response"
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
     },
     {
       "id": "a035-global-lo",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"ລາວ\")",
       "language": "lo",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a036-global-fr",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"Laos\")",
       "language": "fr",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads. | asia retry 2026-11-25: blocked searches re-run (archive.org one request at a time, >=2 s apart; web.archive.org CDX likewise); the three web-search ones re-run through the search tool; Harvard Dataverse searches not re-run because its robots.txt only returns a bot challenge (see problems).",
+  "problems": [
+    {
+      "category": "global",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"Laos\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    }
+  ]
 }

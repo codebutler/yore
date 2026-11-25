@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "750-IND",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "asia"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "hi"
@@ -561,17 +561,17 @@
     },
     {
       "id": "a005-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "web.archive.org CDX (1996-2007, status 200)",
       "query": "url=www.surveyofindia.gov.in/*",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "CDX request returned nothing / failed (timeout or no capture index); not a verified absence"
+      "note": "retried 2026-11-25: 400 captures from 2002; pages not examined"
     },
     {
       "id": "a006-archive-en",
@@ -592,101 +592,101 @@
     },
     {
       "id": "a007-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"India\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR <urlopen error Tunnel connection failed: 502 Bad Gateway>"
+      "note": "retried 2026-11-25: 8 result(s), none relevant (e.g. github.com-robmarkcole-satellite-image-deep-learning_-_2022-; No. 2.] Leadenhall Street.)"
     },
     {
       "id": "a008-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"India\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR <urlopen error Tunnel connection failed: 502 Bad Gateway>"
+      "note": "retried 2026-11-25: 29 result(s), none relevant (e.g. CIA Reading Room cia-rdp63-00314r000200240004-2: GRA ACTIVIT; Hong Kong Telegraph 1939-05-20)"
     },
     {
       "id": "a009-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"road atlas\" OR \"road map\") AND (\"India\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 99 result(s), none relevant (e.g. Road map for coal sector (23-Dec-2004); The Raymond recorder (1926-07-16))"
     },
     {
       "id": "a010-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"route planner\" OR \"trip planner\") AND (\"India\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a011-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"India\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 103 result(s), none relevant (e.g. Score 205 DVD-ROM (2011-03) (Cryostasis, Aliens vs Predator ; Ozzie's Travels: First Grand Tour (1996) (Digital Impact))"
     },
     {
       "id": "a012-nma-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"India\")",
       "language": "en",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 5 result(s), none relevant (e.g. github.com-robmarkcole-satellite-image-deep-learning_-_2022-; github.com-robmarkcole-satellite-image-deep-learning_-_2022-)"
     },
     {
       "id": "a013-statistics-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"India\") AND (census OR \"enumeration\")",
       "language": "en",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a014-historical-gis-en",
@@ -704,7 +704,7 @@
     },
     {
       "id": "a015-academic-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse search",
       "query": "(\"India\") AND \"GIS data\"",
       "language": "en",
@@ -714,119 +714,119 @@
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR Remote end closed connection without response"
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
     },
     {
       "id": "a016-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"India\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 32 result(s), none relevant (e.g. Score 205 DVD-ROM (2011-03) (Cryostasis, Aliens vs Predator ; Yoddha - The Warrior (2000))"
     },
     {
       "id": "a017-commercial-hi",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"सड़क मानचित्र\" OR \"गली मानचित्र\") AND (\"भारत\")",
       "language": "hi",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a018-commercial-hi",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"नगर योजना मानचित्र\" OR \"शहर का नक्शा\") AND (\"भारत\")",
       "language": "hi",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a019-commercial-hi",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"सड़क एटलस\") AND (\"भारत\")",
       "language": "hi",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a020-commercial-hi",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"मार्ग योजनाकार\") AND (\"भारत\")",
       "language": "hi",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a021-commercial-hi",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"सीडी-रॉम\") AND (\"भारत\")",
       "language": "hi",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a022-nma-hi",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"डिजिटल मानचित्र\") AND (\"भारत\")",
       "language": "hi",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a023-statistics-hi",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"जीआईएस डेटा\") AND (\"भारत\")",
       "language": "hi",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a024-historical-gis-hi",
@@ -858,35 +858,35 @@
     },
     {
       "id": "a026-archive-hi",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"सीडी-रॉम\") AND (\"भारत\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "hi",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a027-global-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"India\")",
       "language": "en",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 6 result(s), none relevant (e.g. Human Demands on Earth's Plants: Image of the Day; A review on opportunities and challenges of nitrogen removal)"
     },
     {
       "id": "a028-global-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse search",
       "query": "(\"India\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
       "language": "en",
@@ -896,23 +896,49 @@
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR Remote end closed connection without response"
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
     },
     {
       "id": "a029-global-hi",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"भारत\")",
       "language": "hi",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads. | asia retry 2026-11-25: blocked searches re-run (archive.org one request at a time, >=2 s apart; web.archive.org CDX likewise); the three web-search ones re-run through the search tool; Harvard Dataverse searches not re-run because its robots.txt only returns a bot challenge (see problems).",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"India\") AND \"GIS data\"",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    },
+    {
+      "category": "global",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"India\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    }
+  ]
 }

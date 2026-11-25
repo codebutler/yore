@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "732-KOR",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "asia"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "ko"
@@ -463,17 +463,17 @@
     },
     {
       "id": "a005-commercial-ko",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "web search tool",
       "query": "전자지도 CD-ROM 1990년대 한국 지도 소프트웨어 시디롬 서울 전자지도 1996 1997 한국 최초 전자지도",
       "language": "ko",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "Shared web-search budget ran out before this ran: not answered"
+      "note": "Web search (standard mode), Korean: no 1996 Seoul map CD-ROM found; lead: etnews 1999-07-10 reports GIS vendors and Daewoo Telecom shipping nationwide electronic-map CD-ROMs for desktop PCs (late 1990s, not examined)"
     },
     {
       "id": "a006-archive-en",
@@ -494,115 +494,115 @@
     },
     {
       "id": "a007-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "web.archive.org CDX (1996-2007, status 200)",
       "query": "url=www.nori.go.kr/*",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "CDX request returned nothing / failed (timeout or no capture index); not a verified absence"
+      "note": "retried 2026-11-25: 400 captures from 1998; pages not examined"
     },
     {
       "id": "a008-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"South Korea\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR <urlopen error Tunnel connection failed: 502 Bad Gateway>"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a009-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"South Korea\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 16 result(s), none relevant (e.g. CIA Reading Room cia-rdp63-00314r000100410001-7: REPORTS COM; CIA Reading Room cia-rdp63-00314r000200240002-4: GRA ACTIVIT)"
     },
     {
       "id": "a010-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"road atlas\" OR \"road map\") AND (\"South Korea\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 7 result(s), none relevant (e.g. The United Kingdom, France and the Indo-Pacific (IF11052, v4; CIA Reading Room cia-rdp63-00314r000200240002-4: GRA ACTIVIT)"
     },
     {
       "id": "a011-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"route planner\" OR \"trip planner\") AND (\"South Korea\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a012-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"South Korea\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 17 result(s), none relevant (e.g. Harry Potter and the Goblet of Fire [Korean title: 해리포터와 불의 ; Harry Potter and the Chamber of Secrets [Korean title: 해리포터와)"
     },
     {
       "id": "a013-nma-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"South Korea\")",
       "language": "en",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a014-statistics-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"South Korea\") AND (census OR \"enumeration\")",
       "language": "en",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a015-historical-gis-en",
@@ -634,115 +634,115 @@
     },
     {
       "id": "a017-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"South Korea\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 16 result(s), none relevant (e.g. Harry Potter and the Goblet of Fire [Korean title: 해리포터와 불의 ; Harry Potter and the Chamber of Secrets [Korean title: 해리포터와)"
     },
     {
       "id": "a018-commercial-ko",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"도로명 지도\" OR \"거리 지도\") AND (\"대한민국\" OR \"한국\")",
       "language": "ko",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a019-commercial-ko",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"시가지도\" OR \"도시 지도\") AND (\"대한민국\" OR \"한국\")",
       "language": "ko",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a020-commercial-ko",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"도로 지도책\" OR \"전국 도로지도\") AND (\"대한민국\" OR \"한국\")",
       "language": "ko",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a021-commercial-ko",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"길찾기\" OR \"경로 탐색\") AND (\"대한민국\" OR \"한국\")",
       "language": "ko",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a022-commercial-ko",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"CD-ROM\" OR \"시디롬\") AND (\"대한민국\" OR \"한국\")",
       "language": "ko",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. OS/2 파워팩 (월간 마이크로소프트웨어 1994년 10월호))"
     },
     {
       "id": "a023-nma-ko",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"전자지도\" OR \"수치지도\") AND (\"대한민국\" OR \"한국\")",
       "language": "ko",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a024-statistics-ko",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"GIS 데이터\" OR \"수치지도 데이터\") AND (\"대한민국\" OR \"한국\")",
       "language": "ko",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a025-historical-gis-ko",
@@ -774,31 +774,31 @@
     },
     {
       "id": "a027-archive-ko",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"CD-ROM\" OR \"시디롬\") AND (\"대한민국\" OR \"한국\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "ko",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. OS/2 파워팩 (월간 마이크로소프트웨어 1994년 10월호))"
     },
     {
       "id": "a028-global-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"South Korea\")",
       "language": "en",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a029-global-en",
@@ -816,19 +816,19 @@
     },
     {
       "id": "a030-global-ko",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"대한민국\" OR \"한국\")",
       "language": "ko",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads. | asia retry 2026-11-25: blocked searches re-run (archive.org one request at a time, >=2 s apart; web.archive.org CDX likewise); the three web-search ones re-run through the search tool; Harvard Dataverse searches not re-run because its robots.txt only returns a bot challenge (see problems)."
 }

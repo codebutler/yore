@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "780-LKA",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "asia"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "si",
@@ -458,115 +458,115 @@
     },
     {
       "id": "a004-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "web.archive.org CDX (1996-2007, status 200)",
       "query": "url=www.survey.gov.lk/*",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "CDX request returned nothing / failed (timeout or no capture index); not a verified absence"
+      "note": "retried 2026-11-25: 0 captures"
     },
     {
       "id": "a005-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"Sri Lanka\" OR \"Ceylon\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a006-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"Sri Lanka\" OR \"Ceylon\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 13 result(s), none relevant (e.g. CIA Reading Room cia-rdp61-00391r000200050015-8: (UNTITLED); CIA Reading Room cia-rdp61-00391r000200050019-4: CARTOGRAPHY)"
     },
     {
       "id": "a007-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"road atlas\" OR \"road map\") AND (\"Sri Lanka\" OR \"Ceylon\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. Peace in Sri Lanka : obstacles and opportunities)"
     },
     {
       "id": "a008-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"route planner\" OR \"trip planner\") AND (\"Sri Lanka\" OR \"Ceylon\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a009-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Sri Lanka\" OR \"Ceylon\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 4 result(s), none relevant (e.g. Enciclopédia Digital MARKVISION (1995) [CDRM1-OEM]; Global development finance 2012 : external debt of developin)"
     },
     {
       "id": "a010-nma-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"Sri Lanka\" OR \"Ceylon\")",
       "language": "en",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a011-statistics-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"Sri Lanka\" OR \"Ceylon\") AND (census OR \"enumeration\")",
       "language": "en",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a012-historical-gis-en",
@@ -584,7 +584,7 @@
     },
     {
       "id": "a013-academic-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse search",
       "query": "(\"Sri Lanka\") AND \"GIS data\"",
       "language": "en",
@@ -594,105 +594,105 @@
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR Remote end closed connection without response"
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
     },
     {
       "id": "a014-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Sri Lanka\" OR \"Ceylon\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. Enciclopédia Digital MARKVISION (1995) [CDRM1-OEM])"
     },
     {
       "id": "a015-commercial-si",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"වීදි සිතියම\") AND (\"ශ්‍රී ලංකාව\")",
       "language": "si",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a016-commercial-si",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"නගර සිතියම\") AND (\"ශ්‍රී ලංකාව\")",
       "language": "si",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a017-commercial-si",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"මාර්ග සිතියම් පොත\") AND (\"ශ්‍රී ලංකාව\")",
       "language": "si",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a018-commercial-si",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"CD-ROM\") AND (\"ශ්‍රී ලංකාව\")",
       "language": "si",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a019-nma-si",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"ඩිජිටල් සිතියම\") AND (\"ශ්‍රී ලංකාව\")",
       "language": "si",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a020-statistics-si",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"GIS දත්ත\") AND (\"ශ්‍රී ලංකාව\")",
       "language": "si",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a021-historical-gis-si",
@@ -724,115 +724,115 @@
     },
     {
       "id": "a023-archive-si",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"CD-ROM\") AND (\"ශ්‍රී ලංකාව\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "si",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a024-commercial-ta",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"தெரு வரைபடம்\") AND (\"இலங்கை\")",
       "language": "ta",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a025-commercial-ta",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"நகர வரைபடம்\") AND (\"இலங்கை\")",
       "language": "ta",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a026-commercial-ta",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"சாலை வரைபட நூல்\") AND (\"இலங்கை\")",
       "language": "ta",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a027-commercial-ta",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"வழி திட்டமிடல்\") AND (\"இலங்கை\")",
       "language": "ta",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a028-commercial-ta",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"குறுவட்டு\") AND (\"இலங்கை\")",
       "language": "ta",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a029-nma-ta",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"எண்ணிம வரைபடம்\" OR \"டிஜிட்டல் வரைபடம்\") AND (\"இலங்கை\")",
       "language": "ta",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a030-statistics-ta",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"புவியியல் தகவல் அமைப்பு தரவு\") AND (\"இலங்கை\")",
       "language": "ta",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a031-historical-gis-ta",
@@ -864,35 +864,35 @@
     },
     {
       "id": "a033-archive-ta",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"குறுவட்டு\") AND (\"இலங்கை\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "ta",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a034-global-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"Sri Lanka\" OR \"Ceylon\")",
       "language": "en",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a035-global-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse search",
       "query": "(\"Sri Lanka\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
       "language": "en",
@@ -902,37 +902,63 @@
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR IncompleteRead(24562 bytes read)"
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
     },
     {
       "id": "a036-global-si",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"ශ්‍රී ලංකාව\")",
       "language": "si",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a037-global-ta",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"இலங்கை\")",
       "language": "ta",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads. | asia retry 2026-11-25: blocked searches re-run (archive.org one request at a time, >=2 s apart; web.archive.org CDX likewise); the three web-search ones re-run through the search tool; Harvard Dataverse searches not re-run because its robots.txt only returns a bot challenge (see problems).",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"Sri Lanka\") AND \"GIS data\"",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    },
+    {
+      "category": "global",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"Sri Lanka\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    }
+  ]
 }

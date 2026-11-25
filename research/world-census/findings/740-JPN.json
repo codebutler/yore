@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "740-JPN",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "asia"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "ja"
@@ -73,7 +73,8 @@
       "sources": [
         "zenrin-zmap-1988",
         "zenrin-denshi97",
-        "alps-atlasrd-1996"
+        "alps-atlasrd-1996",
+        "mercedes-japan-maps-dvd-2007"
       ],
       "searches": [
         "a006-commercial-ja",
@@ -809,6 +810,50 @@
       },
       "extentNote": "web pages only",
       "caveats": "Site captures only; product pages (electronic map CDs, car-navigation data) not opened. Does not hold the data."
+    },
+    {
+      "id": "mercedes-japan-maps-dvd-2007",
+      "name": "Mercedes-Benz Car Navigation Digital Map DVD-ROM, Japan Maps (Ver 7.80)",
+      "publisher": "Mercedes-Benz (navigation DVD from a 2007 W211 E350)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2007,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "ISO 9660 disc image (9LDL00090424.iso)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/download/9-ldl-00090424/9LDL00090424.iso",
+        "checked": "2026-11-25",
+        "method": "item metadata + HEAD 200, 7601164288 bytes; not downloaded"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/9-ldl-00090424",
+          "note": "archive.org item record"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Car-navigation disc, part no. Q 211 827 08 59, 2007 model year. 7.6 GB: a person must fetch it. Detail level not examined.",
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-25"
+      }
     }
   ],
   "searches": [
@@ -1057,17 +1102,17 @@
     },
     {
       "id": "a014-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "web.archive.org CDX (1996-2007, status 200)",
       "query": "url=www.gsi.go.jp/MAP/*",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "CDX request returned nothing / failed (timeout or no capture index); not a verified absence"
+      "note": "retried 2026-11-25: 400 captures from 2001; pages not examined"
     },
     {
       "id": "a015-archive-en",
@@ -1088,129 +1133,132 @@
     },
     {
       "id": "a016-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "web.archive.org CDX (1996-2007, status 200)",
       "query": "url=www.mapfan.com/*",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "CDX request returned nothing / failed (timeout or no capture index); not a verified absence"
+      "note": "retried 2026-11-25: 400 captures from 1997; pages not examined"
     },
     {
       "id": "a017-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "web.archive.org CDX (1996-2007, status 200)",
       "query": "url=www.mapple.co.jp/*",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "CDX request returned nothing / failed (timeout or no capture index); not a verified absence"
+      "note": "retried 2026-11-25: 400 captures from 1997; pages not examined"
     },
     {
       "id": "a018-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"Japan\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR <urlopen error Tunnel connection failed: 502 Bad Gateway>"
+      "note": "retried 2026-11-25: 4 result(s), none relevant (e.g. TecnaGamer - BeamNG.Earth 2026-11-02; TecnaGamer - BeamNG.Earth 2026-11-06)"
     },
     {
       "id": "a019-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"Japan\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR <urlopen error Tunnel connection failed: 502 Bad Gateway>"
+      "note": "retried 2026-11-25: 28 result(s), none relevant (e.g. yahoo-groups-2017-08-25T04-44-48Z-f3c356; CIA Reading Room cia-rdp60-00346r000100420004-1: Reports Com)"
     },
     {
       "id": "a020-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"road atlas\" OR \"road map\") AND (\"Japan\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 46 result(s), none relevant (e.g. Japan road map 1:1,000,000. Sheet 3, Southern Japan; Bow Valley resource (1934-06-07))"
     },
     {
       "id": "a021-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"route planner\" OR \"trip planner\") AND (\"Japan\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a022-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Japan\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 922 result(s), none relevant (e.g. Image Land - Twilight Vol.1; ハリー・ポッターと秘密の部屋 [English title: Harry Potter and the Chamber )"
     },
     {
       "id": "a023-nma-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"Japan\")",
       "language": "en",
       "category": "nma",
-      "result": "blocked",
+      "result": "hit",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 2 result(s), none relevant (e.g. Mercedes Benz Japan Maps DVD 2007; King Ghidorah 2019 Godzilla KOTM (4912471)); found: Mercedes-Benz Car Navigation Digital Map DVD-ROM, Japan Maps (Ver 7.80)",
+      "sources": [
+        "mercedes-japan-maps-dvd-2007"
+      ]
     },
     {
       "id": "a024-statistics-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"Japan\") AND (census OR \"enumeration\")",
       "language": "en",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 2 result(s), none relevant (e.g. Population density, call-response interval, and survival of ; Community Alcohol Sales and Related Problems: Filling the Cr)"
     },
     {
       "id": "a025-historical-gis-en",
@@ -1242,115 +1290,115 @@
     },
     {
       "id": "a027-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Japan\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 771 result(s), none relevant (e.g. DOS/V Power Report CD-ROM 2000/01; DOS/V Power Report CD-ROM 2001/11)"
     },
     {
       "id": "a028-commercial-ja",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"住宅地図\" OR \"道路地図\") AND (\"日本\")",
       "language": "ja",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 22 result(s), none relevant (e.g. 鞍馬天狗; ニンテンドーDS版 ドラゴンクエストV 天空の花嫁 公式ガイドブック)"
     },
     {
       "id": "a029-commercial-ja",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"市街図\" OR \"都市地図\") AND (\"日本\")",
       "language": "ja",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 33 result(s), none relevant (e.g. github.com-EvoLinkAI-awesome-gpt-image-2-prompts_-_2026-04-1; [七月二日京都大地震に付御番衆大木市左衛門より申し越し候書面畧書状写])"
     },
     {
       "id": "a030-commercial-ja",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"道路地図帳\" OR \"ロードアトラス\") AND (\"日本\")",
       "language": "ja",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 2 result(s), none relevant (e.g. 鞍馬天狗; 龍虎八天狗（龍虎八天狗）)"
     },
     {
       "id": "a031-commercial-ja",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"ルート検索\" OR \"経路探索\") AND (\"日本\")",
       "language": "ja",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 3 result(s), none relevant (e.g. 女子大学生のキャリア選択と母親の養育態度の関連; R4 Cheat Code Editor - r4cce)"
     },
     {
       "id": "a032-commercial-ja",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"CD-ROM\" OR \"カーナビ ディスク\") AND (\"日本\")",
       "language": "ja",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 166 result(s), none relevant (e.g. DOS/V Power Report CD-ROM 2000/01; DOS/V Power Report CD-ROM 1999/11)"
     },
     {
       "id": "a033-nma-ja",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"数値地図\" OR \"電子地図\" OR \"デジタル地図\") AND (\"日本\")",
       "language": "ja",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 34 result(s), none relevant (e.g. Screenshot ٢٠٢٤٠٩٢٧ ٢٠٢٥٥٠ Samsung Internet; HP OMEN 30L Desktop PC (GT12-0xxx) Recovery Media (Windows 1)"
     },
     {
       "id": "a034-statistics-ja",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"GISデータ\" OR \"ベクトルデータ\" OR \"道路網データ\") AND (\"日本\")",
       "language": "ja",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. Railway Downsizing and Healthcare Accessibility in Rural Jap)"
     },
     {
       "id": "a035-historical-gis-ja",
@@ -1382,35 +1430,35 @@
     },
     {
       "id": "a037-archive-ja",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"CD-ROM\" OR \"カーナビ ディスク\") AND (\"日本\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "ja",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 147 result(s), none relevant (e.g. DOS/V Power Report CD-ROM 2000/01; DOS/V Power Report CD-ROM 1999/11)"
     },
     {
       "id": "a038-global-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"Japan\")",
       "language": "en",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 5 result(s), none relevant (e.g. International Responses to the 2022 Monkeypox Outbreak (IF12; CIA Reading Room cia-rdp98s00099r000501020013-8: NFAC PLANNI)"
     },
     {
       "id": "a039-global-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse search",
       "query": "(\"Japan\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
       "language": "en",
@@ -1420,23 +1468,37 @@
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR Remote end closed connection without response"
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
     },
     {
       "id": "a040-global-ja",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"日本\")",
       "language": "ja",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. github.com-immich-app-immich_-_2026-03-11_23-18-58)"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads. | asia retry 2026-11-25: blocked searches re-run (archive.org one request at a time, >=2 s apart; web.archive.org CDX likewise); the three web-search ones re-run through the search tool; Harvard Dataverse searches not re-run because its robots.txt only returns a bot challenge (see problems).",
+  "problems": [
+    {
+      "category": "global",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"Japan\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    }
+  ]
 }

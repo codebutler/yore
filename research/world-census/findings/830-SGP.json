@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "830-SGP",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "asia"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "zh",
@@ -65,8 +65,11 @@
       "note": "searched in en, ms, zh: nothing found"
     },
     "commercial": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "imap-singapore-2000",
+        "sg-street-directory-cd-2004"
+      ],
       "searches": [
         "a004-commercial-en",
         "a006-commercial-en",
@@ -84,8 +87,7 @@
         "a028-commercial-ms",
         "a029-commercial-ms",
         "a030-commercial-ms"
-      ],
-      "note": "searched in en, ms, zh: nothing found"
+      ]
     },
     "archive": {
       "state": "none-found",
@@ -383,6 +385,94 @@
         "date": "2026-11-24"
       },
       "caveats": "Printed directory since 1954; SLA says it digitised street maps first (own claim). When the digital version began and any CD-ROM release were not established. Licensed, not free."
+    },
+    {
+      "id": "imap-singapore-2000",
+      "name": "i-Map of Singapore (CD-ROM, \"Online Street Digital Directory\")",
+      "publisher": "unknown (archive.org description: Online Street Digital Directory)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "ISO 9660 disc image (IMAP.iso)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/download/imap_20210531/IMAP.iso",
+        "checked": "2026-11-25",
+        "method": "item metadata + HEAD 200, 329674752 bytes; not downloaded"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/imap_20210531",
+          "note": "archive.org item record"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Title says 2000; the item was uploaded 2021-05-31. Disc contents not examined, so detail and coverage are unknown.",
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "sg-street-directory-cd-2004",
+      "name": "Singapore Street Directory (disc, 2004)",
+      "publisher": "unknown (item title: Singapore Street Directory)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "ISO 9660 disc image (My Disc.iso)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/download/my-disc_202201/My%20Disc.iso",
+        "checked": "2026-11-25",
+        "method": "item metadata + HEAD 200, 102021120 bytes; not downloaded"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/my-disc_202201",
+          "note": "archive.org item record"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Item date 2004-10-19, uploaded 2022-01-17. Contents not examined; may be a digital street directory.",
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-25"
+      }
     }
   ],
   "searches": [
@@ -481,115 +571,122 @@
     },
     {
       "id": "a005-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "web.archive.org CDX (1996-2007, status 200)",
       "query": "url=www.sla.gov.sg/*",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "CDX request returned nothing / failed (timeout or no capture index); not a verified absence"
+      "note": "retried 2026-11-25: 400 captures from 2001; pages not examined"
     },
     {
       "id": "a006-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"Singapore\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "hit",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 3 result(s), none relevant (e.g. i-Map of Singapore; Singapore Street Directory); found: i-Map of Singapore (CD-ROM, \"Online Street Digital Directory\"); found: Singapore Street Directory (disc, 2004)",
+      "sources": [
+        "imap-singapore-2000",
+        "sg-street-directory-cd-2004"
+      ]
     },
     {
       "id": "a007-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"Singapore\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 8 result(s), none relevant (e.g. CIA Reading Room cia-rdp63-00314r000200260018-5: TRIP REPORT; CIA Reading Room cia-rdp86s00596r000200670001-5: PHILIPPINES)"
     },
     {
       "id": "a008-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"road atlas\" OR \"road map\") AND (\"Singapore\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 12 result(s), none relevant (e.g. ERIC ED480417: Cooperation South, 2002.; Europe : road atlas - 1:800,000)"
     },
     {
       "id": "a009-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"route planner\" OR \"trip planner\") AND (\"Singapore\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a010-commercial-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Singapore\")",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "hit",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 67 result(s), none relevant (e.g. Spanish 2.0 : the interactive language course for the 21st c; i-Map of Singapore); found: i-Map of Singapore (CD-ROM, \"Online Street Digital Directory\")",
+      "sources": [
+        "imap-singapore-2000"
+      ]
     },
     {
       "id": "a011-nma-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"Singapore\")",
       "language": "en",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a012-statistics-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"Singapore\") AND (census OR \"enumeration\")",
       "language": "en",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a013-historical-gis-en",
@@ -621,115 +718,118 @@
     },
     {
       "id": "a015-archive-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Singapore\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "hit",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 35 result(s), none relevant (e.g. i-Map of Singapore; The Singapore Plant Health Guide); found: i-Map of Singapore (CD-ROM, \"Online Street Digital Directory\")",
+      "sources": [
+        "imap-singapore-2000"
+      ]
     },
     {
       "id": "a016-commercial-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"街道图\" OR \"街道圖\") AND (\"新加坡\")",
       "language": "zh",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 9246 result(s), none relevant (e.g. 華僑日報 1951-11-08; 華僑日報 1951-12-22)"
     },
     {
       "id": "a017-commercial-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"城市地图\" OR \"市区地图\" OR \"城市地圖\") AND (\"新加坡\")",
       "language": "zh",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 9276 result(s), none relevant (e.g. 教育雜誌 1918.12 第十卷第十二期; 工商晚報 1954-06-30)"
     },
     {
       "id": "a018-commercial-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"公路地图集\" OR \"交通地图册\" OR \"道路地圖\") AND (\"新加坡\")",
       "language": "zh",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 10037 result(s), none relevant (e.g. github.com-doocs-leetcode_-_2023-11-25_02-05-04; 大公報 1968-05-29)"
     },
     {
       "id": "a019-commercial-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"路线规划\" OR \"路線規劃\") AND (\"新加坡\")",
       "language": "zh",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 3410 result(s), none relevant (e.g. 大公報 1968-05-29; 大公報 1969-04-07)"
     },
     {
       "id": "a020-commercial-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"光盘\" OR \"光碟\") AND (\"新加坡\")",
       "language": "zh",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 736 result(s), none relevant (e.g. 香港工商日報 1965-07-09; 華僑日報 1965-03-26)"
     },
     {
       "id": "a021-nma-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"电子地图\" OR \"数字地图\" OR \"電子地圖\") AND (\"新加坡\")",
       "language": "zh",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 11818 result(s), none relevant (e.g. 華僑日報 1951-11-08; 華僑日報 1951-12-22)"
     },
     {
       "id": "a022-statistics-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"GIS数据\" OR \"地理信息系统 数据\" OR \"矢量地图\") AND (\"新加坡\")",
       "language": "zh",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 14 result(s), none relevant (e.g. 基于GIS的锡尔河中游生态敏感性分析与评价; 基于多源遥感数据的珠峰自然保护区冰川监测研究)"
     },
     {
       "id": "a023-historical-gis-zh",
@@ -761,115 +861,115 @@
     },
     {
       "id": "a025-archive-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"光盘\" OR \"光碟\") AND (\"新加坡\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "zh",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 4 result(s), none relevant (e.g. github.com-EvoLinkAI-awesome-gpt-image-2-prompts_-_2026-04-1; github.com-GitHubDaily-GitHubDaily_-_2020-12-31_13-00-07)"
     },
     {
       "id": "a026-commercial-ms",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"peta jalan\") AND (\"Singapura\")",
       "language": "ms",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a027-commercial-ms",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"pelan bandar\" OR \"peta bandar\") AND (\"Singapura\")",
       "language": "ms",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a028-commercial-ms",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"atlas jalan raya\") AND (\"Singapura\")",
       "language": "ms",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a029-commercial-ms",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"perancang laluan\") AND (\"Singapura\")",
       "language": "ms",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a030-commercial-ms",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"CD-ROM\") AND (\"Singapura\")",
       "language": "ms",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a031-nma-ms",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"peta digital\") AND (\"Singapura\")",
       "language": "ms",
       "category": "nma",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a032-statistics-ms",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"data GIS\" OR \"data geospatial\") AND (\"Singapura\")",
       "language": "ms",
       "category": "statistics",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a033-historical-gis-ms",
@@ -901,35 +1001,35 @@
     },
     {
       "id": "a035-archive-ms",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch (software/data)",
       "query": "(\"CD-ROM\") AND (\"Singapura\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
       "language": "ms",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a036-global-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"Singapore\")",
       "language": "en",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a037-global-en",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse search",
       "query": "(\"Singapore\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
       "language": "en",
@@ -939,37 +1039,51 @@
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR IncompleteRead(24562 bytes read)"
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
     },
     {
       "id": "a038-global-zh",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"新加坡\")",
       "language": "zh",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     },
     {
       "id": "a039-global-ms",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
       "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"Singapura\")",
       "language": "ms",
       "category": "global",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "asia"
       },
-      "note": "request failed: ERR archive.org unreachable (proxy 502 / refused) - skipped after repeated failu"
+      "note": "retried 2026-11-25: 0 results"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads. | asia retry 2026-11-25: blocked searches re-run (archive.org one request at a time, >=2 s apart; web.archive.org CDX likewise); the three web-search ones re-run through the search tool; Harvard Dataverse searches not re-run because its robots.txt only returns a bot challenge (see problems).",
+  "problems": [
+    {
+      "category": "global",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"Singapore\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    }
+  ]
 }

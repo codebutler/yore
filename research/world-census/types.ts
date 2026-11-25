@@ -154,6 +154,16 @@ export interface ChecklistResult {
   note?: string;
 }
 
+/** A search that could not run: the host, the error, and every attempt's UTC timestamp. */
+export interface Problem {
+  category: ChecklistKey;
+  language?: string;
+  host: string;
+  query: string;
+  error: string;
+  attempts: string[];
+}
+
 export interface Findings {
   schema: 1;
   entity: string;
@@ -165,5 +175,7 @@ export interface Findings {
   sources: Source[];
   searches: Search[];
   manual: ManualItem[];
+  /** Searches still failing after retries; each also stays as a `blocked` search. */
+  problems?: Problem[];
   notes?: string;
 }

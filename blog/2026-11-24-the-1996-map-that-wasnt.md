@@ -196,3 +196,139 @@ checked in without a consumer.
 - **An ID that looks like a foreign key needs checking.** `TGR5894033` read
   as a TLID and was a sequence number. The real cross-check was the
   geometry, which matched TIGER vertex for vertex.
+
+## Addendum: the lead, followed
+
+The `.GHP` files turned out to be the real find. They are now the **1994
+Edition**: every street of TIGER/Line 1994, with its names and address
+ranges, decoded from the geocoder files and built into a disc
+(`docs/superpowers/specs/2026-11-24-atlas-tiger94.md`).
+
+### Running a 1996 DLL as the answer key
+
+The format had no documentation, so the plan was to make the program that
+reads it say what it reads. The wine-assembly runner could not help: every
+binary on the disc is a 16-bit Windows NE, and the runner speaks Win32 PE.
+So the geocoder DLL went into unicorn's 16-bit real mode.
+
+- **The loader** was 200 lines of Python. It maps each NE segment at its
+  own paragraph and applies the relocation chains. It sets `__AHINCR` to
+  0x1000, so huge-pointer arithmetic works in real mode exactly as it does
+  in protected mode. Imports go to a thunk of `int F0h; retf n`, whose
+  interrupt hook is Python implementing `GlobalAlloc`, `_lread` and the DOS
+  calls.
+- **Three setbacks**, none of them about the file:
+  - The first run died with SIGILL before executing a single instruction.
+    Unicorn's JIT needs executable pages the sandbox does not grant.
+  - The first thunks set CS:IP from inside a code hook, and unicorn did not
+    always honour it. Execution slid off the thunk's NOPs into zeros.
+  - The second API call ran with the previous call's CS, because the
+    harness passed a linear start address and never loaded the segment
+    register.
+- **Then it worked.** `GHPINIT`, a `FindFirst` over `*.GHP`, and
+  `GHPPOSITION` with a key of `state << 24 | page << 11 | item`. After that,
+  `GHPGETFIELD` handed back `New Jersey Ave` and its vertices.
+
+### Reading what the engine reads
+
+With an oracle on tap, the disassembly only had to explain the bytes:
+- **The values** are delta-coded columns. A byte is a repeat run, a ±32
+  step, a 14-bit step, a +1 run, or a 29-bit jump.
+- **The items** are 6-byte runs. Each packs a name offset, a street type,
+  the vertex count, the address-range count, a class, and the direction
+  codes.
+- **The names** use an order-1 context Huffman code. A fixed 16-leaf tree
+  picks the k-th likeliest character after the previous one, from rank
+  tables in the DLL's own data segment.
+- **One bit was wrong.** The escape reads seven literal bits, not eight: the
+  loop counts down from 7 while the pre-decrement value is nonzero.
+
+**The result.** The TypeScript reader equals the DLL on every one of DC's
+15,924 items, and on 2,040 random items across all 51 files. The test
+holds the first claim with one sha256.
+
+### What it is, and what it isn't
+
+- **The vintage.** Against Census's 1992 and 1999 files, the disc sits
+  between the two: chains added after 1992, chains changed by 1999, and
+  names and ranges siding sometimes with one year and sometimes the other.
+  The first count overstated the change: it matched 1992 exactly and 1999
+  within a unit. With the same tolerance for both, DC's change is 1–2% each
+  way.
+- **The datum** is NAD27 in the lower 48 and Alaska, as 1992's is. Hawaii,
+  measured against 1999, is already on NAD83 and is drawn as filed.
+- **No directions.** The class field is the engine's drawing layer, not a
+  road class, and ramps are filed as streets. A rule of thumb ("an unnamed
+  street touching an Interstate") finds 85% of 1992's ramps, but it is a
+  guess, so the 1994 Edition draws and finds addresses (by ZIP code, since
+  the files name no towns) and does not route.
+- **Georgia's orphans.** Nineteen of its route names have no street filed
+  under them. They are real pieces of road, so they stand as streets of
+  their own instead of failing the build.
+
+### More lessons
+
+- **A program that reads a format is a better spec than its bytes.** Run it
+  before reading it: the emulator settled in an afternoon what the
+  disassembly alone would have argued about for days.
+- **Compare against two years with the same yardstick.** An asymmetric
+  tolerance invents change.
+
+### Addendum: the towns were in a dBASE table
+
+The street files name a ZIP for each range and no town, so the first 1994
+disc found "1325 Naylor Ct 20001" and nothing for "…, Washington". The same
+CD carries the geocoder's city table, `GC_CTYST.DB_`. It is COMPRESS.EXE's
+SZDD (a few dozen lines of LZSS) around an ordinary dBASE III file:
+74,001 rows of ZIP, post office, state and name.
+
+The table is not a gazetteer. It is every name the post office accepts for
+a ZIP: 10001 is New York, but also Empire State, G P O and Macys Finance,
+and 06001 is Avon, Auon and Av0n, misspellings kept so a geocoder would
+still match them. Nothing marks the main name. Checked against TIGER's own
+place names for each address range, the table names the right town for
+100% of DC's ranges and about 97% of Hartford and New Haven counties'; the
+rest are villages inside towns, such as Plantsville in Southington.
+
+So the disc now takes a town as a set of ZIP codes. "720 Main St, Winsted,
+CT" finds the address the post office files under 06098, and so does
+"…, Winchester". A first pass also listed the names as towns in Find. It
+was cut before it shipped, because a list that offers "Av0n" as a town is
+worse than none: a name with no main-name flag can match a query but
+should not be offered as one.
+
+- **A lookup table and a gazetteer are different things.** One answers
+  "does this name mean this ZIP?", the other "what is this place called?".
+  This table can answer only the first.
+
+### Addendum: directions, and the Texas that wasn't there
+
+The 1994 files keep how a road was drawn, not what it is, so a ramp looks
+like a street and the map had no directions. The owner allowed one way
+round it: a 1994 road whose vertices are exactly a 1992 road's takes the
+1992 road's class. Exactly, it turned out, means cut toward zero: the
+geocoder truncated 1992's microdegrees to its 11 m grid. Rounding them
+first matched 4.9% of Wyoming; truncating matched 97.6%.
+
+Even then the routing network had holes. The geocoder had dissolved nodes,
+filing two consecutive 1992 roads as one, and such a road matched nothing.
+Under the plain rule it kept its own class, usually street, and fell out
+of the long-distance network: western Maryland came loose, and the router
+could not reach it. Counting showed most unmatched roads were whole 1992
+roads joined end to end. Taking the class when every joined road shares
+it closed the holes, and every routing oracle passed.
+
+The national connectivity bar still failed, at 0.9791 against 0.98. The
+whole shortfall was Texas. The STREETS disc's Texas file carries 612,327 km
+of road against 1992's 1,027,284. A geocoder needs streets with addresses,
+and much of rural West and South Texas has none, so it was left off. What
+remains falls into pieces: Texas's largest piece holds under half its
+road. The rest of the country measured 0.9888.
+
+So 1994 keeps drawing and finding addresses, without directions: the
+owner's call. A class rule can relabel road; it cannot supply road the
+source never carried.
+
+- **Look at what a source left out, not only at what it got wrong.** Every
+  per-chain check passed; only the country-wide total showed a third of
+  Texas missing.

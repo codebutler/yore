@@ -52,7 +52,7 @@ parallel with everything else in Wave 1.
 ## Track W — Wren runtime (unblocks the debugger, ends the freeze)
 
 `vendor/wren/` builds from **`codebutler/wren`**, the source of record (same
-rule as wine-assembly/executor: fixes go to the fork, `build.sh` pins an exact
+rule as berrry-wine/executor: fixes go to the fork, `build.sh` pins an exact
 fork commit, upstream is never contacted — `.claude/rules/wren.md`). W2 is the
 first fork change (codebutler/wren#1).
 

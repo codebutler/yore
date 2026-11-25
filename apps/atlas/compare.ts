@@ -22,7 +22,7 @@ import {
   type ReadSignal,
   type Signal,
 } from "../../sdk/std/signal.ts";
-import { EDITIONS, editionById, type EditionDetail } from "./catalog.ts";
+import { ALL_EDITIONS, editionById, type EditionDetail } from "./catalog.ts";
 import { planCacheKey } from "./directions-model.ts";
 import type { Playable } from "./play.ts";
 import type { RouteChanges } from "./route-changes.ts";
@@ -43,7 +43,7 @@ const CHANGES_MAX_METERS = CHANGES_MAX_MILES * 1609.344;
 /** The editions Compare with offers (ruling 11): installed, current and
  *  routable ones of the shown detail, the shown one left out, ascending. */
 export function compareChoices(current: Playable, detail: EditionDetail, shown: string): string[] {
-  return EDITIONS.filter(
+  return ALL_EDITIONS.filter(
     (e) => e.routable && e.detail === detail && e.id !== shown && current(e.id),
   ).map((e) => e.id);
 }

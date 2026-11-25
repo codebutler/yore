@@ -173,9 +173,9 @@ any work on the format must be done on `BUSNLITE.DBS` (business-only, with
 `PhoneDisc 1997 Businesses.txt` as its export) and must locate the
 business flag before a regional record is looked at.
 
-### The viewers as oracles (wine-assembly's runner)
+### The viewers as oracles (berrry-wine's runner)
 
-Both remaining Win32 viewers were run headless under the wine-assembly
+Both remaining Win32 viewers were run headless under the berrry-wine
 fork's Node runner (`node test/run.js`, fork `main` of 2026-11-22, no
 emulator changes):
 
@@ -215,7 +215,7 @@ round; what each reached is below.
 
 ### Business Credit Ratings 2002: the viewer runs and opens the disc
 
-Under wine-assembly's Node runner, `CDUSA.EXE` stopped first at its check
+Under berrry-wine's Node runner, `CDUSA.EXE` stopped first at its check
 of system file versions. That was not an emulator gap: the check reads
 `C:\WINDOWS\SYSTEM\msvcirt.dll`, `comctl32.dll` and `Roboex32.dll`, which
 its installer copies there. Giving the guest those files fixes it: the VC6
@@ -228,7 +228,7 @@ Past that it died with exception `0xC06D007E`: the VC6 delay-load helper
 calls `LoadLibraryA("SHELL32.dll")`, and with no SHELL32 file the emulator
 refused, although static imports of the same DLL fall through to its
 builtin handlers. That was an emulator bug. It is fixed in the fork
-(`codebutler/wine-assembly` `51b8cc3e2`, "LoadLibrary: SHELL32 and SHLWAPI
+(`codebutler/berrry-wine` `51b8cc3e2`, "LoadLibrary: SHELL32 and SHLWAPI
 fall back to their builtin modules"). The fix gives both DLLs the same
 "real file if installed, builtin module otherwise" policy that ole32 and
 comctl32 have, and the policy test covers it.
@@ -350,9 +350,9 @@ which adds the 2002 listing year.
 
 ### The oracle
 
-`CDUSA.EXE` runs in the wine-assembly runner as in the second round, now
+`CDUSA.EXE` runs in the berrry-wine runner as in the second round, now
 past its start-up dialogs and into a search. Three emulator gaps stood in
-the way, each generic and each fixed in the fork (`codebutler/wine-assembly`
+the way, each generic and each fixed in the fork (`codebutler/berrry-wine`
 `main`):
 
 - `9f3742d56` EDIT: a press on a multiline edit's own scrollbar scrolled
@@ -433,7 +433,130 @@ Read from `ENGINER.dll` and `DATAR.dll` with r2:
   Select Phone 2000's 11,308,696, 8,204,182 (72.5%) are, with the same ZIP
   for 95.1% and a shared name word for 87.3%.
 
-The disc carries its own coordinates (an address-level point for 91.7% of
-records, the ZIP's centre for the rest), but 2002 is placed like the ABI
-years, on the nearest TIGER street discs (2000's, then 1999's).
+The disc carries its own coordinates: an address-level point for 91.7% of
+records, the ZIP's centre for the rest. A record has one when it carries a
+coordinate correction (a flag, then signed latitude and longitude deltas,
+each shifted by the Name B-tree's `LatLongPrecision` of 3, applied to its
+ZIP's point). The viewer shows no precision of its own, so what the flag
+means was *measured* on Connecticut against our TIGER interpolation (the
+2000 street disc):
 
+- Corrected records lie a median 120–132 m from it, whether or not other
+  records share their ZIP+4 (179 m for those with no ZIP+4). Select Phone
+  2000's address points lie 138 m from it.
+- Uncorrected records lie a median 4.2 km from it: they sit at the ZIP's
+  centre.
+
+Following the owner's ruling for Select Phone 2000, a corrected record keeps
+its own point as an address point; an uncorrected one is placed like the
+ABI years, on the nearest TIGER street discs (2000's, then 1999's). On
+Middlesex County the disc's address points lie a median 122 m from our
+TIGER interpolation (25th percentile 35 m, 75th 328 m, 90th 753 m; 6,867
+records).
+
+
+## Fourth round (2026-11-25): the 1996 ZIP+4 file
+
+### 9-DIGIT ZIP Code Directory (PhoneDisc 1997, `9DIGIT`)
+
+The disc is American Business Information's Mailer's+4 engine (`ZIP.EXE`,
+`MP4-16.DLL`, 16-bit Windows) over the USPS ZIP+4 file of 1996:
+`MP4.DAT` (6 MB), `NATIONAL.STR` (52 MB of street names) and
+`NATIONAL.DAT` (295 MB of ranges). It holds no listings. Firm records name
+a firm at an address, and the reader does not keep those names.
+
+**The oracle.** `ZIP.EXE` runs in the fork's runner. It needs `CTL3D.DLL`
+from the disc's root as a Win16 library and `MAILERS.INI` in the Windows
+directory. Typing into it needed one emulator fix (codebutler/berrry-wine
+`55bc33e3d`): Win16's `EM_SETSEL` packs its range as
+`MAKELPARAM(start, end)`, and the runner renumbered the message without
+repacking it. The app's upper-casing edits select everything after each
+keystroke, so each letter replaced the last. With that fixed, it answers
+an address with its ZIP+4, and "Find ZIP+4 for a Street" lists a street's
+ranges (`dump-listbox` reads them).
+
+**The format** (`scripts/atlas/businesses/ninedigit.ts`, read out of
+`MP4-16.DLL`'s third segment with its NE relocations resolved):
+
+- `MP4.DAT` starts with 100,000 26-byte ZIP records, ZIP n at n × 26. Bytes
+  10 and 14 are u32 offsets into the two national files. Neighbouring ZIPs
+  may share a block, and a record's own ZIP is in the stream.
+- A `NATIONAL.STR` block: 37 u32 first-character offsets, then the street
+  names. Each name is high-bit terminated and followed by a 14-bit id
+  (7 bits, then 8). Then one u32 offset per street plus one, a length byte,
+  and the block's default record. An unnamed street is its id alone.
+- A `NATIONAL.DAT` block holds each street's records in turn, each street
+  starting from the default record. A record begins at a byte with bit 7
+  set. Each byte is an operation whose group is `byte & 0x70`:
+  - 0x00: miscellaneous fields (ZIP, suffix, unit designator, firm name,
+    carrier route, directions, end).
+  - 0x10: carrier route.
+  - 0x20: record type (0 firm, 1 general delivery, 2 highrise, 4 PO box,
+    5 rural route, 6 street, 7 alias).
+  - 0x30: parity of the primary and unit ranges.
+  - 0x40 and 0x50: the primary and unit ranges, as i8/i16/i32 deltas or
+    front-coded strings.
+  - 0x60: the ZIP+4 as a u16.
+  - 0x70: signed byte deltas to the ZIP+4, the ranges and the ZIP.
+- The suffix codes (1 to 205, ALY to XING) are a table in the DLL's data
+  segment. Directions are 1–8 = N, S, E, W, NW, NE, SW, SE.
+
+**Certainty.**
+
+- The viewer: every range it listed for eight Middlefield streets (Algonquin,
+  Bittersweet, Burt, Cherry Hill, Chipeway, Hubbard, Kickapoo, Laurel
+  Brook) and Middle Haddam's PO boxes decodes the same. So do the ZIP+4 it
+  gave 245 DeKoven Drive and the predirections of Middletown's four Main
+  Streets.
+- A full pass decodes all 42,116 ZIP blocks with no failure: 33,362,026
+  records, 30.4 million with a numeric street, highrise or firm range.
+- Against Pro CD 1996, the nearest directory in time (Connecticut): of
+  147,065 listings with a house number and a ZIP+4, 144,870 (98.5%) fall in
+  a range this decode gives their ZIP+4, on their street. Another 1,329
+  (0.9%) are on the street but outside every range, and 866 (0.6%) are on
+  another street. D.C.'s quadrants in the same listings fixed the diagonal
+  directions.
+
+**Placing by ZIP+4 (geo.ts).** A listing that would otherwise go to its
+ZIP's centre, or find no place, is tried by ZIP+4 when it carries one and a
+house number. So is a Select Phone 2000 listing whose own point is
+ZIP-level. The ranges of its ZIP+4 that hold its number must all be on one
+street. The number is then interpolated on that street as the USPS spells
+it, and only an interpolated answer is kept, as precision 3, "zip4". The
+code was added after "zip" so older discs keep their meaning; it ranks
+between street and ZIP.
+
+- *Control* (Connecticut): on listings TIGER already places by address, the
+  same method gives the same point (median 0 m). On Select Phone 2000's
+  address points it lies a median 80 m away (90th percentile 419 m); on
+  Credit Ratings 2002's, 85 m (441 m). That is the accuracy of TIGER
+  interpolation itself. The ZIP+4's street differs from the listing's for
+  2–5%, and those lie no farther (86 m, 91 m), so they are spelling, not
+  reassigned ZIP+4s.
+- *Why the yield is small* (Connecticut ZIP-level rows with a ZIP+4 and a
+  number). The ZIP+4 names one street for nearly all of them. That street,
+  as the USPS spells it, is usually missing from the TIGER street map:
+  - 1996: 1,982 are not in the state's index at all, 1,461 are in it but
+    not in that ZIP or town, and 707 are in that ZIP but match no range;
+    69 interpolate.
+  - 1998: 1,857, 1,069 and 500 respectively; 1,270 interpolate.
+
+  Pro CD already spells the USPS way, so ZIP+4 gains it little. PhoneDisc's
+  abbreviations ("W CHGO AVE") are where it helps.
+
+Moved to ZIP+4 nationally: 1995 106,152; 1996 22,121; 1997 93,550; 1998
+53,407; 1999 54,614; 2000 22,285 (Select Phone's ZIP-level points);
+2002 130. Total 352,259.
+
+**Credit Ratings 2002's ZIP points.** An uncorrected record now also carries
+the disc's ZIP point in the spill. TIGER still places it first, and the
+disc's point is used only when TIGER finds nothing: 48,738 listings, which
+were unmatched in v4.
+
+### 16 Million Businesses 1996, again
+
+Its records carry no ZIP+4. The city table (`PHONEE.96`) gives each city a
+six-character ZIP field: a five-digit ZIP and a blank (49,852 entries) or
+"000000" for Canada (6,013). The records hold a city id, the phone, the fax and the text, with
+every byte accounted for. With no house numbers either, the disc cannot
+name a ZIP+4, so it still adds nothing.

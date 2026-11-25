@@ -10,6 +10,7 @@
 
 import { stat, mkdir, write, moveToTrash } from "../../sdk/system/files.ts";
 import type { WineDemo } from "./catalog.ts";
+import type { WineLaunchSetup, WineMount } from "./worker/protocol.ts";
 import { DEMO_COMPANION_REMOTES } from "./companions.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 
@@ -43,31 +44,60 @@ export function exePath(demo: WineDemo): string {
 }
 
 export interface DemoFilePlan {
-  /** Path on the demo site, relative to its root. */
+  /** Path on the asset host, relative to its root. */
   remote: string;
   /** Path under demoDir() — mirrors the guest C:\ layout. */
   rel: string;
+  /** Every guest path the file appears at (the first is `rel`'s). */
+  guestPaths: string[];
+  /** The engine decodes this image when it mounts it (screen-saver scenes). */
+  decodeImage?: boolean;
+}
+
+/** "c:\\Program Files\\X\\a.dat" → "Program Files/X/a.dat". */
+function guestRel(guestPath: string): string {
+  return guestPath.replace(/^[a-z]:[\\/]*/i, "").replace(/\\/g, "/");
 }
 
 export function planFiles(demo: WineDemo): DemoFilePlan[] {
-  const plans: DemoFilePlan[] = [{ remote: demo.exe, rel: basename(demo.exe) }];
-  for (const d of demo.dlls ?? []) plans.push({ remote: d, rel: basename(d) });
-  for (const f of demo.files ?? []) {
-    if (typeof f === "string") plans.push({ remote: f, rel: basename(f) });
-    else {
-      plans.push({
-        remote: f.url,
-        rel: f.vfsPath.replace(/^c:\\/i, "").replace(/\\/g, "/"),
-      });
+  const plans: DemoFilePlan[] = [];
+  const add = (plan: DemoFilePlan): void => {
+    const key = plan.rel.toLowerCase();
+    const prior = plans.find((p) => p.rel.toLowerCase() === key);
+    if (!prior) {
+      plans.push(plan);
+      return;
     }
-  }
-  for (const remote of DEMO_COMPANION_REMOTES[demo.id] ?? []) {
+    // One installed file, several declarations: keep every alias.
+    for (const g of plan.guestPaths) if (!prior.guestPaths.includes(g)) prior.guestPaths.push(g);
+    if (plan.decodeImage) prior.decodeImage = true;
+  };
+  const flat = (remote: string): DemoFilePlan => {
     const rel = basename(remote);
-    if (!plans.some((p) => p.rel.toLowerCase() === rel.toLowerCase())) {
-      plans.push({ remote, rel });
+    return { remote, rel, guestPaths: ["c:\\" + rel] };
+  };
+  add(flat(demo.exe));
+  for (const d of demo.dlls ?? []) add(flat(d));
+  for (const f of demo.files ?? []) {
+    if (typeof f === "string") {
+      add(flat(f));
+      continue;
     }
+    const declared = f.vfsPaths?.length ? f.vfsPaths : f.vfsPath ? [f.vfsPath] : [];
+    const guestPaths = declared.map((p) => "c:\\" + guestRel(p).replace(/\//g, "\\"));
+    const rel = declared[0] ? guestRel(declared[0]) : basename(f.url);
+    if (!guestPaths.length) guestPaths.push("c:\\" + rel);
+    add({ remote: f.url, rel, guestPaths, decodeImage: f.decodeImage });
   }
+  for (const remote of DEMO_COMPANION_REMOTES[demo.id] ?? []) add(flat(remote));
   return plans;
+}
+
+/** What the engine mounts beyond each file's own place: aliases and images. */
+export function demoMounts(demo: WineDemo): WineMount[] {
+  return planFiles(demo)
+    .filter((p) => p.guestPaths.length > 1 || p.decodeImage)
+    .map((p) => ({ rel: p.rel, guestPaths: p.guestPaths, decodeImage: p.decodeImage }));
 }
 
 export async function isInstalled(demo: WineDemo): Promise<boolean> {
@@ -97,9 +127,39 @@ export interface InstallProgress {
 // demo tolerates stragglers (mirrors upstream loadFiles semantics).
 function installBase(demo: WineDemo): string {
   // Local/vendored demos (catalog-local.ts) ship beside the app — fetch
-  // same-origin instead of through the wine-assembly CORP proxy.
+  // same-origin instead of through the berrry-wine CORP proxy.
   if (demo.localBase) return demo.localBase;
   return demoBaseUrl();
+}
+
+// How the asset host publishes a file: a path with spaces under its
+// space-free name ("CnC-Red Alert Demo-SW" → "CnC-Red_Alert_Demo-SW"), and a
+// file over 10 MB as name.part000, name.part001, … Fetch it either way.
+function assetUrl(base: string, remote: string): string {
+  return base + remote.split("/").map(encodeURIComponent).join("/");
+}
+
+async function fetchParts(base: string, remote: string): Promise<Blob | null> {
+  const parts: Blob[] = [];
+  for (let i = 0; ; i++) {
+    const resp = await fetch(assetUrl(base, `${remote}.part${String(i).padStart(3, "0")}`));
+    if (resp.status === 404) break;
+    if (!resp.ok) throw new Error(`HTTP ${String(resp.status)}`);
+    parts.push(await resp.blob());
+  }
+  return parts.length ? new Blob(parts) : null;
+}
+
+export async function fetchAssetBlob(base: string, remote: string): Promise<Blob> {
+  const names = remote.includes(" ") ? [remote, remote.replace(/ /g, "_")] : [remote];
+  for (const name of names) {
+    const resp = await fetch(assetUrl(base, name));
+    if (resp.ok) return resp.blob();
+    if (resp.status !== 404) throw new Error(`HTTP ${String(resp.status)}`);
+    const joined = await fetchParts(base, name);
+    if (joined) return joined;
+  }
+  throw new Error("HTTP 404");
 }
 
 export async function installDemo(
@@ -126,9 +186,7 @@ export async function installDemo(
       const local = `${dir}/${plan.rel}`;
       try {
         if (!(await stat(local).catch(() => null))) {
-          const resp = await fetch(base + plan.remote);
-          if (!resp.ok) throw new Error(`HTTP ${String(resp.status)}`);
-          const blob = await resp.blob();
+          const blob = await fetchAssetBlob(base, plan.remote);
           await write(local, {
             type: "file",
             blob,
@@ -162,4 +220,22 @@ export async function removeDemo(demo: WineDemo): Promise<void> {
 // can miss).
 export function demoDlls(demo: WineDemo): string[] {
   return (demo.dlls ?? []).map(basename);
+}
+
+/** The installer state and engine mounts a catalog program launches with. */
+export function demoSetup(demo: WineDemo): WineLaunchSetup {
+  const setup: WineLaunchSetup = {};
+  const mounts = demoMounts(demo);
+  if (mounts.length) setup.mounts = mounts;
+  if (demo.registry?.length) setup.registry = demo.registry;
+  if (demo.registryStore) setup.registryStore = demo.registryStore;
+  if (demo.ini?.length) setup.ini = demo.ini;
+  if (demo.environment) setup.environment = demo.environment;
+  if (demo.win16Modules?.length) setup.win16Modules = demo.win16Modules;
+  if (demo.desktopColorDepth) setup.desktopColorDepth = demo.desktopColorDepth;
+  if (demo.ansiCodePage) setup.ansiCodePage = demo.ansiCodePage;
+  // berrry-wine's own programs follow its DLL rule; the desktop's own
+  // (catalog-local.ts, served from vendor/wine-demos/) predate it.
+  if (!demo.localBase) setup.registryDlls = true;
+  return setup;
 }

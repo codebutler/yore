@@ -6,6 +6,7 @@
 // wires the real VFS / iso-mount / installer-app deps via dynamic import.
 
 import { promiseFrom } from "../../../std/promise.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
 import type * as VfsModule from "../../files.ts";
 import type { PackageEntry } from "./registry.ts";
 
@@ -69,6 +70,64 @@ export async function downloadStream(
 }
 
 const DISCS_DIR = "/Home/Library/Discs";
+
+// ---------------------------------------------------------------- debug
+// `localStorage["yore.packages.installDebug"] = "1"` traces every install as
+// `[packages-install]` lines: each phase with its time, the download every
+// 32 MB, and at each step the page's JS heap and the origin's storage use,
+// quota and persistence. Built after a live report of a page that went blank
+// a few clicks after a 491 MB install, with the disc gone on reopening; the
+// lines say whether the install held memory, ran out of quota, or finished
+// and something else lost the storage.
+
+const DEBUG_KEY = "yore.packages.installDebug";
+const DEBUG_PROGRESS_STEP = 32 * 1024 * 1024;
+
+/** Whether install tracing is on (headless, with no localStorage, it is off). */
+function installDebugOn(): boolean {
+  return readLocalStorage(DEBUG_KEY) === "1";
+}
+
+/** The browser's storage manager, read without the DOM types (a debug read only). */
+interface OriginStorage {
+  estimate?: () => Promise<{ usage?: number; quota?: number }>;
+  persisted?: () => Promise<boolean>;
+}
+
+const MB = (n: number | undefined): string => (n === undefined ? "?" : `${(n / 1e6).toFixed(1)}MB`);
+
+/** The page's JS heap and the origin's storage, as one trace suffix. */
+async function resourceNote(): Promise<string> {
+  const parts: string[] = [];
+  const mem = (
+    globalThis.performance as
+      | { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }
+      | undefined
+  )?.memory;
+  if (mem) parts.push(`heap ${MB(mem.usedJSHeapSize)}/${MB(mem.jsHeapSizeLimit)}`);
+  const storage = (globalThis.navigator as { storage?: OriginStorage } | undefined)?.storage;
+  try {
+    if (storage?.estimate) {
+      const est = await storage.estimate();
+      parts.push(`storage ${MB(est.usage)}/${MB(est.quota)}`);
+    }
+    if (storage?.persisted) parts.push(`persisted ${String(await storage.persisted())}`);
+  } catch (err) {
+    parts.push(`storage ? (${err instanceof Error ? err.message : String(err)})`);
+  }
+  return parts.join(" · ");
+}
+
+/** One trace line, with the clock since `t0` and the resource note. */
+function dbg(pkgId: string, t0: number, what: string): void {
+  if (!installDebugOn()) return;
+  const ms = Math.round(performance.now() - t0);
+  void resourceNote().then((note) => {
+    console.debug(
+      `[packages-install] ${pkgId} +${String(ms)}ms ${what}${note ? ` · ${note}` : ""}`,
+    );
+  });
+}
 
 // A VFS record for an installed disc's .iso — only the fields this module
 // actually reads/writes (the real userFS record carries many more; a stat/
@@ -178,15 +237,28 @@ async function runInstall(
   const { mkdirp, write, mountIso, verify, ui, fetchImpl = fetch } = deps;
   const isoPath = `${DISCS_DIR}/${String(entry.isoName)}`;
   const { signal } = await ui.begin({ title: entry.title, totalBytes: entry.bytes, isUpdate });
+  const t0 = performance.now();
+  const trace = (what: string): void => {
+    dbg(entry.pkgId, t0, what);
+  };
   try {
     if (entry.url === undefined)
       throw new Error(`Disc package has no download URL: ${entry.pkgId}`);
+    trace(
+      `${isUpdate ? "update" : "install"} v${String(entry.version)} ${MB(entry.bytes)} from ${entry.url}`,
+    );
+    let traced = 0;
     const blob = await downloadStream(fetchImpl, entry.url, {
       signal,
-      onProgress: (loaded) => {
+      onProgress: (loaded, total) => {
         ui.progress(loaded);
+        if (loaded - traced >= DEBUG_PROGRESS_STEP) {
+          traced = loaded;
+          trace(`download ${MB(loaded)}/${MB(total || entry.bytes)}`);
+        }
       },
     });
+    trace(`downloaded ${MB(blob.size)}`);
     // Download is done — the bar would otherwise sit at 100% for the whole
     // verify → write → mount stretch (sha256 of a multi-hundred-MB disc can
     // take tens of seconds). Flip to the indeterminate "Installing" phase.
@@ -195,6 +267,7 @@ async function runInstall(
     // Blob — the multi-GB disc is never materialized as one ArrayBuffer.
     if (entry.sha256 === undefined) throw new Error(`Disc package has no checksum: ${entry.pkgId}`);
     if (!(await verify(blob, entry.sha256))) throw new Error("Checksum mismatch");
+    trace("verified");
     await mkdirp(DISCS_DIR);
     const rec = await write(isoPath, {
       type: "file",
@@ -210,9 +283,13 @@ async function runInstall(
       sha256: entry.sha256,
       versioning: false,
     });
-    return await mountIso(rec, { base: "/Discs" });
+    trace(`stored ${isoPath} (record ${rec.id}, ${MB(rec.size)})`);
+    const mounted = await mountIso(rec, { base: "/Discs" });
+    trace(`mounted at ${mounted}`);
+    return mounted;
   } catch (err) {
     const e = err as { name?: string; message?: string } | null;
+    trace(`failed: ${String(e?.name)}: ${String((e && e.message) || err)}`);
     if (e && e.name === "AbortError") throw new CancelError(entry.pkgId);
     // fail() shows the error page and resolves once the user dismisses it
     // (Cancel) — there is no Retry, so a failure always ends the install.

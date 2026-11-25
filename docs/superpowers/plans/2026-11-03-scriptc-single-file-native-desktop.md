@@ -87,7 +87,7 @@
 - Translatable as built (Wasm 2.0): Wren, Yoga, CanvasKit, the speech engines, file/libarchive/curl/viu, tree-sitter, ssh, tcpip, minivmac, BasiliskII, tinyemu, classicube, scummvm, tic80, projectm.
 - Not translatable as built:
   - SIMD: ghostty-vt (Terminal), coreutils, v86, the pdfjs codecs, one ruffle build.
-  - Shared memory: wine-assembly, greenfield, doom, qemu.
+  - Shared memory: berrry-wine, greenfield, doom, qemu.
   - Exception handling: executor, busybox/sh, vim.
 - Translation finds a module by the SHA-256 of the bytes handed to `WebAssembly.instantiate`. The executable reads `.wasm` files at run time from their build-time paths (`limitations/webassembly-modules.mdx`), so the bytes must come from the pack.
 - `instantiateStreaming` is unsupported. Wren has no glue any more: `sdk/wren/wasm.ts` instantiates `wren.wasm` through the realm's wasm host (`sdk/platform/wasm.ts`), which a scriptc build binds to Wasmtime.

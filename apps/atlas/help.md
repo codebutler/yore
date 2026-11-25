@@ -30,7 +30,13 @@ The status bar shows the point under the pointer, the nearest road and town
 
 ## Moving around the map
 
-- Drag to pan; scroll, the toolbar or the **+** and **−** keys zoom.
+- Drag to pan. The toolbar or the **+** and **−** keys zoom.
+- On a trackpad, scroll with two fingers to pan; the map follows your
+  fingers and keeps gliding when you let go. Pinch to zoom in and out around
+  the pointer.
+- A mouse wheel zooms in and out around the pointer.
+- On a touch screen, drag with one finger to pan and pinch with two to zoom.
+- The map stays north-up: it does not rotate.
 - Click the map, then use the **arrow keys** to pan. **Tab** moves on to the
   panels.
 - The **Overview** panel shows the whole country with the view as a
@@ -348,12 +354,19 @@ Credit Ratings USA (2002). Residential listings are not on it.
   placed on the map and, for the 2000 listings, the year it was first
   listed.
 
-How it was placed: Select Phone 2000 came with its own coordinates, which
-are used as they are. The other years' listings were placed on the TIGER
+How it was placed: Select Phone 2000 and Business Credit Ratings 2002 came
+with their own coordinates, which are used as they are. A 2002 listing the
+disc left at its ZIP code's centre is placed like the other years'. The
+other years' listings were placed on the TIGER
 street maps of the nearest years (1995 on 1992's then 1999's; 1996 to 1999
 on 1999's then 2000's or 1992's; 2002 on 2000's then 1999's): by the house
 number along the street when a range holds it, else at the middle of the
-street in that ZIP code or town, else at the ZIP code's centre. The card says which. A listing
+street in that ZIP code or town, else at the ZIP code's centre. A listing
+that would go to its ZIP code's centre but carries a ZIP+4 is placed by its
+house number on the street the 1996 ZIP+4 file names for that ZIP+4, when
+the street map has that street ("Placed by its ZIP+4"); so is a Select
+Phone 2000 listing the directory itself left at its ZIP code's centre. The
+card says which. A listing
 with no street (a post office box) is at its ZIP code's centre.
 
 1998's listings are PhoneDisc's in the Northeast, the Middle Atlantic
@@ -609,6 +622,20 @@ in **Layers**:
   (TIGER/Line): a throwback to the annual road-atlas CD-ROMs, built from
   that year's US Census road data. The 2005 and 2006 Editions are the
   Census Bureau's Second Editions of those years. From 2007 the Census Bureau published TIGER/Line as shapefiles; these editions class roads by MTFCC and carry no ferry routes.
+- **1994 Edition** (TIGER/Line): every street of the 1994 Census map,
+  with its names and address ranges. No copy of the 1994 TIGER/Line files
+  can be downloaded today, but a 1996 business-directory CD carried them,
+  packed into the street files of its own map program. Read from the street files of a 1996 business-directory CD, which keep TIGER/Line 1994 on an 11 m grid. The files name a ZIP code for each address, not a town; an address is found by its ZIP code or by any name the Postal Service accepts for that ZIP, from the same CD's city table. Those files keep
+  how each road was drawn, not what kind of road it is: a ramp is filed as
+  a street. So there are no directions on this map.
+- **1997 Streets** (Microsoft Expedia Streets 98): 1997's own street map,
+  and the year's default. From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Addresses are its own ranges, found by town or ZIP code. Streets the original map leaves unnamed (mostly rural roads) are drawn without a name.
+  Every road keeps the class the original map gave it (Interstates and
+  limited-access roads, other highways, major roads, local streets). Find
+  knows its towns and street addresses, but it has no directions: its roads
+  do not join up into a network Atlas can trust. 1997 has two maps: the **Map** list
+  shows **1997 Streets (Expedia)** and **1997 Highways (NHPN)**; choose the
+  highway map for directions that year.
 - **1995, 1997, 1998 and 2004 Editions** (NHPN): the years no Census
   street map survives for. Each is the Federal Highway Administration's
   National Highway Planning Network of that year: the Interstates, US
@@ -621,7 +648,7 @@ in **Layers**:
   built-in towns on these editions.
 
   - **1995.** No copy of the 1995 TIGER/Line edition can be downloaded today, so this year shows the national major roads.
-  - **1997.** The only 1997 TIGER/Line copy online was corrected by a third party, so this year shows the national major roads.
+  - **1997.** The only 1997 TIGER/Line copy online was corrected by a third party, so the 1997 highway map shows the national major roads.
   - **1998.** No copy of the 1998 TIGER/Line edition can be downloaded today, so this year shows the national major roads.
   - **2004.** Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this year shows the national major roads.
 
@@ -643,7 +670,9 @@ and Find). Every edition is drawn on the NAD83 datum. The 1992 Census files
 used the older NAD27 datum, so the 1992 disc is shifted to NAD83 with the
 NOAA NADCON grids (about 40 m in Connecticut) and lines up with the later
 editions, which were filed in NAD83. The 1980 files used NAD27 too (and
-Honolulu's the Old Hawaiian datum), and are shifted the same way. Hawaii's 1992 datum is not recorded, so Hawaii on the 1992 disc is left
+Honolulu's the Old Hawaiian datum), and are shifted the same way. So is
+the 1994 disc, except in Hawaii, whose 1994 lines already sit on NAD83 and
+are drawn as filed. Hawaii's 1992 datum is not recorded, so Hawaii on the 1992 disc is left
 as filed and may sit a little off.
 
 The 2022 to 2025 Editions file Connecticut by region. In Connecticut, Find lists the nine planning regions, which took the place of its eight counties in 2022.
@@ -660,8 +689,6 @@ Some years have no edition, because no faithful copy of that year's map can
 be had:
 
 **1990.** The first TIGER/Line files. A complete copy survives only in a research archive that needs an account; Atlas does not use logins.
-
-**1994.** No copy of the 1994 edition can be downloaded today.
 
 **2005 First Edition.** The 2005 First Edition survives only in a research archive that needs an account.
 

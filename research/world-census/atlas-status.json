@@ -1,0 +1,2158 @@
+{
+  "schema": 1,
+  "generated": "2026-11-25",
+  "records": [
+    {
+      "id": "atlas-1980",
+      "title": "Atlas USA 1980",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 1980,
+        "to": 1980
+      },
+      "source": "GBF/DIME 1980",
+      "censusSource": {
+        "id": "dime-1980",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 76873728,
+        "sha256": "c7cff5c2a6f34b8836c0c95bdf714538e40cf1c75e99a6e2026c5e05ee4eaf5d",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "partial",
+          "why": "323 metropolitan areas, city cores only; rural roads and small towns missing"
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "no",
+          "why": "The 1980 city maps have no road classes, so Atlas cannot tell a freeway overpass from a crossing. No directions on this map."
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": [
+        "Only the cores of 323 metropolitan areas were mapped in 1980; rural roads and small towns are missing. Addresses are found by ZIP code or by the area's name."
+      ]
+    },
+    {
+      "id": "atlas-1992",
+      "title": "Atlas USA 1992",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 1992,
+        "to": 1992
+      },
+      "source": "TIGER/Line 1992",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 6,
+        "bytes": 491192320,
+        "sha256": "df59cdaf6561d830f5b44d0bcae7f206f88ed022512e0b8336b8930129c9bb72",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": [
+        "Hawaii is drawn as filed and may sit a little off."
+      ]
+    },
+    {
+      "id": "atlas-1994",
+      "title": "Atlas USA 1994",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 1994,
+        "to": 1994
+      },
+      "source": "TIGER/Line 1994",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 2,
+        "bytes": 355270656,
+        "sha256": "49ce07209cd46daaf3be95c699047352a71fc079671d86f4ec5d17f876149ff0",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "no",
+          "why": "This copy of the 1994 map files no road classes (a ramp is filed as a street), so Atlas cannot route on it. No directions on this map."
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": [
+        "Read from the street files of a 1996 business-directory CD, which keep TIGER/Line 1994 on an 11 m grid. The files name a ZIP code for each address, not a town; an address is found by its ZIP code or by any name the Postal Service accepts for that ZIP, from the same CD's city table."
+      ]
+    },
+    {
+      "id": "atlas-1995",
+      "title": "Atlas USA 1995",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 1995,
+        "to": 1995
+      },
+      "source": "National Highway Planning Network 2.02",
+      "censusSource": {
+        "id": "nhpn",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 13893632,
+        "sha256": "93d788a8d33933589ff5041ad42013855014a5222ef25778cfbb2dc8a2a5f670",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "partial",
+          "why": "major roads only, no streets"
+        },
+        "names": {
+          "state": "partial",
+          "why": "route numbers only, no street names"
+        },
+        "addresses": {
+          "state": "no",
+          "why": "a major-road network carries no address ranges"
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "yes",
+          "why": null
+        }
+      },
+      "notes": [
+        "No copy of the 1995 TIGER/Line edition can be downloaded today, so this year shows the national major roads.",
+        "Issued 1996"
+      ]
+    },
+    {
+      "id": "atlas-1997-streets",
+      "title": "Atlas USA 1997 Streets",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 1997,
+        "to": 1997
+      },
+      "source": "Microsoft Expedia Streets 98",
+      "censusSource": {
+        "id": "automap-streets",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 2,
+        "bytes": 361496576,
+        "sha256": "3a3337b3013e35584d3f01f0a0b3e529e317b70b3302c38ffd8a64d98fad3157",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "partial",
+          "why": "59% of road parts named (6,121,423 of 10,324,996); the map leaves the rest unlabelled"
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "no",
+          "why": "The 1997 street map's roads do not join up into a network Atlas can trust (many meet without a junction), so there are no directions on it. The 1997 highway map (NHPN) has directions."
+        },
+        "pois": {
+          "state": "yes",
+          "why": null
+        }
+      },
+      "notes": [
+        "From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Addresses are its own ranges, found by town or ZIP code. Streets the original map leaves unnamed (mostly rural roads) are drawn without a name.",
+        "Data June 1997"
+      ]
+    },
+    {
+      "id": "atlas-1997",
+      "title": "Atlas USA 1997",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 1997,
+        "to": 1997
+      },
+      "source": "National Highway Planning Network 2.1",
+      "censusSource": {
+        "id": "nhpn",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 14417920,
+        "sha256": "9aaed48f67c1400c80de10c0dddc1cfdae2214c3db73abd234f5bd78b7e9d685",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "partial",
+          "why": "major roads only, no streets"
+        },
+        "names": {
+          "state": "partial",
+          "why": "route numbers only, no street names"
+        },
+        "addresses": {
+          "state": "no",
+          "why": "a major-road network carries no address ranges"
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "yes",
+          "why": null
+        }
+      },
+      "notes": [
+        "The only 1997 TIGER/Line copy online was corrected by a third party, so the 1997 highway map shows the national major roads.",
+        "Issued 1997"
+      ]
+    },
+    {
+      "id": "atlas-1998",
+      "title": "Atlas USA 1998",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 1998,
+        "to": 1998
+      },
+      "source": "National Highway Planning Network 2.2",
+      "censusSource": {
+        "id": "nhpn",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 14548992,
+        "sha256": "117eec82186cfbf85cbfc8c8ee29f2eff80d87121866181d546360556328ecb6",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "partial",
+          "why": "major roads only, no streets"
+        },
+        "names": {
+          "state": "partial",
+          "why": "route numbers only, no street names"
+        },
+        "addresses": {
+          "state": "no",
+          "why": "a major-road network carries no address ranges"
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "yes",
+          "why": null
+        }
+      },
+      "notes": [
+        "No copy of the 1998 TIGER/Line edition can be downloaded today, so this year shows the national major roads.",
+        "Issued 1999"
+      ]
+    },
+    {
+      "id": "atlas-1999",
+      "title": "Atlas USA 1999",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 1999,
+        "to": 1999
+      },
+      "source": "TIGER/Line 1999",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 527040512,
+        "sha256": "96ede96570832c54051584178e04271eb757a2d188407651eb9cb17bcbc3160d",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "partial",
+          "why": "western Nebraska (25 counties) is missing from every surviving copy"
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "yes",
+          "why": null
+        }
+      },
+      "notes": [
+        "Western Nebraska (25 counties) is missing from every surviving copy of this release.",
+        "Issued June 2000"
+      ]
+    },
+    {
+      "id": "atlas-2000",
+      "title": "Atlas USA 2000",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2000,
+        "to": 2000
+      },
+      "source": "TIGER/Line 2000",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 4,
+        "bytes": 531431424,
+        "sha256": "d397902363b6f6457f1f3592a8a661156675491b88705b058bcfae4e1091fb41",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "yes",
+          "why": null
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2002",
+      "title": "Atlas USA 2002",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2002,
+        "to": 2002
+      },
+      "source": "TIGER/Line 2002",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 533725184,
+        "sha256": "67fc40656d615f583634eb3821e48f0fe0ae93aec511c7dccf765984e29e1289",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "yes",
+          "why": null
+        }
+      },
+      "notes": [
+        "Issued January 2003"
+      ]
+    },
+    {
+      "id": "atlas-2003",
+      "title": "Atlas USA 2003",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2003,
+        "to": 2003
+      },
+      "source": "TIGER/Line 2003",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 540016640,
+        "sha256": "ea35c8d723696be24ad0987df812aff3ace4d0700cfe44c71d60ee5499272f5a",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": [
+        "Issued March 2004"
+      ]
+    },
+    {
+      "id": "atlas-2004",
+      "title": "Atlas USA 2004",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2004,
+        "to": 2004
+      },
+      "source": "National Highway Planning Network 2004.06",
+      "censusSource": {
+        "id": "nhpn",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 15990784,
+        "sha256": "1068c07681f26318f830206d7069d5ba47269920707b8880110214c1c2d55cdf",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "partial",
+          "why": "major roads only, no streets"
+        },
+        "names": {
+          "state": "partial",
+          "why": "route numbers only, no street names"
+        },
+        "addresses": {
+          "state": "no",
+          "why": "a major-road network carries no address ranges"
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": [
+        "Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this year shows the national major roads.",
+        "Issued 2005"
+      ]
+    },
+    {
+      "id": "atlas-2005",
+      "title": "Atlas USA 2005",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2005,
+        "to": 2005
+      },
+      "source": "TIGER/Line 2005 Second Edition",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 586350592,
+        "sha256": "a1a4159f37d846a1b87e4ae8102e73fca03c1bf0642919b315376de6ae45e54c",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": [
+        "Issued May 2006"
+      ]
+    },
+    {
+      "id": "atlas-2006",
+      "title": "Atlas USA 2006",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2006,
+        "to": 2006
+      },
+      "source": "TIGER/Line 2006 Second Edition",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 4,
+        "bytes": 611123200,
+        "sha256": "ed4dd15526d6271f440f97e5617c752e1474c07bafc7653c27fdb774f618572b",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2007",
+      "title": "Atlas USA 2007",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2007,
+        "to": 2007
+      },
+      "source": "TIGER/Line Shapefiles 2007",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 615251968,
+        "sha256": "71495fdb57f976bfb7ebd13f52f93a023e96246bdb97f53986d21e37c66d5ac6",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2008",
+      "title": "Atlas USA 2008",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2008,
+        "to": 2008
+      },
+      "source": "TIGER/Line Shapefiles 2008",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 658112512,
+        "sha256": "15e60d821adef9076663d39209a60a453363a7fb8b7f50b2847e609acee71073",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2009",
+      "title": "Atlas USA 2009",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2009,
+        "to": 2009
+      },
+      "source": "TIGER/Line Shapefiles 2009",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 663945216,
+        "sha256": "cdd5beaf7636264848807a1bd2087ea6bc844eb1dd136d2a6b6f9787defbc057",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2010",
+      "title": "Atlas USA 2010",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2010,
+        "to": 2010
+      },
+      "source": "TIGER/Line Shapefiles 2010",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 666173440,
+        "sha256": "23e2fb94491dad00a6d3f470c225d7801010f7b435ae5851f2629a61441ef7db",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2011",
+      "title": "Atlas USA 2011",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2011,
+        "to": 2011
+      },
+      "source": "TIGER/Line Shapefiles 2011",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 663093248,
+        "sha256": "56491f7286724422f673e23ad92c8b8d56a66cbb3665b2b15efdb45eae228529",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2012",
+      "title": "Atlas USA 2012",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2012,
+        "to": 2012
+      },
+      "source": "TIGER/Line Shapefiles 2012",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 661651456,
+        "sha256": "d45b8ca060d5329a7cb798554558761c40d0ba54d812f9c2b80a62b0fd28d1ad",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2013",
+      "title": "Atlas USA 2013",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2013,
+        "to": 2013
+      },
+      "source": "TIGER/Line Shapefiles 2013",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 663814144,
+        "sha256": "6e0ace1968ff60295fd77d941e7c83558a5b91b5b299e3f6763c5077f6f334d8",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2014",
+      "title": "Atlas USA 2014",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2014,
+        "to": 2014
+      },
+      "source": "TIGER/Line Shapefiles 2014",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 664797184,
+        "sha256": "4dde8aef3e05290a9a4df8da90f9046553499610ce2fea448daec7cc8d22f757",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2015",
+      "title": "Atlas USA 2015",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2015,
+        "to": 2015
+      },
+      "source": "TIGER/Line Shapefiles 2015",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 665714688,
+        "sha256": "ab81b687dc74f12067ce600d38a1bb3bcb9271b38c6ed4710b7c674340da50d7",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2016",
+      "title": "Atlas USA 2016",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2016,
+        "to": 2016
+      },
+      "source": "TIGER/Line Shapefiles 2016",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 651231232,
+        "sha256": "a737e854fcf5042a1715dd9acf63e52d0354573760c18c4e148acdbd9411aeb1",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2017",
+      "title": "Atlas USA 2017",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2017,
+        "to": 2017
+      },
+      "source": "TIGER/Line Shapefiles 2017",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 650117120,
+        "sha256": "349d7bbd90e922ba847f0bbc305cc301d64bbfbae27de41ceb74b8ac0c75b268",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2018",
+      "title": "Atlas USA 2018",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2018,
+        "to": 2018
+      },
+      "source": "TIGER/Line Shapefiles 2018",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 644022272,
+        "sha256": "e6e94f2ac9032ce4bde25f3eddd8421a76a083b833bff8ef25ba6b9a04021207",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2019",
+      "title": "Atlas USA 2019",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2019,
+        "to": 2019
+      },
+      "source": "TIGER/Line Shapefiles 2019",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 641990656,
+        "sha256": "b00c4bdcc4e3ec500f1618a20bc7d0b0f0086c2170631e0b754a4f9aeca0312a",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2020",
+      "title": "Atlas USA 2020",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2020,
+        "to": 2020
+      },
+      "source": "TIGER/Line Shapefiles 2020",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 680460288,
+        "sha256": "966ecf142ceeace7d5bb2a015ac939889ef5f9b119616c9d16dc299d27019f0a",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2021",
+      "title": "Atlas USA 2021",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2021,
+        "to": 2021
+      },
+      "source": "TIGER/Line Shapefiles 2021",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 680460288,
+        "sha256": "e775784c9698c4c31e8712b3a6ebd604a2c1424228006ecc411e535409e0391f",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "atlas-2022",
+      "title": "Atlas USA 2022",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2022,
+        "to": 2022
+      },
+      "source": "TIGER/Line Shapefiles 2022",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 676528128,
+        "sha256": "fce313e34e3bef5d15f1b1e314a77093e7af3c9e32be9e0e26c3d8b0b2f8b974",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": [
+        "In Connecticut, Find lists the nine planning regions, which took the place of its eight counties in 2022."
+      ]
+    },
+    {
+      "id": "atlas-2023",
+      "title": "Atlas USA 2023",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2023,
+        "to": 2023
+      },
+      "source": "TIGER/Line Shapefiles 2023",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 678559744,
+        "sha256": "9b2d91b00de7e0a21832e7dff2f85b16d27536332c861140bb9f106ee4cb6835",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": [
+        "In Connecticut, Find lists the nine planning regions, which took the place of its eight counties in 2022."
+      ]
+    },
+    {
+      "id": "atlas-2024",
+      "title": "Atlas USA 2024",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2024,
+        "to": 2024
+      },
+      "source": "TIGER/Line Shapefiles 2024",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 678232064,
+        "sha256": "482be563528642d40687ca553f116e47b9c93e1f888008843f467d7051905432",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": [
+        "In Connecticut, Find lists the nine planning regions, which took the place of its eight counties in 2022."
+      ]
+    },
+    {
+      "id": "atlas-2025",
+      "title": "Atlas USA 2025",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 2025,
+        "to": 2025
+      },
+      "source": "TIGER/Line Shapefiles 2025",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 1,
+        "bytes": 668925952,
+        "sha256": "209c2d24e8afdbc8286cf2158e370ba92c0793ad3a1a11fa558ff79d71da1e79",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "yes",
+          "why": null
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": [
+        "In Connecticut, Find lists the nine planning regions, which took the place of its eight counties in 2022."
+      ]
+    },
+    {
+      "id": "atlas-data",
+      "title": "Atlas Data",
+      "kind": "overlay",
+      "country": "US",
+      "years": null,
+      "source": "Natural Earth",
+      "censusSource": null,
+      "entities": [],
+      "published": {
+        "version": 6,
+        "bytes": 1507328,
+        "sha256": "c0da3d4d514e9416e93686a20f70d4ce1e47f13d2ed655e53c8641df6efe2725",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "partial",
+          "why": "a sharper base map (states, counties, highways, towns), not a street map"
+        },
+        "names": {
+          "state": "partial",
+          "why": "towns and highways only"
+        },
+        "addresses": {
+          "state": "na",
+          "why": "overlay"
+        },
+        "routing": {
+          "state": "na",
+          "why": "overlay"
+        },
+        "pois": {
+          "state": "na",
+          "why": "overlay"
+        }
+      },
+      "notes": [
+        "Natural Earth is not a census source (it is the base map the census compares against)."
+      ]
+    },
+    {
+      "id": "atlas-places",
+      "title": "Atlas Places",
+      "kind": "overlay",
+      "country": "US",
+      "years": null,
+      "source": "GNIS places, National Register sites, ETOPO1",
+      "censusSource": null,
+      "entities": [],
+      "published": {
+        "version": 1,
+        "bytes": 17825792,
+        "sha256": "f94a492d5a5e23e8aac7f9f06f6cbde41c4c433fdf90511ae378ebb2f45bac94",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "na",
+          "why": "overlay"
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "na",
+          "why": "overlay"
+        },
+        "routing": {
+          "state": "na",
+          "why": "overlay"
+        },
+        "pois": {
+          "state": "yes",
+          "why": null
+        }
+      },
+      "notes": [
+        "GNIS places with census populations, National Register sites and the ETOPO1 elevation grid; not year-specific."
+      ]
+    },
+    {
+      "id": "atlas-businesses",
+      "title": "Atlas Businesses",
+      "kind": "overlay",
+      "country": "US",
+      "years": {
+        "from": 1995,
+        "to": 2002
+      },
+      "source": "1995–2002 phone and business-credit directories",
+      "censusSource": {
+        "id": "phone-search-usa",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 4,
+        "bytes": 761004032,
+        "sha256": "eee27c29ff82b8585f72912bd65ff6b79d22673c3f0849744c44afad062bdc68",
+        "date": null
+      },
+      "staged": {
+        "tag": "disc-atlas-businesses",
+        "bytes": 761004032,
+        "sha256": "eee27c29ff82b8585f72912bd65ff6b79d22673c3f0849744c44afad062bdc68",
+        "version": "5"
+      },
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "na",
+          "why": "overlay"
+        },
+        "names": {
+          "state": "na",
+          "why": "overlay"
+        },
+        "addresses": {
+          "state": "partial",
+          "why": "listings are placed by address where the street maps allow (else street, ZIP+4 or ZIP centre); 541,644 entries unplaced"
+        },
+        "routing": {
+          "state": "na",
+          "why": "overlay"
+        },
+        "pois": {
+          "state": "partial",
+          "why": "listings for 1995, 1996, 1997, 1998, 1999, 2000, 2002 only, 51 states"
+        }
+      },
+      "notes": [
+        "Years covered are read from the newest staged disc's build metadata.",
+        "Channel version 4 is the staged build v5 (disc-atlas-businesses, same sha256): the build count and the channel's version number differ."
+      ]
+    },
+    {
+      "id": "atlas-history",
+      "title": "Atlas History",
+      "kind": "overlay",
+      "country": "US",
+      "years": null,
+      "source": "Railroads, canals, historic county lines, Interstates by year, former places",
+      "censusSource": null,
+      "entities": [],
+      "published": {
+        "version": 1,
+        "bytes": 17825792,
+        "sha256": "c0824c30e6abcdfd8943f2ff161f9460cc63c29169626491550b05eb7c5dc4ff",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "partial",
+          "why": "former places and routes only"
+        },
+        "addresses": {
+          "state": "na",
+          "why": "overlay"
+        },
+        "routing": {
+          "state": "na",
+          "why": "overlay"
+        },
+        "pois": {
+          "state": "partial",
+          "why": "former places only"
+        }
+      },
+      "notes": [
+        "The history disc: railroads, canals and steamboat rivers, historic county lines, Interstates by year."
+      ]
+    },
+    {
+      "id": "atlas-terrain",
+      "title": "Atlas Detailed Terrain",
+      "kind": "overlay",
+      "country": "World",
+      "years": null,
+      "source": "Natural Earth 1:10m land, water and rivers",
+      "censusSource": null,
+      "entities": [],
+      "published": {
+        "version": 6,
+        "bytes": 16973824,
+        "sha256": "75869e8af989b120c338a4f5f32ae113b522329ee8605bb6eb00c7a055ead1e6",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "na",
+          "why": "overlay"
+        },
+        "addresses": {
+          "state": "na",
+          "why": "overlay"
+        },
+        "routing": {
+          "state": "na",
+          "why": "overlay"
+        },
+        "pois": {
+          "state": "na",
+          "why": "overlay"
+        }
+      },
+      "notes": [
+        "Worldwide land, water and rivers; the only Atlas disc outside the US."
+      ]
+    },
+    {
+      "id": "atlas-hydro",
+      "title": "Atlas US Hydrography",
+      "kind": "overlay",
+      "country": "US",
+      "years": null,
+      "source": "USGS National Hydrography Dataset",
+      "censusSource": null,
+      "entities": [],
+      "published": {
+        "version": 1,
+        "bytes": 2235236352,
+        "sha256": "381c70dcf715385104e17cb3d6cd96dfc2fe4b64ba3e61ca1574621082b1a137",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "partial",
+          "why": "stream and lake names as the NHD carries them"
+        },
+        "addresses": {
+          "state": "na",
+          "why": "overlay"
+        },
+        "routing": {
+          "state": "na",
+          "why": "overlay"
+        },
+        "pois": {
+          "state": "na",
+          "why": "overlay"
+        }
+      },
+      "notes": [
+        "Every stream, river and lake in the US."
+      ]
+    },
+    {
+      "id": "decode-mappoint-eu-2006",
+      "title": "Microsoft MapPoint Europe 2006 (decoded)",
+      "kind": "decoded",
+      "country": "Europe",
+      "years": {
+        "from": 2005,
+        "to": 2005
+      },
+      "source": "Microsoft MapPoint 2006 Europe (EUR_CD.mad, EUR_HD.mad)",
+      "censusSource": {
+        "id": "mappoint-eu-2006",
+        "entity": "200-GBR"
+      },
+      "entities": [
+        "200-GBR",
+        "210-NLD",
+        "211-BEL",
+        "212-LUX",
+        "220-FRA",
+        "225-CHE",
+        "230-ESP",
+        "235-PRT",
+        "260-DEU",
+        "305-AUT",
+        "325-ITA",
+        "350-GRC",
+        "375-FIN",
+        "380-SWE",
+        "385-NOR",
+        "390-DNK"
+      ],
+      "published": null,
+      "staged": null,
+      "status": "decoded-not-built",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "partial",
+          "why": "street names decode through the label table and match open data at 81–96%"
+        },
+        "addresses": {
+          "state": "no",
+          "why": "the Find index decodes; no address-range edition has been built"
+        },
+        "routing": {
+          "state": "no",
+          "why": "not measured as a road network"
+        },
+        "pois": {
+          "state": "partial",
+          "why": "named objects decode (places, POIs); no edition has been built"
+        }
+      },
+      "notes": [
+        "docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md § 5: geometry, named objects, search index and labels decode exactly; no disc built, and Atlas has no Europe edition."
+      ]
+    },
+    {
+      "id": "decode-streets-and-trips-2005",
+      "title": "Microsoft Streets & Trips 2005 (US, data 2004; decoded)",
+      "kind": "decoded",
+      "country": "US",
+      "years": {
+        "from": 2004,
+        "to": 2004
+      },
+      "source": "Microsoft Streets & Trips 2005",
+      "censusSource": {
+        "id": "streets-and-trips",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": null,
+      "staged": null,
+      "status": "decoded-not-built",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "partial",
+          "why": "labels decode (7,274,123); no edition built; metro streets are NAVTEQ-shaped, not TIGER"
+        },
+        "addresses": {
+          "state": "no",
+          "why": "the US house-number grid (0 of 4,875 blocks) is not read yet"
+        },
+        "routing": {
+          "state": "no",
+          "why": "not measured as a road network"
+        },
+        "pois": {
+          "state": "partial",
+          "why": "3,037,369 named objects decode; no edition built"
+        }
+      },
+      "notes": [
+        "docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md § 5.4: 370,749 of 370,749 geometry blocks decode. Atlas's 2004 is the NHPN highway map only, so this would be the year's first street map."
+      ]
+    },
+    {
+      "id": "decode-automap-1996",
+      "title": "Microsoft Automap Streets Plus 1996 (partly decoded)",
+      "kind": "decoded",
+      "country": "US",
+      "years": {
+        "from": 1996,
+        "to": 1996
+      },
+      "source": "Microsoft Automap Streets Plus 1996 (MOBB 2.0)",
+      "censusSource": {
+        "id": "automap-streets",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": null,
+      "staged": null,
+      "status": "decoded-not-built",
+      "features": {
+        "draw": {
+          "state": "no",
+          "why": "object and geometry cells differ from the 1997 layout and are not read"
+        },
+        "names": {
+          "state": "partial",
+          "why": "labels decode (105,875 of 105,875 blocks) but nothing places their references"
+        },
+        "addresses": {
+          "state": "no",
+          "why": "not decoded"
+        },
+        "routing": {
+          "state": "no",
+          "why": "not decoded"
+        },
+        "pois": {
+          "state": "no",
+          "why": "not decoded"
+        }
+      },
+      "notes": [
+        "docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md § 5.5, next step 4: 1996 would fill an empty year."
+      ]
+    }
+  ],
+  "missingYears": [
+    {
+      "year": 1981,
+      "reason": "No edition built and no source decoded for this year.",
+      "census": "Global Roads Open Access Data Set (gROADS) v1 (roads, local)"
+    },
+    {
+      "year": 1982,
+      "reason": "No edition built and no source decoded for this year.",
+      "census": "Global Roads Open Access Data Set (gROADS) v1 (roads, local)"
+    },
+    {
+      "year": 1983,
+      "reason": "No edition built and no source decoded for this year.",
+      "census": "Global Roads Open Access Data Set (gROADS) v1 (roads, local)"
+    },
+    {
+      "year": 1984,
+      "reason": "No edition built and no source decoded for this year.",
+      "census": "Global Roads Open Access Data Set (gROADS) v1 (roads, local)"
+    },
+    {
+      "year": 1985,
+      "reason": "No edition built and no source decoded for this year.",
+      "census": "Etak Navigator (in-car, cassette maps) (street, lost)"
+    },
+    {
+      "year": 1986,
+      "reason": "No edition built and no source decoded for this year.",
+      "census": "Etak Navigator (in-car, cassette maps) (street, lost)"
+    },
+    {
+      "year": 1987,
+      "reason": "No edition built and no source decoded for this year.",
+      "census": "Etak Navigator (in-car, cassette maps) (street, lost)"
+    },
+    {
+      "year": 1988,
+      "reason": "No edition built and no source decoded for this year.",
+      "census": "Etak Navigator (in-car, cassette maps) (street, lost)"
+    },
+    {
+      "year": 1989,
+      "reason": "No edition built and no source decoded for this year.",
+      "census": "Etak Navigator (in-car, cassette maps) (street, lost)"
+    },
+    {
+      "year": 1990,
+      "reason": "The first TIGER/Line files. A complete copy survives only in a research archive that needs an account; Atlas does not use logins.",
+      "census": "Thomas Guide Digital Edition (Thomas Bros. Maps, county series) (street, downloadable)"
+    },
+    {
+      "year": 1991,
+      "reason": "No edition built and no source decoded for this year.",
+      "census": "DeLorme Street Atlas USA 1.0–2007 (street, downloadable)"
+    },
+    {
+      "year": 1993,
+      "reason": "No edition built and no source decoded for this year.",
+      "census": "DeLorme Street Atlas USA 1.0–2007 (street, downloadable)"
+    },
+    {
+      "year": 1996,
+      "reason": "No edition built; Microsoft Automap Streets Plus 1996 (partly decoded) is decoded but not built.",
+      "census": "Microsoft Automap Streets / Streets Plus / Expedia Streets 98 (street, downloadable)"
+    },
+    {
+      "year": 2001,
+      "reason": "No edition built and no source decoded for this year.",
+      "census": "Microsoft (Expedia) Streets & Trips 2000–2006 (street, downloadable)"
+    }
+  ]
+}

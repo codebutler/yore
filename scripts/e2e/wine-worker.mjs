@@ -1,4 +1,4 @@
-// wine-worker.mjs — system e2e for issue #594: the wine-assembly guest runs
+// wine-worker.mjs — system e2e for issue #594: the berrry-wine guest runs
 // in a dedicated Web Worker, draws into transferred yore-window canvases, and a
 // main-thread watchdog catches freezes.
 //

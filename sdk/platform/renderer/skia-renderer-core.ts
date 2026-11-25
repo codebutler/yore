@@ -9665,9 +9665,12 @@ export class SkiaWidgetRenderer
       clientY: sample.y,
       bounds: tree.visualRect(hit),
       modifiers: keys,
+      ...(sample.pinch ? { pinch: true } : {}),
     });
     if (treeStopped(tree) || response.type === "consume" || response.type === "prevent-default")
       return true;
+    // A pinch nobody handled scrolls nothing.
+    if (sample.pinch) return false;
     const terminalHit = path.find((id) => tree.isTerminal(id));
     if (terminalHit !== undefined) {
       const terminal = tree.terminal(terminalHit);

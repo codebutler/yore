@@ -53,7 +53,7 @@ Both files are already on the 1980 disc. Its build record (`atlas-builds/dime/at
 | `PARKS.*` | Local and state parks, 9,840 regions |
 | `HYD.*` | Water polygons, 95,740 regions |
 | `STATE.*`, `COUNTY.*`, `MINPLA.*`, `TOPPLA.*`, `TOP100.*` | Boundaries and places |
-| `<fips>.GHP` + `USA.GHX` | Street geocoder, 49 states and DC, about 470 MB (see § 2.6) |
+| `<fips>.GHP` + `USA.GHX` | Street geocoder, 50 states and DC (51 files), 439 MB (see § 2.6) |
 | `SMID.97`, `SMII.97`, `SMIE.97_` | ABI's business database |
 
 ### 2.1 The Atlas*GIS layer format, decoded
@@ -180,9 +180,11 @@ The NHPN bar (`scripts/atlas/nhpn/measure.ts`) is 98% of km in the largest compo
 
 **The county roads** are not county roads. `USA_CR`'s layer name is `SecRoads`: state routes and major local streets (`State Hwy 17`, `Main St`). The Southeast shows two to two and a half times NHPN's km in this layer. That is denser source chains, not repetition: only 633 lines repeat within `US_HWYS`, and 73 within `USA_CR`.
 
-### 2.6 The geocoder: an undecoded TIGER 94 street network
+### 2.6 The geocoder: a TIGER 94 street network
 
-`<fips>.GHP` (49 states plus DC, 0.2–33 MB each) and `USA.GHX` are most of the disc.
+**Since decoded:** `2026-11-24-atlas-tiger94.md` reads these files and builds the 1994 edition from them. What follows is this survey's first look.
+
+`<fips>.GHP` (50 states and DC, 51 files, 0.2–33 MB each) and `USA.GHX` are most of the disc.
 
 **What the headers and index say.**
 - Each `.GHP` opens with:

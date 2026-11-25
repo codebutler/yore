@@ -1,0 +1,1032 @@
+{
+  "schema": 1,
+  "entity": "205-IRL",
+  "status": "complete",
+  "researchedBy": ["w-europe"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "ga"],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": ["vmap0", "cshapes", "groads", "gisco"],
+      "searches": ["egm-old", "dcw-original", "natural-earth", "s001", "s002", "s006"]
+    },
+    "nma": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["s009", "s016", "s018"]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["s010", "s015", "s017", "s019"]
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["s007", "s008", "s013", "s014"]
+    },
+    "commercial": {
+      "state": "found",
+      "sources": [
+        "visual-map-europa-1997",
+        "autoroute-express-eur-2000",
+        "cat-1994-route-66-1-5-0-uk-ireland-macintosh",
+        "cat-2000-autoroute-express-uk-ireland",
+        "cat-2005-viamichelin-navigation-uk-ireland-for-pda-v"
+      ],
+      "searches": ["s005", "s021"]
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["s004", "s012"]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["s003", "s011"]
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/IRL_rds.zip",
+          "note": "DIVA-GIS roads for IRL: 589 features, 159,082 B"
+        }
+      ],
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. DIVA-GIS IRL_rds.zip (VMap0 roads cut), read in full 2026-11-24: 159,082 B, 589 road features.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 8,939 km in 543 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 0%.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "gisco",
+      "globalId": "gisco",
+      "name": "Eurostat GISCO administrative units (communes, NUTS)",
+      "publisher": "Eurostat / EuroGeographics",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2006,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile / GeoJSON",
+      "datum": "ETRS89",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gisco-services.ec.europa.eu/distribution/v2/communes/datasets.json",
+        "checked": "2026-11-24",
+        "method": "datasets.json read (communes 2001, 2004, 2006; NUTS 2003, 2006)"
+      },
+      "licence": "Eurostat: free with attribution (EuroGeographics for administrative units)",
+      "evidence": [
+        {
+          "url": "https://gisco-services.ec.europa.eu/distribution/v2/nuts/datasets.json",
+          "note": "NUTS releases 2003 and 2006"
+        }
+      ],
+      "verified": false,
+      "caveats": "Communes 2001, 2004, 2006; NUTS 2003, 2006. Whether this entity's communes are in each release was not checked.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 GISCO"
+      }
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["de"],
+      "id": "visual-map-europa-1997",
+      "globalId": "visual-map-europa-1997",
+      "name": "Visual map Europa (route planner with digital travel information system)",
+      "publisher": "bhv (Kaarst); programme Visual GIS Engineering",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "1 CD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "DNB catalogue record only (format 1 CD-ROM); no disc image found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=WOE%3D%22Visual+map+Europa%22&recordSchema=oai_dc&maximumRecords=5",
+          "note": "DNB SRU record: title with the country list, 1997, bhv Kaarst, 1 CD-ROM"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Title lists Spain, Portugal, Denmark, Great Britain, Finland, France, Ireland, Iceland, Norway, Sweden, Hungary, Russia, Lithuania, Poland, Germany, Netherlands, Belgium, Luxembourg, Switzerland, Italy, Ukraine, Austria, Greece, Albania, Turkey, Bulgaria, Romania, Bosnia-Herzegovina, Malta, Czech Republic, Slovakia and more.",
+      "caveats": "Route planner for ~35 countries; the catalogue gives no map detail level. Presumably roads, not streets. Only a citation survives unless a disc image turns up."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "autoroute-express-eur-2000",
+      "globalId": "autoroute-express-eur-2000",
+      "name": "Microsoft AutoRoute Express Europe 2000",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "Microsoft .mad map container (0x0fa3, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/arx-7-eur",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: ARX7EUR.iso 543,920,128 B (item date 2000). Range-read of the ISO: /DATA/EUR_CD.MAD 132,333,594 B, tag EU.ZE.0C.1711; its stream directory has GeoObjGrid/GeoGemGrid/Terrain/Legend streams for Europe and no GeoStCountryData or street streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/arx-7-eur",
+          "note": "IA item, ISO image"
+        },
+        {
+          "url": "https://archive.org/download/arx-7-eur/ARX7EUR.iso",
+          "note": "byte-range read of the ISO and the EUR_CD.MAD stream directory: no per-country street streams"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Europe-wide; per-country coverage not established.",
+      "caveats": "Europe-wide road/place map with routing, no street streams: contrast the 2003 and 2005 AutoRoute discs. Which of this entity's roads it carries was not read (verified false for this entity)."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "cat-1994-route-66-1-5-0-uk-ireland-macintosh",
+      "globalId": "cat-1994-route-66-1-5-0-uk-ireland-macintosh",
+      "name": "ROUTE 66 1.5.0 UK & Ireland (Macintosh) (Route 66)",
+      "publisher": "Route 66",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1994,
+          "to": 1994,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://archive.org/details/route66-uk-and-ireland",
+        "checked": null,
+        "method": "catalogue: item without a disc image or unverified: IA [`route66-uk-and-ireland`](https://archive.org/details/route66-uk-and-ireland) (no disc image)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/route66-uk-and-ireland",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: UK + Ireland",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "cat-2000-autoroute-express-uk-ireland",
+      "globalId": "cat-2000-autoroute-express-uk-ireland",
+      "name": "AutoRoute Express UK & Ireland (Microsoft)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Src)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://www.computinghistory.org.uk/det/60798/Microsoft-AutoRoute-Express-UK-Ireland/",
+          "note": "row source: Src"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: UK + Ireland",
+      "caveats": "Catalogue row, first reading (detail codes 'M R P', data: not stated); provenance Src. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "cat-2005-viamichelin-navigation-uk-ireland-for-pda-v",
+      "globalId": "cat-2005-viamichelin-navigation-uk-ireland-for-pda-v",
+      "name": "ViaMichelin Navigation UK & Ireland for PDA v4.4 (ViaMichelin)",
+      "publisher": "ViaMichelin",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/vm-45-gbi",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`vm-45-gbi`](https://archive.org/details/vm-45-gbi) ✓ 211 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/vm-45-gbi",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: UK + Ireland",
+      "caveats": "Catalogue row, first reading (detail codes 'S A R', data: not stated); provenance IA. Not checked this session."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "egm-old",
+      "where": "data.geopf.fr resource EGM; mapsforeurope.org",
+      "query": "EuroGlobalMap releases before 2008",
+      "category": "global",
+      "result": "none",
+      "note": "geopf.fr holds only the 2022-01-31 release; mapsforeurope.org is a JavaScript shell (not verified). (WS, 'Looked for, not found')",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "where": "DIVA-GIS rds/IRL_rds.zip (geodata.ucdavis.edu)",
+      "query": "IRL_rds.zip: HEAD, then read in full",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "sources": ["vmap0"],
+      "note": "159,082 B, 589 road features",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s001"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "GitHub API: orgs/globalmaps/repos (all 144 repositories)",
+      "query": "repositories gmie10 / gmie20 (ISCGM Global Map)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "note": "The org holds 144 repositories (gmcg10 … gmxk20); none for this entity.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s002"
+    },
+    {
+      "id": "s003",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Ireland\" AND (\"GIS data\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "11 records; top by relevance: An investigation of a GIS-based methodology for the sustaina [2023] | An investigation of a GIS-based methodology for the sustaina [2023] | Wet Storage in Ireland: GIS Data [2025]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s004",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\" OR CD-ROM OR DVD-ROM OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR shapefile OR \"road network data\") AND (Ireland)",
+      "language": "en",
+      "category": "archive",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "182 records; top by relevance: Collins handy Ireland road atlas [2006] | Collins Road Atlas Britain and Ireland 2003 [2002] | Heritage of Ireland : a history of Ireland & its people [1998]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s005",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(AutoRoute OR MapPoint OR \"Tele Atlas\" OR Falk OR Michelin OR Navteq OR \"ROUTE 66\" OR \"Street Atlas\" OR Stadtplan OR callejero) AND (Ireland)",
+      "language": "en",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "72 records; top by relevance: Great Britain & Ireland 2016 : hotels & restaurants [2015] | Great Britain & Ireland motoring atlas [1997] | Great Britain & Ireland 2009 [2009]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s006",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"VMap0\" OR \"Vector Map Level 0\" OR \"Digital Chart of the World\" OR \"EuroGlobalMap\" OR \"EuroRegionalMap\" OR \"Global Map\" ISCGM OR \"Digital Chart of the World\" OR DCW) AND (Ireland)",
+      "language": "en",
+      "category": "global",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "1 records; top by relevance: -A A +A 1995-10-01a - CIA Conference Report: THE CHALLENGE O. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s007",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Ireland\" AND \"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "2 records; top by relevance: 'Troubled Geographies': An Historical GIS of Religion, Socie [2026] | 'Troubled Geographies': An Historical GIS of Religion, Socie [2026]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s008",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Ireland\" +\"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s009",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Ordnance Survey Ireland digital map\")",
+      "language": "en",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s010",
+      "date": "2026-11-25",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Ireland\" AND \"census\"",
+      "language": "en",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(16384 bytes read)). 197 records; top: Out-of-Hospital Cardiac Arrest in the Home Can Area Characteristics Id [2018] | Spatial (Im)mobility and Accessibility in Ireland: Implications for Tr [2012] | SLÁN 2007: Survey of Lifestyle, Attitudes and Nutrition in Ireland: Me [2009]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
+    },
+    {
+      "id": "s011",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Éire\" AND (\"sonraí GIS\" OR \"léarscáil dhigiteach\")",
+      "language": "ga",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s012",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"léarscáil sráideanna\" OR \"plean baile\" OR \"atlas bóithre\" OR \"pleanálaí bealaigh\" OR CD-ROM OR \"léarscáil dhigiteach\" OR \"sonraí GIS\") AND (Éire OR Éirinn)",
+      "language": "ga",
+      "category": "archive",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "4 records; top by relevance: CIA Reading Room cia-rdp01-01773r000100100009-4: HANDWRITTEN [1957] | CIA Reading Room cia-rdp82-00850r000100010039-7: JPRS ID: 82 [2016] | CIA Reading Room cia-rdp91-00772r000100100014-1: A FR: TOKAR [1983]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s013",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Éire\" AND \"GIS\"",
+      "language": "ga",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s014",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Éire\" +\"GIS stairiúil\"",
+      "language": "ga",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s015",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Éire\" AND \"daonáireamh\"",
+      "language": "ga",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.osi.ie, captures 2002-2004 (HTTP 200)",
+      "language": "en",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "capture exists (20020601050635): https://web.archive.org/web/20020601050635/http://www.osi.ie:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
+      "id": "s016"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.cso.ie, captures 2002-2004 (HTTP 200)",
+      "language": "en",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "capture exists (20020127145728): https://web.archive.org/web/20020127145728/http://www.cso.ie:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
+      "id": "s017"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org/wiki/Ordnance_Survey_Ireland",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "en",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (12,395 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
+      "id": "s018"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org/wiki/Central_Statistics_Office_(Ireland)",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "en",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (6,710 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
+      "id": "s019"
+    },
+    {
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"Ireland\" AND \"CD-ROM\" AND (map OR route OR atlas)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 0 records. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s021"
+    }
+  ],
+  "manual": [],
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 2 searches now stand with a real answer from that pass; 3 still fail and are listed in `problems` (hosts: KB national bibliography linked data, catalog.hathitrust.org, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": ["2026-11-24", "2026-11-25T01:18:50Z"]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
+    },
+    {
+      "category": "commercial",
+      "language": "nl",
+      "host": "KB national bibliography linked data",
+      "query": "title search",
+      "error": "not run",
+      "attempts": ["2026-11-25"]
+    }
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial (£19 + VAT)",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 775000,
+          "business": null,
+          "residential": null,
+          "basis": "stated",
+          "note": "'All 775,000 listed Irish telephone numbers' (Irish Times, 1 June 1996)"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "ie-telecom-eireann-cd-1996",
+        "name": "Telecom Éireann telephone directory on CD-ROM",
+        "publisher": "Telecom Éireann",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1996,
+        "vintage": "published by 1 June 1996",
+        "years": [
+          {
+            "from": 1996,
+            "to": 1996,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://www.irishtimes.com/news/phone-numbers-on-cd-rom-1.54527",
+            "note": "Irish Times 1 Jun 1996: all 775,000 listed Irish numbers on a CD, the equivalent of seven directories, £19 + VAT"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Golden Pages (Yellow Pages) headings"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "ie-golden-pages-cd-2000",
+        "name": "Golden Pages CD-ROM (trial edition)",
+        "publisher": "Golden Pages (Telecom Éireann/eircom subsidiary)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2000,
+        "vintage": "trial from July 2000; commercial release planned 2001 at about £49 a year",
+        "years": [
+          {
+            "from": 2000,
+            "to": 2001,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://www.irishtimes.com/business/cd-rom-golden-pages-trial-1.292187",
+            "note": "Irish Times 13 Jul 2000: trial CD-ROM of the Golden Pages directory, free until early 2001, then about £49 a year"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "online service; no historical data release"
+        },
+        "decode": "not-applicable",
+        "id": "ie-golden-pages-online-1999",
+        "name": "Golden Pages online directory (incl. Personal Finder)",
+        "publisher": "Golden Pages",
+        "medium": "online",
+        "listings": "mixed",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "web service",
+        "evidence": [
+          {
+            "url": "https://www.irishtimes.com/business/golden-pages-complete-directory-goes-online-1.199881",
+            "note": "Irish Times 25 Jun 1999: Ireland's first comprehensive online directory of business and residential listings; Personal Finder holds the entire phone book"
+          }
+        ],
+        "caveats": "2007 is the period cap."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Ireland\" OR \"Éire\") OR subject:(\"Ireland\" OR \"Éire\") OR description:(\"Ireland\" OR \"Éire\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR eolaí) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR eolaí)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 3; reviewed: no directory product (phone accessories, apps, firmware)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "ie-dir-web-1",
+        "where": "WebSearch + irishtimes.com articles",
+        "query": "Ireland telephone directory CD-ROM 1990s Telecom Éireann OR Eircom OR \"Golden Pages\" \"on CD-ROM\"",
+        "result": "hit",
+        "sources": [
+          "ie-telecom-eireann-cd-1996",
+          "ie-golden-pages-cd-2000",
+          "ie-golden-pages-online-1999"
+        ],
+        "note": "Results also cite eircom's 2003 universal-service obligation to issue yearly CD-ROM directories and a 2004 commercial CD (ComReg, 2005+ reports; not fetched)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ga",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "ie-dir-ia-1",
+        "where": "archive.org advancedsearch (all mediatypes)",
+        "query": "title:(\"golden pages\" OR eircom OR \"telecom eireann\" OR \"telecom éireann\" OR \"eolaí\" OR \"eolaire\")",
+        "result": "none",
+        "note": "45 items: eircom phone manuals, Internet-access CDs, an Irish-language writers' who's who; no directory disc."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "ie-dir-wp-1",
+        "where": "en.wikipedia: Eircom",
+        "query": "Eircom (directory, CD-ROM)",
+        "result": "none",
+        "note": "National Directory Database (NDD) and Universal White Pages under ComReg; no product edition named."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25"
+  }
+}

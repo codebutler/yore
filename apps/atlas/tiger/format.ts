@@ -109,6 +109,16 @@ export interface Locality {
    * Boston townships of Arkansas. Absent on discs built before Task 18b.
    */
   roads?: number;
+  /**
+   * The ZIP codes the post office files under this name, on a disc whose
+   * ranges name no town (1994: ABI's city table, scripts/atlas/tiger94/
+   * ctyst.ts). An address in one of them is in the town. Such a name is
+   * searched in addresses only, never listed as a town: the table holds
+   * every name a ZIP answers to (stations, villages, misspellings) with
+   * none marked as the main one. Absent on discs whose ranges carry place
+   * and county subdivision codes.
+   */
+  zips?: string[];
 }
 
 /**

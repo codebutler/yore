@@ -126,14 +126,18 @@ export function parseChoice(v: unknown): MapChoice | null {
   if (typeof year !== "number" || !Number.isInteger(year)) return null;
   const c: MapChoice = { map, year: clampYear(year) };
   // An edition that is not one of the year's alternates is dropped.
-  if (typeof edition === "string" && alternateOf({ ...c, edition }) !== null) return { ...c, edition };
+  if (typeof edition === "string" && alternateOf({ ...c, edition }) !== null)
+    return { ...c, edition };
   return c;
 }
 
 /** The Undo label for a change of choice: "Year" when only the year moved
  *  (a constant label, so a run of steps reads the same), else "Map". */
 export function choiceLabel(prev: MapChoice, next: MapChoice): string {
-  return prev.map === next.map && next.map === "year" && prev.year !== next.year && prev.edition === next.edition
+  return prev.map === next.map &&
+    next.map === "year" &&
+    prev.year !== next.year &&
+    prev.edition === next.edition
     ? "Year"
     : "Map";
 }

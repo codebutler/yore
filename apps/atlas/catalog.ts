@@ -357,7 +357,9 @@ export const ROAD_ROWS: readonly RoadRow[] = Object.freeze([
   ...BASE_MAPS,
   ...[...ALL_EDITIONS]
     .reverse()
-    .map((e): RoadRow => Object.freeze({ id: e.id, label: e.mapLabel ?? e.label, sub: rowSource(e) })),
+    .map(
+      (e): RoadRow => Object.freeze({ id: e.id, label: e.mapLabel ?? e.label, sub: rowSource(e) }),
+    ),
 ]);
 
 /**
@@ -374,16 +376,16 @@ export function editionDescription(e: EditionSpec): string {
         : e.kind === "expedia"
           ? "Microsoft Expedia Streets 98 (data June 1997; digitised by Microsoft's supplier, not Census)"
           : e.kind === "tiger-shp"
-          ? "TIGER/Line Shapefiles"
-          : "TIGER/Line";
+            ? "TIGER/Line Shapefiles"
+            : "TIGER/Line";
   const what =
     e.detail === "major"
       ? "highways only"
       : e.kind === "expedia"
         ? "every street in the US, with the names the map labels"
         : e.coverage === "Every county"
-        ? `every street, address and highway in the US, as the Census Bureau mapped them in ${String(e.year)}`
-        : `streets of ${e.coverage.charAt(0).toLowerCase()}${e.coverage.slice(1)}`;
+          ? `every street, address and highway in the US, as the Census Bureau mapped them in ${String(e.year)}`
+          : `streets of ${e.coverage.charAt(0).toLowerCase()}${e.coverage.slice(1)}`;
   const can = [e.routable ? "Directions" : null, e.addresses ? "address search" : null].filter(
     (s) => s !== null,
   );

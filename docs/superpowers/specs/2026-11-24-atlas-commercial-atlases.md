@@ -408,10 +408,32 @@ Automap Streets Plus 1996 (MOBB 2.0, `mapobj01.dll`): its flag-2 streams inflate
 
 ### 5.6 Next steps, in order
 
-1. **Build the 1997 street edition from Expedia 98.** Streets with names and road classes from the data above, and no addresses until `GeoStreetFind` is read; routing only if a graph built from the joined seams checks out, on the DIME build's template (`build-dime-edition.mjs`, `TigerDiscBuild.addAssembled`). It needs a class scheme for the 21 road objects in `apps/atlas/tiger/classes.ts` (as DIME has), a state for each chain (from the disc's own state areas), and a catalog year that does not collide with the NHPN 1997 edition.
+1. ~~Build the 1997 street edition from Expedia 98~~ (done, § 5.8). Streets with names and road classes from the data above, and no addresses until `GeoStreetFind` is read; routing only if a graph built from the joined seams checks out, on the DIME build's template (`build-dime-edition.mjs`, `TigerDiscBuild.addAssembled`). It needs a class scheme for the 21 road objects in `apps/atlas/tiger/classes.ts` (as DIME has), a state for each chain (from the disc's own state areas), and a catalog year that does not collide with the NHPN 1997 edition.
 2. **Decode `GeoStreetFind`** for 1997's address ranges.
 3. **Read the US 2005 house-number grid** (0 of 4,875 blocks) from `Mobb200.dll`, then consider a 2004 edition (§ 5.4).
 4. **Automap 1996:** read `mapobj01.dll`'s object and geometry cells.
+
+### 5.8 The 1997 street edition (atlas-1997-streets)
+
+**Ruling (from the coordinator, 2026-11-24):** 1997's edition is the
+Expedia Streets 98 street map. Street level beats highways only, and its data
+dates from June 1997. The NHPN 1997 highway map stays reachable as 1997's
+alternate. The catalog now holds alternates per year generically
+(`ALTERNATE_EDITIONS`, `yearMaps`, `MapChoice.edition`). The Map drop-down
+shows "1997 Streets (Expedia)" (the default) and "1997 Highways (NHPN)". The
+package id is `atlas-1997-streets`; NHPN keeps `atlas-1997`.
+
+The build is `scripts/atlas/build-expedia-edition.mjs` over
+`scripts/atlas/mappoint/expedia.ts`:
+
+- **Roads:** every level-9 part of the 21 "Anonymous Road" objects.
+- **Classes:** `expediaRoadCode` turns the category names into draw codes. Interstates, turnpikes and any "primary road with limited access" are EXP-P; other primary roads EXP-S; major roads EXP-A; minor and local roads EXP (`apps/atlas/tiger/classes.ts` `EXPEDIA_DRAW_CODES`). Like DIME's codes, they set drawing only.
+- **Names:** from the labels through `GeoTagDirType` (§ 5.5). A part no label references is drawn unnamed.
+- **`GeoStreetFind`** holds no text (its records are numbers that name road objects, such as 184989, and house numbers), and its layout was not decoded. So it was not shown to name the unlabelled parts, and the disc has no addresses.
+- **States:** the 2020 Census county polygon that holds each part's middle vertex (`tl_2020_us_county`). Boundaries only; no other year's roads.
+- **Routing:** none. The parts were not measured as a road network (their ends need not be intersections), so the edition is non-routable, like 1980. NHPN 1997 keeps its directions.
+- **Volume label:** "Atlas Sts 1997". Joliet keeps 16 characters of a volume id and the mount is named by it, so "Atlas Data 1997 Streets" mounted as "Atlas Data 1997", NHPN's mount.
+- **Fixture and pin:** Connecticut, `test-fixtures/atlas-1997-streets-ct.iso` with `test-fixtures/tiger/pins/atlas-1997-streets-ct.json`. It holds 73,351 road parts, 64,347 of them named (88%), and is 1.8 MB. Two builds are byte-identical.
 
 ### 5.7 Earlier next steps (superseded by § 5.6)
 

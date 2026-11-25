@@ -321,7 +321,9 @@ describe("the edition catalog", () => {
     const years = [...tiger, ...nhpn].sort((a, b) => a - b);
     // 1997 has two maps: the Expedia streets (its default) before the NHPN highways.
     const ids = (ys: number[]) =>
-      ys.flatMap((y) => (y === 1997 ? ["atlas-1997-streets", "atlas-1997"] : [`atlas-${String(y)}`]));
+      ys.flatMap((y) =>
+        y === 1997 ? ["atlas-1997-streets", "atlas-1997"] : [`atlas-${String(y)}`],
+      );
     const all = ids(years);
     expect(TIGER_EDITIONS).toEqual(ids(tiger));
     expect(STREET_FILE_EDITIONS).toEqual(["atlas-1980", ...all]);

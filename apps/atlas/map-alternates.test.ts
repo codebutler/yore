@@ -1,6 +1,12 @@
 // A year with more than one map (1997: Expedia streets, NHPN highways).
 import { describe, expect, test } from "bun:test";
-import { ALTERNATE_EDITIONS, EXPEDIA_1997, editionById, editionDescription, yearMaps } from "./catalog.ts";
+import {
+  ALTERNATE_EDITIONS,
+  EXPEDIA_1997,
+  editionById,
+  editionDescription,
+  yearMaps,
+} from "./catalog.ts";
 import {
   choiceFromEdition,
   editionInEffect,
@@ -21,7 +27,11 @@ describe("a year's alternate maps", () => {
     expect(yearMaps(1999).map((e) => e.id)).toEqual(["atlas-1999"]);
     expect(yearMaps(1993)).toEqual([]);
     expect(ALTERNATE_EDITIONS.map((e) => e.mapLabel)).toEqual(["1997 Highways (NHPN)"]);
-    expect(EXPEDIA_1997).toMatchObject({ routable: false, addresses: false, publisher: "Microsoft" });
+    expect(EXPEDIA_1997).toMatchObject({
+      routable: false,
+      addresses: false,
+      publisher: "Microsoft",
+    });
     expect(EXPEDIA_1997.noDirections).not.toBeNull();
     expect(editionById("atlas-1997")?.routable).toBe(true);
     expect(editionDescription(EXPEDIA_1997)).toContain("not Census");

@@ -46,13 +46,17 @@ function main() {
   };
   const madDir = arg("--mad");
   const countyBase = arg("--counties");
-  if (!madDir || !countyBase) throw new Error("--mad <dir> and --counties <shapefile base> are required");
+  if (!madDir || !countyBase)
+    throw new Error("--mad <dir> and --counties <shapefile base> are required");
   const out = resolve(arg("--out") ?? "data/atlas/_dist/atlas-1997-streets.iso");
   const bboxArg = arg("--bbox")?.split(",").map(Number);
   const keep =
     bboxArg?.length === 4
       ? /** @param {number} lon @param {number} lat */ (lon, lat) =>
-          lon >= (bboxArg[0] ?? 0) && lat >= (bboxArg[1] ?? 0) && lon <= (bboxArg[2] ?? 0) && lat <= (bboxArg[3] ?? 0)
+          lon >= (bboxArg[0] ?? 0) &&
+          lat >= (bboxArg[1] ?? 0) &&
+          lon <= (bboxArg[2] ?? 0) &&
+          lat <= (bboxArg[3] ?? 0)
       : undefined;
   // --state 09: only that state's roads (the CT fixture).
   const onlyState = arg("--state");
@@ -65,19 +69,30 @@ function main() {
     bytes: statSync(p).size,
     sha256: createHash("sha256").update(readFileSync(p)).digest("hex"),
   }));
-  console.log(`[1997] sources ${sources.map((s) => `${s.file} ${s.sha256.slice(0, 12)}`).join(", ")}`);
+  console.log(
+    `[1997] sources ${sources.map((s) => `${s.file} ${s.sha256.slice(0, 12)}`).join(", ")}`,
+  );
   const counties = new CountyStates(countyBase);
-  const build = new TigerDiscBuild({ year: 1997, work, codes: "expedia", bucketDeg: BUCKET_DEG, tileDeg: TILE_DEG });
+  const build = new TigerDiscBuild({
+    year: 1997,
+    work,
+    codes: "expedia",
+    bucketDeg: BUCKET_DEG,
+    tileDeg: TILE_DEG,
+  });
   /** @type {Set<string>} */
   const states = new Set();
   const stats = readExpedia(
     madDir,
     counties,
     (b) => {
-      if (!Object.hasOwn(STATE_FIPS, b.state) && b.state !== "72") throw new Error(`state ${b.state}`);
+      if (!Object.hasOwn(STATE_FIPS, b.state) && b.state !== "72")
+        throw new Error(`state ${b.state}`);
       build.addAssembled(b.state, b.slot, b.assembled);
       states.add(b.state);
-      console.log(`[1997] ${b.slot} state ${b.state}: ${String(b.assembled.chains.length)} parts; rss ${mb(sampleRss())}`);
+      console.log(
+        `[1997] ${b.slot} state ${b.state}: ${String(b.assembled.chains.length)} parts; rss ${mb(sampleRss())}`,
+      );
     },
     { ...(keep ? { keep } : {}), ...(onlyState !== undefined ? { state: onlyState } : {}) },
   );
@@ -116,7 +131,10 @@ function main() {
     year: 1997,
     source: "expedia-streets-98",
     codes: "expedia",
-    sources: { product: "Microsoft Expedia Streets 98 (ExpediaStreets98.iso, data/)", files: sources },
+    sources: {
+      product: "Microsoft Expedia Streets 98 (ExpediaStreets98.iso, data/)",
+      files: sources,
+    },
     stateBoundaries: "Census TIGER/Line 2020 counties (tl_2020_us_county), polygons only",
     bbox: bboxArg ?? null,
     state: onlyState ?? null,
@@ -139,7 +157,9 @@ function main() {
     stages: build.clock.report(),
   };
   writeFileSync(`${out}.json`, JSON.stringify(record, null, 2) + "\n");
-  console.log(`[1997] WROTE ${out} ${mb(bytes)} sha256 ${sha256}; peak rss ${String(record.peakRssMb)} MB`);
+  console.log(
+    `[1997] WROTE ${out} ${mb(bytes)} sha256 ${sha256}; peak rss ${String(record.peakRssMb)} MB`,
+  );
   const cd = cdVerdict(bytes, false);
   if (!cd.ok) {
     console.error(`${basename(out)} ${cd.line ?? ""}`);

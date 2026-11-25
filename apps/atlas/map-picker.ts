@@ -18,7 +18,11 @@ export const HISTORY_YEARS: readonly number[] = Object.freeze(
  *  "y:<year>:<edition>" for one of a year's alternate maps. */
 export function mapValue(c: MapChoice): string {
   if (c.map !== "year") return c.map === "base" ? "base" : "detailed";
-  const alt = c.edition !== undefined && yearMaps(c.year).slice(1).some((e) => e.id === c.edition);
+  const alt =
+    c.edition !== undefined &&
+    yearMaps(c.year)
+      .slice(1)
+      .some((e) => e.id === c.edition);
   return alt ? `y:${String(c.year)}:${c.edition ?? ""}` : `y:${String(c.year)}`;
 }
 
@@ -29,7 +33,12 @@ export function choiceOfValue(value: string, year: number): MapChoice {
   const [ys, edition] = value.slice(2).split(":");
   const y = Number(ys);
   const c: MapChoice = { map: "year", year: Number.isFinite(y) ? clampYear(y) : year };
-  return edition && yearMaps(c.year).slice(1).some((e) => e.id === edition) ? { ...c, edition } : c;
+  return edition &&
+    yearMaps(c.year)
+      .slice(1)
+      .some((e) => e.id === edition)
+    ? { ...c, edition }
+    : c;
 }
 
 const clampYear = (y: number): number => Math.max(YEAR_MIN, Math.min(YEAR_MAX, Math.round(y)));

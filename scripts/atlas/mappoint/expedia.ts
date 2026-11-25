@@ -42,6 +42,12 @@ import {
 
 const ROAD = "{RESERVED}Anonymous Road - ";
 
+/** Whether a label holds a code below 0x20 (a route shield). */
+function hasControl(t: string): boolean {
+  for (let i = 0; i < t.length; i++) if (t.charCodeAt(i) < 0x20) return true;
+  return false;
+}
+
 /**
  * The draw code of a road category (`EXPEDIA_DRAW_CODES`), from its name:
  * Interstates, turnpikes and any "primary road with limited access" draw as
@@ -235,7 +241,9 @@ export function readExpedia(
     let r = rowsCache.get(o);
     if (!r) {
       const b = ol.cells.get(o);
-      r = b ? readObjectCell97(inflateBlock97(obj.subarray(b.offset, b.offset + b.size), inflate)) : [];
+      r = b
+        ? readObjectCell97(inflateBlock97(obj.subarray(b.offset, b.offset + b.size), inflate))
+        : [];
       rowsCache.set(o, r);
     }
     return r[s]?.name ?? "";
@@ -281,7 +289,9 @@ export function readExpedia(
     });
   };
 
-  const cells = [...gl.cells.keys()].filter((c) => c >= level9.first && c <= level9.last).sort((a, b) => a - b);
+  const cells = [...gl.cells.keys()]
+    .filter((c) => c >= level9.first && c <= level9.last)
+    .sort((a, b) => a - b);
   for (const cell of cells) {
     const b = gl.cells.get(cell);
     if (!b) continue;
@@ -298,10 +308,10 @@ export function readExpedia(
         if (!t) throw new MadError(`label group ${String(grp.group)} past GeoTagDirType`);
         const key = `${String(t.object)}/${String(t.sub)}`;
         let m = names.get(key);
-        if (!m) names.set(key, (m = new Map()));
+        if (!m) names.set(key, (m = new Map<number, Feature>()));
         for (const l of grp.labels) {
           // Route shields carry control codes; they name a route, not the street.
-          if ([...l.text].some((ch) => ch.charCodeAt(0) < 0x20)) continue;
+          if (hasControl(l.text)) continue;
           const f = labelFeature(dirType.words, l);
           for (const r of l.refs) if (!m.has(r)) m.set(r, f);
         }
@@ -360,6 +370,6 @@ export function readExpedia(
       if ((pending.get(state)?.length ?? 0) >= max) flush(state);
     }
   }
-  for (const s of [...pending.keys()]) flush(s);
+  for (const s of Array.from(pending.keys())) flush(s);
   return stats;
 }

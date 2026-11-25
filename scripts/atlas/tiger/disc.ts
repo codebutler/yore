@@ -39,7 +39,12 @@ import {
   type Locality,
 } from "../../../apps/atlas/tiger/format.ts";
 import type { TopoChain } from "../../../apps/atlas/tiger/topology.ts";
-import { DIME_CODE, drawClass, isDimeCode, isExpediaCode } from "../../../apps/atlas/tiger/classes.ts";
+import {
+  DIME_CODE,
+  drawClass,
+  isDimeCode,
+  isExpediaCode,
+} from "../../../apps/atlas/tiger/classes.ts";
 import { stitchOverview, type OverviewSegment } from "./dime-overview.ts";
 import { AddressShard3Builder, type AddressPosting } from "../../../apps/atlas/tiger/address3.ts";
 import { encodeGraph3 } from "../../../apps/atlas/tiger/graph3.ts";

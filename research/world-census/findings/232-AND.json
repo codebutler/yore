@@ -1672,5 +1672,43 @@
         "2026-11-25T01:18:51Z"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Andorra\") OR subject:(\"Andorra\") OR description:(\"Andorra\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guia telefònica\" OR annuaire OR \"pages jaunes\" OR minitel OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guia telefònica\" OR annuaire OR \"pages jaunes\" OR minitel OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ca",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "ad-dir-ia-1",
+        "where": "archive.org advancedsearch",
+        "query": "title:(andorra) AND title:(telefon OR telèfon OR guia OR annuari OR directory OR \"pàgines\")",
+        "result": "none",
+        "note": "numFound 0. "
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No Andorran directory product found (archive.org, Catalan/French/Spanish terms)."
+  }
 }

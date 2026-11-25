@@ -3311,6 +3311,331 @@
         "2026-11-24",
         "2026-11-25T01:18:51Z"
       ]
+    },
+    {
+      "category": "directories",
+      "host": "catalogue.bnf.fr",
+      "query": "bib.anywhere all \"pages jaunes disque optique\" (SRU)",
+      "error": "RemoteDisconnected; earlier IncompleteRead on bib.title all \"pages jaunes\"",
+      "attempts": [
+        "2026-11-25T15:24Z RemoteDisconnected",
+        "2026-11-25T15:23Z IncompleteRead"
+      ],
+      "language": "fr"
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "fr"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "online service; no data release found"
+        },
+        "decode": "not-applicable",
+        "id": "fr-annuaire-electronique-minitel",
+        "name": "Annuaire électronique (Minitel, service 11 then 3611)",
+        "publisher": "DGT / France Télécom",
+        "medium": "videotex",
+        "listings": "mixed",
+        "edition": 1980,
+        "years": [
+          {
+            "from": 1980,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "vintage": "trial with 55 users at Saint-Malo, July 1980; service number 11 until 18 Oct 1996, then 3611",
+        "format": "online videotex service (Télétel)",
+        "evidence": [
+          {
+            "url": "https://fr.wikipedia.org/wiki/Minitel",
+            "note": "fr.wikipedia Minitel: 'Annuaire électronique et Minitel' project 1979-1985; July 1980 Saint-Malo, 55 first users; 3611 = the annuaire, formerly 11"
+          },
+          {
+            "url": "https://fr.wikipedia.org/wiki/Solocal",
+            "note": "fr.wikipedia Solocal: France Télécom's annuaires électroniques (Pages Jaunes, Pages Blanches) on Minitel 3611; ODA explored CD-ROM from 1983"
+          },
+          {
+            "url": "https://archive.org/details/memotel-windows-version-2.20-address-collection-and-direct-marketing-softwar",
+            "note": "IA item: MemoTel Windows 2.20 (GOTO Informatique, 1997), software extracting addresses from France Télécom's electronic directories"
+          }
+        ],
+        "caveats": "fr.wikipedia: 3611 became chargeable from connection on 1 Sept 2007; 2007 is the period cap, not a shutdown date."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "fr",
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Kompass classification"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://catalogue.bnf.fr/ark:/12148/cb37722237b",
+          "checked": "2026-11-25",
+          "method": "BnF catalogue record: held, on-site consultation"
+        },
+        "decode": "not-decoded",
+        "id": "fr-kompass-france-cd",
+        "name": "Kompass France sur CD-ROM",
+        "publisher": "Kompass France (Courbevoie)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": null,
+        "vintage": "BnF description from no. 13, June 1996; semi-annual, 199?-2007",
+        "years": [
+          {
+            "from": 1996,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM (DOS/Windows), access code",
+        "evidence": [
+          {
+            "url": "https://catalogue.bnf.fr/ark:/12148/cb37722237b",
+            "note": "BnF record FRBNF37722237, ISSN 1278-740X: semi-annual CD-ROM, French/English, no. 13 June 1996, ended 2007, became Easybusiness by Kompass (ISSN 1760-8481)"
+          }
+        ],
+        "caveats": "First issue date unknown (199?); 1996 is the earliest issue described."
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "de",
+          "en",
+          "es",
+          "fr",
+          "it"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Kompass product and service classification"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://catalogue.bnf.fr/ark:/12148/cb37722238p",
+          "checked": "2026-11-25",
+          "method": "BnF catalogue record: held, on-site consultation"
+        },
+        "decode": "not-decoded",
+        "id": "fr-ekod-european-kompass-disc",
+        "globalId": "kompass-ekod-europe",
+        "name": "EKOD: business disc Europe (European Kompass on disk)",
+        "publisher": "Kompass France / Editus Belgium / Kompass Deutschland (software: Bureau van Dijk)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1994,
+        "vintage": "no. 4.01, June 1994 (BnF description); semi-annual",
+        "years": [
+          {
+            "from": 1994,
+            "to": 1996,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "European Kompass companies (Kompass coverage of selected companies, not every business); the catalogue record does not list the countries",
+        "format": "CD-ROM + installation floppy (DOS; Windows 3.1 from no. 8, Oct 1996)",
+        "evidence": [
+          {
+            "url": "https://catalogue.bnf.fr/ark:/12148/cb37722238p",
+            "note": "BnF record FRBNF37722238, ISSN 1278-7418: semi-annual CD-ROM, description from no. 4.01 June 1994; requires Windows 3.1 from no. 8 (Oct 1996)"
+          }
+        ],
+        "caveats": "Run dates beyond 1994-1996 not stated."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "fr-dir-wp-1",
+        "where": "fr.wikipedia: Minitel",
+        "query": "Minitel (annuaire électronique, 3611)",
+        "result": "hit",
+        "sources": [
+          "fr-annuaire-electronique-minitel"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "fr-dir-wp-2",
+        "where": "fr.wikipedia: Solocal (PagesJaunes redirect), Kompass; fr: Annuaire électronique, Kompass (entreprise) 404",
+        "query": "PagesJaunes / Kompass (CD-ROM, Minitel)",
+        "result": "hit",
+        "sources": [
+          "fr-annuaire-electronique-minitel"
+        ],
+        "note": "Solocal: from 1995 France Télécom began porting the annuaire électronique to computers; no CD-ROM product named."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "fr-dir-bnf-1",
+        "where": "BnF SRU",
+        "query": "bib.title all \"kompass\" and bib.anywhere any \"cédérom disque CD-ROM disc\"",
+        "result": "hit",
+        "sources": [
+          "fr-kompass-france-cd",
+          "fr-ekod-european-kompass-disc"
+        ],
+        "note": "40 records, most print Kompass national volumes; discs: Kompass France sur CD-ROM, EKOD, APKOD, eekod/meakod, East European and Middle East-Africa Kompass on disc."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "fr-dir-bnf-2",
+        "where": "BnF SRU",
+        "query": "bib.anywhere all \"annuaire électronique france télécom\"; bib.anywhere all \"annuaire france télécom disque optique\"; bib.title all \"annuaire\" and bib.title any \"cd-rom cédérom\"",
+        "result": "none",
+        "note": "Three hits for the first (a 1994 video, print Pages jaunes 1997, a thesis); none for the others."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"France\") OR subject:(\"France\") OR description:(\"France\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR annuaire OR \"pages jaunes\" OR minitel) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR annuaire OR \"pages jaunes\" OR minitel)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "fr-annuaire-electronique-minitel"
+        ],
+        "note": "numFound 35. MemoTel Windows (software for France Télécom's electronic directories) is evidence for the Minitel annuaire; the rest are unrelated."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "fr-dir-ia-1",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"france telecom\" OR \"france télécom\" OR \"annuaire électronique\" OR \"annuaire electronique\" OR \"kompass france\" OR \"pages jaunes\" OR \"pages blanches\" OR \"annuaire téléphonique\" OR \"annuaire telephonique\" OR annuaire) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "numFound 5. MemoTel (software for France Télécom's electronic directories), Annuaire NET (a HyperCard stack), Wanadoo/ISDN CDs; no annuaire disc.",
+        "sources": [
+          "fr-annuaire-electronique-minitel"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "fr-dir-ia-2",
+        "where": "archive.org advancedsearch",
+        "query": "title:(kompass) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 9. Kompass discs on IA: Mexico 1993 and an untitled 'Kompass CD ROM' (country unknown); none for this region."
+      }
+    ],
+    "manual": [
+      {
+        "source": "fr-kompass-france-cd",
+        "url": "https://catalogue.bnf.fr/ark:/12148/cb37722237b",
+        "reason": "other",
+        "note": "Held by the BnF (on-site consultation only); not purchasable today."
+      },
+      {
+        "source": "fr-ekod-european-kompass-disc",
+        "url": "https://catalogue.bnf.fr/ark:/12148/cb37722238p",
+        "reason": "other",
+        "note": "Held by the BnF (on-site consultation only); country coverage not stated."
+      }
+    ],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Unconfirmed leads: a France Télécom annuaire / PagesJaunes CD-ROM (Solocal: porting the annuaire électronique to computers began 1995) — no edition found; BnF SRU failed for 'pages jaunes'. Kompass France CD-ROM and EKOD confirmed from BnF."
+  }
 }

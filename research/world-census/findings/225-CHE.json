@@ -1846,5 +1846,239 @@
         "2026-11-25T01:18:51Z"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de",
+          "fr",
+          "it"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3D%28telefonbuch-cd+and+schweiz%29&recordSchema=oai_dc&maximumRecords=10",
+          "checked": "2026-11-25",
+          "method": "DNB catalogue record (SRU): held, on-site use"
+        },
+        "decode": "not-decoded",
+        "id": "ch-swisscom-telefonbuch-cd-1997",
+        "name": "Telefonbuch-CD Schweiz, Einzelplatzversion (CD de l'annuaire téléphonique / Elenco telefonico su CD)",
+        "publisher": "Swisscom (produced by Optobyte AG, Wohlen)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1998,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM (serial)",
+        "evidence": [
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3D%28telefonbuch+and+%28schweiz+or+%C3%B6sterreich%29%29&recordSchema=oai_dc&maximumRecords=30",
+            "note": "DNB catalogue record (SRU), DNB id 983531528, ZDB 2275110-5: 'Telefonbuch-CD : Schweiz ; Einzelplatzversion … / Swisscom', Wohlen: Optobyte AG, 1997-1998, CD-ROMs"
+          },
+          {
+            "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3D%28telefonbuch-cd+and+schweiz%29&recordSchema=oai_dc&maximumRecords=10",
+            "note": "DNB SRU record for the disc itself (tit=(telefonbuch-cd and schweiz))"
+          }
+        ],
+        "caveats": "DNB holds the 1997-1998 run; the national phone book holds residential and business entries."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de",
+          "fr",
+          "it"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "current editions are still sold; no historical 1987-2007 edition located"
+        },
+        "decode": "not-decoded",
+        "id": "ch-twixtel",
+        "name": "TwixTel (offline Swiss telephone directory, CD then DVD)",
+        "publisher": "Twix AG (Egg, canton Zürich)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1987,
+        "years": [
+          {
+            "from": 1987,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "vintage": "first CD 1987; semi-annual editions",
+        "format": "CD-ROM, later DVD (proprietary)",
+        "evidence": [
+          {
+            "url": "https://www.pctipp.ch/themen/news/das-phaenomen-twixtel",
+            "note": "PCtipp: 'Die erste CD kam 1987 raus'; semi-annual offline phone book on CD/DVD used by small and mid-size firms in the 1990s; buyers both firms and private persons"
+          }
+        ],
+        "caveats": "1987 first-CD date from a single trade-press article; later editions are DVDs. Mixed listings (Swiss phone book). 2007 is the period cap."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "ch-dir-dnb-1",
+        "where": "DNB SRU",
+        "query": "tit=(telefonbuch and (schweiz or österreich))",
+        "result": "hit",
+        "sources": [
+          "ch-swisscom-telefonbuch-cd-1997"
+        ],
+        "note": "Also 'Mosse adress' (Zürich: Mosse, 1998-1999; DNB 019191499) with no carrier stated, not recorded."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "ch-dir-dnb-2",
+        "where": "DNB SRU",
+        "query": "tit=twixtel",
+        "result": "none",
+        "note": "One hit: 'Stichprobenziehung aus TwixTel' (Institut für Soziologie, Universität Bern, 2001), a paper on sampling from the TwixTel phone directory; the product itself is not catalogued. boris.unibe.ch robots.txt disallows all; its /69440/ page was nonetheless requested once in error (no text used)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "ch-dir-wp-1",
+        "where": "de.wikipedia: Twixtel, Localsearch, Swisscom Directories",
+        "query": "Twixtel / Localsearch / Swisscom Directories",
+        "result": "none",
+        "note": "No such articles (404)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Svizra\" OR \"Svizzera\" OR \"Schweiz\" OR \"Switzerland\" OR \"Suisse\") OR subject:(\"Svizra\" OR \"Svizzera\" OR \"Schweiz\" OR \"Switzerland\" OR \"Suisse\") OR description:(\"Svizra\" OR \"Svizzera\" OR \"Schweiz\" OR \"Switzerland\" OR \"Suisse\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch OR annuaire OR \"pages jaunes\" OR minitel OR \"elenco telefonico\" OR \"pagine gialle\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch OR annuaire OR \"pages jaunes\" OR minitel OR \"elenco telefonico\" OR \"pagine gialle\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 8; reviewed: no directory product (phone accessories, apps, firmware)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "ch-dir-web-1",
+        "where": "WebSearch + pctipp.ch article",
+        "query": "Twixtel CD-ROM Telefonbuch Schweiz Twix AG 1990s",
+        "result": "hit",
+        "sources": [
+          "ch-twixtel"
+        ],
+        "note": "A 1999 IT Reseller article (itreseller.ch/Artikel/1540) on 'Swissinfo' DVD of the Swiss phone books by Swisscom Directories appeared in results; its fetch returned no matching text, not recorded."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "ch-dir-ia-1",
+        "where": "archive.org advancedsearch",
+        "query": "title:(herold OR twixtel OR teledata OR \"telefonbuch der schweiz\" OR \"telefonbuch schweiz\" OR \"telefonbuch österreich\" OR swisscom OR \"elektronisches telefonbuch\" OR \"etb\" OR \"annuaire suisse\")",
+        "result": "none",
+        "note": "numFound 817. Herold surname/genealogy journals, ETB, Swisscom videos; no directory disc."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "ch-dir-ia-2",
+        "where": "archive.org advancedsearch (software, data, texts, images)",
+        "query": "title:(telefonbuch OR \"gelbe seiten\" OR herold OR branchen) AND (title:(schweiz OR österreich OR austria OR switzerland OR liechtenstein OR suisse OR wien OR zürich) OR subject:(schweiz OR österreich OR austria OR switzerland OR liechtenstein))",
+        "result": "none",
+        "note": "numFound 6. 1965-72 Swiss industry maps only."
+      }
+    ],
+    "manual": [
+      {
+        "source": "ch-swisscom-telefonbuch-cd-1997",
+        "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3D%28telefonbuch-cd+and+schweiz%29&recordSchema=oai_dc&maximumRecords=10",
+        "reason": "other",
+        "note": "Held by the Deutsche Nationalbibliothek (DNB id 983531528; on-site use). Mixed listings: business records only if consulted."
+      }
+    ],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Swisscom Telefonbuch-CD (DNB, 1997-98) and TwixTel (first CD 1987) confirmed. Unconfirmed: Teledata, Swissinfo DVD (Swisscom Directories, 1999)."
+  }
 }

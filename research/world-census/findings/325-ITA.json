@@ -1686,5 +1686,268 @@
         "2026-11-25T01:18:51Z"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "it"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/pagine-bianche-2006-07",
+          "checked": "2026-11-25",
+          "method": "IA metadata: Pagine Bianche 2006 07.iso, 303712256 B"
+        },
+        "decode": "not-decoded",
+        "id": "it-pagine-bianche-2006",
+        "name": "Pagine Bianche 2006/07, versione Office (CD)",
+        "publisher": "SEAT Pagine Gialle",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 2006,
+        "years": [
+          {
+            "from": 2006,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM image (ISO, 304 MB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/pagine-bianche-2006-07",
+            "note": "IA item: Pagine Bianche 2006/07 Ver Office, creator SEAT Pagine Gialle; catalogue record and file list only"
+          }
+        ],
+        "caveats": "White pages: mostly residential, with businesses. Not opened."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "it"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "it-pagine-bianche-ondisc",
+        "name": "Pagine Bianche ondisc (CD-ROM)",
+        "publisher": "SEAT Pagine Gialle",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 1999,
+            "basis": "release"
+          }
+        ],
+        "vintage": "announced for sale by end of 1999 at 30,000 lire",
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://www.telefonino.net/notizie/grande-successo-per-gli-elenchi-telefonici-online",
+            "note": "Telefonino.net, 27 Oct 1999: 'Entro la fine dell'anno è prevista la commercializzazione del cd-rom Pagine bianche ondisc al prezzo di 30 mila lire'; similar products cost ten times as much two years earlier"
+          }
+        ],
+        "caveats": "Announcement; release not separately confirmed. The 2006/07 Office edition (it-pagine-bianche-2006) is the same line."
+      },
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "it"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "online service; no historical data release"
+        },
+        "decode": "not-applicable",
+        "id": "it-pagine-bianche-online",
+        "name": "Pagine Bianche online (subscriber lists, also on Virgilio)",
+        "publisher": "SEAT Pagine Gialle",
+        "medium": "online",
+        "listings": "mixed",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "web service",
+        "evidence": [
+          {
+            "url": "https://www.telefonino.net/notizie/grande-successo-per-gli-elenchi-telefonici-online",
+            "note": "Telefonino.net, 27 Oct 1999: users leaving Telecom Italia's paid 12/1412 enquiry services for SEAT's free online subscriber lists, also on Virgilio"
+          }
+        ],
+        "caveats": "Start year is the article date; 2007 is the period cap."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Italia\" OR \"Italy\") OR subject:(\"Italia\" OR \"Italy\") OR description:(\"Italia\" OR \"Italy\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"elenco telefonico\" OR \"pagine gialle\" OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"elenco telefonico\" OR \"pagine gialle\" OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 19; reviewed: no directory product (phone accessories, apps, firmware)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "it",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "it-dir-web-1",
+        "where": "WebSearch + telefonino.net article (01net.it article fetched empty)",
+        "query": "\"Pagine Gialle\" OR \"Pagine Bianche\" CD-ROM SEAT 1995-1998 \"su CD-ROM\" elenco abbonati",
+        "result": "hit",
+        "sources": [
+          "it-pagine-bianche-ondisc",
+          "it-pagine-bianche-online"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "it",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "it-dir-wp-1",
+        "where": "it.wikipedia: Pagine Gialle; Seat Pagine Gialle",
+        "query": "Pagine Gialle / Seat Pagine Gialle (CD-ROM, elettronico)",
+        "result": "none",
+        "note": "Print history, Pagine Utili (1996), Elenco Sì, 2006 GPS navigator; no CD-ROM named."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "it",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "it-dir-ia-1",
+        "where": "archive.org (lead's term sweep global.tsv, reviewed) + metadata",
+        "query": "it|\"pagine gialle\", it|\"pagine bianche\"",
+        "result": "hit",
+        "sources": [
+          "it-pagine-bianche-2006"
+        ],
+        "note": "Also 'Tuttocitta Dataset V 1.0' (2026), a census of printed TuttoCittà map supplements, not a directory."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "it",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "it-dir-ia-2",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"pagine bianche\" OR \"pagine gialle\" OR \"elenco telefonico\" OR \"elenchi telefonici\" OR \"elenco abbonati\" OR \"kompass italia\" OR \"pagine utili\" OR \"elenco sì\")",
+        "result": "hit",
+        "note": "numFound 6. Pagine Bianche 2006/07 disc; the rest are adverts and TV.",
+        "sources": [
+          "it-pagine-bianche-2006"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "it",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "it-dir-ia-3",
+        "where": "archive.org advancedsearch",
+        "query": "title:(seat OR \"pagine gialle\" OR \"pagine bianche\" OR \"elenco telefonico\" OR \"elenchi\" OR \"tuttocittà\" OR \"tuttocitta\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 2405. 'seat' made this query noisy (2405); top results unrelated."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Unconfirmed lead: SEAT Pagine Gialle CD-ROMs before 1999 and TuttoCittà on CD (catalogue row) — not confirmed. Pagine Bianche 2006/07 on IA; Pagine Bianche ondisc announced 1999."
+  }
 }

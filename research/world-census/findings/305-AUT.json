@@ -2066,5 +2066,139 @@
         "2026-11-25T01:18:51Z"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "at-runder-herold-1988",
+        "name": "Runder HEROLD (business-to-business directory of all Austrian companies on CD-ROM)",
+        "publisher": "Herold (Herold Business Data)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1988,
+        "years": [
+          {
+            "from": 1988,
+            "to": 1988,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM (proprietary)",
+        "evidence": [
+          {
+            "url": "https://de.wikipedia.org/wiki/Herold_Business_Data",
+            "note": "de.wikipedia: '1988 folgte mit dem Runden HEROLD ein Business-to-Business-Verzeichnis aller österreichischen Unternehmen auf CD-Rom'"
+          }
+        ],
+        "caveats": "First edition year from Wikipedia; later editions not traced."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "at-dir-wp-1",
+        "where": "de.wikipedia: Herold Business Data",
+        "query": "Herold Business Data (CD-ROM, Telefonbuch, Gelbe Seiten)",
+        "result": "hit",
+        "sources": [
+          "at-runder-herold-1988"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "at-dir-dnb-1",
+        "where": "DNB SRU",
+        "query": "tit=(telefonbuch and (schweiz or österreich)); tit=(herold and (cd-rom or cd))",
+        "result": "none",
+        "note": "Only print Herold/Telefonbuch von Österreich serials (1949-1988) and AND-Herold-Route 1997 (a route planner, not a directory)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Österreich\" OR \"Austria\") OR subject:(\"Österreich\" OR \"Austria\") OR description:(\"Österreich\" OR \"Austria\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 5; reviewed: no directory product (phone accessories, apps, firmware)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "at-dir-ia-1",
+        "where": "archive.org advancedsearch",
+        "query": "title:(herold OR twixtel OR teledata OR \"telefonbuch der schweiz\" OR \"telefonbuch schweiz\" OR \"telefonbuch österreich\" OR swisscom OR \"elektronisches telefonbuch\" OR \"etb\" OR \"annuaire suisse\")",
+        "result": "none",
+        "note": "numFound 817. Herold surname/genealogy journals, ETB, Swisscom videos; no directory disc."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "at-dir-ia-2",
+        "where": "archive.org advancedsearch (software, data, texts, images)",
+        "query": "title:(telefonbuch OR \"gelbe seiten\" OR herold OR branchen) AND (title:(schweiz OR österreich OR austria OR switzerland OR liechtenstein OR suisse OR wien OR zürich) OR subject:(schweiz OR österreich OR austria OR switzerland OR liechtenstein))",
+        "result": "none",
+        "note": "numFound 6. 1965-72 Swiss industry maps only."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Runder HEROLD (B2B CD-ROM, 1988) from de.wikipedia; no copy found. Herold's Gelbe Seiten online/CD editions not traced."
+  }
 }

@@ -721,6 +721,125 @@
         "2026-11-24",
         "2026-11-25T01:18:51Z"
       ]
+    },
+    {
+      "category": "directories",
+      "host": "www.independent.com.mt",
+      "query": "robots.txt and /articles/2023-07-02/newspaper-lifestyleculture/Early-Malta-telephone-directories-6736253011",
+      "error": "robots.txt HTTP 403; article returned a 5.7 kB page with no article text (likely a bot block); the article was requested once after the 403 robots.txt (in error)",
+      "attempts": [
+        "2026-11-25T15:45Z HTTP 403 (robots.txt)"
+      ],
+      "language": "en"
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial (CD-ROM sold at Lm 2.50)",
+        "languages": [
+          "en",
+          "mt"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "mt-maltacom-e-directory-2001",
+        "name": "Maltacom e-directory (CD-ROM)",
+        "publisher": "Maltacom",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 2001,
+        "vintage": "launched late April 2001",
+        "years": [
+          {
+            "from": 2001,
+            "to": 2001,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM, Windows program with SQL search; updates downloadable from the Internet",
+        "evidence": [
+          {
+            "url": "https://archive.businesstoday.com.mt/2001/0502/local2.html",
+            "note": "Business Today (Malta), 2-8 May 2001: Maltacom launched the e-directory; distinguishes residential and commercial numbers, subscribers' particulars and profession; 'The CD Rom is sold at Lm 2.50'"
+          }
+        ],
+        "caveats": "A 1996 Telemalta directory on CD-ROM is cited by a Malta Independent feature (2 Jul 2023) that could not be fetched (HTTP 403); not recorded as a product."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Malta\") OR subject:(\"Malta\") OR description:(\"Malta\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR direttorju) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR direttorju)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 1; reviewed: no directory product (phone accessories, apps, firmware)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "mt-dir-web-1",
+        "where": "WebSearch + archive.businesstoday.com.mt",
+        "query": "Malta telephone directory CD-ROM OR \"online directory\" 1990s Telemalta OR Maltacom \"Yellow Pages\" Malta",
+        "result": "hit",
+        "sources": [
+          "mt-maltacom-e-directory-2001"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "mt",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "mt-dir-ia-1",
+        "where": "archive.org advancedsearch",
+        "query": "title:(malta OR maltese) AND title:(directory OR telephone OR \"yellow pages\" OR direttorju OR phonebook)",
+        "result": "none",
+        "note": "numFound 1. One unrelated item."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25"
+  }
 }

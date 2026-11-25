@@ -1530,5 +1530,154 @@
         "2026-11-25T01:18:51Z"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Yellow Pages headings"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "online service; no historical data release found"
+        },
+        "decode": "not-applicable",
+        "id": "es-paginas-amarillas-online",
+        "name": "Páginas Amarillas Online (PAOL)",
+        "publisher": "TPI – Telefónica Publicidad e Información",
+        "medium": "online",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 1998,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "vintage": "revenue reported for 1998 (150 million pesetas) and 1999 (432 million)",
+        "format": "web service",
+        "evidence": [
+          {
+            "url": "https://www.telefonica.com/documents/153952/13347920/1999_yellow_pages.pdf",
+            "note": "Telefónica annual report 1999, TPI chapter: 'Páginas Amarillas Online (On-Line Yellow Pages)' revenue 150 million pesetas in 1998, 432 million in 1999; OJD-audited visits March-December 1999"
+          }
+        ],
+        "caveats": "Launch year not stated; 1998 is the first year with reported revenue. 2007 is the period cap."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Spain\" OR \"Espanya\" OR \"Espainia\" OR \"España\") OR subject:(\"Spain\" OR \"Espanya\" OR \"Espainia\" OR \"España\") OR description:(\"Spain\" OR \"Espanya\" OR \"Espainia\" OR \"España\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\" OR \"guia telefònica\" OR telefono) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\" OR \"guia telefònica\" OR telefono)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 14; reviewed: no directory product (phone accessories, apps, firmware)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "es-dir-web-1",
+        "where": "WebSearch + telefonica.com annual reports (1999 yellow pages, 2001 directories PDFs)",
+        "query": "\"Páginas Amarillas\" OR \"Páginas Blancas\" CD-ROM Telefónica España 1996-1998 guía telefónica en CD-ROM",
+        "result": "hit",
+        "sources": [
+          "es-paginas-amarillas-online"
+        ],
+        "note": "No Spanish CD-ROM edition found; the reports cover print, Páginas Habladas (talking pages) and PAOL online."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "es-dir-wp-1",
+        "where": "es.wikipedia: Páginas Amarillas; TPI (404); Telefónica Publicidad e Información (404)",
+        "query": "Páginas Amarillas (CD-ROM, TPI)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "es-dir-ia-1",
+        "where": "archive.org metadata review",
+        "query": "DSAD212-sA4gvts, paasa12-pol (Páginas Amarillas 1997, 2001 CDs from the term sweep)",
+        "result": "none",
+        "note": "Both are Telefónica del Perú discs (subject Perú), not Spain."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "es-dir-ia-2",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"páginas blancas\" OR \"paginas blancas\" OR \"páginas amarillas\" OR \"paginas amarillas\" OR \"guía telefónica\" OR \"guia telefonica\" OR \"infobel\" OR \"QDQ\" OR \"11818\") AND (title:(españa OR espana OR spain OR madrid OR barcelona OR valencia OR sevilla) OR subject:(españa OR spain))",
+        "result": "none",
+        "note": "numFound 4. Only 1936 Madrid and Valencia printed guides and newspapers."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ca",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "es-dir-ia-3",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"guia telefònica\" OR \"pàgines grogues\" OR \"pagines grogues\" OR \"llistí telefònic\" OR \"telefono gida\" OR \"telefonoen gida\" OR \"orrialde horiak\" OR \"páxinas amarelas\" OR \"guía de teléfonos\")",
+        "result": "none",
+        "note": "numFound 19. Catalan, Basque and Galician directory terms: only Uruguayan, Argentine and Puerto Rican guides."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Unconfirmed lead: Telefónica / TPI Páginas Amarillas or Páginas Blancas on CD-ROM — not found in Telefónica's 1999/2001 annual reports or archive.org (the IA 'Páginas Amarillas 1997/2001' CDs are Peruvian). Kompass Spain not checked."
+  }
 }

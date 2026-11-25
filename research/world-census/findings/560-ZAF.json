@@ -1424,5 +1424,575 @@
       ],
       "language": "en"
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000013478",
+          "checked": "2026-11-25",
+          "method": "MATRADE catalogue: call no. CD 338 7025 KOM S AF, accession CDR000373H, AV collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "za-kompass-southern-africa-2004",
+        "name": "Kompass Southern Africa: incorporating South Africa exporters: product locator, 2004 ed. (CD-ROM)",
+        "publisher": "Trade Publishing (Gauteng)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2004,
+        "years": [
+          {
+            "from": 2004,
+            "to": 2004,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM (format not described)",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000013478",
+            "note": "MATRADE Business Information Centre catalogue: Kompass Southern Africa, Gauteng: trade Publishing, 2004, 2004 ed.; subjects Business/Importers/Exporters -- Directories -- South Africa; held as CD-ROM"
+          },
+          {
+            "url": "https://catalogue.bnf.fr/ark:/12148/cb375758780",
+            "note": "BnF: Kompass. South Africa (South African Foreign Trade Organisation, Sandton), annual 1993-2000, print; note 'N'existe qu'en version électronique à partir de 2000' — the series continued only electronically from 2000"
+          }
+        ],
+        "caveats": "Titled 'Southern Africa' but the catalogue's subjects name only South Africa, so it is recorded here alone. Fields are not described by any fetched page."
+      },
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "online service; discontinued rather than made Y2K compliant; no data release found"
+        },
+        "decode": "not-applicable",
+        "id": "za-beltel-directories",
+        "name": "Beltel videotex directories (Electronic Yellow Pages, INNOBEL, and the telephone listing on Beltel terminals)",
+        "publisher": "Department of Posts and Telecommunications, later Telkom",
+        "medium": "videotex",
+        "listings": "mixed",
+        "edition": 1985,
+        "years": [
+          {
+            "from": 1985,
+            "to": 1999,
+            "basis": "release"
+          }
+        ],
+        "vintage": "Beltel ran from the mid-1980s to 1999 (Wikipedia navbox: Beltel (1985))",
+        "format": "online videotex service",
+        "evidence": [
+          {
+            "url": "https://en.wikipedia.org/wiki/Beltel",
+            "note": "Beltel: SA Dept of Posts and Telecommunications (later Telkom) videotex, mid-1980s to 1999; services listed under 'Directories: INNOBEL, Electronic Yellow Pages'; 14,000 users in 1990"
+          },
+          {
+            "url": "https://www.itweb.co.za/article/electronic-phonebook-back-online/Kjlyrvwd5Nr7k6am",
+            "note": "ITWeb 21 Jan 2002: 'A similar service [the residential listing] was available for many years through the Telkom Beltel terminals, but the database was never transferred to the Internet. Beltel was discontinued and replaced by the CyberTrade system rather than made Y2K compliant.'"
+          }
+        ],
+        "caveats": "Several directory services on one videotex system; listings 'mixed' because both the Electronic Yellow Pages and the residential listing ran on it. Whether the homelands' subscribers were listed is not stated."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": 400000,
+          "residential": null,
+          "basis": "stated",
+          "note": "'details of more than 400 000 businesses and advertisers' in the Yellow Pages, ITWeb 20 Jun 2002 (the directory as a whole, print included)"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Yellow Pages headings"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "online service; no data release found"
+        },
+        "decode": "not-applicable",
+        "id": "za-yellowpages-online",
+        "name": "Yellow Pages online (www.yellowpages.co.za)",
+        "publisher": "Telkom Directory Services (TDS; later Trudon)",
+        "medium": "online",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 2001,
+            "to": 2002,
+            "basis": "release"
+          }
+        ],
+        "vintage": "online before late 2001 (TDS launched Yellow Pages online before re-introducing the white pages late 2001); first launch date not stated",
+        "format": "web directory",
+        "evidence": [
+          {
+            "url": "https://www.itweb.co.za/article/electronic-phonebook-back-online/Kjlyrvwd5Nr7k6am",
+            "note": "ITWeb 21 Jan 2002: TDS 'wanted to get the Yellow Pages up and running first'; Yellow Pages already offers expanded listings"
+          },
+          {
+            "url": "https://www.itweb.co.za/article/r1m-datastage-investment-provides-rich-payback-for-telkom-directory-services/raYAyqoVQ5yMJ38N",
+            "note": "ITWeb 20 Jun 2002: TDS, part-owned by Telkom, publishes Yellow Pages (400,000+ businesses and advertisers), accessible at www.yellowpages.co.za; fed daily from Telkom's billing system"
+          }
+        ],
+        "caveats": "Years are those the 2002 articles show; the service continued (Trudon) but no fetched page dates it to 2007."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": 4000000,
+          "basis": "stated",
+          "note": "'more than 4 million residential entries' in the white-page directories, ITWeb 20 Jun 2002"
+        },
+        "fields": {
+          "classification": "no",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "online service; residential: existence recorded only"
+        },
+        "decode": "not-applicable",
+        "id": "za-thephonebook-online",
+        "name": "The Phone Book (white pages online at www.yellowpages.co.za)",
+        "publisher": "Telkom Directory Services (TDS; later Trudon)",
+        "medium": "online",
+        "listings": "residential",
+        "edition": 2001,
+        "years": [
+          {
+            "from": 2001,
+            "to": 2002,
+            "basis": "release"
+          }
+        ],
+        "vintage": "re-introduced online late 2001; a compilation of the 19 regional directories",
+        "format": "web directory",
+        "evidence": [
+          {
+            "url": "https://www.itweb.co.za/article/electronic-phonebook-back-online/Kjlyrvwd5Nr7k6am",
+            "note": "ITWeb 21 Jan 2002: TDS quietly re-introduced an online residential listing late last year, brand The Phone Book, compiled from the 19 regional directories"
+          },
+          {
+            "url": "https://www.itweb.co.za/article/r1m-datastage-investment-provides-rich-payback-for-telkom-directory-services/raYAyqoVQ5yMJ38N",
+            "note": "ITWeb 20 Jun 2002: white-page directories carry more than 4 million residential entries"
+          }
+        ],
+        "caveats": "Residential listings: existence and published count only; no record is fetched. Years are those the 2002 articles show; the service continued (Trudon) but no fetched page dates it to 2007."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Suid-Afrika\" OR \"South Africa\") OR subject:(\"Suid-Afrika\" OR \"South Africa\") OR description:(\"Suid-Afrika\" OR \"South Africa\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefoongids OR \"goue gids\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefoongids OR \"goue gids\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "8 items, all unrelated (phone accessories, games, a 2023 video, a cellciti.co.za crawl)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-ia-1",
+        "where": "archive.org advancedsearch (ia.py)",
+        "query": "telkom AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "53 items: Yahoo Groups dumps and an Indonesian Telkom multimedia CD; no South African directory"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-ia-2",
+        "where": "archive.org advancedsearch (ia.py)",
+        "query": "trudon AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-ia-3",
+        "where": "archive.org advancedsearch (ia.py)",
+        "query": "(beltel OR \"Telkom directory\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "1 item: a Nortel product catalogue (Belgian BelTel CD)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ia-kompass-africa",
+        "where": "archive.org advancedsearch (ia.py)",
+        "query": "kompass AND (africa OR kenya OR zimbabwe OR mauritius OR namibia) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ia-yp-africa",
+        "where": "archive.org advancedsearch (ia.py)",
+        "query": "(\"yellow pages\" OR \"white pages\") AND (africa OR kenya OR zimbabwe OR mauritius OR namibia OR botswana OR zambia) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "1 item: www_eritreanyellowpages_net (2018 crawl)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-mat-1",
+        "where": "MATRADE library catalogue (MENA agent's CD call-number dump /tmp/claude-501/mena/cnall.tsv, then the records)",
+        "query": "Africa / South Africa / Kompass in the CD-ROM holdings",
+        "result": "hit",
+        "sources": [
+          "za-kompass-southern-africa-2004"
+        ],
+        "note": "Also 'World trade atlas: South Africa edition' (trade statistics, not a directory)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-bnf-1",
+        "where": "BnF SRU",
+        "query": "bib.anywhere all \"Kompass Afrique\"; bib.anywhere all \"Kompass South Africa\"; bib.anywhere all \"Kompass\" and bib.anywhere all \"Afrique du Sud\"",
+        "result": "hit",
+        "sources": [
+          "za-kompass-southern-africa-2004"
+        ],
+        "note": "Kompass. South Africa, print 1993-2000, 'electronic only from 2000' (cb375758780); used as supporting evidence"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-bnf-2",
+        "where": "BnF SRU",
+        "query": "bib.anywhere all \"Kompass ressource électronique\"",
+        "result": "none",
+        "note": "Kompass discs held: France, EKOD, East European, APKOD and Middle East-Africa Kompass on disc (MEAKOD, cb402037892, editions to no. 10 2007); none names South Africa"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-bnf-3",
+        "where": "BnF SRU",
+        "query": "bib.anywhere all \"Telkom\"",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-wp-1",
+        "where": "en.wikipedia: Beltel",
+        "query": "Beltel",
+        "result": "hit",
+        "sources": [
+          "za-beltel-directories"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-wp-2",
+        "where": "en.wikipedia: Telkom (South Africa)",
+        "query": "Telkom (South Africa) — directory/CD-ROM mentions",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-wp-3",
+        "where": "en.wikipedia: Trudon",
+        "query": "Trudon",
+        "result": "none",
+        "note": "the article is the French candle maker, not the directory publisher"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-wp-4",
+        "where": "en.wikipedia: Companies and Intellectual Property Commission",
+        "query": "CIPC / CIPRO register as data",
+        "result": "none",
+        "note": "register functions only; no data release before 2008 mentioned"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-wp-5",
+        "where": "en.wikipedia: Kompass (company)",
+        "query": "Kompass (company)",
+        "result": "none",
+        "note": "HTTP 404"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-ws-1",
+        "where": "WebSearch",
+        "query": "Telkom telephone directory CD-ROM South Africa 1990s",
+        "result": "hit",
+        "sources": [
+          "za-beltel-directories",
+          "za-yellowpages-online",
+          "za-thephonebook-online"
+        ],
+        "note": "led to the two ITWeb 2002 articles (fetched); no CD-ROM found"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-ws-2",
+        "where": "WebSearch",
+        "query": "\"Yellow Pages\" South Africa CD-ROM edition 1997 OR 1998 OR 1999 OR 2000 directory disc",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-ws-3",
+        "where": "WebSearch + opencorporates.com/registers/237",
+        "query": "CIPRO companies register database CD-ROM OR \"bulk data\" South Africa 2003-2006",
+        "result": "none",
+        "note": "OpenCorporates holds a CIPRO-sourced set 'gathered up to September 2014' (scraped, outside the period); no CIPRO data release found"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ws-kompass-sa-ea",
+        "where": "WebSearch",
+        "query": "Kompass \"Southern Africa\" OR \"East Africa\" CD-ROM business directory Zimbabwe Namibia Botswana Kenya",
+        "result": "hit",
+        "sources": [
+          "za-kompass-southern-africa-2004"
+        ],
+        "note": "led to MATRADE 0000013478 and Information Today Apr 2000"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-dnb-1",
+        "where": "DNB SRU",
+        "query": "Namibia Telefonbuch; Namibia Branchenverzeichnis; Namibia and Adressbuch; Namibia and Verzeichnis; Südafrika CD-ROM Firmen; Südafrika and Firmenverzeichnis; South Africa and directory; Afrika CD-ROM Unternehmen Verzeichnis",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-mat-cnall",
+        "where": "MATRADE library catalogue: the MENA agent's full CD-ROM call-number list (/tmp/claude-501/mena/cnall.tsv), grepped for every entity name of this region",
+        "query": "Africa|Kenya|Zimbabwe|Namibia|Mauritius|Réunion|Madagascar|Ethiopia|Tanzania|Uganda|Botswana|Zambia|Malawi|Mozambique|Angola|Rwanda|Burundi|Djibouti|Comoros|Seychelles|Somalia|Eritrea|Lesotho|Swaziland|Transkei|Nairobi|Telkom|Trudon",
+        "result": "hit",
+        "sources": [
+          "za-kompass-southern-africa-2004"
+        ],
+        "note": "CD-ROM hits: Kompass Southern Africa 2004 (South Africa), World trade atlas: South Africa edition (statistics), EIU Sub-Saharan Africa reports, Doing business in Namibia, Kenya: travellers"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-bnf-kompass",
+        "where": "BnF SRU",
+        "query": "bib.anywhere all \"Kompass ressource électronique\"; bib.anywhere all \"meakod\"; bib.anywhere all \"Africa directory ressource électronique\"",
+        "result": "none",
+        "note": "Kompass discs held: France, EKOD, East European, APKOD, Middle East-Africa Kompass on disc (cb402037892, editions 2001-2007; no country named in the records)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "za-dir-wp-6",
+        "where": "en.wikipedia: Infobel",
+        "query": "Infobel",
+        "result": "none",
+        "note": "online international directory from 1995, 187 countries by 2002; no country list, no South African product named"
+      }
+    ],
+    "manual": [
+      {
+        "source": "za-kompass-southern-africa-2004",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000013478",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur, CDR000373H)"
+      }
+    ],
+    "researchedBy": [
+      "africa-es-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Found: Kompass Southern Africa 2004 on CD-ROM (MATRADE library copy), the Beltel videotex directories (1985-1999), and TDS's Yellow Pages and white pages online (by 2001). No Telkom/TDS directory CD-ROM or Trudon disc found in archive.org, BnF, DNB, MATRADE or the press. Lead: Middle East-Africa Kompass on disc (BnF cb402037892) names no countries, so not recorded. CIPRO's register exists as data only in OpenCorporates' 2014 scrape, outside the period. The pre-1994 homelands' subscribers are assumed (task instruction, no fetched page) to be in the Posts and Telecommunications / Telkom books."
+  }
 }

@@ -627,5 +627,120 @@
       ],
       "language": "en"
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Southern Rhodesia\" OR \"Zimbabwe\") OR subject:(\"Southern Rhodesia\" OR \"Zimbabwe\") OR description:(\"Southern Rhodesia\" OR \"Zimbabwe\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "0 items; no directory product"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ia-kompass-africa",
+        "where": "archive.org advancedsearch (ia.py)",
+        "query": "kompass AND (africa OR kenya OR zimbabwe OR mauritius OR namibia) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ia-yp-africa",
+        "where": "archive.org advancedsearch (ia.py)",
+        "query": "(\"yellow pages\" OR \"white pages\") AND (africa OR kenya OR zimbabwe OR mauritius OR namibia OR botswana OR zambia) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "1 item: www_eritreanyellowpages_net (2018 crawl)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ws-kompass-sa-ea",
+        "where": "WebSearch",
+        "query": "Kompass \"Southern Africa\" OR \"East Africa\" CD-ROM business directory Zimbabwe Namibia Botswana Kenya",
+        "result": "none",
+        "note": "led to MATRADE 0000013478 and Information Today Apr 2000 (Graham & Whiteside, Major Companies of Africa South of the Sahara on CD-ROM); nothing for this country"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ws-sadc-tel",
+        "where": "WebSearch",
+        "query": "Telecom Namibia OR TelOne Zimbabwe OR Botswana telephone directory \"CD-ROM\" OR \"on CD\"",
+        "result": "none",
+        "note": "print directories only (BTC publishes the Botswana Telephone Directory; nothing for TelOne)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-mat-cnall",
+        "where": "MATRADE library catalogue: the MENA agent's full CD-ROM call-number list (/tmp/claude-501/mena/cnall.tsv), grepped for every entity name of this region",
+        "query": "Africa|Kenya|Zimbabwe|Namibia|Mauritius|Réunion|Madagascar|Ethiopia|Tanzania|Uganda|Botswana|Zambia|Malawi|Mozambique|Angola|Rwanda|Burundi|Djibouti|Comoros|Seychelles|Somalia|Eritrea|Lesotho|Swaziland|Transkei|Nairobi|Telkom|Trudon",
+        "result": "none",
+        "note": "CD-ROM hits: Kompass Southern Africa 2004 (South Africa), World trade atlas: South Africa edition (statistics), EIU Sub-Saharan Africa reports, Doing business in Namibia, Kenya: travellers"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-bnf-kompass",
+        "where": "BnF SRU",
+        "query": "bib.anywhere all \"Kompass ressource électronique\"; bib.anywhere all \"meakod\"; bib.anywhere all \"Africa directory ressource électronique\"",
+        "result": "none",
+        "note": "Kompass discs held: France, EKOD, East European, APKOD, Middle East-Africa Kompass on disc (cb402037892, editions 2001-2007; no country named in the records)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "zw-dir-wp-1",
+        "where": "en.wikipedia: TelOne",
+        "query": "TelOne (directory / yellow pages / CD-ROM mentions)",
+        "result": "none",
+        "note": "HTTP 404"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "africa-es-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No digital phone or business directory 1980-2007 found in archive.org, Wikipedia and WebSearch, nor in MATRADE's CD-ROM list or BnF's Kompass discs. Leads not recorded: Graham & Whiteside's 'Major Companies of Africa South of the Sahara' on CD-ROM (5th ed. 2000, 6,200 companies in 43 countries; https://www.infotoday.com/it/apr00/news17.htm) does not list its countries; 'Middle East-Africa Kompass on disc' (BnF cb402037892, to no. 10 in 2007) names none either."
+  }
 }

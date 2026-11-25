@@ -797,6 +797,153 @@
         "2026-11-25T01:54Z robots.txt re-read: unchanged"
       ],
       "language": "en"
+    },
+    {
+      "category": "directories",
+      "host": "teleservices.yolasite.com",
+      "query": "robots.txt (before reading Teleservices' directory pages)",
+      "error": "Cloudflare managed challenge on robots.txt (HTTP 403 'Just a moment...'); not evaded",
+      "attempts": [
+        "2026-11-25T HTTP 403 bot-challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "directories",
+      "host": "www.telecom.mu",
+      "query": "https://www.telecom.mu/our-company/pdf/annual-reports/MTAR2007.pdf (directory services in the 2007 annual report)",
+      "error": "robots.txt and the PDF URL both return the single-page app's HTML shell (200 text/html), no PDF; host not requested further",
+      "attempts": [
+        "2026-11-25T HTTP 200 text/html instead of PDF"
+      ],
+      "language": "en"
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Maurice\" OR \"Mauritius\") OR subject:(\"Maurice\" OR \"Mauritius\") OR description:(\"Maurice\" OR \"Mauritius\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR annuaire OR \"pages jaunes\" OR minitel) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR annuaire OR \"pages jaunes\" OR minitel)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "0 items; no directory product"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ia-kompass-africa",
+        "where": "archive.org advancedsearch (ia.py)",
+        "query": "kompass AND (africa OR kenya OR zimbabwe OR mauritius OR namibia) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ia-yp-africa",
+        "where": "archive.org advancedsearch (ia.py)",
+        "query": "(\"yellow pages\" OR \"white pages\") AND (africa OR kenya OR zimbabwe OR mauritius OR namibia OR botswana OR zambia) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "1 item: www_eritreanyellowpages_net (2018 crawl)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "mu-dir-bnf-1",
+        "where": "BnF SRU",
+        "query": "bib.anywhere all \"annuaire Maurice cédérom\"; \"annuaire Maurice ressource électronique\"; \"annuaire Maurice téléphone\"; \"annuaire Maurice\"",
+        "result": "none",
+        "note": "print only (Annuaire Minas de l'île Maurice 1989; Mauritius Reunion & Seychelles business directory 1969)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "mu-dir-wp-1",
+        "where": "en.wikipedia: Mauritius Telecom",
+        "query": "Mauritius Telecom",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "mu-dir-ws-1",
+        "where": "WebSearch",
+        "query": "Mauritius Telecom annuaire téléphonique CD-ROM OR \"pages jaunes\" Maurice cédérom",
+        "result": "none",
+        "note": "Teleservices (Mauritius) Ltd publishes MT's directories; its site is behind a Cloudflare challenge; MT annual report 2007 URL serves the site's HTML shell"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-mat-cnall",
+        "where": "MATRADE library catalogue: the MENA agent's full CD-ROM call-number list (/tmp/claude-501/mena/cnall.tsv), grepped for every entity name of this region",
+        "query": "Africa|Kenya|Zimbabwe|Namibia|Mauritius|Réunion|Madagascar|Ethiopia|Tanzania|Uganda|Botswana|Zambia|Malawi|Mozambique|Angola|Rwanda|Burundi|Djibouti|Comoros|Seychelles|Somalia|Eritrea|Lesotho|Swaziland|Transkei|Nairobi|Telkom|Trudon",
+        "result": "none",
+        "note": "CD-ROM hits: Kompass Southern Africa 2004 (South Africa), World trade atlas: South Africa edition (statistics), EIU Sub-Saharan Africa reports, Doing business in Namibia, Kenya: travellers"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-bnf-kompass",
+        "where": "BnF SRU",
+        "query": "bib.anywhere all \"Kompass ressource électronique\"; bib.anywhere all \"meakod\"; bib.anywhere all \"Africa directory ressource électronique\"",
+        "result": "none",
+        "note": "Kompass discs held: France, EKOD, East European, APKOD, Middle East-Africa Kompass on disc (cb402037892, editions 2001-2007; no country named in the records)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ws-kompass-sa-ea",
+        "where": "WebSearch",
+        "query": "Kompass \"Southern Africa\" OR \"East Africa\" CD-ROM business directory Zimbabwe Namibia Botswana Kenya",
+        "result": "none",
+        "note": "led to MATRADE 0000013478 (South Africa) and Information Today Apr 2000 (Graham & Whiteside, Major Companies of Africa South of the Sahara on CD-ROM, countries not listed)"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "africa-es-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No digital phone or business directory 1980-2007 found in archive.org, BnF, Wikipedia and WebSearch; Teleservices (Mauritius Telecom's directory publisher) is behind a Cloudflare challenge (problem logged). Leads not recorded: Graham & Whiteside's 'Major Companies of Africa South of the Sahara' on CD-ROM (5th ed. 2000, 6,200 companies in 43 countries; https://www.infotoday.com/it/apr00/news17.htm) does not list its countries; 'Middle East-Africa Kompass on disc' (BnF cb402037892, to no. 10 in 2007) names none either."
+  }
 }

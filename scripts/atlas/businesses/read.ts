@@ -28,7 +28,7 @@
 export type ListingFormat = "pd95" | "procd96" | "pd97" | "sp2000";
 
 /** The listing years (the discs' editions). */
-export const LISTING_YEARS = [1995, 1996, 1997, 1998, 1999, 2000] as const;
+export const LISTING_YEARS = [1995, 1996, 1997, 1998, 1999, 2000, 2002] as const;
 export type ListingYear = (typeof LISTING_YEARS)[number];
 
 /** One business listing as its disc gives it. */
@@ -357,5 +357,17 @@ export const ABI_DISCS = [
 
 /** A state a year's text dumps list at least this many businesses in is theirs alone. */
 export const PD_COVERED_MIN = 1000;
+
+/**
+ * Business Credit Ratings USA 2002 (BrUsV21, December 2001): every state,
+ * read straight off its ISO by brus.ts. The disc's own edition year.
+ */
+export const BRUS_DISCS = [
+  {
+    year: 2002,
+    iso: "Sources/Business Credit Ratings USA 2002 (BrUsv21).iso",
+    file: "BrUsV21.iu",
+  },
+] as const;
 
 export const PHONEBOOKS_ROOT = "/Volumes/mediaz/Data/Phonebooks";

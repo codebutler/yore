@@ -3,6 +3,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { creditRatingsPrecision, precisionRank } from "./geo.ts";
 import { joinKeys, nameTokens, sameBusiness, selectPhonePrecision } from "./state.ts";
 import { isoBlobs } from "./geocode.ts";
 import {
@@ -64,6 +65,14 @@ describe("Select Phone 2000's precision codes", () => {
   });
 });
 
+describe("Credit Ratings 2002's own points", () => {
+  test("an address point, never anything else", () => {
+    expect([1, 0].map(creditRatingsPrecision)).toEqual([0, 2]);
+    // ZIP+4 (3) ranks between the street's middle (1) and the ZIP's centre (2).
+    expect([0, 1, 3, 2, 9].map(precisionRank)).toEqual([0, 1, 2, 3, 9]);
+  });
+});
+
 describe("the committed synthetic fixture", () => {
   test("opens, and every year's businesses are on it", async () => {
     const at = await isoBlobs(
@@ -113,7 +122,7 @@ describe("coverage", () => {
       street: 0,
       zip: 0,
       unmatched: 0,
-      selectPhone: 0,
+      ownPoint: 0,
       byKind: {},
     });
     expect(

@@ -4,7 +4,7 @@
 // headless — the catalog, the map choice and plain disc statuses come in —
 // so it runs under `bun test`.
 
-import { EDITIONS, MISSING_EDITIONS, type EditionSpec } from "./catalog.ts";
+import { EDITIONS, MISSING_EDITIONS, editionById, type EditionSpec } from "./catalog.ts";
 import { editionInEffect, shownEdition, type MapChoice } from "./map-choice.ts";
 import { discPublished, formatBytes, type DiscStatus } from "./layers.ts";
 
@@ -136,8 +136,12 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
   }
 
   const inEffectId = editionInEffect(c, published);
-  const spec = inEffectId === null ? null : (EDITIONS.find((e) => e.id === inEffectId) ?? null);
-  const exact = EDITIONS.find((e) => e.year === c.year) ?? null;
+  const spec = inEffectId === null ? null : editionById(inEffectId);
+  // The year's own map: the alternate the choice names, else its default.
+  const exact =
+    (c.edition !== undefined && spec?.id === c.edition ? spec : null) ??
+    EDITIONS.find((e) => e.year === c.year) ??
+    null;
   const exactUnpublished = exact !== null && !published(exact.id);
   const missing = MISSING_EDITIONS.find((m) => m.year === c.year) ?? null;
   const showing = spec ? `; showing the ${spec.label}` : "";
@@ -167,7 +171,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
   }
 
   const shown = shownEdition(c, (id) => status(id)?.state === "current", published);
-  const shownSpec = shown === spec.id ? null : (EDITIONS.find((e) => e.id === shown) ?? null);
+  const shownSpec = shown === spec.id ? null : editionById(shown);
   const st = status(spec.id);
   const directions =
     st && (st.state === "current" || st.state === "stale") ? st.directions : undefined;

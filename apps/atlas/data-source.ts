@@ -149,7 +149,7 @@ export const LAYER_SOURCES: LayerSource[] = [
     id: "atlas-businesses",
     overlay: true,
     label: "Businesses",
-    sub: "Phone directories, 1995–2000",
+    sub: "Phone directories, 1995–2002",
     region: "United States",
     provides: ["businesses"],
   },

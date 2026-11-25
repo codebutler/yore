@@ -39,6 +39,17 @@ import type { AddressEntry } from "./format.ts";
 import { streetParts } from "./names.ts";
 import { foldWord, ordinalKey } from "./vocab.ts";
 
+/**
+ * The towns a query names in one state: their place and county subdivision
+ * codes, and, on a disc whose ranges name no town, their ZIP codes
+ * (`Locality.zips`).
+ */
+export interface TownCodes {
+  places: Set<string>;
+  cousubs: Set<string>;
+  zips?: Set<string>;
+}
+
 export interface AddressQuery {
   number: number;
   dirp: string;
@@ -357,7 +368,7 @@ function baseAliases(core: string, state?: string): string[] {
 export function matchEntries(
   queries: AddressQuery | AddressQuery[],
   entries: AddressEntry[],
-  codes: { places: Set<string>; cousubs: Set<string> },
+  codes: TownCodes,
 ): AddressEntry[] {
   const out: AddressEntry[] = [];
   const seen = new Set<string>();
@@ -372,18 +383,19 @@ export function matchEntries(
   return out;
 }
 
-function matchOne(
-  q: AddressQuery,
-  entries: AddressEntry[],
-  codes: { places: Set<string>; cousubs: Set<string> },
-): AddressEntry[] {
+function matchOne(q: AddressQuery, entries: AddressEntry[], codes: TownCodes): AddressEntry[] {
   return entries.filter((e) => {
     if (e.core !== q.core) return false;
     if (q.dirp && e.dirp !== q.dirp) return false;
     if (q.type && e.type !== q.type) return false;
     if (q.dirs && e.dirs !== q.dirs) return false;
     if (q.zip !== undefined && e.zip !== q.zip) return false;
-    if (q.place !== undefined && !codes.places.has(e.place) && !codes.cousubs.has(e.cousub))
+    if (
+      q.place !== undefined &&
+      !codes.places.has(e.place) &&
+      !codes.cousubs.has(e.cousub) &&
+      !codes.zips?.has(e.zip)
+    )
       return false;
     const lo = Math.min(e.from, e.to);
     const hi = Math.max(e.from, e.to);

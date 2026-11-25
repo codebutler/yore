@@ -9,8 +9,10 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readAbiDisc, type AbiReport } from "./abi.ts";
+import { readBrusDisc, type BrusReport } from "./brus.ts";
 import {
   ABI_DISCS,
+  BRUS_DISCS,
   LISTING_YEARS,
   PD_COVERED_MIN,
   PHONEBOOKS_ROOT,
@@ -30,6 +32,7 @@ export interface IngestReport {
     counts: ReadCounts;
     ms: number;
     abi?: AbiReport & { skippedCoveredStates: number };
+    brus?: BrusReport;
   }[];
 }
 
@@ -84,6 +87,19 @@ export async function ingestYear(
       `${disc.iso}: ${String(abi.records)} records (index ${String(abi.indexKeys)} pages), ` +
         `${String(counts.business)} business, ${String(counts.malformed)} malformed ${JSON.stringify(abi.malformed)}, ` +
         `${String(skipped)} left to the text dumps' states, ${String(ms)} ms`,
+    );
+  }
+  for (const disc of BRUS_DISCS.filter((d) => d.year === year)) {
+    const t0 = performance.now();
+    const counts = emptyCounts();
+    const brus = await readBrusDisc(disc, root, counts, (l) => {
+      if (!opts.states || opts.states.has(l.st)) spill.add(l);
+    });
+    const ms = Math.round(performance.now() - t0);
+    report.files.push({ path: disc.iso, counts, ms, brus });
+    opts.log?.(
+      `${disc.iso}: ${String(brus.records)} records in ${String(brus.blocks)} blocks, ` +
+        `${String(counts.business)} business, ${String(counts.malformed)} malformed, ${String(ms)} ms`,
     );
   }
   await spill.close();

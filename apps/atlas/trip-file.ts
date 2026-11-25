@@ -256,7 +256,8 @@ const byOrder = (a: { n: number; id: string }, b: { n: number; id: string }): nu
  */
 function decodeMap(value: Obj, fallback: MapChoice): MapChoice {
   const { edition, mapEdition } = value;
-  const choice = parseChoice({ map: value.map, year: value.year });
+  // `edition` is the edition in effect: a year's alternate when the trip chose one.
+  const choice = parseChoice({ map: value.map, year: value.year, edition: value.edition });
   if (choice && mapEdition === edition) return choice;
   if (typeof edition === "string" && isRoadEdition(edition))
     return choiceFromEdition(edition, choice?.year ?? fallback.year);

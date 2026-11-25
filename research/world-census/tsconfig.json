@@ -1,0 +1,21 @@
+{
+  "//": "Strict check for the world-census research scripts. research/ is outside the repository's gates on purpose (it is not shipped code); run: bun --bun tsc -p research/world-census/tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "target": "es2022",
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "lib": ["es2022"],
+    "types": ["bun"],
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noEmit": true
+  },
+  "include": ["*.ts"]
+}

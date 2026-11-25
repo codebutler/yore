@@ -1,5 +1,5 @@
 // wine-wordpad.mjs — WordPad (and Write→WordPad) must show a window under
-// wine-assembly (GetCharWidthA + bundled MFC).
+// berrry-wine (GetCharWidthA + bundled MFC).
 // Usage: node scripts/e2e/wine-wordpad.mjs [baseUrl]
 import { chromium } from "playwright";
 import { mkdir, writeFile, readFile } from "node:fs/promises";

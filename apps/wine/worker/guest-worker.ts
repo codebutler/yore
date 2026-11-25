@@ -2,7 +2,7 @@ import type { createGuestMain as guestMainFactory } from "./guest-main.ts";
 // guest-worker.js — bootstrap for the Wine guest worker (issue #594).
 //
 // This is a CLASSIC worker on purpose: the
-// vendored wine-assembly runtime is a set of classic scripts (top-level vars +
+// vendored berrry-wine runtime is a set of classic scripts (top-level vars +
 // `window.*` registrations) that only importScripts() can load, and
 // importScripts doesn't exist in module workers. The engine itself lives in
 // guest-main.ts — dedicated-worker fetches go through the page's service

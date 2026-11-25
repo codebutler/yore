@@ -1,6 +1,6 @@
 # wine-runtime — Visual C++ 6.0 / MFC 4.2 usermode runtime DLLs
 
-The classic Win9x/NT4-era C/C++/MFC runtime libraries that `wine-assembly` apps
+The classic Win9x/NT4-era C/C++/MFC runtime libraries that `berrry-wine` apps
 (mspaint, wordpad, and other MFC/VB6 programs) import at load time. The
 interpreter implements the Win32 **core** (kernel32/user32/gdi32/…) natively but
 treats these shipped runtime libraries as ordinary DLLs a program brings with
@@ -41,7 +41,7 @@ Re-run `bash fetch.sh` (needs `curl` + `cabextract`). Do **not** hand-edit the
 | `comcat.dll` | 4.71 | 22,288 | `96d04cdfaf4f4d7b8722b139a15074975d4c244302f78034b7be65df1a92fd03` |
 | `asycfilt.dll` | 2.40.4275 | 147,728 | `de83c9d9203050b40c098e4143ef8f577aa90016c7a64d4f2931b57a4c43e566` |
 
-`msvcrt.dll` here is byte-identical to the copy the upstream wine-assembly demo
+`msvcrt.dll` here is byte-identical to the copy the upstream berrry-wine demo
 site already serves — same VC6 redistributable origin.
 
 ## Scope — why only these

@@ -1,0 +1,1921 @@
+{
+  "schema": 1,
+  "entity": "20-CAN",
+  "status": "complete",
+  "researchedBy": ["nam-car"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "fr"],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": ["vmap0", "cshapes", "groads", "diva-rds"],
+      "searches": ["diva-head", "gm-github"]
+    },
+    "nma": {
+      "state": "found",
+      "sources": ["ntdb", "canvec-archive"],
+      "searches": ["wb-cdx-gov", "web-budget"]
+    },
+    "statistics": {
+      "state": "found",
+      "sources": ["statcan-rnf", "statcan-rnf-2001", "statcan-snf-1996", "statcan-dbf-1996"],
+      "searches": ["wb-cdx-stats", "ws-can-stat", "mcmaster-snf"]
+    },
+    "historical-gis": {
+      "state": "found",
+      "sources": ["ipums-i-geo1", "hist-can-rail", "ccri", "hgis-canada"],
+      "searches": ["crossref-h", "ipums-i", "ws-can-ccri"]
+    },
+    "commercial": {
+      "state": "found",
+      "sources": [
+        "streets-and-trips",
+        "dmti-canmap",
+        "garmin-topocanada-2003",
+        "mapart-ontario",
+        "garmin-metroguide-canada"
+      ],
+      "searches": ["ia-search-com", "ia-com-en", "ia-com-fr", "ws-can-dmti"]
+    },
+    "archive": {
+      "state": "found",
+      "sources": ["canada-phone-1994", "dmti-manuals", "procd-canada-1997"],
+      "searches": ["ia-search-arc", "ia-arc-en", "ia-arc-fr"]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["crossref-a", "dv-blocked", "zenodo-robots", "dc-en", "dv-en", "dc-fr", "dv-fr"]
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2012,
+          "to": 2012,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-americas-shp.zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); the owner fetched it from SEDAC 2026-11-25"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "Measured on the local americas zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); per-country figures in research/world-census/groads-measurements.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 americas shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 175,056 km in 103,388 features. By source id: s021_0007 OpenStreetMap 100%; s042_0001 ISCGM Global Map, USGS National Atlas 0%; s034_0002 ITOS baseline (VMap0) 0%. By vintage class: OpenStreetMap-derived (compiled 2012) 100%. VMap0 lineage 0% of km (strict s034_0001 plus s035_0001: 0%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 87%, functional class coded 100%.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": ["en", "fr"],
+      "id": "ntdb",
+      "name": "National Topographic Data Base (NTDB) 1:50k / 1:250k",
+      "publisher": "Natural Resources Canada",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extentNote": "tiles with their own edition dates; national coverage per edition unverified",
+      "format": "shapefile tiles",
+      "datum": "NAD83",
+      "availability": {
+        "state": "manual",
+        "url": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/ntdb_bndt/",
+        "checked": "2026-11-24",
+        "method": "listing read once; the tile listing timed out after 110 s"
+      },
+      "licence": "OGL-Canada",
+      "evidence": [
+        {
+          "url": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/ntdb_bndt/",
+          "note": "50k_shp_{en,fr}, 250k_shp_{en,fr}"
+        }
+      ],
+      "verified": false,
+      "caveats": "Per-tile edition dates (1980s–2000s) unverified; 1:50k is near street level in towns.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 NRCan"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "streets-and-trips",
+      "name": "Microsoft Streets & Trips 2005 / 2007 (Canada)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "content"
+        },
+        {
+          "from": 2006,
+          "to": 2006,
+          "basis": "content"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/microsoft-streets-trips-2005",
+        "checked": "2026-11-24",
+        "method": "archive.org advancedsearch + /metadata files: item holds the disc image (commercial-atlases survey)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/microsoft-streets-trips-2005",
+          "note": "supplier: GDT 2003, NAVTEQ 2004; NAVTEQ and Tele Atlas NA 2005"
+        }
+      ],
+      "verified": true,
+      "caveats": "Canada (GeoID 0x27) on the US discs from the 2005 edition (data 2004-05) and 2007 (data 2006-02).",
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "diva-rds",
+      "name": "DIVA-GIS country roads (VMap0 cut): Canada",
+      "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/CAN_rds.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 2,124,776 B"
+      },
+      "licence": "free for non-commercial use; see diva-gis.org",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/CAN_rds.zip",
+          "note": "HEAD 200, 2,124,776 B (a few kB means a few road segments)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A per-country cut of VMap0: the same data as the vmap0 source, not a second dataset. Do not count twice.",
+      "globalId": "diva-gis"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "ipums-i-geo1",
+      "name": "IPUMS International year-specific first-level boundaries (GIS shapefiles, one per census sample)",
+      "publisher": "IPUMS / Minnesota Population Center",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1981,
+          "to": 1981,
+          "basis": "content"
+        },
+        {
+          "from": 1991,
+          "to": 1991,
+          "basis": "content"
+        },
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile (zip)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo1_ca2001.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 15,496,824 B (geo1_ca2001.zip); page lists the samples"
+      },
+      "licence": "IPUMS terms (free; registration is for microdata, not for these zips)",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
+          "note": "Page read 2026-11-25: sample years with a shapefile for this country: 1971, 1981, 1991, 2001, 2011"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "First-level units only (provinces, parishes, states): no roads or streets. Zips served without a login in a HEAD request; terms of use not read.",
+      "globalId": "ipums-i"
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": ["en", "fr"],
+      "id": "statcan-rnf",
+      "name": "Road Network File (RNF) 2005, 2006, 2007 (also 2006 Road Network and Geographic Attribute File)",
+      "publisher": "Statistics Canada",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "shapefile / GML / MapInfo; NAD83",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r05a_e.zip",
+        "checked": "2026-11-25",
+        "method": "Cloudflare challenge on every statcan page; Wayback 2017 copies (HEAD sizes 254,323,291 B for 2005) per the Canada/Mexico survey"
+      },
+      "licence": "OGL-Canada",
+      "evidence": [
+        {
+          "url": "https://open.canada.ca/",
+          "note": "open.canada.ca CKAN lists every RNF edition (per the survey)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-canada-mexico-sources docs/superpowers/specs/2026-11-24-atlas-world-sources.md \"Canada and Mexico\""
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": ["en"],
+      "id": "statcan-rnf-2001",
+      "name": "2001 Census Road Network File and Skeletal RNF",
+      "publisher": "Statistics Canada",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "shapefile / GML / MapInfo; NAD83",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "archived form page lists the files; no capture of the files found"
+      },
+      "licence": "OGL-Canada",
+      "evidence": [
+        {
+          "url": "https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/index-2011-eng.cfm?year=01",
+          "note": "archived form page (survey): rnf000r01a, srn000r01a"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-canada-mexico-sources docs/superpowers/specs/2026-11-24-atlas-world-sources.md \"Canada and Mexico\""
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": ["en", "fr"],
+      "id": "canvec-archive",
+      "name": "CanVec 1:50,000 archive (2013-05-15) with NTDB tile source dates 1944–2013",
+      "publisher": "Natural Resources Canada",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "GML / shapefile (CanVec)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/",
+        "checked": "2026-11-25",
+        "method": "robots.txt disallows /pub; not fetched"
+      },
+      "licence": "OGL-Canada",
+      "evidence": [
+        {
+          "url": "https://ftp.maps.canada.ca/robots.txt",
+          "note": "Disallow: /pub (survey)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-canada-mexico-sources docs/superpowers/specs/2026-11-24-atlas-world-sources.md \"Canada and Mexico\""
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "hist-can-rail",
+      "name": "Historical Canadian Railroads (rail lines with dates of activity, 1836 on)",
+      "publisher": "University of Toronto / GEORIA, Borealis",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "none",
+      "format": "shapefile (rail lines)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://doi.org/10.5683/SP2/UCCFVQ",
+        "checked": "2026-11-25",
+        "method": "robots on borealisdata.ca allows only dataset pages: fetch by hand"
+      },
+      "licence": "OGL-Canada",
+      "evidence": [
+        {
+          "url": "https://doi.org/10.5683/SP2/UCCFVQ",
+          "note": "DOI 10.5683/SP2/UCCFVQ, CC BY-NC-SA 4.0, 8 files (survey)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-canada-mexico-sources docs/superpowers/specs/2026-11-24-atlas-world-sources.md \"Canada and Mexico\""
+      }
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": ["en"],
+      "id": "statcan-snf-1996",
+      "name": "1996 Street Network Files (SNF) and Street Network and Feature Extension Files (SNFEF), 92F0024XDE",
+      "publisher": "Statistics Canada",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1996,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "format": "ArcInfo/MapInfo (not confirmed)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://library.mcmaster.ca/maps/geospatial/street-network-files-snf-1996-census",
+        "checked": "2026-11-25",
+        "method": "McMaster page behind a bot challenge; reference guide seen in search results"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://publications.gc.ca/site/eng/9.937798/publication.html",
+          "note": "Reference guide: street information and address ranges current to Census Day 14 May 1996; urban areas; SNFEF extends to CMA/CA limits"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "extentNote": "Urban areas (CMAs and larger CAs)",
+      "caveats": "Institution-only portals (university libraries); the 2006 National Geographic Database was built on the 1996 SNFs. Page read blocked by a bot check: not evaded."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "statcan-dbf-1996",
+      "name": "1996 Digital Boundary Files and Cartographic Boundary Files (also 1991)",
+      "publisher": "Statistics Canada",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1991,
+          "to": 1991,
+          "basis": "unknown"
+        },
+        {
+          "from": 1996,
+          "to": 1996,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "catalogue numbers and guide seen in search results only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://datalib.usask.ca/gis/Data/Census_Bound_availableonStatscan/census1996/1996/digcart/document/dbfdoc.pdf",
+          "note": "Documentation PDF on the University of Saskatchewan data library (seen in search results)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Boundaries only, no streets."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "ccri",
+      "name": "Canadian Century Research Infrastructure (reconstructed census boundaries 1911–1951)",
+      "publisher": "University of Alberta et al.",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1911,
+          "to": 1951,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://ccri.library.ualberta.ca/endatabase/geography/gislayers/index.html",
+        "checked": "2026-11-25",
+        "method": "page seen in search results only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://ccri.library.ualberta.ca/endatabase/geography/gislayers/index.html",
+          "note": "CCRI GIS layers page"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Ends 1951."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "hgis-canada",
+      "name": "The Canadian Historical GIS (census subdivision polygons)",
+      "publisher": "University of Saskatchewan",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1851,
+          "to": 2001,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://hgiscanada.usask.ca/about",
+        "checked": "2026-11-25",
+        "method": "page seen in search results only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://hgiscanada.usask.ca/about",
+          "note": "Project page: CSD polygon layers for all provinces and territories"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Year range approximate; not checked."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": ["en"],
+      "id": "dmti-canmap",
+      "name": "DMTI Spatial CanMap Streetfiles (CanMap RouteLogistics)",
+      "publisher": "DMTI Spatial",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://mdl.library.utoronto.ca/node/40604",
+        "checked": "2026-11-25",
+        "method": "university library page seen in search results; licensed data"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://mdl.library.utoronto.ca/node/40604",
+          "note": "U Toronto record: 2002 version covers 157 urban areas as of the 1996 census"
+        },
+        {
+          "url": "https://news.thomasnet.com/fullstory/software-provides-canadian-street-map-data-19591",
+          "note": "v7.0 press item (Feb 2003)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Earliest release not found; user manuals survive (manualzilla ids in the catalogue)."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "garmin-topocanada-2003",
+      "name": "Garmin MapSource Topo Canada (NRCan data)",
+      "publisher": "Garmin",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "Garmin IMG",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/garmin-mapsource-topocanada-2003",
+        "checked": "2026-11-25",
+        "method": "catalogue: IA item, 434 MB"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/garmin-mapsource-topocanada-2003",
+          "note": "CD-ROM catalogue canada-latam.md row, checked 434 MB"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "canada-phone-1994",
+      "name": "ProCD Canada Phone 1994 Q3 (residential and business listings)",
+      "publisher": "ProCD",
+      "type": "commercial",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1994,
+          "to": 1994,
+          "basis": "release"
+        }
+      ],
+      "detail": "none",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/canada-phone-1994-q-3",
+        "checked": "2026-11-25",
+        "method": "catalogue: IA item, 296 MB"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/canada-phone-1994-q-3",
+          "note": "CD-ROM catalogue row, checked 296 MB"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md"
+      },
+      "caveats": "Listings only; no map."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "yes",
+      "languages": ["en"],
+      "id": "mapart-ontario",
+      "name": "MapArt Ontario Streets on CD-ROM; Canada Street Locator",
+      "publisher": "MapArt",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1990,
+          "to": 1999,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "library copies only (catalogue second pass)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://mdl.library.utoronto.ca/node/41628",
+          "note": "U Toronto library record (catalogue)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md"
+      },
+      "caveats": "Library copies; not downloadable."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "dmti-manuals",
+      "name": "DMTI CanMap v4.2 / Streetfiles v5.0 / RouteLogistics v5.0 user manuals",
+      "publisher": "DMTI Spatial",
+      "type": "commercial",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1999,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "none",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "manualzilla ids from the catalogue (not checked)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/blob/atlas-cdrom-catalogue/docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md",
+          "note": "catalogue second-pass row: manualzilla-id-5866892, -6861393, -6861440"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md"
+      },
+      "caveats": "Manuals only; they describe the street-file fields."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "id": "procd-canada-1997",
+      "name": "Pro CD Canada Business and Residential Listings Deluxe (1997)",
+      "publisher": "ProCD",
+      "type": "commercial",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "none",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://archive.org/details/Camada_Business_and_Residential_Listings_Deluxe_Pro-CD_1997",
+        "checked": "2026-11-25",
+        "method": "catalogue lists the identifier; not checked"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/Camada_Business_and_Residential_Listings_Deluxe_Pro-CD_1997",
+          "note": "IA identifier from the catalogue (sic: \"Camada\")"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md"
+      },
+      "caveats": "Listings only."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": ["en"],
+      "id": "garmin-metroguide-canada",
+      "name": "Garmin MapSource MetroGuide Canada (1999)",
+      "publisher": "Garmin",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Garmin IMG",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "not found (catalogue)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/blob/atlas-cdrom-catalogue/docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md",
+          "note": "catalogue row: Garmin MetroGuide Canada 1999, not found"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md"
+      },
+      "caveats": "Not found on IA."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "statcan-rnf",
+      "where": "Statistics Canada catalogue",
+      "query": "Road Network File 2006 (archived), 2001 skeletal RNF",
+      "category": "statistics",
+      "result": "blocked",
+      "note": "Catalogue pages behind a Cloudflare JavaScript challenge for scripted clients; a browser may pass (WS, 'Looked for').",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "statcan-snf",
+      "where": "open web; ODESI; Scholars GeoPortal",
+      "query": "Canadian Street Network Files 1991 / 1996",
+      "category": "academic",
+      "result": "blocked",
+      "note": "Not found as open downloads; university portals need a login.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "nrn-history",
+      "where": "ftp.maps.canada.ca geobase_nrn_rrn",
+      "query": "National Road Network historical editions",
+      "category": "nma",
+      "result": "none",
+      "note": "Only the current (2019) files are on the FTP.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "wb-cdx-gov",
+      "date": "2026-11-24",
+      "where": "Wayback CDX API (web.archive.org/cdx)",
+      "query": "domain captures 1996-2007: geobase.ca, geogratis.gc.ca, statcan.gc.ca, nrcan.gc.ca",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "note": "Site existence only, no data products identified. geobase.ca: 40 yearly captures 1996-2007, first 20040110; geogratis.gc.ca: 40 yearly captures 1996-2007, first 20010201; statcan.gc.ca: no 200 captures 1996-2007; nrcan.gc.ca: 40 yearly captures 1996-2007, first 19961224",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "wb-cdx-stats",
+      "date": "2026-11-24",
+      "where": "Wayback CDX API (web.archive.org/cdx)",
+      "query": "same domains, looking for statistics/census-office GIS downloads",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "note": "CDX lists captures only; page contents not read. No census geography product identified.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "crossref-a",
+      "date": "2026-11-24",
+      "where": "Crossref works API (api.crossref.org)",
+      "query": "Canada digital topographic map GIS road network dataset",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "note": "Top hits were irrelevant keyword matches (e.g. \"Road Map Extraction\", generic road-map papers); no dataset or national GIS project identified.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "crossref-h",
+      "date": "2026-11-24",
+      "where": "Crossref works API (api.crossref.org)",
+      "query": "Canada historical GIS boundaries digital map database 1990s",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "note": "Top hits were irrelevant keyword matches (e.g. \"Road Map Extraction\", generic road-map papers); no dataset or national GIS project identified.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "ia-search-com",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "20-CAN street map / CD-ROM (title, subject, description)",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "archive.org (not web.archive.org) refused connections from this host (curl error 7) after a first batch of requests; not retried or evaded.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "ia-search-arc",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "20-CAN digital map / GIS data / disc images",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "note": "as above",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "dv-blocked",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "20-CAN roads GIS",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "note": "robots.txt answered with an AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge); treated as bot-challenge and not used further.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "zenodo-robots",
+      "date": "2026-11-24",
+      "where": "Zenodo",
+      "query": "20-CAN roads GIS",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "note": "robots.txt disallows /api and /search for *; not queried.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "web-budget",
+      "date": "2026-11-24",
+      "where": "web search engine",
+      "query": "20-CAN national mapping agency digital topographic data GIS (local-language variants)",
+      "language": "en",
+      "category": "nma",
+      "result": "blocked",
+      "note": "The tool search budget was exhausted before any result was returned; local-language, national-library and Wikipedia searches were not made.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "diva-head",
+      "date": "2026-11-25",
+      "where": "DIVA-GIS (geodata.ucdavis.edu)",
+      "query": "diva/rds/CAN_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": ["diva-rds"],
+      "note": "HEAD 200, 2,124,776 B"
+    },
+    {
+      "id": "gm-github",
+      "date": "2026-11-25",
+      "where": "GitHub globalmaps org (raw.githubusercontent.com)",
+      "query": "globalmaps/gmca{10,20,21,22}/README.md",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Global Map repository (v1.0, 2.0, 2.1, 2.2) for this ISO code"
+    },
+    {
+      "id": "ipums-i",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS boundary page",
+      "query": "year-specific first-level geography, country list",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": ["ipums-i-geo1"],
+      "note": "samples with shapefile: 1971, 1981, 1991, 2001, 2011"
+    },
+    {
+      "id": "ia-com-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Canada\" AND (\"CD-ROM\" OR \"street map\" OR \"road atlas\" OR \"route planner\" OR \"digital map\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "958 item(s). Top: dr_index-to-index-to-counties-cities-and-towns-with-populations-to-accom-5969012 ((Index to) Index to Counties, Cities, an, 1940); dr_index-page-to-index-to-cities--towns-on-regional-maps-pages-18-31-4245011 ((Index Page to) Index to Cities & Towns , 1934); dr_rand-mcnally-junior-auto-road-map-of-indiana-copyright-by-rand-mcnally--c-4245020 (Rand McNally Junior Auto Road Map of Ind, 1934). None is a map product for this entity."
+    },
+    {
+      "id": "ia-arc-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Canada\" AND (map OR atlas OR GIS OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "4002 item(s). Top: dr_city-maps-new-york-and-vicinity-copyright-by-rand-mcnally--company-chic-5969066 (City maps. New York and Vicinity. Copyri, 1940); dr_canada-west-sheet-published-by-a--c-black-edinburgh-printed-in-colou-0073003 (Canada, West Sheet. Published by A. & C., 1856); dr_index-page-to-index-to-counties-cities-and-towns-with-populations-unit-4246004 ((Index Page to) Index to Counties, Citie, 1944). None is a map product for this entity."
+    },
+    {
+      "id": "ia-com-fr",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Canada\" AND (cédérom OR \"plan des rues\" OR \"atlas routier\" OR \"carte numérique\" OR \"CD-ROM\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "670 item(s). Top: trent_0116405572888 (GIS for the earth sciences, 2006); 20250203_20250203_2027 (Electronic Arts PC CD/DVD Image Collecti, 2026); 31761119715472 (Annual demographic statistics, 1993). None is a map product for this entity."
+    },
+    {
+      "id": "ia-arc-fr",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Canada\" AND (carte OR atlas OR plan OR cartographie)",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "3295 item(s). Top: httpswww.cellularpoint.ca (Cell phone plans Canada, None); dr_city-maps-new-york-and-vicinity-copyright-by-rand-mcnally--company-chic-5969066 (City maps. New York and Vicinity. Copyri, 1940); dr_canada-west-sheet-published-by-a--c-black-edinburgh-printed-in-colou-0073003 (Canada, West Sheet. Published by A. & C., 1856). None is a map product for this entity."
+    },
+    {
+      "id": "dc-en",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (api.datacite.org)",
+      "query": "\"Canada\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "10451 record(s). Top: Occurrence Download (2026); Finite-Kernel Formalization and Deterministic Nume (2026); Finite-Kernel Formalization and Deterministic Nume (2026) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dv-en",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Canada\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "8970 record(s). Top: CODATA Catalog of Roads Data Sets, Version 1 (2026); Roads & SDGs, tradeoffs and synergies: learning fr (2018); Urban Sprawl Index for Canada (2020) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dc-fr",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (api.datacite.org)",
+      "query": "\"Canada\" AND (carte OR SIG OR routes OR limites OR cartographie)",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "2509 record(s). Top: Time series of surface kelp canopy area derived fr (2026); Highly accurate information about the main causes  (2026); Highly accurate information about the main causes  (2026) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dv-fr",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Canada\" AND (carte OR SIG OR routes OR limites OR cartographie)",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "2375 record(s). Top: Healthcare VOC Compliance: Regulatory Limits and P (2026); Replication Data for: Promises and Limits of Using (2024); Replication Data for: The Anti-Trump Effect?: Cros (2026) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "ws-can-dmti",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "DMTI Spatial CanMap Streetfiles history 1990s first release Canada digital street network",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": ["dmti-canmap"],
+      "note": "CanMap Streetfiles: 2002 version covered 157 urban areas (1996 census base); v5.1 manual 2001, v7.0 Feb 2003; first release date not found."
+    },
+    {
+      "id": "ws-can-stat",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Statistics Canada 1996 census digital boundary files street network files history Canada digital cartographic boundary files 1991 1996 2001",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": ["statcan-snf-1996", "statcan-dbf-1996"],
+      "note": "1996 Street Network Files (92F0024XDE, urban, address ranges, current to 14 May 1996) and 1996 Digital Boundary / Cartographic Files; 1991 boundary files similar."
+    },
+    {
+      "id": "ws-can-ccri",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Canadian Century Research Infrastructure CCRI historical census boundaries GIS Canada; Atlas of Canada digital 1:1,000,000",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": ["ccri", "hgis-canada"],
+      "note": "CCRI (1911, 1921 census polygons from 2001 files) and Canadian Historical GIS (Saskatchewan, CSD polygons). Atlas of Canada part unanswered."
+    },
+    {
+      "id": "mcmaster-snf",
+      "date": "2026-11-25",
+      "where": "McMaster University Libraries",
+      "query": "1996 Street Network Files record",
+      "language": "en",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Bot check; recorded in manual and problems."
+    }
+  ],
+  "manual": [
+    {
+      "source": "ntdb",
+      "url": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/ntdb_bndt/",
+      "reason": "robots",
+      "note": "robots.txt disallows /pub; fetch by hand or through open.canada.ca."
+    },
+    {
+      "source": "statcan-rnf",
+      "url": "https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/index-2011-eng.cfm",
+      "reason": "bot-challenge",
+      "note": "Cloudflare challenge on all StatCan pages; not attempted. Archived 2005–2007 zips exist in the Wayback Machine (owner rules on use)."
+    },
+    {
+      "source": "statcan-snf-1996",
+      "url": "https://library.mcmaster.ca/maps/geospatial/street-network-files-snf-1996-census",
+      "reason": "bot-challenge",
+      "note": "McMaster library page returned a \"Checking to ensure you are not a bot\" interstitial on 2 attempts (HTTP 200, 1,578 B)."
+    },
+    {
+      "source": "canvec-archive",
+      "url": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/",
+      "reason": "robots",
+      "note": "robots.txt Disallow: /pub"
+    },
+    {
+      "source": "hist-can-rail",
+      "url": "https://doi.org/10.5683/SP2/UCCFVQ",
+      "reason": "robots",
+      "note": "borealisdata.ca robots allows only dataset pages."
+    }
+  ],
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | Not period sources (Canada/Mexico survey): the Atlas of Canada 1:1M (2014) and NRN editions before 2012; Global Map Canada exists only as gmca22 (2013). Mexico belongs to latam. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false.",
+  "problems": [
+    {
+      "category": "statistics",
+      "host": "library.mcmaster.ca",
+      "query": "maps/geospatial/street-network-files-snf-1996-census",
+      "error": "bot-check interstitial (HTTP 200, 1,578 B)",
+      "attempts": [
+        "2026-11-25T01:57Z HTTP 200 interstitial",
+        "2026-11-25T01:57Z HTTP 200 interstitial (retry after 30 s)",
+        "WebFetch \"not authorized\""
+      ],
+      "language": "en"
+    },
+    {
+      "category": "directories",
+      "host": "recherche-collection-search.bac-lac.gc.ca",
+      "query": "Canadian phone and business directories on CD-ROM",
+      "error": "robots.txt disallows ClaudeBot and anthropic-ai (Content-Signal ai-train=no); not fetched",
+      "attempts": [
+        "2026-11-25T17:06Z robots"
+      ]
+    },
+    {
+      "category": "directories",
+      "host": "trademarks.justia.com",
+      "query": "CANADA HOME PHONE trademark 74716648",
+      "error": "HTTP 403 'cookies to continue' challenge after robots allowed the path",
+      "attempts": [
+        "2026-11-25T17:06Z HTTP 403"
+      ]
+    },
+    {
+      "category": "directories",
+      "host": "bac-lac.wayback.archive-it.org",
+      "query": "scottsinfo.com 2006 capture (Scott's Directories)",
+      "error": "robots.txt request answered with a 'Session Verification' challenge page; host not fetched",
+      "attempts": [
+        "2026-11-25T17:06Z challenge"
+      ]
+    },
+    {
+      "category": "directories",
+      "host": "web.crtc.gc.ca",
+      "query": "CRTC library catalogue record catalog5250 (Scott's)",
+      "error": "robots.txt timed out (curl 28)",
+      "attempts": [
+        "2026-11-25T17:06Z timeout 30s"
+      ]
+    }
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en",
+          "fr"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/canada-phone-1994-q-3",
+          "checked": "2026-11-25",
+          "method": "IA metadata: Canada Phone 1994 Q3.iso, 296007680 B"
+        },
+        "decode": "not-decoded",
+        "id": "ca-procd-canada-phone-1994",
+        "name": "Canada Phone 1994 Q3 (residential and business listings)",
+        "publisher": "ProCD",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1994,
+        "years": [
+          {
+            "from": 1994,
+            "to": 1994,
+            "basis": "release"
+          }
+        ],
+        "format": "disc image (ISO 9660)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/canada-phone-1994-q-3",
+            "note": "IA item (cdromsoftware), title 'Canada Phone 1994 Q3'"
+          }
+        ],
+        "sameAs": "canada-phone-1994",
+        "caveats": "Mixed listings: only the catalogue record was read, never the disc."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en",
+          "fr"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/Camada_Business_and_Residential_Listings_Deluxe_Pro-CD_1997",
+          "checked": "2026-11-25",
+          "method": "IA metadata: Camada_Business_and_Residential_Listings_Deluxe_Pro-CD_1997.iso, 403564544 B"
+        },
+        "decode": "not-decoded",
+        "id": "ca-procd-canada-listings-1997",
+        "name": "Canada Business and Residential Listings Deluxe, 1997 (IA title spelled 'Camada')",
+        "publisher": "Pro CD",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "format": "disc image (ISO 9660)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/Camada_Business_and_Residential_Listings_Deluxe_Pro-CD_1997",
+            "note": "IA item (cdbbsarchive), title 'Camada Business and Residential Listings Deluxe (Pro CD) (1997)', language eng; no description"
+          }
+        ],
+        "caveats": "The IA metadata never says Canada: the tie is the title ('Camada', taken as a typo) and a WebSearch snippet of a Sources.com review of Pro-CD's 1997 Canada Phone (Canadian residential and business listings), which was not fetched (robots names AI agents). Mixed listings: disc not read."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 1160505,
+          "business": 1160505,
+          "residential": 0,
+          "basis": "measured",
+          "note": "Canadian records (a fourth text field) among 11,367,936 offsets in PHONED.96; the rest are US (10,206,954) and table fill (477)."
+        },
+        "fields": {
+          "classification": "no",
+          "geocodes": "no",
+          "finePostcode": "no",
+          "houseNumbers": "no",
+          "fax": "yes"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "IA has the 1997 and 1998 editions (CD_USA_16_Million_Businesses_PhoneBook_Win31_1997_Eng), not 1996; whether those carry Canada is not known"
+        },
+        "decode": "decoded",
+        "id": "ca-abi-16m-businesses-1996",
+        "globalId": "abi-16m-businesses-1996",
+        "name": "16 Million Businesses (American Business Phone Book, 11/95 update; 16MBUS96): Canadian records",
+        "publisher": "American Business Information (CD USA)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1996,
+        "years": [
+          {
+            "from": 1995,
+            "to": 1995,
+            "basis": "content"
+          }
+        ],
+        "vintage": "November 1995 update",
+        "extentNote": "A US disc that mixes in Canada; the .dbd lists Canadian provinces and a Canada SIC index.",
+        "format": "ABI field decoder ABPBFLD.DLL: order-0 arithmetic coder",
+        "decodeNote": "Text decoded by Atlas (second round); not shipped.",
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "note": "second round: '1,160,505 Canadian (a fourth field)'"
+          }
+        ],
+        "caveats": "The same product is us-abi-16m-businesses-1996 in 2-USA, which has no globalId yet."
+      },
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "en",
+          "fr"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "Listed only on the owner's NAS (spec 'Out of scope'); not publicly obtainable as far as known"
+        },
+        "decode": "not-decoded",
+        "id": "ca-can97",
+        "name": "CAN97 (Canada), 1997 disc in the owner's phone-book collection",
+        "publisher": "unknown",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "format": "unknown",
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "note": "Out of scope: '`CAN97` (Canada)'"
+          }
+        ],
+        "caveats": "The spec says only 'CAN97 (Canada)'. 'PhoneDisc' (from the task lead) and the listing type are not confirmed; edition 1997 is read from the name. Listings recorded as mixed pending a catalogue record; the disc was not opened."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": false,
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 900000,
+          "business": 900000,
+          "residential": 0,
+          "basis": "stated",
+          "note": "'More than 900,000 businesses listed' (advert)."
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "yes",
+          "classificationNote": "'Over 500 categories'"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none: only an advert found"
+        },
+        "decode": "not-decoded",
+        "id": "ca-canadian-business-database-2005",
+        "name": "Canadian Business Database, edition 2005",
+        "publisher": "unknown (advertised by 'News Wire', subsidy_directories at fastmail.us)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2005,
+        "years": [
+          {
+            "from": 2005,
+            "to": 2005,
+            "basis": "release"
+          }
+        ],
+        "format": "stand-alone PC application, export to txt/dbf/csv and others",
+        "evidence": [
+          {
+            "url": "https://lists.samba.org/archive/linux/2005-April/013276.html",
+            "note": "unsolicited advert posted to the clug list, 7 April 2005: 'the 2005 Canadian Business Database ... more than 900,000 businesses ... Addresses, Phone numbers, Fax numbers, Over 500 categories', US$149.95"
+          }
+        ],
+        "caveats": "Known only from a spam advert with no publisher named; counts are the advert's. Only source is an unsolicited mailing-list advert; not verified."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Canada\") OR subject:(\"Canada\") OR description:(\"Canada\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR annuaire OR \"pages jaunes\" OR minitel) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR annuaire OR \"pages jaunes\" OR minitel)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "numFound 20; reviewed: canada-phone-1994-q-3 is the only directory item; the rest are phone accessories, apps and unrelated.",
+        "sources": [
+          "ca-procd-canada-phone-1994"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-matrade-can",
+        "where": "seal.matrade.gov.my/neuaxis-e (MATRADE library VuFind; robots.txt 404)",
+        "query": "\"canada directory\" (49 hits); \"canada cd-rom\"; \"scott's directories\"; \"kompass canada\"",
+        "result": "none",
+        "note": "Printed trade and retail directories (Canadian trade index 2002, Scott's Ontario business directory 2012 print, Gale telecom directory); no CD-ROM or phone book."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-bnf-sru",
+        "where": "BnF SRU (catalogue.bnf.fr/api/SRU, Crawl-delay 5 honoured)",
+        "query": "bib.anywhere all \"annuaire\" and bib.anywhere any \"Martinique Guadeloupe Antilles\" and bib.anywhere any \"cédérom CD-ROM disque optique\"; bib.anywhere any \"Martinique Guadeloupe Antilles Haïti Miquelon Canada Québec\" and bib.title any \"annuaire répertoire pages\" and bib.anywhere any \"cédérom CD-ROM disque\"; bib.title all \"pages jaunes\" and bib.anywhere any \"Martinique Guadeloupe Antilles Haïti Québec Canada\"",
+        "result": "none",
+        "note": "No directory on disc. Print only: 'Annuaire officiel des abonnés au téléphone. Guadeloupe' (1952-2020, ark:/12148/cb34434180z) and '... Martinique' (1949-2020, ark:/12148/cb34393490x); 'Répertoire des professionnels du bâtiment ... Guadeloupe' (print); 'The Canadian key business directory' (D&B Canada, 1975, print)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-wp-en",
+        "where": "en.wikipedia: Yellow Pages Limited; Bell Canada; ProCD, Inc. v. Zeidenberg; Canada 411 (404); Canada411 (404); Tele-Direct (404); Scott's Directories (404)",
+        "query": "Canadian directory publishers and online directories",
+        "result": "none",
+        "note": "Yellow Pages Limited (formerly Tele-Direct, 1971-1999) runs YellowPages.ca and Canada411 today, but the article gives no launch year; not recorded."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ws-1",
+        "where": "WebSearch",
+        "query": "Canada phone directory CD-ROM 1990s \"Canada Phone\" OR \"PhoneDisc Canada\" OR \"Canadian Business Disc\" listings",
+        "result": "hit",
+        "note": "Snippet of a Sources.com review (robots names ClaudeBot/anthropic-ai: not fetched) on Pro-CD's 1997 Canada Phone; a Justia trademark 'CANADA HOME PHONE' (bot challenge, not fetched).",
+        "sources": [
+          "ca-procd-canada-listings-1997"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ws-6",
+        "where": "WebSearch",
+        "query": "Scott's Directories CD-ROM Canadian manufacturers OR \"Canadian Key Business Directory\" CD-ROM OR \"InfoCanada\" business directory CD 1995 1998",
+        "result": "hit",
+        "note": "Scott's sells Book, CD-ROM and online editions today and in a 2009 catalogue; no dated 1980-2007 Scott's disc page fetched (unconfirmed lead). 'Canadian Business Database 2005' advert fetched.",
+        "sources": [
+          "ca-canadian-business-database-2005"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-can",
+        "where": "archive.org advancedsearch (software and data items), via ia.py",
+        "query": "title:(camada OR (canada AND (phone OR \"yellow pages\" OR directory OR \"business listings\" OR 411 OR \"phone book\" OR phonedisc OR selectphone))); title:(canadian OR canada OR quebec OR ontario) AND title:(\"business directory\" OR \"phone book\" OR phonebook OR \"yellow pages\" OR \"pages jaunes\" OR annuaire OR \"telephone directory\" OR selectphone OR phonedisc OR \"business listings\"); title:(infocanada OR \"tele-direct\" OR teledirect OR \"canada 411\" OR \"scott's\" OR \"scotts directories\" OR \"canadian key business\" OR frasers); title:(\"select phone\" OR selectphone OR \"phone disc\" OR phonedisc OR \"pro cd\" OR procd OR infousa OR \"american business information\")",
+        "result": "hit",
+        "sources": [
+          "ca-procd-canada-phone-1994",
+          "ca-procd-canada-listings-1997"
+        ],
+        "note": "7, 0, 0 and 74 results; the PhoneDisc/Pro CD/ABI items are US discs (recorded in 2-USA)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-atlas-spec",
+        "where": "Atlas repository: docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md and atlas-cdrom-catalogue/canada-latam.md",
+        "query": "Canada, CAN97, 16 Million Businesses",
+        "result": "hit",
+        "sources": [
+          "ca-abi-16m-businesses-1996",
+          "ca-can97",
+          "ca-procd-canada-phone-1994",
+          "ca-procd-canada-listings-1997"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-can-fr",
+        "where": "archive.org advancedsearch (software and data items), via ia.py",
+        "query": "title:(canadian OR canada OR quebec OR ontario) AND title:(\"business directory\" OR \"phone book\" OR \"phonebook\" OR \"yellow pages\" OR \"pages jaunes\" OR annuaire OR \"telephone directory\" OR selectphone OR phonedisc OR \"business listings\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "The French terms (pages jaunes, annuaire) were in this query; 0 results."
+      }
+    ],
+    "manual": [
+      {
+        "source": "ca-procd-canada-listings-1997",
+        "url": "https://Sources.com/SSR/Docs/SSR40-8-PhoneCD.htm",
+        "reason": "robots",
+        "note": "Review 'Electronic Phone Books are Useful Tools' describing Pro-CD's 1997 Canada Phone; robots.txt disallows ClaudeBot/anthropic-ai. A person can read it to confirm the 1997 Canadian disc."
+      }
+    ],
+    "researchedBy": [
+      "directories",
+      "nam-car-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Pro CD's Canada Phone 1994 Q3 and the 1997 Business and Residential Listings Deluxe are on IA (mixed; not opened). ABI's 1996 16 Million Businesses carries 1,160,505 Canadian business records (measured by Atlas). Unconfirmed leads: Canada411 and YellowPages.ca (Tele-Direct / Yellow Pages Group; launch year not on any fetched page), Scott's Directories CD-ROM editions (only a 2009 catalogue and today's site seen), the 1995 'CANADA HOME PHONE' trademark (Justia, bot challenge). Library and Archives Canada's catalogue was not searched: its robots.txt disallows ClaudeBot and anthropic-ai."
+  }
+}

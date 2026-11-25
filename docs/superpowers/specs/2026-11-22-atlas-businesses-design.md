@@ -32,7 +32,7 @@ All four come from one new overlay disc, **`atlas-businesses`**
   neighbour (1995 → 1992, 1999; 1996 → 1999, 1992; 1997, 1998 and 1999 → 1999,
   2000); a tie goes to the earlier year; 2000 keeps Select Phone's own
   coordinates and precision. Each point records its source year and
-  precision (interpolated, street midpoint, ZIP centroid); unmatched rows
+  precision (interpolated, street midpoint, ZIP+4, ZIP centroid); unmatched rows
   are counted.
 
 ## Rulings
@@ -126,8 +126,9 @@ All four come from one new overlay disc, **`atlas-businesses`**
 
 7. **Which year a map shows.** A map of year Y shows, in each state, the
    newest listing year at or before Y whose directories cover that state, if
-   it is at most three years older; so 2001 shows 2000, 2003 shows 2000,
-   and 2004 shows nothing. Before 1995
+   it is at most three years older; so 2001 shows 2000, 2005 shows 2002
+   (Business Credit Ratings, the third round of
+   `2026-11-22-atlas-phonebook-sources.md`), and 2006 shows nothing. Before 1995
    and on a modern map (Built-in, Detailed) the layer is empty; the Layers
    switch says why. The card lists a business's years and names the years
    with no directory for its state ("1998 has no listings for CA"), so a gap
@@ -197,36 +198,31 @@ split in four while it holds more than 3,000 entries (to level 6). Columns:
 
 Middlesex County, CT (15 towns), every listing, discs as ruled:
 
-| Year | Listings | Interpolated | Street | ZIP | Unmatched |
-|---|---:|---:|---:|---:|---:|
-| 1995 | 6,534 | 72.1% | 10.2% | 17.7% | 0 |
-| 1996 | 8,876 | 66.8% | 10.7% | 22.4% | 0 |
-| 1997 | 6,630 | 79.9% | 7.6% | 12.5% | 0 |
-| 1998 | 6,684 | 80.1% | 7.5% | 12.4% | 0 |
-| 2000 (our geocoder, for the check) | 7,082 | 81.8% | 6.5% | 11.7% | 0 |
+| Year | Listings | Interpolated | Street | ZIP+4 | ZIP | Unmatched |
+|---|---:|---:|---:|---:|---:|---:|
+| 1995 | 9,985,001 | 71.2% | 6.9% | 1.1% | 20.1% | 0.6% |
+| 1996 | 15,117,574 | 63.5% | 6.4% | 0.1% | 25.8% | 4.2% |
+| 1997 | 10,793,113 | 78.1% | 7.1% | 0.9% | 13.4% | 0.6% |
+| 1998 | 10,636,551 | 77.2% | 6.9% | 0.5% | 14.8% | 0.6% |
+| 1999 | 10,699,622 | 79.9% | 7.2% | 0.5% | 11.8% | 0.5% |
+| 2000 | 11,308,696 | 87.0% | 3.6% | 0.2% | 9.3% | 0.0% |
+| 2002 | 12,494,531 | 92.3% | 1.7% | 0.0% | 6.1% | 0.0% |
 
-Most of the ZIP share is listings with no street at all (1995: 637 blank
-addresses of 1,156) or with an abbreviated street TIGER does not spell
-("W CHGO AVE"). Accuracy: on the 6,386 Middlesex 2000 listings Select Phone
-places at address level, our geocode lies a median 138 m (90th percentile
-738 m) from Select Phone's point when ours is interpolated, 305 m at the
-street's middle and 2.5 km at a ZIP centroid.
-
-National (every listing; 2000 is Select Phone's own codes):
-
-| Year | Listings | Interpolated | Street | ZIP | Unmatched |
-|---|---:|---:|---:|---:|---:|
-| 1995 | 9,985,001 | 71.2% | 6.9% | 21.2% | 0.6% |
-| 1996 | 15,117,574 | 63.5% | 6.4% | 26.0% | 4.2% |
-| 1997 | 10,793,113 | 78.1% | 7.1% | 14.2% | 0.6% |
-| 1998 | 10,636,551 | 77.2% | 6.9% | 15.3% | 0.6% |
-| 1999 | 10,699,622 | 79.9% | 7.2% | 12.4% | 0.5% |
-| 2000 | 11,308,696 | 87.0% | 3.6% | 9.5% | 0.0% |
-
-The disc (with Yellow Pages USA 1998 and 1999, 2026-11-22): 23,761,061
-entries, 653,328,384 bytes (623 MiB), 27.5 bytes an entry, sha256
+The disc with ZIP+4 placement (v5, 2026-11-25): 28,182,155 entries,
+761,004,032 bytes (726 MiB), 27 bytes an entry, sha256
+`eee27c29ff82b8585f72912bd65ff6b79d22673c3f0849744c44afad062bdc68`. Before it, the disc with 2002 at the Credit Ratings
+disc's own points (v4, 2026-11-25): 28,158,271 entries (11,999,166 listed in 2002), 760,283,136
+bytes (725 MiB), 27 bytes an entry, sha256
+`c196f9dc86ee71a76156d26375641dff8f166aaa1c446cd120bb3838a70536b9`. Before
+it, the disc with Business Credit Ratings 2002 placed on TIGER (v3, 2026-11-24):
+28,141,426 entries (11,982,321 listed in 2002), 760,086,528 bytes (725 MiB),
+27 bytes an entry, sha256
+`23a6804745c231f59ccf6a95e1b91ba35df1a125a737edbfb3f350ad2004576b`; every
+state's coverage is all seven years. Before it, the disc with Yellow
+Pages USA 1998 and 1999 (v2, 2026-11-22) had 23,761,061 entries,
+653,328,384 bytes (623 MiB), 27.5 bytes an entry, sha256
 `611af811b0fe4245afed692eb8104e5440dc095fe14a15764f4b81a19f8268d1`; every
-state's coverage is now all six years. (The first build, without them:
+state's coverage was all six years. (The first build, without them:
 22,928,846 entries, 628,359,168 bytes.) 1998 is PhoneDisc's text export in
 its 23 and ABI's elsewhere. 1996 places worst: Pro CD's addresses are the least standard of the
 five (and it lists the most rows).

@@ -254,9 +254,10 @@ const PLACED: Readonly<Record<string, string>> = {
   interpolated: "Placed by address",
   street: "Placed at the street's middle",
   zip: "Placed at the ZIP code's centre",
+  zip4: "Placed by its ZIP+4",
 };
 
-const SELECT_PHONE_PLACED: Readonly<Record<string, string>> = {
+const OWN_PLACED: Readonly<Record<string, string>> = {
   interpolated: "at the address",
   street: "at its ZIP+4 block",
   zip: "at the ZIP code's centre",
@@ -284,7 +285,7 @@ export function cardOfBusiness(r: BusinessRow, meta: BusinessesMeta): BusinessCa
     placed:
       typeof source === "number"
         ? `${PLACED[prec] ?? ""} on the ${String(source)} street map`
-        : `Placed by Select Phone 2000, ${SELECT_PHONE_PLACED[prec] ?? ""}`,
+        : `Placed by ${source}, ${OWN_PLACED[prec] ?? ""}`,
     since: r.since ? `Listed since ${r.since}` : "",
   };
 }

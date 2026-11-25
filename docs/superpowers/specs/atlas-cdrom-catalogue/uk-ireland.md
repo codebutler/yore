@@ -35,3 +35,11 @@ The UK has no open street data before OS OpenData (2010) and OpenStreetMap, so a
 | 2000s | Memory-Map, Anquet, Tracklogs, ISYS (Quo) | OS Landranger / Explorer raster on CD/DVD | GB regions | T | OS 1:50k / 1:25k | | | not found | | R |
 | 1990s | Ordnance Survey Ireland / OSNI | Discovery / digital road maps on CD | Ireland, N. Ireland | M | | | | not found | | R |
 | 1990s | Map Maker Ltd | Map Maker (GIS software, UK) | | | | | | not found | | R |
+
+## Second pass: library catalogues, magazine full text, more archive items
+
+| Year | Publisher | Product (gloss) | Coverage | Detail | Data / vintage | Discs | Formats | Availability | RE / docs | Prov |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1993 | NextBase | AutoRoute Express (DOS, Windows 1.0) BRD and Europa; AutoRoute Plus (DOS) D, EU, GB, F, BNL and USA editions | GB, Europe, USA | M R | NextBase | floppy | | not found | | Src (DOS International 1993 price lists, IA full text `dos-international_1993-09`) |
+| 1999 | Andes VSP (Eindhoven) | *All the streets in Great Britain on CD-Rom* | Great Britain | S | | CD | | not found | | Cat (KB NL) |
+| 2000 | ROUTE 66 | Route Britain (2000; 2001–2002 edition) | GB | S R | | CD | | not found | | Cat (KB NL) |

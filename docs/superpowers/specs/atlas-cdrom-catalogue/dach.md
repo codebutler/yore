@@ -125,3 +125,27 @@ Phone-directory discs without maps are in the phonebook doc. These carry city ma
 | 1990s | Ernst Klett | Klett atlases / Weltatlas on CD | world | M | | | | not found | | R |
 | 1990s | Marco Polo / Mairs | *Reiseplaner* (travel planner) | DE / Europe | M R P | | | | not found | | R |
 | 1990s | ADAC | *ADAC TourSet* / ADAC route planner CD | DE / Europe | M R | | | | not found | | R |
+
+## Second pass: library catalogues, magazine full text, more archive items
+
+From PC Magazin, DOS International, PC Joker and Motorrad (Internet Archive full-text search), plus Wikipedia (de).
+
+| Year | Publisher | Product (gloss) | Coverage | Detail | Data / vintage | Discs | Formats | Availability | RE / docs | Prov |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1990 | Deutsche Postreklame | first nationwide telephone directory on CD-ROM (over DM 3,300, for business buyers) | Germany | H | | CD | | not found | | Src ([de.wikipedia D-Info](https://de.wikipedia.org/wiki/D-Info)) |
+| 1993–94 | NextBase | *AutoRoute Deutschland* 2.0 / 3.0; *AutoRoute Europa* 2.0 / 3.0; AutoRoute Express BRD | Germany, Europe | M R | NextBase | floppy | | not found | | Src (PC Magazin 1994 price lists) |
+| 1994 | Mairs (Marco Polo) | *Marco Polo Travel Center: Routenplaner Deutschland*; *Superbundle Marco Polo + Mairs EuroKarte auf CD* (with Shell Eurokarte Deutschland) | Germany | M R | Mairs / Shell | CD | | not found | | Src (PC Magazin 1994-09, 1994-12, 1995-03) |
+| 1994 | Marco Polo | *Marco Polo: der detaillierte Routenplaner* (Windows) | Germany | M R | | | | not found | | Src (PC Player 1994-07) |
+| 1994 | TopWare | D-Info 1.0, first edition (Windows 3.11, Mac) | Germany | H | Telekom directory | CD | | see the IA rows above | | Src (de.wikipedia) |
+| 1995 | | *GeoGrafix* (travel atlas CD) with route planner *GeoRoute* | Germany | M R | | CD | | not found | | Src (PC Magazin 1995-06, Motorrad 1995/13) |
+| 1995 | | *GeoCity Route*: professional route planner with city plans of the 50 largest German cities | Germany, 50 cities | S R | | CD | | not found | | Src (PC Spiel 1995-11) |
+| 1997 | TopWare | PowerRoute route planner | Germany | M R | | CD | | not found | | Src (JUFOF 116, 1998) |
+| 1997 | C.A.S. / Map&Guide | Map&Guide 4.0; Map&Guide + Europa; Map&Guide + D-City | Germany, Europe | S R | | CD | | not found | | Src (PC Magazin 1997-07, 1997-10) |
+| 1997 | PC Magazin | *Routenplaner: Neun elektronische Wegweiser* (test of nine route planners) | | | | | | magazine on IA: `pc-magazin-1997-06` | review | Src |
+| 1997 | Suurland-Falkplan (Eindhoven) | *Street pilot [Germany]* | Germany | S R | | CD | | not found | | Cat (KB NL) |
+| 1998 | Ikarus | *Routenplaner Europa* | Europe | M R | | CD | | not found | | Src (PC Magazin 1998-03) |
+| 1998 | | *GIS Route 98* | Germany | M R | | CD | | not found | | Src (PC Magazin 1998-06) |
+| 1999 | G Data | *Power Routing 3D* | Germany | M R | | CD | | not found | | Src (JUFOF 130, 2000) |
+| 2000 | ROUTE 66 | Route Deutschland (2000; 2001–2002); Route Österreich Schweiz (2000); Route Österreich 2001–2002 | DE; AT, CH | S R | | CD | | see the 2005 IA row | | Cat (KB NL) |
+| ~2004 | G Data | PowerRoute 8 (31 European countries, city-plan-accurate routing, ADAC traffic) | Europe | S R | | DVD | | not found | | Src (com! magazine, IA `comdcma`) |
+| 2004 | Blaupunkt / Tele Atlas | Navigation CD Deutschland 2004/2005 | Germany | S A R | Tele Atlas | 1 CD | | IA [`Blaupunkt_TeleAtlas_NavigationCD_Deutschland_2004_2005`](https://archive.org/details/Blaupunkt_TeleAtlas_NavigationCD_Deutschland_2004_2005) ✓ 732 MB | | IA |

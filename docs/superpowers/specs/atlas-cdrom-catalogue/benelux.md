@@ -47,3 +47,31 @@ The Internet Archive's Dutch software collections (HVB and others) preserve an u
 | 1990s | Tele Atlas | Tele Atlas Route Planner (consumer) | Benelux | S R | Tele Atlas | | | not found | | R |
 | 1990s | Falk (NL) | Falk Netherlands city-plan CD | NL | S | | | | not found | | R |
 | 1990s | Infobel (Kapitol) | Infobel Belgium phone CD | BE | H | | | | not found | | R |
+
+## Second pass: library catalogues, magazine full text, more archive items
+
+From the KB (Koninklijke Bibliotheek) GGC catalogue via SRU, with Computer!Totaal's 1999 route-planner test on the Internet Archive (`eu_Ct_1999-0708_OCR`).
+
+| Year | Publisher | Product (gloss) | Coverage | Detail | Data / vintage | Discs | Formats | Availability | RE / docs | Prov |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1990 | PTT Telecom | *CD-foon gids: landelijke telefoongids op CD-ROM* (national phone book on CD-ROM) | Netherlands | H | PTT | CD | | not found | | Cat |
+| 1993 | TIM Software (Den Haag) | *Citydisc Den Haag 93/94* (incl. Rijswijk, Voorburg): *plattegrond/bedrijvengids* (street plan and business directory) | The Hague | S H | | CD / floppy | | not found | | Cat |
+| 1994 | TIM Software | *Citydisc … '94: electronische plattegrond/bedrijvengids*: Alkmaar, Amersfoort, Amsterdam, Apeldoorn, Arnhem, Breda, Delft, Den Bosch, Den Haag, Dordrecht, Eindhoven, Enschede, Groningen, Haarlem, Leiden, Maastricht, Nijmegen, Rotterdam, Tilburg, Utrecht (one per city) | 20 Dutch cities | S H | | 1 per city | | three on IA (rows above) | | Cat, IA |
+| 1995 | CityDisc / Triceratops | *Citydisc CD-ROM: 21 stadsplattegronden met bedrijvengids, satellietfoto en kaart van Nederland* | 21 cities | S H | | 1 CD | | not found | | Cat |
+| 1996 | ANWB | *ANWB Routeplanner*; *Routeplanner Benelux* | NL; Benelux | M R | | CD | | not found | | Cat |
+| 1996 | Multimodale Reisinformatie | *MobiDisk: de complete routeplanner* (car, train, Interliner) | Netherlands | M R | | CD | | not found | | Cat |
+| 1996 | Route 66 Geographic Information Systems (Veenendaal) | *Route 66* (first catalogued edition) | NL / Europe | M R | | CD | | not found | | Cat |
+| 1997 | ANWB / Tirion | *Routeplanner Nederland & Europa* | NL, Europe | M R | | CD | | not found | | Cat |
+| 1997 | CityDisc | *Europlanner*; *Touristique Nederland*; *CampingGids Nederland* | Europe; NL | M R P | | CD | | not found | | Cat |
+| 1997 | Suurland-Falkplan | *City guide Europe*; *City guide mega* | European cities | S | Falkplan | CD | | not found | | Cat |
+| 1997 | Robas | *De complete stratengids van Nederland* (the complete street guide of the Netherlands) | Netherlands | S | Robas | CD | | not found | | Cat |
+| 1997 | TLC Domus | *Routeplanner Europa* | Europe | M R | | CD | | not found | | Cat |
+| 1998 | Route 66 | *Routeplanner van straat naar straat* (street-to-street): Benelux; *Routeplanner van stad naar stad*: Europe | Benelux streets; Europe | S A R | | CD | | city-to-city edition on IA (above) | | Cat |
+| 1998 | ANWB Media | *ANWB routeplanner Europa* (1998; 2000) | Europe | M R | | CD | | not found | | Cat |
+| 1998 | AND Publishers | *Musea in kaart '99* | NL | P | AND | CD | | not found | | Cat |
+| 1999 | Andes VSP (Eindhoven) | *Alle straten van Nederland op CD-Rom: routeplanner Nederland* (all streets of the Netherlands) | Netherlands | S A R | | CD | | not found | | Cat |
+| 1999 | Computer!Totaal | route-planner test (CityDisc Europlanner and others) | | | | | | magazine on IA: `eu_Ct_1999-0708_OCR` | review | Src |
+| 2000 | ANWB Media | *ANWB stratenplanner Nederland* (plan your route from street to street; annual) | Netherlands | S A R | | CD | | not found | | Cat |
+| 2000 | Andes / Falkplan | *Travelmanager Europa* (Route compact Europe; Europe deluxe; France); *Travelmanager Nederland professional*; *Alle straten van Nederland* (2001) | NL, Europe, France | S A R | | CD | | not found | | Cat |
+| 2000 | SoftKey | *Routeplanner Europa* | Europe | M R | | CD | | not found | | Cat |
+| 2001 | ROUTE 66 | Route 2001 España; Route 2001–2002 Danmark Sverige; Route 2000–2001 / 2001–2002 Italia; *Route Europe 2003* | ES, DK, SE, IT, Europe | S R | | CD | | Italia 2000 on IA (southern-europe.md) | | Cat |

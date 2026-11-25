@@ -39,3 +39,18 @@ Japan was early: Zenrin announced a CD-ROM map in 1986 and sold Zmap on CD-ROM i
 | 1990s | Pioneer | AVIC-1 and later カロッツェリア (Carrozzeria) map discs | Japan | S R | Increment P | CD / DVD | | not found | | R |
 | 1990s | Toyota, Honda, Nissan OEM | DVD/CD navigation map discs | Japan | S R | Zenrin / Toyota Mapmaster / Increment P | | | not found | | R |
 | [200-] | デジタル・データ・サプライ | どこでもパノラマ (Dokodemo Panorama, visual map software) | Japan | T | | | | not found | | Cat (NDL) |
+
+## Second pass: library catalogues, magazine full text, more archive items
+
+Japanese discs found on the Internet Archive in this pass, and dates from Wikipedia (ja, de).
+
+| Year | Publisher | Product (gloss) | Coverage | Detail | Data / vintage | Discs | Formats | Availability | RE / docs | Prov |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1987 | Toyota / Denso | エレクトロマルチビジョン (Electro Multivision) with CD-ROM electronic map, optional on the Crown | Japan | M | | CD | | not found | | Src ([ja.wikipedia カーナビ](https://ja.wikipedia.org/wiki/カーナビゲーションシステム)) |
+| 1997 | Pioneer | first DVD-ROM car navigation | Japan | S R | | DVD | | not found | | Src (ja.wikipedia) |
+| 2000 | Zenrin (bundled by Fujitsu) | ZENRIN Digital Map: Japan East map, Japan West map and system disc, from the FMV-DESKPOWER ME3/505P recovery set | Japan | S A | Zenrin | 3 CD (1.3 GB) | | IA [`me3505p`](https://archive.org/details/me3505p) ✓ 3.3 GB | | IA |
+| 2001 | Sony / Zenrin, ATIS | Navin' You 5, 2001 edition (PCQ-NYH55 GPS kit software) | Japan | S R | Zenrin | | | IA [`navinyou5-2001edition-sony-pcq-nyh55`](https://archive.org/details/navinyou5-2001edition-sony-pcq-nyh55) ✓ 111 MB; map DVD item `navinyou5-v5-map` (no image) | | IA |
+| ~2004 | Zenrin / NEC | ゼンリン電子地図帳Zi7 for NEC (bundled) | Japan | S A P | Zenrin | | | not found (named in NEC PC manuals on IA) | | Src |
+| 2004 | Toyota | Navigation Maps Data Japan 464210-0410 DVD (from a 2003 Aristo) | Japan | S A R | Toyota (Zenrin / Toyota MapMaster, R) | 1 DVD (7.5 GB) | | IA [`464210-0410`](https://archive.org/details/464210-0410) ✓ 7.5 GB | | IA |
+| 2006– | Zenrin | みんなの地図 (Minna no Chizu), 2, 2 地域版 東日本編 / 中日本編, 3; みんなのナビ (PSP) | Japan | S A R | Zenrin | UMD | | IA [`minna-no-chizu-psp`](https://archive.org/details/minna-no-chizu-psp) ✓ 574 MB; IA [`minna-no-chizu-2-psp`](https://archive.org/details/minna-no-chizu-2-psp) ✓ 1.8 GB; IA [`minna-no-chizu-2-chikiban-higashi-psp`](https://archive.org/details/minna-no-chizu-2-chikiban-higashi-psp) ✓ 1.8 GB; IA [`minna-no-chizu-2-chikiban-naka-psp`](https://archive.org/details/minna-no-chizu-2-chikiban-naka-psp) ✓ 1.8 GB; IA [`minna-no-chizu-3-psp`](https://archive.org/details/minna-no-chizu-3-psp) ✓ 3.6 GB; IA [`minna-no-navi-psp`](https://archive.org/details/minna-no-navi-psp) ✓ 3.6 GB | | IA (years R) |
+| 2000 | | DOS/V Power Report CD-ROM 2000/01 (cover disc; contents not checked for map demos) | | | | 2 CD | | IA [`dosvpr-0001`](https://archive.org/details/dosvpr-0001) ✓ 1.3 GB | | IA? |

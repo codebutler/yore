@@ -34,3 +34,18 @@ Factory and aftermarket navigation discs carry the densest pre-2008 street data 
 | 2009 | Magellan | Maestro 2008/2009 map update | US | S A R | | | | IA [`2009maestromapupdate`](https://archive.org/details/2009maestromapupdate) ✓ 1.7 GB | | IA |
 | 2000s | Renault | Carminat / Navigator (Mégane) map CDs | Europe | S R | | | | `renaultmeganenavigator` (not checked) | | IA? |
 | 2000s | Toyota, Honda, Nissan, BMW, Audi (RNS-D/E), VW (RNS) | factory DVD/CD map discs (per region, annual) | per region | S A R | Navteq / Tele Atlas / Zenrin | | | IA has later RNS-510 / RNS-315 firmware only | | R |
+
+## Second pass: library catalogues, magazine full text, more archive items
+
+| Year | Publisher | Product (gloss) | Coverage | Detail | Data / vintage | Discs | Formats | Availability | RE / docs | Prov |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1987 | Toyota / Denso | Electro Multivision (Crown), first CD-ROM map in a car | Japan | M | | CD | | not found | | Src (japan.md) |
+| 1997 | Pioneer | first DVD-ROM navigation | Japan | S R | | DVD | | not found | | Src (japan.md) |
+| 1998 | Tele Atlas (Cachan) | Tele Atlas navigation: France (1998-1) | France | S A R | Tele Atlas | CD | | not found | | Cat (BnF) |
+| 2001 | Toyota | Toyota Matrix 2004 genuine navigation DVD, North America, data 2001 ver. 1 | US, Canada | S A R | | DVD | | IA [`2004-toyota-matrix-xrs-original-gps-disc`](https://archive.org/details/2004-toyota-matrix-xrs-original-gps-disc) (listed; metadata unverified) | | IA |
+| 2002 | Chrysler / Jeep (NavTech on board) | navigation DVD V03-11-NT12-AR2901-CS05 | US, Canada | S A R | NavTech | 1 DVD (6.6 GB) | | IA [`v-03-11-nt-12-ar-2901-cs-05`](https://archive.org/details/v-03-11-nt-12-ar-2901-cs-05) ✓ 6.6 GB | | IA |
+| 2003 | DaimlerChrysler (Chrysler, Jeep, Dodge; MOPAR 05064033AA) | navigation DVD, NavTech on board, 2003 | US, Canada | S A R | NavTech | 1 DVD (7.2 GB) | | IA [`daimler-chrysler-navigation-dvd-2003`](https://archive.org/details/daimler-chrysler-navigation-dvd-2003) ✓ 7.2 GB | | IA |
+| 2004 | Toyota | Navigation Maps Data Japan 464210-0410 DVD | Japan | S A R | | 1 DVD (7.5 GB) | | IA [`464210-0410`](https://archive.org/details/464210-0410) ✓ 7.5 GB | | IA |
+| 2004 | Toyota | DVD Navigation Map ver. 04.1 (464210-0530) and ver. 06.1 (464210-0792), North America | US, Canada | S A R | | DVD | | IA [`464210-0530-a`](https://archive.org/details/464210-0530-a) (listed; metadata unverified); IA [`464210-0792`](https://archive.org/details/464210-0792) (listed; metadata unverified) | | IA |
+| 2004 | Blaupunkt / Tele Atlas | Navigation CD Deutschland 2004/2005 | Germany | S A R | Tele Atlas | 1 CD | | IA [`Blaupunkt_TeleAtlas_NavigationCD_Deutschland_2004_2005`](https://archive.org/details/Blaupunkt_TeleAtlas_NavigationCD_Deutschland_2004_2005) ✓ 732 MB | | IA |
+| — | BMW | CCC navigation, Middle East | Middle East | S R | | 1 DVD image (85 MB) | | IA [`cd-4912`](https://archive.org/details/cd-4912) ✓ 85 MB | | IA (date unknown) |

@@ -15,7 +15,7 @@ Part of the [CD-ROM map catalogue](../2026-11-24-atlas-cdrom-map-catalogue.md); 
 | ~2003 | Aqurat / Geosystems Polska | AutoMapa (base 1:50k road network + paid city plans: Warsaw, Poznań, then Kraków, Wrocław, Szczecin, Tri-City) | Poland | S R | own survey | | | not found | | Src ([Auto Świat](https://www.auto-swiat.pl/wiadomosci/multimedia/automapa-10-lat-historii/f7hcljl)) |
 | 2007 | ДубльГИС | *Карты ДубльГИС* (October 2007), regional edition (15 cities, mostly Urals and Siberia; Windows and Pocket PC) | Russian cities | S A H | 2GIS | 1 CD | `.dgdat` | IA [`2gis-102007`](https://archive.org/details/2gis-102007) ✓ 170 MB | | IA |
 | 2007 | | *Національний атлас України* (National Atlas of Ukraine, El NAU) | Ukraine | M | | | | IA [`el-nau`](https://archive.org/details/el-nau) ✓ 3.6 GB | | IA |
-| 1990s | Ингит (Ingit) | *Топоплан Москвы* / electronic map of Moscow | Moscow | S A | Ingit | | | not found | | R |
+| 1990s | Ингит (Ingit) | *Топоплан Москвы* / electronic map of Moscow | Moscow | S A | Ingit | | | not found | | Src (second pass) |
 | 1990s | Автоспутник | Autosputnik route planner (Russia) | Russia | M R | | | | not found | | R |
 | 1990s | Demart | *Atlas samochodowy* / *plan miasta* CDs | Poland | M S | | | | not found | | R |
 | 1990s | SHOCart | *Autoatlas ČR* digital | Czech Republic | M | | | | not found | | R |
@@ -26,3 +26,12 @@ Part of the [CD-ROM map catalogue](../2026-11-24-atlas-cdrom-map-catalogue.md); 
 | — | Riyadh Development Authority | *Riyadh Explorer* (detailed maps with photos and video of historic sites) | Riyadh | S | ArRiyadh Development Authority | | | not found | | Src ([Arab News](https://www.arabnews.com/archive/211526)), date unknown |
 | — | LeadDog | street maps for 15 Saudi Arabian cities | Saudi Arabia | S | | | | not found | | Src ([Geospatial World](https://geospatialworld.net/news/leaddog-releases-street-maps-for-15-saudi-arabian-cities)), date unknown |
 | 2000s | Garmin | MapSource City Navigator (NT) Middle East | Middle East major areas | S R | | CD | Garmin IMG | not found | IMG docs | Src ([retail listing](https://www.officedepot.com/a/products/390448/Garmin-MapSource-City-Navigator-NT-Middle/)) |
+
+## Second pass: library catalogues, magazine full text, more archive items
+
+| Year | Publisher | Product (gloss) | Coverage | Detail | Data / vintage | Discs | Formats | Availability | RE / docs | Prov |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1990s | Ингит (Ingit), Moscow | CD-ROM atlas: detailed maps of Moscow city and Moscow Oblast | Moscow, Moscow Oblast | S | Ingit | CD | | not found | | Src (bibliography in IA full text `toscaleonehundre0000jenk`) |
+| 2002 | ДубльГИС | DoubleGIS delivered free on CD to 15,000 Novosibirsk offices | Novosibirsk | S A H | 2GIS | CD | | not found | | Src ([ru.wikipedia 2ГИС](https://ru.wikipedia.org/wiki/2ГИС)) |
+| 2002 | Wydawnictwo Piętka | *Polska: atlas drogowy turystyczno-krajoznawczy* with electronic document; *Warszawa i okolice*, *Poznań i okolice* [Dokument elektroniczny] (2004) | Poland; Warsaw, Poznań | M S | Piętka | book + CD | | not found | | Cat (Biblioteka Narodowa) |
+| 2004 | Cartall | *Autoatlas Polski*; *Autoatlas Europy: samochodowy atlas krajoznawczy* (dokument elektroniczny) | Poland; Europe | M | Cartall | CD | | not found | | Cat (Biblioteka Narodowa) |

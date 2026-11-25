@@ -20,3 +20,10 @@ Part of the [CD-ROM map catalogue](../2026-11-24-atlas-cdrom-map-catalogue.md); 
 | 2000s | | Centamap / HK street map CD | Hong Kong | S | | | | not found | | R |
 | 2004 | Mighty Minds Publishing | Singapore Street Directory | Singapore | S A | | 1 CD | | IA [`my-disc_202201`](https://archive.org/details/my-disc_202201) ✓ 102 MB | | IA |
 | 1990s–2000s | Mighty Minds / Periplus | Singapore / Malaysia street directories | SG, MY | S | | | | not found | | R |
+
+## Second pass: library catalogues, magazine full text, more archive items
+
+| Year | Publisher | Product (gloss) | Coverage | Detail | Data / vintage | Discs | Formats | Availability | RE / docs | Prov |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1996 | Census and Statistics Department (HK) | *HK By-census 96* (census data with digital maps) | Hong Kong | M | | CD | | library copy ([CityU](https://lbsystem.lib.cityu.edu.hk/ereslist/info.php?id=264)) | | Src |
+| 1998 | 勤崴 (Kingwaytek) | electronic maps from 1998 (later supplier to PaPaGo! and in-car navigation) | Taiwan | S | Kingwaytek | | | not found | | Src ([Inside](https://inside.com.tw/feature/side-chat/42094-side-chat-e419)) |

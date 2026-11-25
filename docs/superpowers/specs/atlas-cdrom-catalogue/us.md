@@ -146,3 +146,10 @@ Garmin's IMG map format has third-party documentation (R: John Mechalas's "Garmi
 | 1996 | ESRI | ArcView GIS 3.0 | | | | | | IA [`1996-arcview-gis-30`](https://archive.org/details/1996-arcview-gis-30) ✓ 124 MB | | IA |
 | 1999 | ESRI | ESRI Data & Maps 1999 | world, US | M V | | 5 CD | shapefile | IA [`ESRIDataMaps`](https://archive.org/details/ESRIDataMaps) ✓ 3.1 GB | public format | IA |
 | 1990s | Strategic Mapping | Atlas*GIS street files / ABI STREETS disc | US | S | TIGER 94 (decoded) | | Atlas*GIS | NAS (see NAS doc) | decoded in NAS doc | Src |
+
+## Second pass: library catalogues, magazine full text, more archive items
+
+| Year | Publisher | Product (gloss) | Coverage | Detail | Data / vintage | Discs | Formats | Availability | RE / docs | Prov |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1993 | Expert Software | Expert Maps (floppy) | US / world | M | | floppy | | IA [`expert-maps`](https://archive.org/details/expert-maps) ✓ 0.8 MB | | IA |
+| 1998 | Sierra Home / GeoSystems Global Corp. | Sierra Streets 1.0 (GeoLocate engine; GeoSystems ran MapQuest) | US streets | S A | GeoSystems | 1 CD | | IA [`sierra-stre`](https://archive.org/details/sierra-stre) ✓ 508 MB | | IA, Src ([elisoftware](https://elisoftware.org/wiki/Sierra_Streets_(PC,_CD-ROM)_Sierra_-_1998_USA,_Canada_Release)) |

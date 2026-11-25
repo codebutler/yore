@@ -31,3 +31,11 @@ Canadian streets also appear in the US products' North America editions (Streets
 | 2007 | ANTEL (Uruguay) | Guía Digital Antel 2007 + Guía Digital Calles Montevideo 2008 ("calles" = streets) | Uruguay phone + Montevideo streets | H S | | 2 archives | | IA [`cd-guia-antel-2007-guia-calles-pc-2008`](https://archive.org/details/cd-guia-antel-2007-guia-calles-pc-2008) ✓ 568 MB | | IA |
 | 1990s | IBGE | Censo digital maps on CD-ROM (Brazil) | Brazil census tracts | M V | IBGE | | | not found | | Src ([IBGE](https://www.ibge.gov.br/censo/divulgacao_digital.shtm)) |
 | 1990s | Filcar / Lumi | Guía Filcar / Guía Lumi (Buenos Aires street guides) — digital editions | Buenos Aires | S | | | | not found | | R |
+
+## Second pass: library catalogues, magazine full text, more archive items
+
+| Year | Publisher | Product (gloss) | Coverage | Detail | Data / vintage | Discs | Formats | Availability | RE / docs | Prov |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1990s | MapArt | *Ontario Streets on CD-ROM*; *Canada Street Locator* | Ontario; Canada | S A | MapArt | CD | | library copies ([U Toronto](https://mdl.library.utoronto.ca/node/41628), [U Toronto](https://mdl.library.utoronto.ca/node/41622)) | | Src |
+| 1990s–2000s | DMTI Spatial | CanMap v4.2; CanMap Streetfiles v5.0; CanMap RouteLogistics v5.0 (user manuals survive) | Canada | S A R | DMTI | CD | MapInfo / shapefile | manuals only: `manualzilla-id-5866892`, `manualzilla-id-6861393`, `manualzilla-id-6861440` | manuals describe the fields | IA? |
+| 2005 | Guia Quatro Rodas (Editora Abril) | *Ruas São Paulo 2005* (CD-ROM street guide) | São Paulo | S A | Quatro Rodas | 1 CD | | not found | | Src (Info Exame, IA full text `info_exame`) |

@@ -25,6 +25,7 @@ There are three phases:
 | `findings/<id>.json` | One file per entity | **the region that owns the entity** |
 | `search-terms.json` | Required search terms by language | phase 1; corrections go to `terms-notes/` |
 | `terms-notes/<region>.md` | Corrections to search terms found while searching | the region's agent |
+| `build-manual-entries.ts` | Adds the census's manual and account items and browser-resolvable problems to `docs/superpowers/specs/atlas-manual-downloads.json` | phase 3 |
 | `validate.ts` | `bun research/world-census/validate.ts [ids…]` | — |
 | `seed-findings.ts` | Re-seeds only files nobody has taken over | phase 1 |
 | `build-report.ts` → `report.html` | The report | phase 3 only |
@@ -200,6 +201,10 @@ checking. Confirm them against that language's Wikipedia; when a term is
 wrong or a better one exists, write it in `terms-notes/<region>.md`
 (language, wrong term, correct term, evidence URL). Do not edit
 `search-terms.json` itself.
+
+## Problems (phase 3)
+
+A search that still fails after retries is a `problems` entry: `{ category, language?, host, query, error, attempts[] }`. It may also stay in `searches` as `blocked` (most regions did) or live only in `problems` (w-europe did); either is valid. Blocked searches never count toward `complete`, which needs a non-blocked agent search in every category and in every listed language. The report's Problems section groups them by host and reads the reason (robots, bot challenge, 403, timeout, DNS/TLS, account) from the error.
 
 ## The findings schema
 

@@ -2,84 +2,46 @@
   "schema": 1,
   "entity": "290-POL",
   "status": "complete",
-  "researchedBy": [
-    "nc-europe"
-  ],
+  "researchedBy": ["nc-europe"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "pl"
-  ],
+  "languagesSearched": ["en", "pl"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "gisco"
-      ],
-      "searches": [
-        "dcw-original",
-        "egm-old",
-        "global-map-none",
-        "iscgm",
-        "natural-earth"
-      ],
+      "sources": ["vmap0", "cshapes", "groads", "gisco"],
+      "searches": ["dcw-original", "egm-old", "global-map-none", "iscgm", "natural-earth"],
       "note": "seeded sources"
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "gugik-bdo-vmap-l2"
-      ],
-      "searches": [
-        "nma-archive",
-        "r2-web-pl-gugik"
-      ],
+      "sources": ["gugik-bdo-vmap-l2"],
+      "searches": ["nma-archive", "r2-web-pl-gugik"],
       "note": "seeded searches only; not yet searched"
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "r2-web-pl-gus"
-      ]
+      "searches": ["r2-web-pl-gus"]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-hgis-cee"
-      ]
+      "searches": ["en-hgis-cee"]
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "cartall-mapa-polski-98"
-      ],
-      "searches": [
-        "ia-en-commercial",
-        "ia-pl-commercial",
-        "pl-comm"
-      ]
+      "sources": ["cartall-mapa-polski-98"],
+      "searches": ["ia-en-commercial", "ia-pl-commercial", "pl-comm"]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-en-archive",
-        "ia-pl-archive"
-      ]
+      "searches": ["ia-en-archive", "ia-pl-archive"]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "b2find",
-        "dataverse",
-        "zenodo"
-      ],
+      "searches": ["b2find", "dataverse", "zenodo"],
       "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
@@ -89,9 +51,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -133,9 +93,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -175,11 +133,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -188,29 +144,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 38,853 km in 3,541 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 25%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -221,9 +177,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -293,9 +247,7 @@
           "note": "1999 review of Polish map CDs"
         }
       ],
-      "languages": [
-        "pl"
-      ],
+      "languages": ["pl"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -337,9 +289,7 @@
           "note": "Geoforum article on VMap L1 and the BDO/VMap L2/L3/TBD scale ladder"
         }
       ],
-      "languages": [
-        "pl"
-      ],
+      "languages": ["pl"],
       "verified": false,
       "caveats": "Names from a Geoforum article; when the Polish BDO and VMap L2 first existed, and whether they can be had, is unconfirmed. Today's BDOO is generated from BDOT10k (modern, not period data).",
       "origin": {
@@ -488,9 +438,7 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": [
-        "cartall-mapa-polski-98"
-      ],
+      "sources": ["cartall-mapa-polski-98"],
       "note": "AutoMapa Polska 50k undated; PPWK CD not found; 1998 navigation CDs covered only Western Europe."
     },
     {
@@ -585,9 +533,7 @@
       "language": "pl",
       "category": "nma",
       "result": "hit",
-      "sources": [
-        "gugik-bdo-vmap-l2"
-      ],
+      "sources": ["gugik-bdo-vmap-l2"],
       "note": "BDO and VMap L2 named; dates and availability not established.",
       "origin": {
         "kind": "agent",
@@ -604,9 +550,7 @@
       "host": "zenodo.org",
       "query": "Poland digital map GIS road data",
       "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
-      "attempts": [
-        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
-      ]
+      "attempts": ["2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"]
     },
     {
       "category": "academic",
@@ -625,9 +569,7 @@
       "host": "katalogi.bn.org.pl (Polish National Library)",
       "query": "catalogue search: digital map, street atlas, route planner, CD-ROM",
       "error": "robots.txt Disallow: /discovery/search, /primaws, /nde/search (Crawl-delay 10); not queried",
-      "attempts": [
-        "2026-11-25T00:47Z robots.txt HTTP 200"
-      ]
+      "attempts": ["2026-11-25T00:47Z robots.txt HTTP 200"]
     }
   ]
 }

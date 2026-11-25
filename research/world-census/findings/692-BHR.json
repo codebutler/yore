@@ -2,85 +2,50 @@
   "schema": 1,
   "entity": "692-BHR",
   "status": "complete",
-  "researchedBy": [
-    "mena"
-  ],
+  "researchedBy": ["mena"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "ar",
-    "en"
-  ],
+  "languagesSearched": ["ar", "en"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "g1-global",
-        "g2-global"
-      ],
+      "sources": ["vmap0", "cshapes", "groads"],
+      "searches": ["dcw-original", "natural-earth", "g1-global", "g2-global"],
       "note": "see searches; sources as listed"
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "bahrain-digital-80s"
-      ],
-      "searches": [
-        "w32-nma"
-      ],
+      "sources": ["bahrain-digital-80s"],
+      "searches": ["w32-nma"],
       "note": "see searches; sources as listed"
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "w34-statistics",
-        "h1-statistics"
-      ],
+      "searches": ["w34-statistics", "h1-statistics"],
       "note": "nothing found in the searches listed"
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a4-historical-gis"
-      ],
+      "searches": ["a4-historical-gis"],
       "note": "nothing found in the searches listed"
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "navteq-gulf"
-      ],
-      "searches": [
-        "w6-commercial",
-        "w11-commercial"
-      ],
+      "sources": ["navteq-gulf"],
+      "searches": ["w6-commercial", "w11-commercial"],
       "note": "see searches; sources as listed"
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-en-archive",
-        "ia-ar-archive"
-      ],
+      "searches": ["ia-en-archive", "ia-ar-archive"],
       "note": "nothing found in the searches listed"
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a4-academic",
-        "dv-academic",
-        "datacite-academic"
-      ],
+      "searches": ["a4-academic", "dv-academic", "datacite-academic"],
       "note": "nothing found in the searches listed"
     }
   },
@@ -90,9 +55,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -134,9 +97,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -176,11 +137,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -189,29 +148,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-africa-shp.zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local africa zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 africa shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 270 km in 52 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 15%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -254,9 +213,7 @@
           "note": "Sept 2007: 100% detailed coverage of Bahrain, Kuwait, Qatar, UAE; extensive in Saudi Arabia and Oman (search-result summary)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -298,9 +255,7 @@
           "note": "country profile: northern part compiled as digital mapping under a BKS Surveys contract in the early 1980s; digital cadastral data kept by Physical Planning"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -365,9 +320,7 @@
         "kind": "agent",
         "region": "mena"
       },
-      "sources": [
-        "navteq-gulf"
-      ],
+      "sources": ["navteq-gulf"],
       "note": "No Navteq or Tele Atlas Israel coverage found; Navteq Egypt first map is 2009 (out of range)"
     },
     {
@@ -382,9 +335,7 @@
         "kind": "agent",
         "region": "mena"
       },
-      "sources": [
-        "bahrain-digital-80s"
-      ]
+      "sources": ["bahrain-digital-80s"]
     },
     {
       "id": "w34-statistics",
@@ -454,9 +405,7 @@
         "kind": "agent",
         "region": "mena"
       },
-      "sources": [
-        "groads"
-      ],
+      "sources": ["groads"],
       "note": "gROADSv1 dated 1980s-2010 by country, mostly unconfirmed; the per-country source table was not read"
     },
     {

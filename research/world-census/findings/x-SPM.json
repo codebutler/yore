@@ -2,32 +2,18 @@
   "schema": 1,
   "entity": "x-SPM",
   "status": "complete",
-  "researchedBy": [
-    "nam-car"
-  ],
+  "researchedBy": ["nam-car"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "fr"
-  ],
+  "languagesSearched": ["en", "fr"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "groads",
-        "diva-rds"
-      ],
-      "searches": [
-        "diva-head",
-        "gm-github"
-      ]
+      "sources": ["vmap0", "groads", "diva-rds"],
+      "searches": ["diva-head", "gm-github"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "ign-bd-dom"
-      ],
+      "sources": ["ign-bd-dom"],
       "searches": [
         "wb-cdx-gov",
         "web-budget",
@@ -40,22 +26,13 @@
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "insee-iris"
-      ],
-      "searches": [
-        "wb-cdx-stats",
-        "ws-fr-insee"
-      ]
+      "sources": ["insee-iris"],
+      "searches": ["wb-cdx-stats", "ws-fr-insee"]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "crossref-h",
-        "ipums-i",
-        "ws-fr-hist"
-      ]
+      "searches": ["crossref-h", "ipums-i", "ws-fr-hist"]
     },
     "commercial": {
       "state": "none-found",
@@ -74,24 +51,12 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-search-arc",
-        "ia-arc-fr",
-        "ia-arc-en"
-      ]
+      "searches": ["ia-search-arc", "ia-arc-fr", "ia-arc-en"]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "crossref-a",
-        "dv-blocked",
-        "zenodo-robots",
-        "dc-fr",
-        "dv-fr",
-        "dc-en",
-        "dv-en"
-      ]
+      "searches": ["crossref-a", "dv-blocked", "zenodo-robots", "dc-fr", "dv-fr", "dc-en", "dv-en"]
     }
   },
   "sources": [
@@ -100,9 +65,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -144,9 +107,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -164,10 +125,10 @@
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "downloadable",
-        "url": "https://web.archive.org/web/20140510094012id_/http://sedac.ciesin.columbia.edu/downloads/data/groads/groads-global-roads-open-access-v1/groads-v1-americas-shp.zip",
-        "checked": "2026-11-24",
-        "method": "Wayback HEAD 200, 65 MB (Americas file)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "the six gROADS v1 regional zips are in /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/ (checked 2026-11-25); this entity could not be separated in them"
       },
       "licence": "CC BY 4.0",
       "evidence": [
@@ -177,7 +138,7 @@
         }
       ],
       "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "caveats": "CShapes 2.0 has no polygon for this dependency, territory or microstate in force on 2010-07-01, so its gROADS features could not be separated by country (5,076 km across all six tiles fall outside every polygon: VMap0 about 79%, USGS via ISCGM about 21%, a little OpenStreetMap). Whether gROADS covers it is not established. Years stay 1980-2010 unknown. gROADS carries no per-feature dates.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -188,9 +149,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "diva-rds",
       "name": "DIVA-GIS country roads (VMap0 cut): Saint Pierre and Miquelon",
       "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
@@ -233,9 +192,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "fr"
-      ],
+      "languages": ["fr"],
       "id": "ign-bd-dom",
       "name": "IGN BD TOPO / BD ORTHO / BD PARCELLAIRE, département 975 (Saint-Pierre-et-Miquelon); earliest edition in BnF \"révisé décembre 2009\"",
       "publisher": "IGN",
@@ -277,9 +234,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "fr"
-      ],
+      "languages": ["fr"],
       "id": "insee-iris",
       "name": "INSEE IRIS / îlot census geography (IRIS defined for the 1999 census; îlots before)",
       "publisher": "INSEE",
@@ -484,9 +439,7 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": [
-        "diva-rds"
-      ],
+      "sources": ["diva-rds"],
       "note": "HEAD 200, 1,622 B"
     },
     {
@@ -683,9 +636,7 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": [
-        "ign-bd-dom"
-      ],
+      "sources": ["ign-bd-dom"],
       "note": "4 record(s). Top: BD Ortho. 975, Saint-Pierre-et-Miquelon; BD Topo. 975, Saint-Pierre-et-Miquelon ([Éd.] octobre 2011) ; BD Topo. [975], [Saint-Pierre-et-Miquelon] ([Éd.] révisé[e e; BD Topo. 975, [Saint-Pierre-et-Miquelon] ([Éd. mai 2013]) . Earliest BD TOPO/BD ORTHO edition in the catalogue is 'révisé décembre 2009', after the 1980–2007 range."
     },
     {
@@ -714,9 +665,7 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": [
-        "insee-iris"
-      ],
+      "sources": ["insee-iris"],
       "note": "IRIS limits were defined for the 1999 census; contours downloadable from INSEE. DOM coverage of the 1999 IRIS not confirmed."
     },
     {

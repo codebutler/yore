@@ -2,58 +2,29 @@
   "schema": 1,
   "entity": "366-EST",
   "status": "complete",
-  "researchedBy": [
-    "e-europe"
-  ],
-  "updated": "2026-11-24",
-  "languagesSearched": [
-    "en",
-    "et",
-    "ru"
-  ],
+  "researchedBy": ["e-europe"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "et", "ru"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "gisco"
-      ],
-      "searches": [
-        "en-global-1",
-        "en-global-2",
-        "et-global-1",
-        "ru-global-1"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "gisco"],
+      "searches": ["en-global-1", "en-global-2", "et-global-1", "ru-global-1"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "maaamet-etak"
-      ],
-      "searches": [
-        "et-nma-1",
-        "en-nma-1",
-        "et-nma-2",
-        "ru-nma-1"
-      ]
+      "sources": ["maaamet-etak"],
+      "searches": ["et-nma-1", "en-nma-1", "et-nma-2", "ru-nma-1"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-statistics-1",
-        "et-statistics-1",
-        "ru-statistics-1"
-      ],
+      "searches": ["en-statistics-1", "et-statistics-1", "ru-statistics-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "rlc-fsu-boundaries"
-      ],
+      "sources": ["rlc-fsu-boundaries"],
       "searches": [
         "en-historical-gis-1",
         "et-historical-gis-1",
@@ -63,11 +34,7 @@
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "navteq-baltics-2005",
-        "avtosputnik",
-        "regio-ee-cd"
-      ],
+      "sources": ["navteq-baltics-2005", "avtosputnik", "regio-ee-cd"],
       "searches": [
         "en-commercial-1",
         "ru-commercial-1",
@@ -93,11 +60,7 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-academic-1",
-        "et-academic-1",
-        "ru-academic-1"
-      ],
+      "searches": ["en-academic-1", "et-academic-1", "ru-academic-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     }
   },
@@ -107,9 +70,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -151,9 +112,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -193,11 +152,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -206,29 +163,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 6,102 km in 542 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 12%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -239,9 +196,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -315,9 +270,7 @@
           "note": "Digital maps of the Baltics on sale; Lithuanian street data for Vilnius, Kaunas, Klaipeda, Siauliai, Panevezys"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "Reached only via search-result summaries (pages not read in full); first sales May 2005 per a summary. City detail varies (street data named for five Lithuanian cities). Embedded in third-party navigation products rather than sold as a map disc.",
       "origin": {
@@ -363,9 +316,7 @@
           "note": "Avtosputnik 3.2.7 review (maps for Russia, Ukraine, Belarus, Kazakhstan, Uzbekistan, Armenia, Baltics, Poland)"
         }
       ],
-      "languages": [
-        "ru"
-      ],
+      "languages": ["ru"],
       "verified": false,
       "caveats": "Years are a guess from the review period (Windows CE era); search summaries say its maps came from Tele Atlas. Country list from a summary of a later page, not period-checked.",
       "origin": {
@@ -413,10 +364,7 @@
           "note": "History page (fetched 2026-11-24): project approved 1991; first digital revision 1994-2003, almost full coverage end-2003; second revision 2004-2006; ETAK conversion from 2006"
         }
       ],
-      "languages": [
-        "et",
-        "en"
-      ],
+      "languages": ["et", "en"],
       "verified": true,
       "caveats": "Content years are the survey revision cycles, not a single date per sheet. Whether the 1994-2003 DGN files can still be had was not established (page links a \"Download Basic Map\" page that was not read).",
       "origin": {
@@ -444,9 +392,7 @@
       "licence": null,
       "caveats": "Via a search summary of a country profile; no copy or catalogue record found; end year unknown. End year unknown; clipped to 2007 (end of the census range).",
       "verified": false,
-      "languages": [
-        "et"
-      ],
+      "languages": ["et"],
       "id": "regio-ee-cd",
       "name": "Regio Estonian road atlas, digital CD-ROM edition",
       "publisher": "Regio (Tartu)",
@@ -488,9 +434,7 @@
       "licence": null,
       "caveats": "Single snapshot, not dated boundaries; coarse (1:3M).",
       "verified": false,
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "rlc-fsu-boundaries",
       "name": "RLC State and Regional Boundaries for the Former Soviet Union",
       "publisher": "ORNL DAAC (from ESRI 1998 1:3M administrative boundaries)",
@@ -598,9 +542,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "maaamet-etak"
-      ],
+      "sources": ["maaamet-etak"],
       "note": "Maa-amet history page read; basic map digital from 1994."
     },
     {
@@ -615,9 +557,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "navteq-baltics-2005"
-      ],
+      "sources": ["navteq-baltics-2005"],
       "note": "NAVTEQ Baltic maps sold from May 2005."
     },
     {
@@ -632,9 +572,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "avtosputnik"
-      ],
+      "sources": ["avtosputnik"],
       "note": "Country named in a summary of Avtosputnik map coverage; period not established."
     },
     {
@@ -983,9 +921,7 @@
       "language": "en",
       "category": "historical-gis",
       "result": "hit",
-      "sources": [
-        "rlc-fsu-boundaries"
-      ],
+      "sources": ["rlc-fsu-boundaries"],
       "note": "RLC FSU boundaries (ORNL DAAC, 1998 snapshot, 1:3M) covers this territory.",
       "origin": {
         "kind": "agent",
@@ -1000,9 +936,7 @@
       "language": "et",
       "category": "commercial",
       "result": "hit",
-      "sources": [
-        "regio-ee-cd"
-      ],
+      "sources": ["regio-ee-cd"],
       "note": "Regio digital road atlas on CD-ROM from 1996; no Tallinn plan CD found.",
       "origin": {
         "kind": "agent",

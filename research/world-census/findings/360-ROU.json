@@ -2,70 +2,35 @@
   "schema": 1,
   "entity": "360-ROU",
   "status": "complete",
-  "researchedBy": [
-    "e-europe"
-  ],
-  "updated": "2026-11-24",
-  "languagesSearched": [
-    "en",
-    "ro",
-    "hu"
-  ],
+  "researchedBy": ["e-europe"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "ro", "hu"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "global-map",
-        "global-map-v2"
-      ],
-      "searches": [
-        "en-global-1",
-        "en-global-2",
-        "ro-global-1",
-        "hu-global-1"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "global-map", "global-map-v2"],
+      "searches": ["en-global-1", "en-global-2", "ro-global-1", "hu-global-1"]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-nma-1",
-        "ro-nma-1",
-        "hu-nma-1"
-      ],
+      "searches": ["en-nma-1", "ro-nma-1", "hu-nma-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "ipums-ro2002-geo"
-      ],
-      "searches": [
-        "en-statistics-1",
-        "ro-statistics-1",
-        "hu-statistics-1",
-        "r-en-statistics-1"
-      ]
+      "sources": ["ipums-ro2002-geo"],
+      "searches": ["en-statistics-1", "ro-statistics-1", "hu-statistics-1", "r-en-statistics-1"]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-historical-gis-1",
-        "ro-historical-gis-1",
-        "hu-historical-gis-1"
-      ],
+      "searches": ["en-historical-gis-1", "ro-historical-gis-1", "hu-historical-gis-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "navteq-ee-earlier",
-        "road-2005-romania"
-      ],
+      "sources": ["navteq-ee-earlier", "road-2005-romania"],
       "searches": [
         "ro-commercial-1",
         "en-commercial-1",
@@ -77,9 +42,7 @@
     },
     "archive": {
       "state": "found",
-      "sources": [
-        "atlas-ro-99"
-      ],
+      "sources": ["atlas-ro-99"],
       "searches": [
         "en-archive-1",
         "ro-archive-1",
@@ -91,11 +54,7 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-academic-1",
-        "ro-academic-1",
-        "hu-academic-1"
-      ],
+      "searches": ["en-academic-1", "ro-academic-1", "hu-academic-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     }
   },
@@ -105,9 +64,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -149,9 +106,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -191,11 +146,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -204,29 +157,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 32,825 km in 3,898 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 24%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -237,9 +190,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "global-map",
       "globalId": "global-map",
       "name": "ISCGM Global Map gmro10",
@@ -309,9 +260,7 @@
           "note": "April 2006 release lists Croatia, Romania, Slovenia among earlier NAVTEQ Eastern Europe maps"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "caveats": "Release years for these three not established (before April 2006).",
       "origin": {
@@ -361,10 +310,7 @@
           "note": "13 July 2005: volunteers contributed vector data; 1:100000 from 213 plates; CD with unlock code; no OSM mention"
         }
       ],
-      "languages": [
-        "ro",
-        "en"
-      ],
+      "languages": ["ro", "en"],
       "verified": true,
       "caveats": "Provenance checked 2026-11-24: NOT OpenStreetMap-derived on the evidence read. Built Dec 2003-2005 by Digital Romania volunteers from private and state firms who \"contributed vector data\" and collected about 14,000 GPS points of interest; sold as a Garmin MapSource CD (RON 713 incl. VAT, per-device unlock). None of the project pages (road_2005, anunt-road-2005, amaraciune, a 2005 Wall-Street.ro article) mention OpenStreetMap, and OSM itself began in August 2004; the OSM Romania wiki and talk-ro thread read do not mention RO.A.D. The ultimate sources of the contributed vector data are NOT stated, so licensing is unresolved even though OSM is ruled out. A volunteer GPS-based project: the data provenance was not examined and must be checked against the no-OpenStreetMap rule before use (2005 predates most OSM Romania work, but that is not evidence). Page offered a RO.A.D. 2006 sub-page.",
       "origin": {
@@ -406,9 +352,7 @@
           "note": "Release dates of the 2.0 datasets"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "Per-country release years differ (2010 to 2016); the seed lists only the v1.0 releases. Repository contents for v2 not individually listed here except where shown on another source.",
       "origin": {
@@ -436,9 +380,7 @@
       "licence": null,
       "caveats": "Contents are PowerPoint files; may be a slideshow atlas rather than vector map data. Not opened.",
       "verified": false,
-      "languages": [
-        "ro"
-      ],
+      "languages": ["ro"],
       "id": "atlas-ro-99",
       "name": "Atlas Romania (June 1999 CD-ROM)",
       "publisher": "unknown (disc mastering code VTCD KANAMI 049)",
@@ -467,7 +409,7 @@
         {
           "from": 2002,
           "to": 2002,
-          "basis": "content"
+          "basis": "unknown"
         }
       ],
       "detail": "boundaries",
@@ -475,28 +417,26 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "format": "shapefile (GIS boundary files page)",
-      "datum": null,
-      "licence": null,
-      "caveats": "County level only; registration required, so recorded as account.",
-      "verified": false,
-      "languages": [
-        "en"
-      ],
+      "format": "shapefile (ENUTS3.zip: .shp .shx .dbf .prj .cpg .sbn .sbx and a .shp.xml)",
+      "datum": "WGS84",
+      "licence": "IPUMS International terms (free registration)",
+      "caveats": "Measured 2026-11-25 with scripts/atlas/shp. The file is the pan-European ENUTS3 layer, not a Romania-only file: 481 polygons for 48 countries, EPSG:4326 (GCS_WGS_1984, degrees, no projection), UTF-8 dbf with CNTRY_NAME, CNTRY_CODE, BPL_CODE, ENUTS3 and ADMIN_NAME. Romania has 42 polygons coded RO111 to RO424: NUTS 3 = the 41 judete plus Bucuresti (Ilfov has 2 parts, Constanta 16, Tulcea 25; 25,151 vertices; extent 20.26 to 29.71 E, 43.62 to 48.27 N). Only countries with IPUMS census samples are split into NUTS 3 units (Italy 110, Turkey 81, Spain 53, Greece 51, Switzerland 25, Portugal 22); most others are one whole-country polygon. The file states no boundary date: its metadata was created 2024-01-04 and the ENUTS3_2013 layer is separate, so this is the earlier NUTS vintage; the 2002 year of the earlier guess is not confirmed by the file. Boundaries only: no roads, no streets.",
+      "verified": true,
+      "languages": ["en"],
       "id": "ipums-ro2002-geo",
-      "name": "IPUMS International Romania 2002 census county boundaries (GEO1_RO)",
+      "name": "IPUMS International ENUTS3 (harmonised Europe NUTS 3 boundaries; Romania: 41 judete plus Bucuresti)",
       "publisher": "IPUMS International (Univ. of Minnesota) / INS Romania",
       "category": "statistics",
       "availability": {
-        "state": "account",
+        "state": "local",
         "url": "https://international.ipums.org/international/gis_enuts.shtml",
-        "checked": "2026-11-24",
-        "method": "search-result summary; IPUMS downloads need a free registration"
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/ipums-ro2002-geo/2002/ENUTS3.zip (15,552,627 B, sha256 5211827dd31c5e141056af868d8d8d42c5c8efac004f294ea37b25de89f5ef8e); the owner fetched it from IPUMS 2026-11-25"
       },
       "evidence": [
         {
-          "url": "https://microdata.worldbank.org//catalog/7070/variable/GEO1_RO",
-          "note": "County-level GIS variable with downloadable shapefile on 1977-2002 consistent and 2002 boundaries"
+          "url": "https://international.ipums.org/international/gis_enuts.shtml",
+          "note": "IPUMS GIS page that offers ENUTS3.zip; file read in full on 2026-11-25"
         }
       ],
       "origin": {
@@ -547,9 +487,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "road-2005-romania"
-      ],
+      "sources": ["road-2005-romania"],
       "note": "RO.A.D. 2005/2006 CD found; no Euromap or Mobile Maps Evolution trace; Cartographia and Amco Press atlases are paper."
     },
     {
@@ -564,10 +502,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "global-map-v2",
-        "global-map"
-      ],
+      "sources": ["global-map-v2", "global-map"],
       "note": "Release rows and repository listings checked; Global Map list covers KAZ, KGZ, LVA, GEO, AZE, MDA, ROU, BGR, MKD (seeded) plus ALB, SRB, XKX (added)."
     },
     {
@@ -653,9 +588,7 @@
         "region": "e-europe"
       },
       "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 192 raw matches, top non-CIA titles: Computer Build Romania CD-ROM February 2005; Computer Games Romania CD-ROM 1/97 May 1997; Noroceii CD-ROM - #10 - Noiembrie 2007. Relevant item recorded as a source.",
-      "sources": [
-        "atlas-ro-99"
-      ]
+      "sources": ["atlas-ro-99"]
     },
     {
       "id": "en-academic-1",
@@ -754,9 +687,7 @@
         "region": "e-europe"
       },
       "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 189 raw matches, top non-CIA titles: Computer Build Romania CD-ROM February 2005; Atlas Romania june 99 cd-rom; LEVEL CD-ROM Romania 8/2002 August 2002. Relevant item recorded as a source.",
-      "sources": [
-        "atlas-ro-99"
-      ]
+      "sources": ["atlas-ro-99"]
     },
     {
       "id": "ro-academic-1",
@@ -855,9 +786,7 @@
         "region": "e-europe"
       },
       "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 189 raw matches, top non-CIA titles: Computer Games Romania CD-ROM 1/97 May 1997; Noroceii CD-ROM - #10 - Noiembrie 2007; CD Forum CD-ROM Romania February, 2006; Atlas Romania june 99 cd-rom. Relevant item recorded as a source.",
-      "sources": [
-        "atlas-ro-99"
-      ]
+      "sources": ["atlas-ro-99"]
     },
     {
       "id": "hu-academic-1",
@@ -881,9 +810,7 @@
       "language": "en",
       "category": "archive",
       "result": "hit",
-      "sources": [
-        "atlas-ro-99"
-      ],
+      "sources": ["atlas-ro-99"],
       "note": "2026-11-24: 208 raw matches, mostly unrelated (the software mediatype is noisy: GitHub snapshots, games, magazine cover discs). Top non-noise titles: RNEG West 2024 2.part 01; Atlas Romania june 99 cd-rom.",
       "origin": {
         "kind": "agent",
@@ -913,9 +840,7 @@
       "language": "en",
       "category": "statistics",
       "result": "hit",
-      "sources": [
-        "ipums-ro2002-geo"
-      ],
+      "sources": ["ipums-ro2002-geo"],
       "note": "IPUMS International county-level boundaries for 2002 census; no enumeration-area shapefiles found.",
       "origin": {
         "kind": "agent",
@@ -930,9 +855,7 @@
       "language": "en",
       "category": "commercial",
       "result": "hit",
-      "sources": [
-        "road-2005-romania"
-      ],
+      "sources": ["road-2005-romania"],
       "note": "Project pages read; see source caveat for the provenance verdict.",
       "origin": {
         "kind": "agent",

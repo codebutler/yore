@@ -237,7 +237,7 @@ Unknown keys, unknown enum values and dangling references are errors.
     "routing": "yes", "names": "yes", "addressRanges": "yes",     // yes | no | unknown
     "format": "shapefile", "datum": "RD New",
     "availability": {
-      "state": "downloadable",         // downloadable | manual | account | lost | unknown
+      "state": "downloadable",         // downloadable | manual | account | local | lost | unknown
       "url": "https://…", "checked": "2026-11-25", "method": "HEAD 200, 47 MB"
     },
     "licence": "CC0",
@@ -270,7 +270,9 @@ Rail-only and boundary datasets still count as sources.
 **Availability**: `downloadable` = a URL you confirmed serves the file today;
 `manual` = it exists but a person must fetch it (robots, challenge, size);
 `account` = needs a login; `lost` = only citations survive; `unknown` = not
-confirmed. `downloadable`, `manual` and `account` need `url` and `checked`.
+confirmed; `local` = the file is on disk (the owner fetched it into the manual-downloads
+folder) and was read, with the path in `method`. `downloadable`, `manual`, `account` and
+`local` need `checked`; the first three need `url` too.
 
 ## Seeds
 

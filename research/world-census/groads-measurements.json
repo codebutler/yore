@@ -1,0 +1,5314 @@
+{
+  "measured": "2026-11-25",
+  "tool": "scripts/atlas/shp readers (no GDAL); country by CShapes 2.0 polygons in force 2010-07-01, 0.05 degree raster; features by midpoint of the longest part",
+  "note": "Tiles overlap (Africa/Europe/Asia share the Middle East), so region km do not sum to a world total; per-country figures use the tile holding most of that country. The archive has no source table: SOURCEID is an opaque code (s034 = ITOS baseline, VMap0). The only per-feature date is CSTWRKETC, filled on 34 UK features (2011-11 to 2013-10).",
+  "regions": {
+    "oceania-west": {
+      "zip": "groads-v1-oceania-west-shp.zip",
+      "sha256": "171d69fec392728379a34f75a2e1a83571580a3e0d292a89a7bc13d4b857797e",
+      "features": 1100,
+      "km": 3727.6,
+      "sourceIds": 3,
+      "vmap0LineageShare": 0.3718,
+      "vmap0StrictShare": 0.3718,
+      "topSources": [
+        {
+          "sourceId": "s042_0001",
+          "km": 2334.2,
+          "share": 0.6262,
+          "roadIdPrefix": "ISCGM_USGS",
+          "bbox": [-160.23, 18.92, -154.81, 22.23]
+        },
+        {
+          "sourceId": "s034_0001",
+          "km": 1385.9,
+          "share": 0.3718,
+          "roadIdPrefix": "ITOS",
+          "bbox": [-180.0, -44.04, -143.57, 2.05]
+        },
+        {
+          "sourceId": "s021_0003",
+          "km": 7.5,
+          "share": 0.002,
+          "roadIdPrefix": "OSM",
+          "bbox": [-130.11, -25.08, -130.09, -25.06]
+        }
+      ],
+      "bytes": 429807
+    },
+    "africa": {
+      "zip": "groads-v1-africa-shp.zip",
+      "sha256": "c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290",
+      "features": 585413,
+      "km": 3408506.0,
+      "sourceIds": 67,
+      "vmap0LineageShare": 0.6491,
+      "vmap0StrictShare": 0.4638,
+      "topSources": [
+        {
+          "sourceId": "s034_0001",
+          "km": 1509913.8,
+          "share": 0.443,
+          "roadIdPrefix": "ITOS",
+          "bbox": [-31.26, -49.4, 72.0, 42.0]
+        },
+        {
+          "sourceId": "s034_0003",
+          "km": 584768.4,
+          "share": 0.1716,
+          "roadIdPrefix": "ITOS",
+          "bbox": [-25.33, 3.0, 72.0, 31.8]
+        },
+        {
+          "sourceId": "s010_0001",
+          "km": 295441.8,
+          "share": 0.0867,
+          "roadIdPrefix": "GRIP",
+          "bbox": [16.49, -34.83, 32.89, -22.13]
+        },
+        {
+          "sourceId": "s026_0001",
+          "km": 163924.4,
+          "share": 0.0481,
+          "roadIdPrefix": "FAOIGAD",
+          "bbox": [40.99, -1.66, 51.28, 11.96]
+        },
+        {
+          "sourceId": "s018_0002",
+          "km": 163550.7,
+          "share": 0.048,
+          "roadIdPrefix": "ITOS",
+          "bbox": [38.77, 29.01, 48.58, 37.36]
+        },
+        {
+          "sourceId": "s013_0001",
+          "km": 112159.6,
+          "share": 0.0329,
+          "roadIdPrefix": "IITA_OSM",
+          "bbox": [2.7, 4.3, 14.59, 13.87]
+        },
+        {
+          "sourceId": "s007_0001",
+          "km": 81088.1,
+          "share": 0.0238,
+          "roadIdPrefix": "ITOS",
+          "bbox": [60.5, 29.5, 72.0, 38.49]
+        },
+        {
+          "sourceId": "s035_0001",
+          "km": 71120.2,
+          "share": 0.0209,
+          "roadIdPrefix": "VMAPO_AGI",
+          "bbox": [29.63, -11.72, 40.43, -0.99]
+        }
+      ],
+      "bytes": 216343062
+    },
+    "asia": {
+      "zip": "groads-v1-asia-shp.zip",
+      "sha256": "c35bae995bb56817d030615c3d0a43b8ddde473a409abe717ce860faff45b31d",
+      "features": 549259,
+      "km": 4126715.5,
+      "sourceIds": 58,
+      "vmap0LineageShare": 0.7728,
+      "vmap0StrictShare": 0.702,
+      "topSources": [
+        {
+          "sourceId": "s034_0001",
+          "km": 2825959.9,
+          "share": 0.6848,
+          "roadIdPrefix": "ITOS",
+          "bbox": [-180.0, -13.0, 180.0, 74.03]
+        },
+        {
+          "sourceId": "s034_0003",
+          "km": 278563.7,
+          "share": 0.0675,
+          "roadIdPrefix": "ITOS",
+          "bbox": [25.0, 3.0, 73.82, 31.8]
+        },
+        {
+          "sourceId": "s026_0001",
+          "km": 163924.4,
+          "share": 0.0397,
+          "roadIdPrefix": "FAOIGAD",
+          "bbox": [40.99, -1.66, 51.28, 11.96]
+        },
+        {
+          "sourceId": "s018_0002",
+          "km": 163550.7,
+          "share": 0.0396,
+          "roadIdPrefix": "ITOS",
+          "bbox": [38.77, 29.01, 48.58, 37.36]
+        },
+        {
+          "sourceId": "s031_0002",
+          "km": 127338.3,
+          "share": 0.0309,
+          "roadIdPrefix": "ITOS",
+          "bbox": [24.0, 3.55, 81.87, 36.85]
+        },
+        {
+          "sourceId": "s041_0001",
+          "km": 126466.5,
+          "share": 0.0306,
+          "roadIdPrefix": "GSI",
+          "bbox": [122.94, 24.05, 148.82, 45.52]
+        },
+        {
+          "sourceId": "s007_0001",
+          "km": 81763.5,
+          "share": 0.0198,
+          "roadIdPrefix": "ITOS",
+          "bbox": [60.5, 29.5, 74.7, 38.49]
+        },
+        {
+          "sourceId": "s035_0001",
+          "km": 71120.2,
+          "share": 0.0172,
+          "roadIdPrefix": "VMAPO_AGI",
+          "bbox": [29.63, -11.72, 40.43, -0.99]
+        }
+      ],
+      "bytes": 203249579
+    },
+    "americas": {
+      "zip": "groads-v1-americas-shp.zip",
+      "sha256": "c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399",
+      "features": 472799,
+      "km": 2094504.1,
+      "sourceIds": 20,
+      "vmap0LineageShare": 0.4851,
+      "vmap0StrictShare": 0.4832,
+      "topSources": [
+        {
+          "sourceId": "s034_0001",
+          "km": 1012144.3,
+          "share": 0.4832,
+          "roadIdPrefix": "ITOS",
+          "bbox": [-180.0, -54.89, -32.4, 77.22]
+        },
+        {
+          "sourceId": "s042_0001",
+          "km": 790279.4,
+          "share": 0.3773,
+          "roadIdPrefix": "ISCGM_USGS",
+          "bbox": [-176.76, 17.69, -64.57, 71.31]
+        },
+        {
+          "sourceId": "s021_0007",
+          "km": 175425.0,
+          "share": 0.0838,
+          "roadIdPrefix": "OSM",
+          "bbox": [-141.0, 41.98, -52.63, 73.07]
+        },
+        {
+          "sourceId": "s039_0001",
+          "km": 70760.2,
+          "share": 0.0338,
+          "roadIdPrefix": "CI_ISCGM",
+          "bbox": [-92.21, 7.25, -77.64, 18.49]
+        },
+        {
+          "sourceId": "s038_0001",
+          "km": 23514.4,
+          "share": 0.0112,
+          "roadIdPrefix": "CI_ISCGM",
+          "bbox": [-87.68, 10.91, -83.2, 14.81]
+        },
+        {
+          "sourceId": "s014_0005",
+          "km": 11245.8,
+          "share": 0.0054,
+          "roadIdPrefix": "ITOS",
+          "bbox": [-84.95, 19.84, -74.24, 23.2]
+        },
+        {
+          "sourceId": "s014_0002",
+          "km": 4882.3,
+          "share": 0.0023,
+          "roadIdPrefix": "ITOS",
+          "bbox": [-84.83, 19.84, -74.15, 23.06]
+        },
+        {
+          "sourceId": "s034_0002",
+          "km": 1821.1,
+          "share": 0.0009,
+          "roadIdPrefix": "ITOS",
+          "bbox": [-176.58, 25.28, -80.2, 71.02]
+        }
+      ],
+      "bytes": 65052640
+    },
+    "europe": {
+      "zip": "groads-v1-europe-shp.zip",
+      "sha256": "0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569",
+      "features": 509757,
+      "km": 1744203.2,
+      "sourceIds": 17,
+      "vmap0LineageShare": 0.72,
+      "vmap0StrictShare": 0.7189,
+      "topSources": [
+        {
+          "sourceId": "s034_0001",
+          "km": 1253989.8,
+          "share": 0.7189,
+          "roadIdPrefix": "ITOS",
+          "bbox": [-69.82, 27.0, 48.0, 77.22]
+        },
+        {
+          "sourceId": "s040_0001",
+          "km": 238994.7,
+          "share": 0.137,
+          "roadIdPrefix": "OS",
+          "bbox": [-7.65, 49.89, 1.76, 60.83]
+        },
+        {
+          "sourceId": "s018_0002",
+          "km": 161415.8,
+          "share": 0.0925,
+          "roadIdPrefix": "ITOS",
+          "bbox": [38.77, 29.01, 48.0, 37.36]
+        },
+        {
+          "sourceId": "s042_0001",
+          "km": 41487.0,
+          "share": 0.0238,
+          "roadIdPrefix": "ISCGM_USGS",
+          "bbox": [-74.0, 40.25, -66.99, 47.36]
+        },
+        {
+          "sourceId": "s021_0007",
+          "km": 37405.6,
+          "share": 0.0214,
+          "roadIdPrefix": "OSM",
+          "bbox": [-74.0, 43.49, -52.63, 67.57]
+        },
+        {
+          "sourceId": "s002_0001",
+          "km": 6953.3,
+          "share": 0.004,
+          "roadIdPrefix": "ITOS",
+          "bbox": [35.1, 33.07, 36.57, 34.67]
+        },
+        {
+          "sourceId": "s034_0006",
+          "km": 1755.3,
+          "share": 0.001,
+          "roadIdPrefix": "ITOS",
+          "bbox": [-10.24, 27.0, 47.65, 42.61]
+        },
+        {
+          "sourceId": "s018_0003",
+          "km": 671.4,
+          "share": 0.0004,
+          "roadIdPrefix": "ITOS",
+          "bbox": [41.44, 30.2, 47.87, 37.1]
+        }
+      ],
+      "bytes": 85883714
+    },
+    "oceania-east": {
+      "zip": "groads-v1-oceania-east-shp.zip",
+      "sha256": "4d64f4a6355d5834ea709ee25bb6a5b87214a703eb2460f2d8cb3652bc34133c",
+      "features": 80590,
+      "km": 1010268.3,
+      "sourceIds": 7,
+      "vmap0LineageShare": 0.9848,
+      "vmap0StrictShare": 0.9841,
+      "topSources": [
+        {
+          "sourceId": "s034_0001",
+          "km": 994182.5,
+          "share": 0.9841,
+          "roadIdPrefix": "ITOS",
+          "bbox": [90.0, -54.77, 180.0, 29.0]
+        },
+        {
+          "sourceId": "s019_0001",
+          "km": 12116.6,
+          "share": 0.012,
+          "roadIdPrefix": "ITOS",
+          "bbox": [90.0, 20.76, 92.59, 25.25]
+        },
+        {
+          "sourceId": "s041_0001",
+          "km": 1815.8,
+          "share": 0.0018,
+          "roadIdPrefix": "GSI",
+          "bbox": [122.94, 24.05, 142.22, 28.51]
+        },
+        {
+          "sourceId": "s003_0001",
+          "km": 1420.9,
+          "share": 0.0014,
+          "roadIdPrefix": "ITOS",
+          "bbox": [96.0, -8.99, 140.36, 18.15]
+        },
+        {
+          "sourceId": "s034_0006",
+          "km": 718.7,
+          "share": 0.0007,
+          "roadIdPrefix": "ITOS",
+          "bbox": [91.11, 21.1, 93.93, 25.46]
+        },
+        {
+          "sourceId": "s031_0005",
+          "km": 8.8,
+          "share": 0.0,
+          "roadIdPrefix": "ITOS",
+          "bbox": [98.36, 8.87, 104.97, 11.58]
+        },
+        {
+          "sourceId": "s021_0001",
+          "km": 5.0,
+          "share": 0.0,
+          "roadIdPrefix": "OSM",
+          "bbox": [179.18, -8.54, 179.19, -8.46]
+        }
+      ],
+      "bytes": 14235506
+    }
+  },
+  "zips": {
+    "ENUTS3.zip": {
+      "sha256": "5211827dd31c5e141056af868d8d8d42c5c8efac004f294ea37b25de89f5ef8e",
+      "bytes": 15552627
+    }
+  },
+  "countries": {
+    "530-ETH": {
+      "gwcode": 530,
+      "name": "Ethiopia",
+      "region": "africa",
+      "km": 96588.5,
+      "features": 11894,
+      "namedFeatures": 383,
+      "sources": {
+        "s036_0001": {
+          "km": 50676.9,
+          "features": 4212,
+          "class": "other",
+          "roadIdPrefix": "WFP"
+        },
+        "s016_0001": {
+          "km": 34053.4,
+          "features": 6948,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s001_0001": {
+          "km": 6729.4,
+          "features": 277,
+          "class": "other",
+          "roadIdPrefix": "ASTER"
+        },
+        "s008_0001": {
+          "km": 2610.0,
+          "features": 136,
+          "class": "other",
+          "roadIdPrefix": "GATES"
+        },
+        "s031_0002": {
+          "km": 770.8,
+          "features": 91,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s029_0001": {
+          "km": 591.0,
+          "features": 37,
+          "class": "other",
+          "roadIdPrefix": "UNJLC"
+        },
+        "s026_0001": {
+          "km": 237.4,
+          "features": 72,
+          "class": "other",
+          "roadIdPrefix": "FAOIGAD"
+        },
+        "s025_0001": {
+          "km": 207.7,
+          "features": 41,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 162.3,
+          "features": 4,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s024_0001": {
+          "km": 132.8,
+          "features": 27,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0004": {
+          "km": 119.2,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s016_0002": {
+          "km": 90.0,
+          "features": 20,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s036_0002": {
+          "km": 81.0,
+          "features": 9,
+          "class": "other",
+          "roadIdPrefix": "WFP"
+        },
+        "s034_0006": {
+          "km": 50.5,
+          "features": 2,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s011_0001": {
+          "km": 44.9,
+          "features": 8,
+          "class": "other",
+          "roadIdPrefix": "FAOIGAD"
+        },
+        "s024_0002": {
+          "km": 25.0,
+          "features": 5,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s032_0001": {
+          "km": 3.8,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s025_0002": {
+          "km": 2.5,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "438-GIN": {
+      "gwcode": 438,
+      "name": "Guinea",
+      "region": "africa",
+      "km": 99409.5,
+      "features": 34315,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0003": {
+          "km": 98942.2,
+          "features": 34292,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 232.9,
+          "features": 12,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 224.8,
+          "features": 9,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 9.5,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "625-SDN": {
+      "gwcode": 625,
+      "name": "Sudan",
+      "region": "africa",
+      "km": 197906.2,
+      "features": 28383,
+      "namedFeatures": 48,
+      "sources": {
+        "s034_0003": {
+          "km": 110699.9,
+          "features": 19958,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 57294.7,
+          "features": 2572,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0002": {
+          "km": 18034.0,
+          "features": 548,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0004": {
+          "km": 5279.7,
+          "features": 288,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s030_0002": {
+          "km": 1990.1,
+          "features": 90,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s004_0001": {
+          "km": 1687.3,
+          "features": 4788,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0001": {
+          "km": 1412.4,
+          "features": 52,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 933.6,
+          "features": 37,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s011_0001": {
+          "km": 220.8,
+          "features": 26,
+          "class": "other",
+          "roadIdPrefix": "FAOIGAD"
+        },
+        "s029_0001": {
+          "km": 208.7,
+          "features": 12,
+          "class": "other",
+          "roadIdPrefix": "UNJLC"
+        },
+        "s036_0001": {
+          "km": 63.3,
+          "features": 3,
+          "class": "other",
+          "roadIdPrefix": "WFP"
+        },
+        "s022_0001": {
+          "km": 51.4,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "FAOIGAD"
+        },
+        "s005_0003": {
+          "km": 19.1,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0001": {
+          "km": 6.4,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s030_0001": {
+          "km": 1.6,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 1.3,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s032_0001": {
+          "km": 1.0,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s016_0001": {
+          "km": 0.7,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "482-CAF": {
+      "gwcode": 482,
+      "name": "Central African Republic",
+      "region": "africa",
+      "km": 25184.0,
+      "features": 1199,
+      "namedFeatures": 6,
+      "sources": {
+        "s034_0001": {
+          "km": 23678.2,
+          "features": 973,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0003": {
+          "km": 1179.9,
+          "features": 220,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 212.1,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 67.4,
+          "features": 2,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0004": {
+          "km": 45.6,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0002": {
+          "km": 0.7,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "520-SOM": {
+      "gwcode": 520,
+      "name": "Somalia",
+      "region": "africa",
+      "km": 164203.5,
+      "features": 51863,
+      "namedFeatures": 3,
+      "sources": {
+        "s026_0001": {
+          "km": 163654.6,
+          "features": 51776,
+          "class": "other",
+          "roadIdPrefix": "FAOIGAD"
+        },
+        "s036_0001": {
+          "km": 286.5,
+          "features": 20,
+          "class": "other",
+          "roadIdPrefix": "WFP"
+        },
+        "s024_0001": {
+          "km": 102.1,
+          "features": 20,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s025_0001": {
+          "km": 64.6,
+          "features": 21,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s024_0002": {
+          "km": 42.1,
+          "features": 8,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s016_0001": {
+          "km": 26.4,
+          "features": 10,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s029_0001": {
+          "km": 21.4,
+          "features": 4,
+          "class": "other",
+          "roadIdPrefix": "UNJLC"
+        },
+        "s011_0001": {
+          "km": 4.9,
+          "features": 3,
+          "class": "other",
+          "roadIdPrefix": "FAOIGAD"
+        },
+        "s036_0002": {
+          "km": 0.9,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "WFP"
+        }
+      }
+    },
+    "435-MRT": {
+      "gwcode": 435,
+      "name": "Mauritania",
+      "region": "africa",
+      "km": 42601.4,
+      "features": 5745,
+      "namedFeatures": 8,
+      "sources": {
+        "s034_0003": {
+          "km": 27224.3,
+          "features": 5339,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 14515.6,
+          "features": 375,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 482.9,
+          "features": 25,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 355.7,
+          "features": 5,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 22.8,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "666-ISR": {
+      "gwcode": 666,
+      "name": "Israel",
+      "region": "africa",
+      "km": 4642.3,
+      "features": 776,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 4544.5,
+          "features": 760,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 64.5,
+          "features": 12,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 26.8,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s002_0001": {
+          "km": 6.5,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "516-BDI": {
+      "gwcode": 516,
+      "name": "Burundi",
+      "region": "africa",
+      "km": 17754.1,
+      "features": 10811,
+      "namedFeatures": 903,
+      "sources": {
+        "s012_0001": {
+          "km": 16995.6,
+          "features": 10409,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s027_0000": {
+          "km": 598.1,
+          "features": 340,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s012_0002": {
+          "km": 46.1,
+          "features": 32,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 39.8,
+          "features": 3,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s035_0001": {
+          "km": 36.3,
+          "features": 15,
+          "class": "vmap0",
+          "roadIdPrefix": "VMAPO_AGI"
+        },
+        "s017_0002": {
+          "km": 31.9,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s017_0006": {
+          "km": 6.1,
+          "features": 10,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 0.2,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "481-GAB": {
+      "gwcode": 481,
+      "name": "Gabon",
+      "region": "africa",
+      "km": 11864.4,
+      "features": 460,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 11215.1,
+          "features": 440,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 336.1,
+          "features": 15,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s016_0001": {
+          "km": 313.2,
+          "features": 5,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "433-SEN": {
+      "gwcode": 433,
+      "name": "Senegal",
+      "region": "africa",
+      "km": 70124.1,
+      "features": 21543,
+      "namedFeatures": 105,
+      "sources": {
+        "s034_0003": {
+          "km": 69628.2,
+          "features": 21521,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 448.5,
+          "features": 13,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 47.5,
+          "features": 9,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "450-LBR": {
+      "gwcode": 450,
+      "name": "Liberia",
+      "region": "africa",
+      "km": 24975.7,
+      "features": 7765,
+      "namedFeatures": 33,
+      "sources": {
+        "s034_0003": {
+          "km": 24146.2,
+          "features": 6246,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s009_0001": {
+          "km": 771.2,
+          "features": 1493,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 56.1,
+          "features": 24,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s009_0002": {
+          "km": 2.2,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "580-MDG": {
+      "gwcode": 580,
+      "name": "Madagascar (Malagasy)",
+      "region": "africa",
+      "km": 69654.4,
+      "features": 5660,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 69593.6,
+          "features": 5657,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 60.8,
+          "features": 3,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "522-DJI": {
+      "gwcode": 522,
+      "name": "Djibouti",
+      "region": "africa",
+      "km": 5728.6,
+      "features": 1764,
+      "namedFeatures": 0,
+      "sources": {
+        "s025_0001": {
+          "km": 4745.3,
+          "features": 1569,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0002": {
+          "km": 853.8,
+          "features": 169,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s025_0002": {
+          "km": 57.8,
+          "features": 10,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s016_0001": {
+          "km": 31.2,
+          "features": 8,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s024_0001": {
+          "km": 29.2,
+          "features": 6,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 8.6,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s036_0001": {
+          "km": 2.6,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "WFP"
+        }
+      }
+    },
+    "490-COD": {
+      "gwcode": 490,
+      "name": "Congo, Democratic Republic of (Zaire)",
+      "region": "africa",
+      "km": 183548.6,
+      "features": 16717,
+      "namedFeatures": 1,
+      "sources": {
+        "s034_0001": {
+          "km": 152038.9,
+          "features": 10779,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0003": {
+          "km": 21113.6,
+          "features": 5266,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s020_0001": {
+          "km": 7971.0,
+          "features": 567,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s006_0003": {
+          "km": 1781.3,
+          "features": 64,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 161.0,
+          "features": 12,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s006_0005": {
+          "km": 138.6,
+          "features": 3,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 110.7,
+          "features": 9,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s020_0002": {
+          "km": 88.0,
+          "features": 3,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s006_0001": {
+          "km": 61.6,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s022_0001": {
+          "km": 52.4,
+          "features": 4,
+          "class": "other",
+          "roadIdPrefix": "FAOIGAD"
+        },
+        "s006_0004": {
+          "km": 20.3,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s006_0002": {
+          "km": 8.1,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s012_0001": {
+          "km": 3.0,
+          "features": 6,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "541-MOZ": {
+      "gwcode": 541,
+      "name": "Mozambique",
+      "region": "africa",
+      "km": 61258.4,
+      "features": 24150,
+      "namedFeatures": 14,
+      "sources": {
+        "s031_0007": {
+          "km": 32436.3,
+          "features": 2488,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 11646.7,
+          "features": 423,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0002": {
+          "km": 7932.2,
+          "features": 20792,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 6418.0,
+          "features": 307,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s037_0002": {
+          "km": 2030.0,
+          "features": 81,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s037_0001": {
+          "km": 485.2,
+          "features": 25,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s017_0001": {
+          "km": 141.8,
+          "features": 7,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s010_0001": {
+          "km": 139.6,
+          "features": 14,
+          "class": "other",
+          "roadIdPrefix": "GRIP"
+        },
+        "s031_0006": {
+          "km": 10.3,
+          "features": 3,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0004": {
+          "km": 9.7,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0001": {
+          "km": 4.6,
+          "features": 6,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0003": {
+          "km": 2.3,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": ""
+        },
+        "s035_0001": {
+          "km": 1.9,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "VMAPO_AGI"
+        }
+      }
+    },
+    "531-ERI": {
+      "gwcode": 531,
+      "name": "Eritrea",
+      "region": "africa",
+      "km": 25149.6,
+      "features": 5531,
+      "namedFeatures": 329,
+      "sources": {
+        "s031_0002": {
+          "km": 24228.5,
+          "features": 5470,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 703.5,
+          "features": 33,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 162.1,
+          "features": 11,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s036_0001": {
+          "km": 30.4,
+          "features": 5,
+          "class": "other",
+          "roadIdPrefix": "WFP"
+        },
+        "s016_0001": {
+          "km": 20.4,
+          "features": 11,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0004": {
+          "km": 4.8,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "552-ZWE": {
+      "gwcode": 552,
+      "name": "Zimbabwe (Rhodesia)",
+      "region": "africa",
+      "km": 36624.0,
+      "features": 2290,
+      "namedFeatures": 133,
+      "sources": {
+        "s034_0001": {
+          "km": 34243.7,
+          "features": 2046,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s017_0001": {
+          "km": 1852.7,
+          "features": 210,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 298.2,
+          "features": 13,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 126.0,
+          "features": 6,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s010_0001": {
+          "km": 69.3,
+          "features": 13,
+          "class": "other",
+          "roadIdPrefix": "GRIP"
+        },
+        "s031_0007": {
+          "km": 34.0,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "451-SLE": {
+      "gwcode": 451,
+      "name": "Sierra Leone",
+      "region": "africa",
+      "km": 32522.7,
+      "features": 12504,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0003": {
+          "km": 32462.7,
+          "features": 12496,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 31.0,
+          "features": 5,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 24.7,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0002": {
+          "km": 4.3,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "620-LBY": {
+      "gwcode": 620,
+      "name": "Libya",
+      "region": "africa",
+      "km": 80829.3,
+      "features": 3973,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 80096.4,
+          "features": 3954,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 707.6,
+          "features": 18,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 25.3,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "540-AGO": {
+      "gwcode": 540,
+      "name": "Angola",
+      "region": "africa",
+      "km": 65650.5,
+      "features": 4207,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 63464.8,
+          "features": 3048,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s017_0004": {
+          "km": 1975.9,
+          "features": 1147,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 205.3,
+          "features": 11,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s020_0001": {
+          "km": 4.5,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "553-MWI": {
+      "gwcode": 553,
+      "name": "Malawi",
+      "region": "africa",
+      "km": 8535.8,
+      "features": 550,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 7602.9,
+          "features": 492,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 639.6,
+          "features": 27,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 170.3,
+          "features": 12,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0007": {
+          "km": 86.4,
+          "features": 15,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s035_0001": {
+          "km": 32.3,
+          "features": 3,
+          "class": "vmap0",
+          "roadIdPrefix": "VMAPO_AGI"
+        },
+        "s037_0002": {
+          "km": 4.2,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "402-CPV": {
+      "gwcode": 402,
+      "name": "Cape Verde",
+      "region": "africa",
+      "km": 1552.3,
+      "features": 520,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0003": {
+          "km": 1552.3,
+          "features": 520,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "652-SYR": {
+      "gwcode": 652,
+      "name": "Syria",
+      "region": "africa",
+      "km": 18620.5,
+      "features": 1182,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 18080.0,
+          "features": 1136,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s018_0002": {
+          "km": 250.9,
+          "features": 31,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 143.0,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 132.6,
+          "features": 9,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s002_0001": {
+          "km": 14.0,
+          "features": 4,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "698-OMN": {
+      "gwcode": 698,
+      "name": "Oman",
+      "region": "africa",
+      "km": 16834.8,
+      "features": 987,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 16834.8,
+          "features": 987,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "678-YEM": {
+      "gwcode": 678,
+      "name": "Yemen (Arab Republic of Yemen)",
+      "region": "africa",
+      "km": 11904.6,
+      "features": 755,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 10331.8,
+          "features": 401,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0002": {
+          "km": 1138.5,
+          "features": 333,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 434.3,
+          "features": 21,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "670-SAU": {
+      "gwcode": 670,
+      "name": "Saudi Arabia",
+      "region": "africa",
+      "km": 73755.3,
+      "features": 4022,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 73448.2,
+          "features": 4001,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s018_0002": {
+          "km": 304.8,
+          "features": 20,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s018_0003": {
+          "km": 2.3,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "434-BEN": {
+      "gwcode": 434,
+      "name": "Benin",
+      "region": "africa",
+      "km": 8535.1,
+      "features": 453,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 8451.1,
+          "features": 449,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s015_0001": {
+          "km": 36.2,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ISCGM"
+        },
+        "s034_0004": {
+          "km": 33.2,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "PennState"
+        },
+        "s005_0003": {
+          "km": 10.8,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s013_0001": {
+          "km": 3.8,
+          "features": 1,
+          "class": "osm",
+          "roadIdPrefix": "IITA_OSM"
+        }
+      }
+    },
+    "461-TGO": {
+      "gwcode": 461,
+      "name": "Togo",
+      "region": "africa",
+      "km": 5341.2,
+      "features": 312,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 5339.8,
+          "features": 311,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0004": {
+          "km": 1.4,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "PennState"
+        }
+      }
+    },
+    "565-NAM": {
+      "gwcode": 565,
+      "name": "Namibia",
+      "region": "africa",
+      "km": 36395.5,
+      "features": 1254,
+      "namedFeatures": 29,
+      "sources": {
+        "s034_0001": {
+          "km": 35615.8,
+          "features": 1221,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s010_0001": {
+          "km": 561.0,
+          "features": 29,
+          "class": "other",
+          "roadIdPrefix": "GRIP"
+        },
+        "s003_0001": {
+          "km": 218.7,
+          "features": 4,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "600-MAR": {
+      "gwcode": 600,
+      "name": "Morocco",
+      "region": "africa",
+      "km": 45276.9,
+      "features": 2301,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 43617.5,
+          "features": 2267,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 1549.4,
+          "features": 15,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 75.8,
+          "features": 8,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0003": {
+          "km": 34.3,
+          "features": 11,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "615-DZA": {
+      "gwcode": 615,
+      "name": "Algeria",
+      "region": "africa",
+      "km": 76950.1,
+      "features": 3480,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 76021.8,
+          "features": 3453,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 924.7,
+          "features": 25,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 3.6,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "651-EGY": {
+      "gwcode": 651,
+      "name": "Egypt",
+      "region": "africa",
+      "km": 41846.9,
+      "features": 2318,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 41757.6,
+          "features": 2312,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 79.0,
+          "features": 5,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0003": {
+          "km": 10.3,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "404-GNB": {
+      "gwcode": 404,
+      "name": "Guinea-Bissau",
+      "region": "africa",
+      "km": 13999.9,
+      "features": 6015,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0003": {
+          "km": 13990.7,
+          "features": 6011,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 9.2,
+          "features": 4,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "663-JOR": {
+      "gwcode": 663,
+      "name": "Jordan",
+      "region": "africa",
+      "km": 7559.5,
+      "features": 513,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 7263.4,
+          "features": 493,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 196.5,
+          "features": 14,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s018_0002": {
+          "km": 59.5,
+          "features": 3,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 40.1,
+          "features": 3,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "452-GHA": {
+      "gwcode": 452,
+      "name": "Ghana",
+      "region": "africa",
+      "km": 22650.8,
+      "features": 1533,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 22549.0,
+          "features": 1527,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 87.9,
+          "features": 3,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0004": {
+          "km": 13.9,
+          "features": 3,
+          "class": "vmap0",
+          "roadIdPrefix": "PennState"
+        }
+      }
+    },
+    "235-PRT": {
+      "gwcode": 235,
+      "name": "Portugal",
+      "region": "europe",
+      "km": 10811.0,
+      "features": 867,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 10811.0,
+          "features": 867,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "437-CIV": {
+      "gwcode": 437,
+      "name": "Cote D'Ivoire",
+      "region": "africa",
+      "km": 38690.0,
+      "features": 5872,
+      "namedFeatures": 33,
+      "sources": {
+        "s034_0003": {
+          "km": 22851.5,
+          "features": 4888,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 15119.5,
+          "features": 943,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 518.0,
+          "features": 33,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 100.6,
+          "features": 3,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0004": {
+          "km": 50.3,
+          "features": 3,
+          "class": "vmap0",
+          "roadIdPrefix": "PennState"
+        },
+        "s007_0002": {
+          "km": 50.0,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "432-MLI": {
+      "gwcode": 432,
+      "name": "Mali",
+      "region": "africa",
+      "km": 63869.4,
+      "features": 8409,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 42008.7,
+          "features": 1889,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0003": {
+          "km": 20889.9,
+          "features": 6461,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 609.1,
+          "features": 29,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0004": {
+          "km": 361.7,
+          "features": 30,
+          "class": "vmap0",
+          "roadIdPrefix": "PennState"
+        }
+      }
+    },
+    "696-ARE": {
+      "gwcode": 696,
+      "name": "United Arab Emirates",
+      "region": "africa",
+      "km": 4257.8,
+      "features": 265,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 4257.8,
+          "features": 265,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "590-MUS": {
+      "gwcode": 590,
+      "name": "Mauritius",
+      "region": "africa",
+      "km": 521.2,
+      "features": 83,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 521.2,
+          "features": 83,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "471-CMR": {
+      "gwcode": 471,
+      "name": "Cameroon",
+      "region": "africa",
+      "km": 34141.3,
+      "features": 1837,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 33394.8,
+          "features": 1794,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0005": {
+          "km": 472.4,
+          "features": 25,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s016_0001": {
+          "km": 233.4,
+          "features": 12,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 28.0,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s013_0001": {
+          "km": 12.8,
+          "features": 4,
+          "class": "osm",
+          "roadIdPrefix": "IITA_OSM"
+        }
+      }
+    },
+    "551-ZMB": {
+      "gwcode": 551,
+      "name": "Zambia",
+      "region": "africa",
+      "km": 37633.8,
+      "features": 1864,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 37164.8,
+          "features": 1845,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 322.2,
+          "features": 9,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 70.5,
+          "features": 4,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s017_0001": {
+          "km": 53.6,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0007": {
+          "km": 7.7,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s020_0001": {
+          "km": 7.4,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0002": {
+          "km": 3.9,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 2.4,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s035_0001": {
+          "km": 1.2,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "VMAPO_AGI"
+        }
+      }
+    },
+    "616-TUN": {
+      "gwcode": 616,
+      "name": "Tunisia",
+      "region": "africa",
+      "km": 9665.7,
+      "features": 513,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 9538.9,
+          "features": 508,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 98.7,
+          "features": 4,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 28.1,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "571-BWA": {
+      "gwcode": 571,
+      "name": "Botswana",
+      "region": "africa",
+      "km": 19732.2,
+      "features": 964,
+      "namedFeatures": 211,
+      "sources": {
+        "s034_0001": {
+          "km": 18382.7,
+          "features": 753,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s010_0001": {
+          "km": 1077.4,
+          "features": 209,
+          "class": "other",
+          "roadIdPrefix": "GRIP"
+        },
+        "s003_0001": {
+          "km": 272.2,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "694-QAT": {
+      "gwcode": 694,
+      "name": "Qatar",
+      "region": "africa",
+      "km": 1225.8,
+      "features": 145,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 1225.8,
+          "features": 145,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "690-KWT": {
+      "gwcode": 690,
+      "name": "Kuwait",
+      "region": "africa",
+      "km": 1794.9,
+      "features": 241,
+      "namedFeatures": 1,
+      "sources": {
+        "s034_0001": {
+          "km": 1421.2,
+          "features": 191,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s018_0002": {
+          "km": 373.7,
+          "features": 50,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "645-IRQ": {
+      "gwcode": 645,
+      "name": "Iraq",
+      "region": "africa",
+      "km": 163420.6,
+      "features": 107468,
+      "namedFeatures": 12,
+      "sources": {
+        "s018_0002": {
+          "km": 161583.3,
+          "features": 105143,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 725.4,
+          "features": 34,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s018_0003": {
+          "km": 657.0,
+          "features": 239,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0002": {
+          "km": 290.0,
+          "features": 1426,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s018_0001": {
+          "km": 100.2,
+          "features": 612,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 35.1,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 28.6,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0004": {
+          "km": 1.1,
+          "features": 11,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "510-TZA": {
+      "gwcode": 510,
+      "name": "Tanzania (Tanganyika)",
+      "region": "africa",
+      "km": 71699.1,
+      "features": 7103,
+      "namedFeatures": 9,
+      "sources": {
+        "s035_0001": {
+          "km": 70993.3,
+          "features": 6993,
+          "class": "vmap0",
+          "roadIdPrefix": "VMAPO_AGI"
+        },
+        "s034_0001": {
+          "km": 477.5,
+          "features": 19,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s012_0001": {
+          "km": 142.2,
+          "features": 80,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s011_0001": {
+          "km": 46.3,
+          "features": 6,
+          "class": "other",
+          "roadIdPrefix": "FAOIGAD"
+        },
+        "s005_0003": {
+          "km": 19.5,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s022_0001": {
+          "km": 15.9,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "FAOIGAD"
+        },
+        "s031_0003": {
+          "km": 4.5,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": ""
+        }
+      }
+    },
+    "483-TCD": {
+      "gwcode": 483,
+      "name": "Chad",
+      "region": "africa",
+      "km": 50481.8,
+      "features": 2220,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 50035.7,
+          "features": 2207,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 315.2,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 54.3,
+          "features": 4,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0005": {
+          "km": 34.9,
+          "features": 5,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0007": {
+          "km": 18.8,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s029_0001": {
+          "km": 13.9,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "UNJLC"
+        },
+        "s034_0003": {
+          "km": 9.1,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "484-COG": {
+      "gwcode": 484,
+      "name": "Congo",
+      "region": "africa",
+      "km": 13184.8,
+      "features": 507,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 12978.5,
+          "features": 495,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 206.4,
+          "features": 12,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "585-REU": {
+      "gwcode": 585,
+      "name": "Reunion",
+      "region": "africa",
+      "km": 428.8,
+      "features": 41,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 428.8,
+          "features": 41,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "572-SWZ": {
+      "gwcode": 572,
+      "name": "Swaziland (Eswatini)",
+      "region": "africa",
+      "km": 1549.5,
+      "features": 95,
+      "namedFeatures": 13,
+      "sources": {
+        "s034_0001": {
+          "km": 1274.1,
+          "features": 77,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s010_0001": {
+          "km": 137.7,
+          "features": 13,
+          "class": "other",
+          "roadIdPrefix": "GRIP"
+        },
+        "s003_0001": {
+          "km": 80.8,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 56.9,
+          "features": 3,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "420-GMB": {
+      "gwcode": 420,
+      "name": "Gambia",
+      "region": "africa",
+      "km": 4768.6,
+      "features": 1671,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0003": {
+          "km": 4766.9,
+          "features": 1669,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 1.7,
+          "features": 2,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "230-ESP": {
+      "gwcode": 230,
+      "name": "Spain",
+      "region": "europe",
+      "km": 56575.9,
+      "features": 5571,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 56218.0,
+          "features": 4838,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s021_0005": {
+          "km": 329.5,
+          "features": 642,
+          "class": "osm",
+          "roadIdPrefix": "OSM"
+        },
+        "s021_0006": {
+          "km": 28.4,
+          "features": 91,
+          "class": "osm",
+          "roadIdPrefix": "OSM"
+        }
+      }
+    },
+    "517-RWA": {
+      "gwcode": 517,
+      "name": "Rwanda",
+      "region": "africa",
+      "km": 3469.1,
+      "features": 374,
+      "namedFeatures": 7,
+      "sources": {
+        "s034_0001": {
+          "km": 3201.1,
+          "features": 221,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 161.1,
+          "features": 8,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s017_0003": {
+          "km": 56.6,
+          "features": 115,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s012_0001": {
+          "km": 50.3,
+          "features": 30,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "475-NGA": {
+      "gwcode": 475,
+      "name": "Nigeria",
+      "region": "africa",
+      "km": 112932.8,
+      "features": 14521,
+      "namedFeatures": 0,
+      "sources": {
+        "s013_0001": {
+          "km": 112064.5,
+          "features": 14460,
+          "class": "osm",
+          "roadIdPrefix": "IITA_OSM"
+        },
+        "s034_0001": {
+          "km": 753.4,
+          "features": 42,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s015_0001": {
+          "km": 86.1,
+          "features": 17,
+          "class": "other",
+          "roadIdPrefix": "ISCGM"
+        },
+        "s005_0003": {
+          "km": 28.8,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "570-LSO": {
+      "gwcode": 570,
+      "name": "Lesotho",
+      "region": "africa",
+      "km": 1778.4,
+      "features": 107,
+      "namedFeatures": 38,
+      "sources": {
+        "s034_0001": {
+          "km": 935.5,
+          "features": 59,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s010_0001": {
+          "km": 451.5,
+          "features": 38,
+          "class": "other",
+          "roadIdPrefix": "GRIP"
+        },
+        "s003_0001": {
+          "km": 385.2,
+          "features": 9,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0002": {
+          "km": 6.1,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "439-BFA": {
+      "gwcode": 439,
+      "name": "Burkina Faso (Upper Volta)",
+      "region": "africa",
+      "km": 22612.1,
+      "features": 1105,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0004": {
+          "km": 22067.7,
+          "features": 1077,
+          "class": "vmap0",
+          "roadIdPrefix": "PennState"
+        },
+        "s034_0001": {
+          "km": 515.1,
+          "features": 24,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s015_0001": {
+          "km": 29.3,
+          "features": 4,
+          "class": "other",
+          "roadIdPrefix": "ISCGM"
+        }
+      }
+    },
+    "500-UGA": {
+      "gwcode": 500,
+      "name": "Uganda",
+      "region": "africa",
+      "km": 18592.3,
+      "features": 1322,
+      "namedFeatures": 27,
+      "sources": {
+        "s022_0001": {
+          "km": 18313.9,
+          "features": 1278,
+          "class": "other",
+          "roadIdPrefix": "FAOIGAD"
+        },
+        "s034_0001": {
+          "km": 122.0,
+          "features": 13,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s011_0001": {
+          "km": 71.6,
+          "features": 25,
+          "class": "other",
+          "roadIdPrefix": "FAOIGAD"
+        },
+        "s030_0002": {
+          "km": 43.9,
+          "features": 3,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 37.4,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0003": {
+          "km": 3.4,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": ""
+        }
+      }
+    },
+    "692-BHR": {
+      "gwcode": 692,
+      "name": "Bahrain",
+      "region": "africa",
+      "km": 270.1,
+      "features": 52,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 270.1,
+          "features": 52,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "560-ZAF": {
+      "gwcode": 560,
+      "name": "South Africa",
+      "region": "africa",
+      "km": 293188.5,
+      "features": 58116,
+      "namedFeatures": 57817,
+      "sources": {
+        "s010_0001": {
+          "km": 293005.4,
+          "features": 58099,
+          "class": "other",
+          "roadIdPrefix": "GRIP"
+        },
+        "s034_0001": {
+          "km": 171.9,
+          "features": 16,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 11.2,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "581-COM": {
+      "gwcode": 581,
+      "name": "Comoros",
+      "region": "africa",
+      "km": 383.7,
+      "features": 26,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 383.7,
+          "features": 26,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "436-NER": {
+      "gwcode": 436,
+      "name": "Niger",
+      "region": "africa",
+      "km": 44856.8,
+      "features": 2397,
+      "namedFeatures": 0,
+      "sources": {
+        "s015_0001": {
+          "km": 44627.1,
+          "features": 2373,
+          "class": "other",
+          "roadIdPrefix": "ISCGM"
+        },
+        "s034_0001": {
+          "km": 133.8,
+          "features": 4,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s013_0001": {
+          "km": 78.6,
+          "features": 12,
+          "class": "osm",
+          "roadIdPrefix": "IITA_OSM"
+        },
+        "s034_0004": {
+          "km": 17.4,
+          "features": 8,
+          "class": "vmap0",
+          "roadIdPrefix": "PennState"
+        }
+      }
+    },
+    "338-MLT": {
+      "gwcode": 338,
+      "name": "Malta",
+      "region": "africa",
+      "km": 42.6,
+      "features": 3,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 42.6,
+          "features": 3,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "770-PAK": {
+      "gwcode": 770,
+      "name": "Pakistan",
+      "region": "asia",
+      "km": 160708.0,
+      "features": 45766,
+      "namedFeatures": 193,
+      "sources": {
+        "s034_0003": {
+          "km": 144621.4,
+          "features": 40836,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s028_0001": {
+          "km": 13956.7,
+          "features": 4842,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 1310.1,
+          "features": 35,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 796.3,
+          "features": 46,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s007_0001": {
+          "km": 23.4,
+          "features": 7,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "750-IND": {
+      "gwcode": 750,
+      "name": "India",
+      "region": "asia",
+      "km": 345212.6,
+      "features": 30807,
+      "namedFeatures": 9,
+      "sources": {
+        "s034_0001": {
+          "km": 273979.9,
+          "features": 20163,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0002": {
+          "km": 66958.6,
+          "features": 10103,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 2570.8,
+          "features": 122,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s028_0001": {
+          "km": 838.9,
+          "features": 160,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0003": {
+          "km": 685.2,
+          "features": 240,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s019_0001": {
+          "km": 141.8,
+          "features": 9,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s033_0001": {
+          "km": 34.1,
+          "features": 9,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 3.3,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "705-KAZ": {
+      "gwcode": 705,
+      "name": "Kazakhstan",
+      "region": "asia",
+      "km": 203339.8,
+      "features": 11701,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 203339.8,
+          "features": 11701,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "704-UZB": {
+      "gwcode": 704,
+      "name": "Uzbekistan",
+      "region": "asia",
+      "km": 29470.5,
+      "features": 2437,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 29438.3,
+          "features": 2426,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s007_0001": {
+          "km": 25.0,
+          "features": 10,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 7.2,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "700-AFG": {
+      "gwcode": 700,
+      "name": "Afghanistan",
+      "region": "asia",
+      "km": 86200.0,
+      "features": 6852,
+      "namedFeatures": 1,
+      "sources": {
+        "s007_0001": {
+          "km": 81246.1,
+          "features": 6595,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 2803.0,
+          "features": 108,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 1886.2,
+          "features": 85,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0003": {
+          "km": 169.3,
+          "features": 62,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s007_0003": {
+          "km": 95.4,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "702-TJK": {
+      "gwcode": 702,
+      "name": "Tajikistan",
+      "region": "asia",
+      "km": 7894.6,
+      "features": 475,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 7106.7,
+          "features": 444,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s007_0001": {
+          "km": 412.1,
+          "features": 21,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 372.4,
+          "features": 9,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 3.5,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "703-KGZ": {
+      "gwcode": 703,
+      "name": "Kyrgyz Republic",
+      "region": "asia",
+      "km": 13029.3,
+      "features": 852,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 12996.1,
+          "features": 850,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 33.2,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "630-IRN": {
+      "gwcode": 630,
+      "name": "Iran (Persia)",
+      "region": "africa",
+      "km": 112722.6,
+      "features": 6645,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 110613.3,
+          "features": 6286,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s018_0002": {
+          "km": 973.9,
+          "features": 305,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 941.1,
+          "features": 32,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0003": {
+          "km": 84.0,
+          "features": 7,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s007_0001": {
+          "km": 57.0,
+          "features": 7,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 41.3,
+          "features": 4,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s018_0003": {
+          "km": 12.1,
+          "features": 4,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "373-AZE": {
+      "gwcode": 373,
+      "name": "Azerbaijan",
+      "region": "africa",
+      "km": 9440.6,
+      "features": 1046,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 9440.6,
+          "features": 1046,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "371-ARM": {
+      "gwcode": 371,
+      "name": "Armenia",
+      "region": "africa",
+      "km": 3278.3,
+      "features": 444,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 3278.3,
+          "features": 444,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "365-RUS": {
+      "gwcode": 365,
+      "name": "Russia (Soviet Union)",
+      "region": "asia",
+      "km": 590108.6,
+      "features": 43154,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 590108.6,
+          "features": 43154,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "325-ITA": {
+      "gwcode": 325,
+      "name": "Italy/Sardinia",
+      "region": "europe",
+      "km": 43176.4,
+      "features": 4094,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 43176.4,
+          "features": 4094,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "640-TUR": {
+      "gwcode": 640,
+      "name": "Turkey (Ottoman Empire)",
+      "region": "asia",
+      "km": 83087.9,
+      "features": 5434,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 83083.4,
+          "features": 5432,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s018_0002": {
+          "km": 4.5,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "701-TKM": {
+      "gwcode": 701,
+      "name": "Turkmenistan",
+      "region": "asia",
+      "km": 31292.8,
+      "features": 1868,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 31203.5,
+          "features": 1864,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 89.2,
+          "features": 4,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "350-GRC": {
+      "gwcode": 350,
+      "name": "Greece",
+      "region": "africa",
+      "km": 21913.7,
+      "features": 2246,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 21913.7,
+          "features": 2246,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "372-GEO": {
+      "gwcode": 372,
+      "name": "Georgia",
+      "region": "asia",
+      "km": 6750.0,
+      "features": 572,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 6736.4,
+          "features": 569,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 10.9,
+          "features": 2,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 2.7,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "343-MKD": {
+      "gwcode": 343,
+      "name": "Macedonia (FYROM/North Macedonia)",
+      "region": "europe",
+      "km": 3011.9,
+      "features": 234,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 3011.9,
+          "features": 234,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "660-LBN": {
+      "gwcode": 660,
+      "name": "Lebanon",
+      "region": "africa",
+      "km": 7060.7,
+      "features": 2058,
+      "namedFeatures": 0,
+      "sources": {
+        "s002_0001": {
+          "km": 6932.8,
+          "features": 2052,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 99.2,
+          "features": 5,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 28.7,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "339-ALB": {
+      "gwcode": 339,
+      "name": "Albania",
+      "region": "europe",
+      "km": 3229.8,
+      "features": 281,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 3229.8,
+          "features": 281,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "355-BGR": {
+      "gwcode": 355,
+      "name": "Bulgaria",
+      "region": "europe",
+      "km": 15263.2,
+      "features": 1803,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 15263.2,
+          "features": 1803,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "352-CYP": {
+      "gwcode": 352,
+      "name": "Cyprus",
+      "region": "africa",
+      "km": 1915.0,
+      "features": 221,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 1915.0,
+          "features": 221,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "220-FRA": {
+      "gwcode": 220,
+      "name": "France",
+      "region": "europe",
+      "km": 68833.6,
+      "features": 7001,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 68801.0,
+          "features": 6960,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s021_0005": {
+          "km": 32.6,
+          "features": 41,
+          "class": "osm",
+          "roadIdPrefix": "OSM"
+        }
+      }
+    },
+    "x-XKX": {
+      "gwcode": 347,
+      "name": "Kosovo",
+      "region": "europe",
+      "km": 1169.3,
+      "features": 100,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 1169.3,
+          "features": 100,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "341-MNE": {
+      "gwcode": 341,
+      "name": "Montenegro",
+      "region": "europe",
+      "km": 1570.7,
+      "features": 118,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 1570.7,
+          "features": 118,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "501-KEN": {
+      "gwcode": 501,
+      "name": "Kenya",
+      "region": "africa",
+      "km": 65215.6,
+      "features": 16231,
+      "namedFeatures": 16204,
+      "sources": {
+        "s011_0001": {
+          "km": 65082.5,
+          "features": 16192,
+          "class": "other",
+          "roadIdPrefix": "FAOIGAD"
+        },
+        "s035_0001": {
+          "km": 55.2,
+          "features": 9,
+          "class": "vmap0",
+          "roadIdPrefix": "VMAPO_AGI"
+        },
+        "s026_0001": {
+          "km": 32.4,
+          "features": 16,
+          "class": "other",
+          "roadIdPrefix": "FAOIGAD"
+        },
+        "s022_0001": {
+          "km": 28.5,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "FAOIGAD"
+        },
+        "s031_0003": {
+          "km": 16.9,
+          "features": 12,
+          "class": "other",
+          "roadIdPrefix": ""
+        }
+      }
+    },
+    "411-GNQ": {
+      "gwcode": 411,
+      "name": "Equatorial Guinea",
+      "region": "africa",
+      "km": 3085.4,
+      "features": 245,
+      "namedFeatures": 0,
+      "sources": {
+        "s016_0001": {
+          "km": 3085.4,
+          "features": 245,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "140-BRA": {
+      "gwcode": 140,
+      "name": "Brazil",
+      "region": "americas",
+      "km": 331920.8,
+      "features": 18256,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 331920.8,
+          "features": 18256,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "165-URY": {
+      "gwcode": 165,
+      "name": "Uruguay",
+      "region": "americas",
+      "km": 14048.3,
+      "features": 733,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 14048.3,
+          "features": 733,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "160-ARG": {
+      "gwcode": 160,
+      "name": "Argentina",
+      "region": "americas",
+      "km": 203524.2,
+      "features": 11319,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 203482.4,
+          "features": 11318,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 41.8,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "101-VEN": {
+      "gwcode": 101,
+      "name": "Venezuela",
+      "region": "americas",
+      "km": 38557.9,
+      "features": 2603,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 37896.0,
+          "features": 2575,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 504.4,
+          "features": 24,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 157.6,
+          "features": 4,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "100-COL": {
+      "gwcode": 100,
+      "name": "Colombia",
+      "region": "americas",
+      "km": 47730.2,
+      "features": 3081,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 47569.2,
+          "features": 3073,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 107.2,
+          "features": 3,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 53.8,
+          "features": 5,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "70-MEX": {
+      "gwcode": 70,
+      "name": "Mexico",
+      "region": "americas",
+      "km": 168331.8,
+      "features": 11989,
+      "namedFeatures": 15,
+      "sources": {
+        "s034_0001": {
+          "km": 167677.2,
+          "features": 11835,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0002": {
+          "km": 179.2,
+          "features": 22,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s042_0001": {
+          "km": 173.6,
+          "features": 90,
+          "class": "other",
+          "roadIdPrefix": "ISCGM_USGS"
+        },
+        "s034_0005": {
+          "km": 161.6,
+          "features": 15,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s039_0001": {
+          "km": 68.9,
+          "features": 21,
+          "class": "ccad",
+          "roadIdPrefix": "CI_ISCGM"
+        },
+        "s034_0008": {
+          "km": 52.8,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s042_0002": {
+          "km": 18.6,
+          "features": 5,
+          "class": "other",
+          "roadIdPrefix": "ISCGM_USGS"
+        }
+      }
+    },
+    "145-BOL": {
+      "gwcode": 145,
+      "name": "Bolivia",
+      "region": "americas",
+      "km": 47658.0,
+      "features": 1861,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 47174.5,
+          "features": 1851,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 322.0,
+          "features": 7,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 161.5,
+          "features": 3,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "150-PRY": {
+      "gwcode": 150,
+      "name": "Paraguay",
+      "region": "americas",
+      "km": 21962.2,
+      "features": 1116,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 21962.2,
+          "features": 1116,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "155-CHL": {
+      "gwcode": 155,
+      "name": "Chile",
+      "region": "americas",
+      "km": 47690.1,
+      "features": 3038,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 47690.1,
+          "features": 3038,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "110-GUY": {
+      "gwcode": 110,
+      "name": "Guyana",
+      "region": "americas",
+      "km": 4362.6,
+      "features": 226,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 4362.6,
+          "features": 226,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "135-PER": {
+      "gwcode": 135,
+      "name": "Peru",
+      "region": "americas",
+      "km": 50517.6,
+      "features": 2825,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 49999.4,
+          "features": 2808,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 515.2,
+          "features": 16,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 2.9,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "130-ECU": {
+      "gwcode": 130,
+      "name": "Ecuador",
+      "region": "americas",
+      "km": 11212.9,
+      "features": 651,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 10659.6,
+          "features": 636,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 378.7,
+          "features": 7,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 174.6,
+          "features": 8,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "115-SUR": {
+      "gwcode": 115,
+      "name": "Surinam",
+      "region": "americas",
+      "km": 1380.1,
+      "features": 93,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 1380.1,
+          "features": 93,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "31-BHS": {
+      "gwcode": 31,
+      "name": "Bahamas",
+      "region": "americas",
+      "km": 1484.6,
+      "features": 136,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 1484.6,
+          "features": 136,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "51-JAM": {
+      "gwcode": 51,
+      "name": "Jamaica",
+      "region": "americas",
+      "km": 1947.0,
+      "features": 172,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 1947.0,
+          "features": 172,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "52-TTO": {
+      "gwcode": 52,
+      "name": "Trinidad and Tobago",
+      "region": "americas",
+      "km": 666.2,
+      "features": 64,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 666.2,
+          "features": 64,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "2-USA": {
+      "gwcode": 2,
+      "name": "United States of America",
+      "region": "americas",
+      "km": 788565.5,
+      "features": 270799,
+      "namedFeatures": 526,
+      "sources": {
+        "s042_0001": {
+          "km": 785200.3,
+          "features": 269895,
+          "class": "other",
+          "roadIdPrefix": "ISCGM_USGS"
+        },
+        "s034_0002": {
+          "km": 1598.6,
+          "features": 86,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 899.6,
+          "features": 75,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s021_0007": {
+          "km": 509.6,
+          "features": 708,
+          "class": "osm",
+          "roadIdPrefix": "OSM"
+        },
+        "s042_0002": {
+          "km": 357.4,
+          "features": 35,
+          "class": "other",
+          "roadIdPrefix": "ISCGM_USGS"
+        }
+      }
+    },
+    "92-SLV": {
+      "gwcode": 92,
+      "name": "El Salvador",
+      "region": "americas",
+      "km": 3505.4,
+      "features": 511,
+      "namedFeatures": 60,
+      "sources": {
+        "s034_0001": {
+          "km": 3300.1,
+          "features": 448,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s039_0001": {
+          "km": 96.0,
+          "features": 34,
+          "class": "ccad",
+          "roadIdPrefix": "CI_ISCGM"
+        },
+        "s034_0005": {
+          "km": 78.0,
+          "features": 23,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0008": {
+          "km": 28.6,
+          "features": 5,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 2.7,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "65-GLP": {
+      "gwcode": 65,
+      "name": "Guadeloupe",
+      "region": "americas",
+      "km": 640.0,
+      "features": 47,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 640.0,
+          "features": 47,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "960-PYF": {
+      "gwcode": 960,
+      "name": "French Polynesia",
+      "region": "americas",
+      "km": 305.5,
+      "features": 32,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 305.5,
+          "features": 32,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "120-GUF": {
+      "gwcode": 120,
+      "name": "French Guyana",
+      "region": "americas",
+      "km": 1116.1,
+      "features": 87,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 1116.1,
+          "features": 87,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "66-MTQ": {
+      "gwcode": 66,
+      "name": "Martinique",
+      "region": "americas",
+      "km": 224.8,
+      "features": 14,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 224.8,
+          "features": 14,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "950-FJI": {
+      "gwcode": 950,
+      "name": "Fiji",
+      "region": "oceania-east",
+      "km": 1879.5,
+      "features": 171,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 1879.5,
+          "features": 171,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "91-HND": {
+      "gwcode": 91,
+      "name": "Honduras",
+      "region": "americas",
+      "km": 8656.1,
+      "features": 822,
+      "namedFeatures": 1,
+      "sources": {
+        "s039_0001": {
+          "km": 8508.4,
+          "features": 799,
+          "class": "ccad",
+          "roadIdPrefix": "CI_ISCGM"
+        },
+        "s039_0002": {
+          "km": 83.9,
+          "features": 8,
+          "class": "other",
+          "roadIdPrefix": "CI_ISCGM"
+        },
+        "s038_0001": {
+          "km": 42.9,
+          "features": 11,
+          "class": "other",
+          "roadIdPrefix": "CI_ISCGM"
+        },
+        "s034_0001": {
+          "km": 20.9,
+          "features": 4,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "53-BRB": {
+      "gwcode": 53,
+      "name": "Barbados",
+      "region": "americas",
+      "km": 119.1,
+      "features": 10,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 119.1,
+          "features": 10,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "90-GTM": {
+      "gwcode": 90,
+      "name": "Guatemala",
+      "region": "americas",
+      "km": 33261.7,
+      "features": 10411,
+      "namedFeatures": 2367,
+      "sources": {
+        "s039_0001": {
+          "km": 33200.3,
+          "features": 10398,
+          "class": "ccad",
+          "roadIdPrefix": "CI_ISCGM"
+        },
+        "s039_0002": {
+          "km": 45.4,
+          "features": 10,
+          "class": "other",
+          "roadIdPrefix": "CI_ISCGM"
+        },
+        "s034_0001": {
+          "km": 14.2,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0008": {
+          "km": 1.9,
+          "features": 2,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "920-NZL": {
+      "gwcode": 920,
+      "name": "New Zealand",
+      "region": "oceania-east",
+      "km": 49874.1,
+      "features": 13510,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 49874.1,
+          "features": 13510,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "20-CAN": {
+      "gwcode": 20,
+      "name": "Canada",
+      "region": "americas",
+      "km": 175056.4,
+      "features": 103388,
+      "namedFeatures": 89804,
+      "sources": {
+        "s021_0007": {
+          "km": 174906.4,
+          "features": 103209,
+          "class": "osm",
+          "roadIdPrefix": "OSM"
+        },
+        "s042_0001": {
+          "km": 84.9,
+          "features": 168,
+          "class": "other",
+          "roadIdPrefix": "ISCGM_USGS"
+        },
+        "s034_0002": {
+          "km": 43.3,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s042_0002": {
+          "km": 21.8,
+          "features": 10,
+          "class": "other",
+          "roadIdPrefix": "ISCGM_USGS"
+        }
+      }
+    },
+    "41-HTI": {
+      "gwcode": 41,
+      "name": "Haiti",
+      "region": "americas",
+      "km": 3964.6,
+      "features": 283,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 3964.6,
+          "features": 283,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "42-DOM": {
+      "gwcode": 42,
+      "name": "Dominican Republic",
+      "region": "americas",
+      "km": 5970.0,
+      "features": 472,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 5970.0,
+          "features": 472,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "80-BLZ": {
+      "gwcode": 80,
+      "name": "Belize",
+      "region": "americas",
+      "km": 4267.0,
+      "features": 886,
+      "namedFeatures": 0,
+      "sources": {
+        "s039_0001": {
+          "km": 4261.7,
+          "features": 884,
+          "class": "ccad",
+          "roadIdPrefix": "CI_ISCGM"
+        },
+        "s034_0001": {
+          "km": 4.9,
+          "features": 1,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s039_0002": {
+          "km": 0.5,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "CI_ISCGM"
+        }
+      }
+    },
+    "40-CUB": {
+      "gwcode": 40,
+      "name": "Cuba",
+      "region": "americas",
+      "km": 17107.6,
+      "features": 2728,
+      "namedFeatures": 0,
+      "sources": {
+        "s014_0005": {
+          "km": 11245.8,
+          "features": 1724,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s014_0002": {
+          "km": 4882.3,
+          "features": 797,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s014_0001": {
+          "km": 892.6,
+          "features": 178,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 36.1,
+          "features": 14,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 30.5,
+          "features": 10,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s014_0003": {
+          "km": 16.3,
+          "features": 4,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s014_0004": {
+          "km": 4.0,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "93-NIC": {
+      "gwcode": 93,
+      "name": "Nicaragua",
+      "region": "americas",
+      "km": 23581.1,
+      "features": 5710,
+      "namedFeatures": 0,
+      "sources": {
+        "s038_0001": {
+          "km": 23394.0,
+          "features": 5686,
+          "class": "other",
+          "roadIdPrefix": "CI_ISCGM"
+        },
+        "s038_0002": {
+          "km": 130.6,
+          "features": 18,
+          "class": "other",
+          "roadIdPrefix": "CI_ISCGM"
+        },
+        "s039_0001": {
+          "km": 56.4,
+          "features": 6,
+          "class": "ccad",
+          "roadIdPrefix": "CI_ISCGM"
+        }
+      }
+    },
+    "95-PAN": {
+      "gwcode": 95,
+      "name": "Panama",
+      "region": "americas",
+      "km": 10230.7,
+      "features": 2583,
+      "namedFeatures": 541,
+      "sources": {
+        "s039_0001": {
+          "km": 10201.3,
+          "features": 2580,
+          "class": "ccad",
+          "roadIdPrefix": "CI_ISCGM"
+        },
+        "s039_0002": {
+          "km": 29.4,
+          "features": 3,
+          "class": "other",
+          "roadIdPrefix": "CI_ISCGM"
+        }
+      }
+    },
+    "94-CRI": {
+      "gwcode": 94,
+      "name": "Costa Rica",
+      "region": "americas",
+      "km": 14492.7,
+      "features": 5904,
+      "namedFeatures": 227,
+      "sources": {
+        "s039_0001": {
+          "km": 14367.2,
+          "features": 5872,
+          "class": "ccad",
+          "roadIdPrefix": "CI_ISCGM"
+        },
+        "s038_0001": {
+          "km": 77.4,
+          "features": 15,
+          "class": "other",
+          "roadIdPrefix": "CI_ISCGM"
+        },
+        "s039_0002": {
+          "km": 35.3,
+          "features": 14,
+          "class": "other",
+          "roadIdPrefix": "CI_ISCGM"
+        },
+        "s038_0002": {
+          "km": 12.8,
+          "features": 3,
+          "class": "other",
+          "roadIdPrefix": "CI_ISCGM"
+        }
+      }
+    },
+    "6-PRI": {
+      "gwcode": 6,
+      "name": "Puerto Rico",
+      "region": "americas",
+      "km": 3747.0,
+      "features": 7179,
+      "namedFeatures": 0,
+      "sources": {
+        "s042_0001": {
+          "km": 3747.0,
+          "features": 7179,
+          "class": "other",
+          "roadIdPrefix": "ISCGM_USGS"
+        }
+      }
+    },
+    "850-IDN": {
+      "gwcode": 850,
+      "name": "Indonesia",
+      "region": "asia",
+      "km": 94599.5,
+      "features": 6651,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 94103.9,
+          "features": 6620,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 495.6,
+          "features": 31,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "710-CHN": {
+      "gwcode": 710,
+      "name": "China",
+      "region": "asia",
+      "km": 502989.0,
+      "features": 27610,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 502798.5,
+          "features": 27607,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 143.9,
+          "features": 2,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s005_0003": {
+          "km": 46.6,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "771-BGD": {
+      "gwcode": 771,
+      "name": "Bangladesh",
+      "region": "asia",
+      "km": 21728.7,
+      "features": 2540,
+      "namedFeatures": 2468,
+      "sources": {
+        "s019_0001": {
+          "km": 20849.4,
+          "features": 2460,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 637.3,
+          "features": 53,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0001": {
+          "km": 144.1,
+          "features": 19,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s019_0002": {
+          "km": 97.9,
+          "features": 8,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "780-LKA": {
+      "gwcode": 780,
+      "name": "Sri Lanka (Ceylon)",
+      "region": "asia",
+      "km": 17077.5,
+      "features": 7387,
+      "namedFeatures": 0,
+      "sources": {
+        "s031_0002": {
+          "km": 15945.9,
+          "features": 7319,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 1131.7,
+          "features": 68,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "790-NPL": {
+      "gwcode": 790,
+      "name": "Nepal",
+      "region": "asia",
+      "km": 12938.0,
+      "features": 1364,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 7930.4,
+          "features": 325,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s033_0001": {
+          "km": 4996.8,
+          "features": 1037,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 10.8,
+          "features": 2,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "775-MMR": {
+      "gwcode": 775,
+      "name": "Myanmar (Burma)",
+      "region": "asia",
+      "km": 56136.8,
+      "features": 3200,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 56066.3,
+          "features": 3198,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s034_0006": {
+          "km": 70.5,
+          "features": 2,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "900-AUS": {
+      "gwcode": 900,
+      "name": "Australia",
+      "region": "oceania-east",
+      "km": 463264.1,
+      "features": 30529,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 463264.1,
+          "features": 30529,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "731-PRK": {
+      "gwcode": 731,
+      "name": "Korea, People's Republic of",
+      "region": "asia",
+      "km": 11506.7,
+      "features": 867,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 11506.7,
+          "features": 867,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "840-PHL": {
+      "gwcode": 840,
+      "name": "Philippines",
+      "region": "asia",
+      "km": 33130.2,
+      "features": 3484,
+      "namedFeatures": 1,
+      "sources": {
+        "s034_0001": {
+          "km": 32263.3,
+          "features": 3434,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 866.9,
+          "features": 50,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "732-KOR": {
+      "gwcode": 732,
+      "name": "Korea, Republic of",
+      "region": "asia",
+      "km": 10971.8,
+      "features": 911,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 10971.8,
+          "features": 911,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "712-MNG": {
+      "gwcode": 712,
+      "name": "Mongolia",
+      "region": "asia",
+      "km": 75330.7,
+      "features": 2919,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 75330.7,
+          "features": 2919,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "800-THA": {
+      "gwcode": 800,
+      "name": "Thailand",
+      "region": "asia",
+      "km": 45795.1,
+      "features": 4920,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 45774.5,
+          "features": 4918,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 15.1,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0005": {
+          "km": 5.5,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "713-TWN": {
+      "gwcode": 713,
+      "name": "Taiwan",
+      "region": "asia",
+      "km": 4220.5,
+      "features": 384,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 4220.5,
+          "features": 384,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "910-PNG": {
+      "gwcode": 910,
+      "name": "Papua New Guinea",
+      "region": "asia",
+      "km": 10245.9,
+      "features": 801,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 10245.9,
+          "features": 801,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "812-LAO": {
+      "gwcode": 812,
+      "name": "Laos",
+      "region": "asia",
+      "km": 17991.3,
+      "features": 1042,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 17991.3,
+          "features": 1042,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "820-MYS": {
+      "gwcode": 820,
+      "name": "Malaysia",
+      "region": "asia",
+      "km": 15399.2,
+      "features": 1461,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 15365.3,
+          "features": 1457,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 33.9,
+          "features": 4,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "811-KHM": {
+      "gwcode": 811,
+      "name": "Cambodia (Kampuchea)",
+      "region": "asia",
+      "km": 13545.0,
+      "features": 946,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 13541.7,
+          "features": 945,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s031_0005": {
+          "km": 3.3,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "816-VNM": {
+      "gwcode": 816,
+      "name": "Vietnam, Democratic Republic of",
+      "region": "asia",
+      "km": 33112.2,
+      "features": 2609,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 33112.2,
+          "features": 2609,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "940-SLB": {
+      "gwcode": 940,
+      "name": "Solomon Islands",
+      "region": "asia",
+      "km": 1663.6,
+      "features": 77,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 1663.6,
+          "features": 77,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "835-BRN": {
+      "gwcode": 835,
+      "name": "Brunei",
+      "region": "asia",
+      "km": 562.1,
+      "features": 93,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 562.1,
+          "features": 93,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "860-TLS": {
+      "gwcode": 860,
+      "name": "East Timor",
+      "region": "asia",
+      "km": 1495.3,
+      "features": 112,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 1485.9,
+          "features": 111,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        },
+        "s003_0001": {
+          "km": 9.4,
+          "features": 1,
+          "class": "other",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "830-SGP": {
+      "gwcode": 830,
+      "name": "Singapore",
+      "region": "asia",
+      "km": 121.8,
+      "features": 29,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 121.8,
+          "features": 29,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "760-BTN": {
+      "gwcode": 760,
+      "name": "Bhutan",
+      "region": "asia",
+      "km": 2084.2,
+      "features": 74,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 2084.2,
+          "features": 74,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "740-JPN": {
+      "gwcode": 740,
+      "name": "Japan",
+      "region": "asia",
+      "km": 125745.5,
+      "features": 31381,
+      "namedFeatures": 0,
+      "sources": {
+        "s041_0001": {
+          "km": 125737.5,
+          "features": 31369,
+          "class": "other",
+          "roadIdPrefix": "GSI"
+        },
+        "s034_0001": {
+          "km": 8.0,
+          "features": 12,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "369-UKR": {
+      "gwcode": 369,
+      "name": "Ukraine",
+      "region": "europe",
+      "km": 78323.2,
+      "features": 11350,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 78323.2,
+          "features": 11350,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "370-BLR": {
+      "gwcode": 370,
+      "name": "Belarus (Byelorussia)",
+      "region": "europe",
+      "km": 26166.5,
+      "features": 2444,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 26166.5,
+          "features": 2444,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "360-ROU": {
+      "gwcode": 360,
+      "name": "Rumania",
+      "region": "europe",
+      "km": 32824.6,
+      "features": 3898,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 32824.6,
+          "features": 3898,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "359-MDA": {
+      "gwcode": 359,
+      "name": "Moldova",
+      "region": "asia",
+      "km": 5139.9,
+      "features": 766,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 5139.9,
+          "features": 766,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "375-FIN": {
+      "gwcode": 375,
+      "name": "Finland",
+      "region": "europe",
+      "km": 24277.8,
+      "features": 1477,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 24277.8,
+          "features": 1477,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "366-EST": {
+      "gwcode": 366,
+      "name": "Estonia",
+      "region": "europe",
+      "km": 6102.1,
+      "features": 542,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 6102.1,
+          "features": 542,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "368-LTU": {
+      "gwcode": 368,
+      "name": "Lithuania",
+      "region": "europe",
+      "km": 9486.3,
+      "features": 967,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 9486.3,
+          "features": 967,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "367-LVA": {
+      "gwcode": 367,
+      "name": "Latvia",
+      "region": "europe",
+      "km": 8283.8,
+      "features": 659,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 8283.8,
+          "features": 659,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "290-POL": {
+      "gwcode": 290,
+      "name": "Poland",
+      "region": "europe",
+      "km": 38853.1,
+      "features": 3541,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 38853.1,
+          "features": 3541,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "385-NOR": {
+      "gwcode": 385,
+      "name": "Norway",
+      "region": "europe",
+      "km": 31953.1,
+      "features": 2345,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 31953.1,
+          "features": 2345,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "380-SWE": {
+      "gwcode": 380,
+      "name": "Sweden",
+      "region": "europe",
+      "km": 50461.7,
+      "features": 4762,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 50461.7,
+          "features": 4762,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "260-DEU": {
+      "gwcode": 260,
+      "name": "German Federal Republic",
+      "region": "europe",
+      "km": 45338.1,
+      "features": 5299,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 45338.1,
+          "features": 5299,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "225-CHE": {
+      "gwcode": 225,
+      "name": "Switzerland",
+      "region": "europe",
+      "km": 5516.3,
+      "features": 636,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 5516.3,
+          "features": 636,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "310-HUN": {
+      "gwcode": 310,
+      "name": "Hungary",
+      "region": "europe",
+      "km": 10593.7,
+      "features": 1398,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 10593.7,
+          "features": 1398,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "316-CZE": {
+      "gwcode": 316,
+      "name": "Czech Republic",
+      "region": "europe",
+      "km": 7828.8,
+      "features": 766,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 7828.8,
+          "features": 766,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "390-DNK": {
+      "gwcode": 390,
+      "name": "Denmark",
+      "region": "europe",
+      "km": 6853.7,
+      "features": 790,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 6853.7,
+          "features": 790,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "210-NLD": {
+      "gwcode": 210,
+      "name": "Netherlands",
+      "region": "europe",
+      "km": 5231.0,
+      "features": 720,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 5231.0,
+          "features": 720,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "211-BEL": {
+      "gwcode": 211,
+      "name": "Belgium",
+      "region": "europe",
+      "km": 5693.1,
+      "features": 905,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 5693.1,
+          "features": 905,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "305-AUT": {
+      "gwcode": 305,
+      "name": "Austria",
+      "region": "europe",
+      "km": 8540.0,
+      "features": 756,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 8540.0,
+          "features": 756,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "200-GBR": {
+      "gwcode": 200,
+      "name": "United Kingdom",
+      "region": "europe",
+      "km": 240448.0,
+      "features": 245189,
+      "namedFeatures": 88820,
+      "sources": {
+        "s040_0001": {
+          "km": 238060.0,
+          "features": 244936,
+          "class": "os",
+          "roadIdPrefix": "OS"
+        },
+        "s034_0001": {
+          "km": 2388.0,
+          "features": 253,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "344-HRV": {
+      "gwcode": 344,
+      "name": "Croatia",
+      "region": "europe",
+      "km": 6210.0,
+      "features": 372,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 6210.0,
+          "features": 372,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "340-SRB": {
+      "gwcode": 340,
+      "name": "Serbia",
+      "region": "europe",
+      "km": 10372.5,
+      "features": 1211,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 10372.5,
+          "features": 1211,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "395-ISL": {
+      "gwcode": 395,
+      "name": "Iceland",
+      "region": "europe",
+      "km": 10694.4,
+      "features": 816,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 10694.4,
+          "features": 816,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "317-SVK": {
+      "gwcode": 317,
+      "name": "Slovakia",
+      "region": "europe",
+      "km": 5468.2,
+      "features": 560,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 5468.2,
+          "features": 560,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "346-BIH": {
+      "gwcode": 346,
+      "name": "Bosnia-Herzegovina",
+      "region": "europe",
+      "km": 4495.7,
+      "features": 265,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 4495.7,
+          "features": 265,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "205-IRL": {
+      "gwcode": 205,
+      "name": "Ireland",
+      "region": "europe",
+      "km": 8939.2,
+      "features": 543,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 8939.2,
+          "features": 543,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "349-SVN": {
+      "gwcode": 349,
+      "name": "Slovenia",
+      "region": "europe",
+      "km": 1725.5,
+      "features": 98,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 1725.5,
+          "features": 98,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "212-LUX": {
+      "gwcode": 212,
+      "name": "Luxembourg",
+      "region": "europe",
+      "km": 405.8,
+      "features": 69,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 405.8,
+          "features": 69,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "930-NCL": {
+      "gwcode": 930,
+      "name": "New Caledonia and Dependencies",
+      "region": "oceania-east",
+      "km": 2182.0,
+      "features": 210,
+      "namedFeatures": 0,
+      "sources": {
+        "s034_0001": {
+          "km": 2182.0,
+          "features": 210,
+          "class": "vmap0",
+          "roadIdPrefix": "ITOS"
+        }
+      }
+    },
+    "232-AND": {
+      "name": "Andorra",
+      "region": "europe",
+      "km": 362.1,
+      "features": 683,
+      "sources": {
+        "s021_0005": {
+          "km": 362.1,
+          "features": 683,
+          "class": "osm",
+          "roadIdPrefix": "OSM"
+        }
+      }
+    },
+    "x-GIB": {
+      "name": "Gibraltar",
+      "region": "europe",
+      "km": 28.4,
+      "features": 91,
+      "sources": {
+        "s021_0006": {
+          "km": 28.4,
+          "features": 91,
+          "class": "osm",
+          "roadIdPrefix": "OSM"
+        }
+      }
+    },
+    "x-JEY": {
+      "name": "Jersey",
+      "region": "europe",
+      "km": 237.8,
+      "features": 202,
+      "sources": {
+        "s021_0004": {
+          "km": 237.8,
+          "features": 202,
+          "class": "osm",
+          "roadIdPrefix": "OSM"
+        }
+      }
+    },
+    "591-SYC": {
+      "name": "Seychelles",
+      "region": "africa",
+      "km": 186.9,
+      "features": 109,
+      "sources": {
+        "s021_0002": {
+          "km": 186.9,
+          "features": 109,
+          "class": "osm",
+          "roadIdPrefix": "OSM"
+        }
+      }
+    },
+    "973-TUV": {
+      "name": "Tuvalu",
+      "region": "asia",
+      "km": 5.0,
+      "features": 3,
+      "sources": {
+        "s021_0001": {
+          "km": 5.0,
+          "features": 3,
+          "class": "osm",
+          "roadIdPrefix": "OSM"
+        }
+      }
+    },
+    "x-PCN": {
+      "name": "Pitcairn",
+      "region": "americas",
+      "km": 7.5,
+      "features": 5,
+      "sources": {
+        "s021_0003": {
+          "km": 7.5,
+          "features": 5,
+          "class": "osm",
+          "roadIdPrefix": "OSM"
+        }
+      }
+    }
+  },
+  "ipumsEnuts3": {
+    "file": "ipums-ro2002-geo/2002/ENUTS3.zip",
+    "polygons": 481,
+    "countries": 48,
+    "crs": "GCS_WGS_1984",
+    "romania": {
+      "polygons": 42,
+      "codes": "RO111..RO424",
+      "vertices": 25151
+    }
+  }
+}

@@ -9,7 +9,7 @@ Generated from `docs/superpowers/specs/atlas-manual-downloads.json` by `bun scri
 - Keep the original file names. Do not unzip anything.
 - Login-gated downloads go in the same structure.
 - Done check: dropping a file in place is all there is to do. The script reports present, missing and wrong-size files; it compares sizes only where the size is exact, allows ±15% where it is approximate, and only looks for the file where it is unknown. `--mkdirs` creates every folder.
-- 26 single files, 2.50 GB where the size is known (3 unknown), plus 92 folders of many files (12,794 tiles counted).
+- 33 single files, 3.06 GB where the size is known (3 unknown), plus 90 folders of many files (12,794 tiles counted).
 - URLs, sizes and robots rules checked 2026-11-25. Atlas code never fetches any of these URLs.
 
 ## Robots-forbidden or challenged, no account needed
@@ -861,11 +861,17 @@ Highest value first.
 - Page: https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download
 - Steps: Sign in with Earthdata and download the shapefile zip for each continent.
 - Sign up: NASA Earthdata Login (free): https://urs.earthdata.nasa.gov/users/new
-- Gotchas: The live SEDAC site timed out during the world survey.
+- Gotchas: The live SEDAC site timed out during the world survey. Obtained 2026-11-25: the six regional zips are in place. The archive has no source table (SOURCEID is an opaque code); see research/world-census/groads-measurements.json.
 - Licence: CC BY 4.0
 - Destination: `/Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/`
+- Obtained: 2026-11-25
 
-- [ ] the whole folder: files matching `groads-v1-*.zip` (file count unknown)
+- [x] `groads-v1-africa-shp.zip` (206.3 MB, 216,343,062 B)
+- [x] `groads-v1-americas-shp.zip` (62.0 MB, 65,052,640 B)
+- [x] `groads-v1-asia-shp.zip` (193.8 MB, 203,249,579 B)
+- [x] `groads-v1-europe-shp.zip` (81.9 MB, 85,883,714 B)
+- [x] `groads-v1-oceania-east-shp.zip` (13.6 MB, 14,235,506 B)
+- [x] `groads-v1-oceania-west-shp.zip` (420 kB, 429,807 B)
 
 ### LINZ Data Service (New Zealand)
 
@@ -921,11 +927,12 @@ Highest value first.
 - Page: https://microdata.worldbank.org//catalog/7070/variable/GEO1_RO
 - Steps: Sign in at https://international.ipums.org, then download from https://international.ipums.org/international/gis_enuts.shtml.
 - Sign up: Free account at https://international.ipums.org (self sign-up; the census did not register).
-- Gotchas: Why manual: account. search-result summary; IPUMS downloads need a free registration
+- Gotchas: Obtained 2026-11-25. The file is IPUMS's pan-European ENUTS3 layer (481 polygons, 48 countries, WGS84), not a Romania-only file; Romania is its 42 NUTS 3 units (41 judete plus Bucuresti).
 - Licence: not recorded
 - Destination: `/Volumes/mediaz/Data/GIS/manual/ipums-ro2002-geo/2002/`
+- Obtained: 2026-11-25
 
-- [ ] the whole folder: files matching `*` (file count unknown)
+- [x] `ENUTS3.zip` (14.8 MB, 15,552,627 B)
 
 ### 수치지도 (digital topographic maps 1:1,000 / 1:5,000 / 1:25,000) (South Korea)
 

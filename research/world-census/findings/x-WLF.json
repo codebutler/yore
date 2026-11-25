@@ -2,28 +2,14 @@
   "schema": 1,
   "entity": "x-WLF",
   "status": "complete",
-  "researchedBy": [
-    "oceania"
-  ],
+  "researchedBy": ["oceania"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "fr"
-  ],
+  "languagesSearched": ["en", "fr"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "groads",
-        "usgs-ds62-south-pacific"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "diva-rds",
-        "gm-repos"
-      ]
+      "sources": ["vmap0", "groads", "usgs-ds62-south-pacific"],
+      "searches": ["dcw-original", "natural-earth", "diva-rds", "gm-repos"]
     },
     "nma": {
       "state": "none-found",
@@ -40,18 +26,12 @@
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "dc-statistics-en-2",
-        "ia-statistics-en-19"
-      ]
+      "searches": ["dc-statistics-en-2", "ia-statistics-en-19"]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "dc-historical-gis-en-3",
-        "ipums2"
-      ]
+      "searches": ["dc-historical-gis-en-3", "ipums2"]
     },
     "commercial": {
       "state": "none-found",
@@ -83,10 +63,7 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "dc-academic-en-4",
-        "dc2-xwlf"
-      ]
+      "searches": ["dc-academic-en-4", "dc2-xwlf"]
     }
   },
   "sources": [
@@ -95,9 +72,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -143,9 +118,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -163,10 +136,10 @@
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "the six gROADS v1 regional zips are in /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/ (checked 2026-11-25); this entity could not be separated in them"
       },
       "licence": "CC BY 4.0",
       "evidence": [
@@ -176,7 +149,7 @@
         }
       ],
       "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "caveats": "CShapes 2.0 has no polygon for this dependency, territory or microstate in force on 2010-07-01, so its gROADS features could not be separated by country (5,076 km across all six tiles fall outside every polygon: VMap0 about 79%, USGS via ISCGM about 21%, a little OpenStreetMap). Whether gROADS covers it is not established. Years stay 1980-2010 unknown. gROADS carries no per-feature dates.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -187,9 +160,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "type": "open",
       "datum": null,
       "licence": null,
@@ -271,9 +242,7 @@
         "region": "oceania"
       },
       "note": "1,678 B road+rail archive exists: a VMap0 cut, 1:1M, not counted separately from vmap0.",
-      "sources": [
-        "vmap0"
-      ]
+      "sources": ["vmap0"]
     },
     {
       "id": "gm-repos",
@@ -677,9 +646,7 @@
       "host": "pacific-data.sprep.org",
       "query": "Pacific Environment Data Portal (SPREP) record search for base maps/GIS layers",
       "error": "robots.txt request answered with a Cloudflare managed challenge (HTTP 403, 'Just a moment...'); not evaded",
-      "attempts": [
-        "2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"
-      ]
+      "attempts": ["2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"]
     }
   ]
 }

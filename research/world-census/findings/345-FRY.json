@@ -2,56 +2,30 @@
   "schema": 1,
   "entity": "345-FRY",
   "status": "complete",
-  "researchedBy": [
-    "e-europe"
-  ],
-  "updated": "2026-11-24",
-  "languagesSearched": [
-    "en",
-    "sr",
-    "sq"
-  ],
+  "researchedBy": ["e-europe"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "sr", "sq"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads"
-      ],
-      "searches": [
-        "en-global-1",
-        "en-global-2",
-        "sr-global-1",
-        "sq-global-1"
-      ]
+      "sources": ["vmap0", "cshapes", "groads"],
+      "searches": ["en-global-1", "en-global-2", "sr-global-1", "sq-global-1"]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "sr-nma-1",
-        "en-nma-1",
-        "sr-nma-2",
-        "sq-nma-1"
-      ],
+      "searches": ["sr-nma-1", "en-nma-1", "sr-nma-2", "sq-nma-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-statistics-1",
-        "sr-statistics-1",
-        "sq-statistics-1"
-      ],
+      "searches": ["en-statistics-1", "sr-statistics-1", "sq-statistics-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "yu-municipalities-gis"
-      ],
+      "sources": ["yu-municipalities-gis"],
       "searches": [
         "en-historical-gis-1",
         "sr-historical-gis-1",
@@ -61,10 +35,7 @@
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "navteq-balkans-2006",
-        "planplus-cd"
-      ],
+      "sources": ["navteq-balkans-2006", "planplus-cd"],
       "searches": [
         "en-commercial-1",
         "en-commercial-2",
@@ -88,14 +59,8 @@
     },
     "academic": {
       "state": "found",
-      "sources": [
-        "princeton-beograd-1999"
-      ],
-      "searches": [
-        "en-academic-1",
-        "sr-academic-1",
-        "sq-academic-1"
-      ]
+      "sources": ["princeton-beograd-1999"],
+      "searches": ["en-academic-1", "sr-academic-1", "sq-academic-1"]
     }
   },
   "sources": [
@@ -104,9 +69,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -148,9 +111,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -192,9 +153,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -212,10 +171,10 @@
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "the six gROADS v1 regional zips are in /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/ (checked 2026-11-25); this entity could not be separated in them"
       },
       "licence": "CC BY 4.0",
       "evidence": [
@@ -225,7 +184,7 @@
         }
       ],
       "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "caveats": "This entity ended before 2010; gROADS v1 draws the 2010 borders, so it is not separable by this entity's own territory (see its successor entities). Years stay 1980-2010 unknown. gROADS carries no per-feature dates.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -264,9 +223,7 @@
           "note": "NAVTEQ continues mapping of Eastern Europe (April 2006)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "Search-result summary only; page not read. Same release also lists earlier Bulgaria, Croatia, Greece, Romania and Slovenia maps (see navteq-ee-earlier).",
       "origin": {
@@ -308,9 +265,7 @@
           "note": "Surfaced by a web search as a 1999 Belgrade item; the record could not be read"
         }
       ],
-      "languages": [
-        "sr"
-      ],
+      "languages": ["sr"],
       "verified": false,
       "caveats": "Possibly a printed map: unconfirmed whether this is map data at all.",
       "origin": {
@@ -339,9 +294,7 @@
       "licence": null,
       "caveats": "From a search summary of the vendor's own history page; edition years and coverage per edition not established.",
       "verified": false,
-      "languages": [
-        "sr"
-      ],
+      "languages": ["sr"],
       "id": "planplus-cd",
       "name": "PlanPlus Belgrade/Serbia city plan CDs",
       "publisher": "PlanPlus",
@@ -383,9 +336,7 @@
       "licence": null,
       "caveats": "Municipality boundaries only (no roads). Licence and access not checked (GESIS page refused automated fetch).",
       "verified": false,
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "yu-municipalities-gis",
       "name": "Spatial data of municipalities in Yugoslavia and its successor states, 1970-2020",
       "publisher": "Budimir and Ondrejka (Croatian State Geodetic Administration), published via GESIS",
@@ -455,9 +406,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "princeton-beograd-1999"
-      ],
+      "sources": ["princeton-beograd-1999"],
       "note": "Surfaced a Princeton 1999 Beograd 1:15,000 record, unreadable behind a bot challenge."
     },
     {
@@ -472,9 +421,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "navteq-balkans-2006"
-      ],
+      "sources": ["navteq-balkans-2006"],
       "note": "NAVTEQ Serbia & Montenegro, April 2006."
     },
     {
@@ -823,9 +770,7 @@
       "language": "en",
       "category": "historical-gis",
       "result": "hit",
-      "sources": [
-        "yu-municipalities-gis"
-      ],
+      "sources": ["yu-municipalities-gis"],
       "note": "Spatial data of municipalities in Yugoslavia and successor states 1970-2020 (GESIS DOI 10.7802/2358).",
       "origin": {
         "kind": "agent",
@@ -840,9 +785,7 @@
       "language": "sr",
       "category": "commercial",
       "result": "hit",
-      "sources": [
-        "planplus-cd"
-      ],
+      "sources": ["planplus-cd"],
       "note": "PlanPlus first Belgrade map CD 1998.",
       "origin": {
         "kind": "agent",

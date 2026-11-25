@@ -2,75 +2,44 @@
   "schema": 1,
   "entity": "x-JEY",
   "status": "complete",
-  "researchedBy": [
-    "w-europe"
-  ],
+  "researchedBy": ["w-europe"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en"
-  ],
+  "languagesSearched": ["en"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "groads"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "s001",
-        "s002",
-        "s006"
-      ]
+      "sources": ["vmap0", "groads"],
+      "searches": ["dcw-original", "natural-earth", "s001", "s002", "s006"]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s009",
-        "s011",
-        "s012"
-      ]
+      "searches": ["s009", "s011", "s012"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s010"
-      ]
+      "searches": ["s010"]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s007",
-        "s008"
-      ]
+      "searches": ["s007", "s008"]
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "autoroute-express-eur-2000"
-      ],
-      "searches": [
-        "s005",
-        "s016"
-      ]
+      "sources": ["autoroute-express-eur-2000"],
+      "searches": ["s005", "s016"]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s004"
-      ]
+      "searches": ["s004"]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s003"
-      ]
+      "searches": ["s003"]
     }
   },
   "sources": [
@@ -79,9 +48,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -126,11 +93,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -139,29 +104,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 2012,
+          "to": 2012,
+          "basis": "release"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Jersey: gROADS v1 carries 237.8 km in 202 features (source id s021_0004, ROADID prefix OSM, bounding box -2.25, 49.17, -2.02, 49.26), all OpenStreetMap-derived as the gROADS documentation says for this entity; the archive was compiled Oct-Nov 2012, so the vintage is 2012 (release), after the census window. Measured 2026-11-25 on the local gROADS v1 shapefiles; found by source id and extent, not by country polygon (CShapes 2.0 has none).",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -172,9 +137,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "autoroute-express-eur-2000",
       "globalId": "autoroute-express-eur-2000",
       "name": "Microsoft AutoRoute Express Europe 2000",
@@ -254,9 +217,7 @@
       "language": "en",
       "category": "global",
       "result": "hit",
-      "sources": [
-        "vmap0"
-      ],
+      "sources": ["vmap0"],
       "note": "2,246 B, 7 road features",
       "origin": {
         "kind": "agent",
@@ -442,10 +403,7 @@
       "host": "explore.bl.uk",
       "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://explore.bl.uk/",
       "error": "robots.txt (HTTP 200, Crawl-delay 10) disallows /primaws, /discovery/search and /nde/search; not queried",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:51Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
     },
     {
       "category": "commercial",
@@ -453,10 +411,7 @@
       "host": "discover.libraryhub.jisc.ac.uk",
       "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://discover.libraryhub.jisc.ac.uk/search",
       "error": "HTTP 403 (Jisc 'Error 403', web page blocked) on robots.txt and search for a generic User-Agent; not worked around",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:51Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
     },
     {
       "category": "commercial",
@@ -464,10 +419,7 @@
       "host": "search.worldcat.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
       "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:50Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:50Z"]
     },
     {
       "category": "commercial",
@@ -475,10 +427,7 @@
       "host": "catalog.hathitrust.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:51Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
     }
   ]
 }

@@ -44,6 +44,8 @@ export interface ManualEntry {
   signup?: string;
   gotchas?: string;
   licence: string;
+  /** YYYY-MM-DD the owner fetched it into the folder; the checklist then shows it ticked. */
+  obtained?: string;
   files: ManualFile[];
   tree?: ManualTree;
 }
@@ -163,6 +165,12 @@ export function parseManifest(text: string): ManualManifest {
     if (signup !== undefined) entry.signup = signup;
     const gotchas = optStr(e, "gotchas", where);
     if (gotchas !== undefined) entry.gotchas = gotchas;
+    const obtained = optStr(e, "obtained", where);
+    if (obtained !== undefined) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(obtained))
+        throw new Error(`${where}: obtained must be YYYY-MM-DD`);
+      entry.obtained = obtained;
+    }
     const tree = e["tree"];
     if (tree !== undefined) {
       if (!isRecord(tree)) throw new Error(`${where}: tree must be an object`);
@@ -288,16 +296,18 @@ export function renderMarkdown(manifest: ManualManifest): string {
       if (entry.gotchas) out.push(`- Gotchas: ${entry.gotchas}`);
       out.push(`- Licence: ${entry.licence}`);
       out.push(`- Destination: \`${dest}/\``);
+      if (entry.obtained) out.push(`- Obtained: ${entry.obtained}`);
       out.push("");
+      const box = entry.obtained ? "[x]" : "[ ]";
       for (const file of entry.files) {
         const where = file.url ? ` — ${file.url}` : "";
-        out.push(`- [ ] \`${file.name}\` (${sizeText(file)})${where}`);
+        out.push(`- ${box} \`${file.name}\` (${sizeText(file)})${where}`);
       }
       if (entry.tree) {
         const count = entry.tree.count
           ? `${entry.tree.count.toLocaleString("en-US")} files`
           : "file count unknown";
-        out.push(`- [ ] the whole folder: files matching \`${entry.tree.pattern}\` (${count})`);
+        out.push(`- ${box} the whole folder: files matching \`${entry.tree.pattern}\` (${count})`);
       }
     }
   }

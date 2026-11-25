@@ -941,5 +941,104 @@
         "2026-11-24 GET /robots.txt -> curl 000 (no connection)"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/cd-guia-antel-2007-guia-calles-pc-2008",
+          "checked": "2026-11-25",
+          "method": "IA metadata: CD Guia Digital Antel 2007.rar, 498169678 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "RAR of a disc image (Virtual CD)",
+        "id": "uy-antel-guia-digital-2007",
+        "name": "Guía Digital Antel 2007 (CD)",
+        "publisher": "ANTEL",
+        "listings": "mixed",
+        "edition": 2007,
+        "years": [
+          {
+            "from": 2007,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "evidence": [
+          {
+            "url": "https://archive.org/details/cd-guia-antel-2007-guia-calles-pc-2008",
+            "note": "IA item: 'Guia Telefónica ANTEL 2007 Formato ISO. 1 CD + Programa Instalador de Guia Calles Montevideo 2008'"
+          }
+        ],
+        "caveats": "The item also holds 'Guia Digital Calles Montevideo 2008.rar' (69,925,636 B), a street guide, not recorded here. Phone guide with residential listings: never opened."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Uruguay\") OR subject:(\"Uruguay\") OR description:(\"Uruguay\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "uy-antel-guia-digital-2007"
+        ],
+        "note": "4 items: guia-telefonica-uruguay-2000 and guia_20260523 reviewed and rejected (see note)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "uy-dir-ia-guia",
+        "where": "archive.org advancedsearch",
+        "query": "(title:(\"guia telefonica\" OR \"guía telefónica\" OR \"guia telefónica\") OR subject:(\"guia telefonica\" OR \"guía telefónica\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "uy-antel-guia-digital-2007"
+        ],
+        "note": "9 items; the 1997/2000/2002 'ANTEL' items are uploader recreations, not discs; the 2007 item was found from the CD-ROM catalogue lead"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "latam-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Only the 2007 ANTEL Guía Digital is a real disc on archive.org. Items titled as ANTEL guides of 1997 (ed. 42/43), 2000 (ed. 45) and 2002 are not discs by their own metadata: a 264 KB ISO, a 2.5 KB HTML page, a 920 B zip described as 'Recreación educativa… No contiene datos reales', a 4 MB ISO and a 373 KB EXE tagged 'Matu Software Creator by Replit', all uploaded 2023–2026 by one person. They suggest ANTEL/Volt digital guides existed in the 1990s but are not evidence of them; not recorded."
+  }
 }

@@ -1265,6 +1265,321 @@
       "attempts": [
         "2026-11-24 GET /robots.txt -> HTTP 403 challenge page"
       ]
+    },
+    {
+      "category": "directories",
+      "host": "itforum.com.br",
+      "query": "https://itforum.com.br/?p=88104 (Lista telefônica agora em CD)",
+      "error": "HTTP 403 (robots allows the path)",
+      "attempts": [
+        "2026-11-25T16Z HTTP 403 (one attempt, no retry: likely bot block)"
+      ],
+      "language": "pt"
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "partial",
+        "licence": null,
+        "languages": [
+          "pt"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "br-telesp-videotexto",
+        "name": "Telesp Videotexto electronic phone list",
+        "publisher": "Telesp (Telecomunicações de São Paulo)",
+        "medium": "videotex",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1982,
+            "to": 1982,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "São Paulo from December 1982, later extended nationally",
+        "format": "videotex service",
+        "evidence": [
+          {
+            "url": "https://pt.wikipedia.org/wiki/Lista_telef%C3%B4nica",
+            "note": "pt.wikipedia Lista telefônica: Videotexto, inaugurated by Telesp in São Paulo, Dec 1982, carried Brazil's first electronic phone list"
+          }
+        ],
+        "caveats": "Start year only; end of service not stated."
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "pt"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "br-telelistas-cd-1996",
+        "name": "RioListas / TeleListas on CD-ROM",
+        "publisher": "TeleListas",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1996,
+        "years": [
+          {
+            "from": 1996,
+            "to": 1996,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "Rio de Janeiro (RioListas, the TELERJ directory)",
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://pt.wikipedia.org/wiki/TeleListas",
+            "note": "pt.wikipedia TeleListas: first in Latin America to put its lists on CD-ROM, in 1996"
+          }
+        ],
+        "caveats": "No copy found on archive.org; 'lost' means only citations found."
+      },
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "pt"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "br-telelistas-net",
+        "name": "TeleListas.net",
+        "publisher": "TeleListas",
+        "medium": "online",
+        "listings": "mixed",
+        "edition": 2000,
+        "years": [
+          {
+            "from": 2000,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "web site",
+        "evidence": [
+          {
+            "url": "https://pt.wikipedia.org/wiki/TeleListas",
+            "note": "pt.wikipedia TeleListas: portal launched 2000, same year added São Paulo and covers 100% of Brazil's phone, business and residential information"
+          }
+        ]
+      },
+      {
+        "extent": "partial",
+        "licence": null,
+        "languages": [
+          "pt"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "br-guia-mais-online",
+        "name": "Guia Mais Online (Páginas Amarelas, São Paulo)",
+        "publisher": "TPI Brasil (Telefónica Publicidad e Información)",
+        "medium": "online",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 2000,
+            "to": 2002,
+            "basis": "content"
+          }
+        ],
+        "extentNote": "São Paulo",
+        "format": "web site",
+        "evidence": [
+          {
+            "url": "https://www.telefonica.com/documents/153952/13347843/2000_publicidad_informacion.pdf",
+            "note": "Telefónica 2000 report: TPI Brasil, Guía Mais OnLine"
+          },
+          {
+            "url": "https://www.telefonica.com/es/wp-content/uploads/sites/4/2021/07/2002_directorios.pdf",
+            "note": "Telefónica 2002 report: Guía Maïs Online the leading directory site in Brazil"
+          }
+        ]
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Brasil\" OR \"Brazil\") OR subject:(\"Brasil\" OR \"Brazil\") OR description:(\"Brasil\" OR \"Brazil\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"lista telefónica\" OR \"lista telefonica\" OR \"páginas amarelas\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"lista telefónica\" OR \"lista telefonica\" OR \"páginas amarelas\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "17 items reviewed (ids and titles); none other is a directory of this country"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "pt",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "br-dir-ia-lista",
+        "where": "archive.org advancedsearch",
+        "query": "(title:(\"lista telefonica\" OR \"lista telefônica\" OR \"listas telefonicas\" OR \"listas telefônicas\" OR \"paginas amarelas\" OR \"páginas amarelas\" OR \"guia telefonico\" OR telelistas OR telesp OR telebras OR telemig OR \"lista online\") OR subject:(\"lista telefonica\" OR \"páginas amarelas\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "0 items"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "pt",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "br-dir-wp-1",
+        "where": "pt.wikipedia: Lista_telefônica, TeleListas, Videotexto, Páginas_Amarelas, Listel",
+        "query": "digital editions of Brazilian phone lists",
+        "result": "hit",
+        "sources": [
+          "br-telesp-videotexto",
+          "br-telelistas-cd-1996",
+          "br-telelistas-net"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "pt",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "br-dir-web-1",
+        "where": "WebSearch",
+        "query": "\"lista telefônica\" \"CD-ROM\" 1997 OR 1998 OR 1999 Listel OR Telesp OR \"OESP\" assinantes",
+        "result": "blocked",
+        "note": "Only lead: an itforum.com.br article 'Lista telefônica agora em CD' (Telesp subscriber list on CD-ROM, Windows 95 era); the page answered 403, so not recorded"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "br-dir-web-telefonica",
+        "where": "telefonica.com annual reports 1999/2000/2002",
+        "query": "TPI Brasil directories",
+        "result": "hit",
+        "sources": [
+          "br-guia-mais-online"
+        ]
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "latam-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No Brazilian directory disc is on archive.org. Wikipedia documents Telesp's Videotexto phone list (1982), TeleListas' CD-ROM (1996, Rio) and TeleListas.net (2000, national); Telefónica's reports document TPI Brasil's Guia Mais Online. A Telesp subscriber CD-ROM is reported by itforum.com.br, which refused the fetch (problem)."
+  }
 }

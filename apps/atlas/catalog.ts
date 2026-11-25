@@ -198,7 +198,9 @@ export const EXPEDIA_1997: EditionSpec = Object.freeze({
  * tiger94.md). Every street with its names and address ranges, on the files'
  * 1e-4 degree grid. The files carry ZIP codes but no town names, and a
  * drawing layer rather than a road class (a ramp is filed as a street), so
- * the disc finds addresses by ZIP and never routes.
+ * the disc finds addresses by ZIP, or by the Postal Service's names for a
+ * ZIP from the disc's city table (scripts/atlas/tiger94/ctyst.ts), and
+ * never routes.
  */
 export const TIGER_1994: EditionSpec = Object.freeze({
   id: "atlas-1994",
@@ -215,7 +217,7 @@ export const TIGER_1994: EditionSpec = Object.freeze({
   survey: "original",
   coverage: "Every county",
   mapLabel: null,
-  note: "Read from the street files of a 1996 business-directory CD, which keep TIGER/Line 1994 on an 11 m grid. Addresses are found by ZIP code; the files name no towns.",
+  note: "Read from the street files of a 1996 business-directory CD, which keep TIGER/Line 1994 on an 11 m grid. The files name a ZIP code for each address, not a town; an address is found by its ZIP code or by any name the Postal Service accepts for that ZIP, from the same CD's city table.",
   noDirections:
     "This copy of the 1994 map files no road classes (a ramp is filed as a street), so Atlas cannot route on it. No directions on this map.",
 });

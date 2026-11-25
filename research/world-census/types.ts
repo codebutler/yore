@@ -83,7 +83,14 @@ export const CHECKLIST_LABEL: Record<ChecklistKey, string> = {
 
 export const DETAIL = ["street", "roads", "boundaries", "none"] as const;
 export type Detail = (typeof DETAIL)[number] | "unknown";
-export const AVAILABILITY = ["downloadable", "manual", "account", "lost", "unknown"] as const;
+export const AVAILABILITY = [
+  "downloadable",
+  "manual",
+  "account",
+  "local",
+  "lost",
+  "unknown",
+] as const;
 export type Availability = (typeof AVAILABILITY)[number];
 export type Tri = "yes" | "no" | "unknown";
 

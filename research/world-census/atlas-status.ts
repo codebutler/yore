@@ -561,6 +561,7 @@ function bestCensus(year: number): string | null {
   const f = findings("2-USA");
   const rank: Record<string, number> = { street: 3, roads: 2, boundaries: 1, none: 0, unknown: 0 };
   const avail: Record<string, number> = {
+    local: 5,
     downloadable: 4,
     manual: 3,
     account: 2,

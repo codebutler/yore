@@ -2,90 +2,44 @@
   "schema": 1,
   "entity": "338-MLT",
   "status": "complete",
-  "researchedBy": [
-    "w-europe"
-  ],
+  "researchedBy": ["w-europe"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "de",
-    "en",
-    "fr",
-    "mt",
-    "nl"
-  ],
+  "languagesSearched": ["de", "en", "fr", "mt", "nl"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "gisco"
-      ],
-      "searches": [
-        "egm-old",
-        "dcw-original",
-        "natural-earth",
-        "s001",
-        "s002"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "gisco"],
+      "searches": ["egm-old", "dcw-original", "natural-earth", "s001", "s002"]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s011",
-        "s013",
-        "s022"
-      ]
+      "searches": ["s011", "s013", "s022"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s006",
-        "s010",
-        "s012"
-      ]
+      "searches": ["s006", "s010", "s012"]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s004",
-        "s005",
-        "s008",
-        "s009"
-      ]
+      "searches": ["s004", "s005", "s008", "s009"]
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "visual-map-europa-1997",
-        "autoroute-express-eur-2000"
-      ],
-      "searches": [
-        "s015",
-        "s019",
-        "s020",
-        "s021"
-      ]
+      "sources": ["visual-map-europa-1997", "autoroute-express-eur-2000"],
+      "searches": ["s015", "s019", "s020", "s021"]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s017",
-        "s018"
-      ]
+      "searches": ["s017", "s018"]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s003",
-        "s007"
-      ]
+      "searches": ["s003", "s007"]
     }
   },
   "sources": [
@@ -94,9 +48,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -143,9 +95,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -185,11 +135,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -198,29 +146,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-africa-shp.zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local africa zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 africa shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 43 km in 3 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 0%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -231,9 +179,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -275,9 +221,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "de"
-      ],
+      "languages": ["de"],
       "id": "visual-map-europa-1997",
       "globalId": "visual-map-europa-1997",
       "name": "Visual map Europa (route planner with digital travel information system)",
@@ -321,9 +265,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "autoroute-express-eur-2000",
       "globalId": "autoroute-express-eur-2000",
       "name": "Microsoft AutoRoute Express Europe 2000",
@@ -417,9 +359,7 @@
       "language": "en",
       "category": "global",
       "result": "hit",
-      "sources": [
-        "vmap0"
-      ],
+      "sources": ["vmap0"],
       "note": "1,407 B, 3 road features",
       "origin": {
         "kind": "agent",
@@ -650,9 +590,7 @@
       },
       "result": "hit",
       "note": "1 records; top: Visual map Europa : der Routenplaner mit dem digitalen Reiseinformati… [1997]. Europe-wide disc already recorded for this entity; the title does not name Malta.",
-      "sources": [
-        "visual-map-europa-1997"
-      ]
+      "sources": ["visual-map-europa-1997"]
     },
     {
       "id": "s020",
@@ -706,10 +644,7 @@
       "host": "search.worldcat.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
       "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:50Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:50Z"]
     },
     {
       "category": "commercial",
@@ -717,10 +652,7 @@
       "host": "catalog.hathitrust.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:51Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
     }
   ]
 }

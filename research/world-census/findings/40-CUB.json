@@ -2,87 +2,43 @@
   "schema": 1,
   "entity": "40-CUB",
   "status": "complete",
-  "researchedBy": [
-    "nam-car"
-  ],
+  "researchedBy": ["nam-car"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "es"
-  ],
+  "languagesSearched": ["en", "es"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "diva-rds",
-        "globalmap-cu"
-      ],
-      "searches": [
-        "diva-head",
-        "gm-github",
-        "ws-gm"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "diva-rds", "globalmap-cu"],
+      "searches": ["diva-head", "gm-github", "ws-gm"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "cub-geocuba-250k"
-      ],
-      "searches": [
-        "wb-cdx-gov",
-        "web-budget",
-        "ws-cub-nma",
-        "wiki-es"
-      ]
+      "sources": ["cub-geocuba-250k"],
+      "searches": ["wb-cdx-gov", "web-budget", "ws-cub-nma", "wiki-es"]
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "cub-census-2002-eastview"
-      ],
-      "searches": [
-        "wb-cdx-stats",
-        "ws-cub-stat"
-      ]
+      "sources": ["cub-census-2002-eastview"],
+      "searches": ["wb-cdx-stats", "ws-cub-stat"]
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "ipums-i-geo1"
-      ],
-      "searches": [
-        "crossref-h",
-        "ipums-i",
-        "ws-hgis"
-      ]
+      "sources": ["ipums-i-geo1"],
+      "searches": ["crossref-h", "ipums-i", "ws-hgis"]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-search-com",
-        "ia-com-es",
-        "ws-cub-cd",
-        "ia-com-en"
-      ]
+      "searches": ["ia-search-com", "ia-com-es", "ws-cub-cd", "ia-com-en"]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-search-arc",
-        "ia-arc-es",
-        "ia-arc-en"
-      ]
+      "searches": ["ia-search-arc", "ia-arc-es", "ia-arc-en"]
     },
     "academic": {
       "state": "found",
-      "sources": [
-        "ciat-lac-pop"
-      ],
+      "sources": ["ciat-lac-pop"],
       "searches": [
         "crossref-a",
         "dv-blocked",
@@ -101,9 +57,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -145,9 +99,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -187,11 +139,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -209,20 +159,20 @@
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "downloadable",
-        "url": "https://web.archive.org/web/20140510094012id_/http://sedac.ciesin.columbia.edu/downloads/data/groads/groads-global-roads-open-access-v1/groads-v1-americas-shp.zip",
-        "checked": "2026-11-24",
-        "method": "Wayback HEAD 200, 65 MB (Americas file)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-americas-shp.zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local americas zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 americas shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 17,108 km in 2,728 features. By source id: s014_0005 ITOS-compiled 66%; s014_0002 ITOS-compiled 29%; s014_0001 ITOS-compiled 5%. By vintage class: national set with no stated date 100%. VMap0 lineage 0% of km (strict s034_0001 plus s035_0001: 0%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 30%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -233,9 +183,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "diva-rds",
       "name": "DIVA-GIS country roads (VMap0 cut): Cuba",
       "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
@@ -278,9 +226,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "globalmap-cu",
       "name": "Global Map Cuba v1.0 / v2.0 (roads, rail, places, boundaries)",
       "publisher": "ISCGM / ONHG (Oficina Nacional de Hidrografía y Geodesía)",
@@ -327,9 +273,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "ipums-i-geo1",
       "name": "IPUMS International year-specific first-level boundaries (GIS shapefiles, one per census sample)",
       "publisher": "IPUMS / Minnesota Population Center",
@@ -372,10 +316,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "es",
-        "en"
-      ],
+      "languages": ["es", "en"],
       "id": "cub-geocuba-250k",
       "name": "GEOCUBA 1:250,000 Digital Topographical Map (source of Global Map Cuba)",
       "publisher": "GEOCUBA / ONHG",
@@ -417,10 +358,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "es",
-        "en"
-      ],
+      "languages": ["es", "en"],
       "id": "cub-census-2002-eastview",
       "name": "Cuba census 2002 geospatial dataset (geodatabase, shapefiles)",
       "publisher": "East View Geospatial",
@@ -462,9 +400,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "ciat-lac-pop",
       "name": "Latin American and Caribbean population database (administrative divisions with census counts)",
       "publisher": "CIAT / Univ. of Georgia (Dataverse)",
@@ -670,9 +606,7 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": [
-        "diva-rds"
-      ],
+      "sources": ["diva-rds"],
       "note": "HEAD 200, 162,214 B"
     },
     {
@@ -687,9 +621,7 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": [
-        "globalmap-cu"
-      ],
+      "sources": ["globalmap-cu"],
       "note": "README found for version(s) 10, 20"
     },
     {
@@ -704,9 +636,7 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": [
-        "ipums-i-geo1"
-      ],
+      "sources": ["ipums-i-geo1"],
       "note": "samples with shapefile: 2002, 2012"
     },
     {
@@ -777,9 +707,7 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": [
-        "cub-geocuba-250k"
-      ],
+      "sources": ["cub-geocuba-250k"],
       "note": "ISCGM record: Global Map Cuba from a GEOCUBA 1:250,000 digital topographic map. No road-map CD-ROM found."
     },
     {
@@ -808,9 +736,7 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": [
-        "cub-census-2002-eastview"
-      ],
+      "sources": ["cub-census-2002-eastview"],
       "note": "East View sells a Cuba census 2002 geodatabase/shapefile set (third party). ONEI 2002 report has a Cartografía censal section."
     },
     {
@@ -853,9 +779,7 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": [
-        "ciat-lac-pop"
-      ],
+      "sources": ["ciat-lac-pop"],
       "note": "surfaced in the name+GIS query; see dv-en"
     },
     {

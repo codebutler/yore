@@ -2,65 +2,29 @@
   "schema": 1,
   "entity": "220-FRA",
   "status": "complete",
-  "researchedBy": [
-    "w-europe"
-  ],
+  "researchedBy": ["w-europe"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "fr"
-  ],
+  "languagesSearched": ["en", "fr"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "gisco"
-      ],
-      "searches": [
-        "egm-old",
-        "dcw-original",
-        "natural-earth",
-        "s001",
-        "s002",
-        "s006"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "gisco"],
+      "searches": ["egm-old", "dcw-original", "natural-earth", "s001", "s002", "s006"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "bdtopo-histo",
-        "route500",
-        "geofla"
-      ],
-      "searches": [
-        "bdcarto-old",
-        "s020",
-        "s026",
-        "s028"
-      ]
+      "sources": ["bdtopo-histo", "route500", "geofla"],
+      "searches": ["bdcarto-old", "s020", "s026", "s028"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s009",
-        "s021",
-        "s027",
-        "s029"
-      ]
+      "searches": ["s009", "s021", "s027", "s029"]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s007",
-        "s008",
-        "s018",
-        "s019"
-      ]
+      "searches": ["s007", "s008", "s018", "s019"]
     },
     "commercial": {
       "state": "found",
@@ -116,37 +80,17 @@
         "cat-2007-guide-routier-france-et-plans-de-ville",
         "bnf-mapguide-planificateur-2007"
       ],
-      "searches": [
-        "s005",
-        "s012",
-        "s013",
-        "s014",
-        "s015",
-        "s016",
-        "s017",
-        "s022",
-        "s031"
-      ]
+      "searches": ["s005", "s012", "s013", "s014", "s015", "s016", "s017", "s022", "s031"]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "michelin-cd",
-        "s004",
-        "s011",
-        "s023",
-        "s024",
-        "s025"
-      ]
+      "searches": ["michelin-cd", "s004", "s011", "s023", "s024", "s025"]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "s003",
-        "s010"
-      ]
+      "searches": ["s003", "s010"]
     }
   },
   "sources": [
@@ -155,9 +99,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -203,9 +145,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -245,11 +185,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -258,29 +196,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 68,834 km in 7,001 features. By source id: s034_0001 ITOS baseline (VMap0) 100%; s021_0005 OpenStreetMap 0%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 14%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -291,9 +229,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -335,10 +271,7 @@
       "routing": "unknown",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "fr",
-        "en"
-      ],
+      "languages": ["fr", "en"],
       "id": "bdtopo-histo",
       "name": "BD TOPO Histo",
       "publisher": "IGN",
@@ -380,10 +313,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "fr",
-        "en"
-      ],
+      "languages": ["fr", "en"],
       "id": "route500",
       "name": "ROUTE 500",
       "publisher": "IGN",
@@ -434,10 +364,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "fr",
-        "en"
-      ],
+      "languages": ["fr", "en"],
       "id": "geofla",
       "name": "GEOFLA communes",
       "publisher": "IGN",
@@ -477,9 +404,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "mappoint-eu-2006",
       "name": "Microsoft MapPoint 2006 Europe",
       "publisher": "Microsoft",
@@ -520,9 +445,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "autoroute-2003-eur",
       "globalId": "autoroute-2003-eur",
       "name": "Microsoft AutoRoute 2003 (Europe edition)",
@@ -570,9 +493,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "autoroute-2005-eur",
       "globalId": "autoroute-2005-eur",
       "name": "Microsoft AutoRoute 2005 (Europe)",
@@ -620,9 +541,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "mappoint-2001-eur",
       "globalId": "mappoint-2001-eur",
       "name": "Microsoft MapPoint 2001 Europe (GEO8EU)",
@@ -670,9 +589,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "de"
-      ],
+      "languages": ["de"],
       "id": "visual-map-europa-1997",
       "globalId": "visual-map-europa-1997",
       "name": "Visual map Europa (route planner with digital travel information system)",
@@ -716,9 +633,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "fr"
-      ],
+      "languages": ["fr"],
       "id": "viamichelin-navigation-mapsonic",
       "globalId": "viamichelin-navigation-mapsonic",
       "name": "ViaMichelin Navigation mapsonic CD-ROMs (France-Luxembourg-Belgium-Switzerland; Belgium-Netherlands-Luxembourg; Spain-Portugal; Italy-Switzerland)",
@@ -783,9 +698,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "autoroute-express-eur-2000",
       "globalId": "autoroute-express-eur-2000",
       "name": "Microsoft AutoRoute Express Europe 2000",
@@ -833,9 +746,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "de"
-      ],
+      "languages": ["de"],
       "id": "ptv-map-travel-europe-2006",
       "globalId": "ptv-map-travel-europe-2006",
       "name": "Map & Travel: Travel Planner Europe 2006 - Premium Edition (per-country editions)",
@@ -883,9 +794,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1991-cd-atlas-de-france-v1-00-of-14-08-91",
       "globalId": "cat-1991-cd-atlas-de-france-v1-00-of-14-08-91",
       "name": "CD-atlas de France (v1.00 of 14/08/91) (Bibliopolis)",
@@ -928,9 +837,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1995-autoroute-express-france",
       "globalId": "cat-1995-autoroute-express-france",
       "name": "AutoRoute Express France (Microsoft)",
@@ -973,9 +880,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1990-guide-rouge-red-guide-on-cd",
       "globalId": "cat-1990-guide-rouge-red-guide-on-cd",
       "name": "Guide Rouge (Red Guide) on CD (Michelin)",
@@ -1018,9 +923,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-199-cartes-ign-sur-cd-rom-top25-top-25-by-d-part",
       "globalId": "cat-199-cartes-ign-sur-cd-rom-top25-top-25-by-d-part",
       "name": "Cartes IGN sur CD-ROM: TOP25 / TOP 25 by département, with Carto Exploreur (IGN / Bayo)",
@@ -1063,9 +966,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2002-ign-rando-alpes-du-nord",
       "globalId": "cat-2002-ign-rando-alpes-du-nord",
       "name": "IGN Rando – Alpes du Nord (IGN)",
@@ -1108,9 +1009,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2003-carto-exploreur-3-bretagne-r-gion-compl-te",
       "globalId": "cat-2003-carto-exploreur-3-bretagne-r-gion-compl-te",
       "name": "Carto Exploreur 3 – Bretagne Région Complète (IGN / Bayo)",
@@ -1153,9 +1052,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2003-carto-exploreur-3-morbihan-56-partie-est",
       "globalId": "cat-2003-carto-exploreur-3-morbihan-56-partie-est",
       "name": "Carto Exploreur 3 – Morbihan (56) partie Est (IGN / Bayo)",
@@ -1198,9 +1095,7 @@
       "routing": "unknown",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1990-mappy-city-map-cd",
       "globalId": "cat-1990-mappy-city-map-cd",
       "name": "Mappy city-map CD (Visiodis / Mappy)",
@@ -1243,9 +1138,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2002-atlas-routier-et-plans-de-villes-road-atlas",
       "globalId": "cat-2002-atlas-routier-et-plans-de-villes-road-atlas",
       "name": "Atlas routier et plans de villes (road atlas and town plans) (Micro Application / Loxane)",
@@ -1288,9 +1181,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2001-le-cd-atlas-de-france",
       "globalId": "cat-2001-le-cd-atlas-de-france",
       "name": "Le CD atlas de France (RECLUS / La Documentation française)",
@@ -1333,9 +1224,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2004-clarion-navigation-france-2004-cd-3-sud",
       "globalId": "cat-2004-clarion-navigation-france-2004-cd-3-sud",
       "name": "Clarion navigation, France 2004, CD 3 Sud (Tele Atlas / Clarion)",
@@ -1378,9 +1267,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1991-regional-to-town-plan-maps-of-ign-origin-on",
       "globalId": "cat-1991-regional-to-town-plan-maps-of-ign-origin-on",
       "name": "regional to town-plan maps of IGN origin on CD-ROM (Micro-Systèmes, March 1991) ((IGN-source cartography))",
@@ -1423,9 +1310,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1995-itin-raires-de-france-routes-of-france",
       "globalId": "cat-1995-itin-raires-de-france-routes-of-france",
       "name": "Itinéraires de France (routes of France) (Visual Gis Engineering / SoftKey)",
@@ -1468,9 +1353,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1996-mappy-route-service-on-cd-rom",
       "globalId": "cat-1996-mappy-route-service-on-cd-rom",
       "name": "Mappy route service on CD-ROM (Mappy)",
@@ -1513,9 +1396,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1996-guides-iti-france-1997-guides-iti-europe-19",
       "globalId": "cat-1996-guides-iti-france-1997-guides-iti-europe-19",
       "name": "Guides ITI France 1997; Guides ITI Europe 1997 (La Prévention routière / VTCOM)",
@@ -1558,9 +1439,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1997-cd-routes-france-cd-routes-europe",
       "globalId": "cat-1997-cd-routes-france-cd-routes-europe",
       "name": "CD routes France; CD routes Europe (Sybex)",
@@ -1603,9 +1482,7 @@
       "routing": "unknown",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1997-les-rues-du-val-d-oise-the-streets-of-the-v",
       "globalId": "cat-1997-les-rues-du-val-d-oise-the-streets-of-the-v",
       "name": "Les rues du Val-d'Oise (the streets of the Val-d'Oise) (Casteilla)",
@@ -1648,9 +1525,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1998-paris-interactif-recherche-d-itin-raires-et",
       "globalId": "cat-1998-paris-interactif-recherche-d-itin-raires-et",
       "name": "Paris interactif: recherche d'itinéraires et d'adresses (routes and addresses by car, on foot, by transit) (Éd. L'indispensable)",
@@ -1693,9 +1568,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1998-tele-atlas-navigation-france-1998-1-navigat",
       "globalId": "cat-1998-tele-atlas-navigation-france-1998-1-navigat",
       "name": "Tele Atlas navigation: France (1998-1) (navigation disc) (Tele Atlas (Cachan))",
@@ -1738,9 +1611,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-1998-itin-raires-de-france-et-d-europe-1999",
       "globalId": "cat-1998-itin-raires-de-france-et-d-europe-1999",
       "name": "Itinéraires de France et d'Europe 1999 (Visual Gis Engineering / TLC-Edusoft)",
@@ -1783,9 +1654,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2000-atlas-routier-france-et-europe-route-66-rou",
       "globalId": "cat-2000-atlas-routier-france-et-europe-route-66-rou",
       "name": "Atlas routier: France et Europe; Route 66: route France 2000; route Europe 2000; Route Europe 2001-2002 (Route 66 Geographic Systems / TLC-Edusoft, Mattel)",
@@ -1828,9 +1697,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2000-france-itin-raires-routiers-de-porte-porte-",
       "globalId": "cat-2000-france-itin-raires-routiers-de-porte-porte-",
       "name": "France: itinéraires routiers de porte à porte (door-to-door routes; éd. 2000 and 2001) (Loxane / Emme)",
@@ -1873,9 +1740,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2000-paris-itin-raires-urbains-en-le-de-france-d",
       "globalId": "cat-2000-paris-itin-raires-urbains-en-le-de-france-d",
       "name": "Paris: itinéraires urbains en Île-de-France (éd. 2000 and 2001) (Loxane / Emme)",
@@ -1918,9 +1783,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2000-ign-top25-by-d-partement-half-d-partements-",
       "globalId": "cat-2000-ign-top25-by-d-partement-half-d-partements-",
       "name": "IGN TOP25 by département, half-départements (\"Ain (01), partie est\" …), about 540 catalogue records 2000–2003; Paris et ses environs (IGN / Bayo import)",
@@ -1963,9 +1826,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2000-carte-g-om-trique-de-la-france-dite-carte-d",
       "globalId": "cat-2000-carte-g-om-trique-de-la-france-dite-carte-d",
       "name": "Carte géométrique de la France dite \"Carte de Cassini\" (France nord / sud) (CDIP)",
@@ -2008,9 +1869,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2001-atlas-routier-france-2001-atlas-routier-eur",
       "globalId": "cat-2001-atlas-routier-france-2001-atlas-routier-eur",
       "name": "Atlas routier France (2001); Atlas routier Europe (2001) (Michelin / Loxane)",
@@ -2053,9 +1912,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2001-calcul-d-itin-raires-france-pour-palm-os-et",
       "globalId": "cat-2001-calcul-d-itin-raires-france-pour-palm-os-et",
       "name": "Calcul d'itinéraires France pour Palm OS et Windows CE, 2002 (Map&Guide)",
@@ -2098,9 +1955,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2001-itin-raires-guide-de-voyage-france-et-europ",
       "globalId": "cat-2001-itin-raires-guide-de-voyage-france-et-europ",
       "name": "Itinéraires & guide de voyage, France et Europe v4.0.0 (Visual Gis Engineering)",
@@ -2143,9 +1998,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2001-cartonav-cartonav-sl-2001-cartonav-plus-200",
       "globalId": "cat-2001-cartonav-cartonav-sl-2001-cartonav-plus-200",
       "name": "CartoNav, CartoNav-SL (2001), CartoNav plus (2002) (IGN / Bayo)",
@@ -2188,9 +2041,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2002-atlas-routier-michelin-france-europe-2002-2",
       "globalId": "cat-2002-atlas-routier-michelin-france-europe-2002-2",
       "name": "Atlas routier Michelin France / Europe (2002-2003) (Michelin / Loxane)",
@@ -2233,9 +2084,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2002-atlas-routier-et-plans-de-villes-editions-2",
       "globalId": "cat-2002-atlas-routier-et-plans-de-villes-editions-2",
       "name": "Atlas routier et plans de villes (editions 2002, 2003, 2005, 2006, 2007, 2008, 2009) (Loxane / Micro Application)",
@@ -2278,9 +2127,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2002-way-home-2002-2004",
       "globalId": "cat-2002-way-home-2002-2004",
       "name": "Way home (2002; 2004) (Loxane / Emme)",
@@ -2323,9 +2170,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2002-cartocom-france-2002-03-benelux-2003-espagn",
       "globalId": "cat-2002-cartocom-france-2002-03-benelux-2003-espagn",
       "name": "CartoCom (France 2002–03; Benelux 2003; Espagne-Portugal 2003) (Bayo / Navlogic)",
@@ -2368,9 +2213,7 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2003-atlas-routier-michelin-france-europe-2003-2",
       "globalId": "cat-2003-atlas-routier-michelin-france-europe-2003-2",
       "name": "Atlas routier Michelin France / Europe (2003-2004; 2004-2005) (ViaMichelin / Ubi Soft)",
@@ -2413,9 +2256,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2003-navigation-alpes-2004",
       "globalId": "cat-2003-navigation-alpes-2004",
       "name": "Navigation Alpes 2004 (ViaMichelin)",
@@ -2458,9 +2299,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2003-route-direct",
       "globalId": "cat-2003-route-direct",
       "name": "Route direct' (Map&Guide / Emme, M6)",
@@ -2503,9 +2342,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2003-grand-atlas-routier-et-touristique-de-franc",
       "globalId": "cat-2003-grand-atlas-routier-et-touristique-de-franc",
       "name": "Grand atlas routier et touristique de France (2003-2004); Atlas routier France (2004-2005) (Map&Guide / Hachette multimédia)",
@@ -2548,9 +2385,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2003-way-pro-2004-france",
       "globalId": "cat-2003-way-pro-2004-france",
       "name": "Way pro 2004 France (Loxane)",
@@ -2593,9 +2428,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2004-roadmap",
       "globalId": "cat-2004-roadmap",
       "name": "Roadmap (Mindscape)",
@@ -2638,9 +2471,7 @@
       "routing": "unknown",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2005-cartographie-d-cisions-2006",
       "globalId": "cat-2005-cartographie-d-cisions-2006",
       "name": "Cartographie & décisions 2006 (EBP informatique)",
@@ -2683,9 +2514,7 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cat-2007-guide-routier-france-et-plans-de-ville",
       "globalId": "cat-2007-guide-routier-france-et-plans-de-ville",
       "name": "Guide routier France et plans de ville (Anuman interactive)",
@@ -2757,9 +2586,7 @@
           "note": "BnF records 'Moto journal : planificateur de voyages 2007-2008 / Map&guide' and 'Camping-car magazine : planificateur de voyages 2007-2008', type 'Logiciel d'application et données cartographiques', 'contient des données Navte[q]'"
         }
       ],
-      "languages": [
-        "fr"
-      ],
+      "languages": ["fr"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -2847,9 +2674,7 @@
       "language": "en",
       "category": "global",
       "result": "hit",
-      "sources": [
-        "vmap0"
-      ],
+      "sources": ["vmap0"],
       "note": "905,539 B, 5506 road features",
       "origin": {
         "kind": "agent",
@@ -3024,9 +2849,7 @@
       },
       "result": "hit",
       "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 5476 records; top: Réussir son code de la route (Éd. 03-2003) réalisation Puissance mult… [2003] | Atlas routier & plans de ville 2006 (Éd. juillet 2005) auteur, Loxane [2005] | La France routière et touristique. Carte Blondel au 1 : 320 000 Carte… [1948] | France atlas routier / [réalisé et publ. par] Blay-Foldex [2001]. Disc records in the first 12: 'Atlas routier & plans de ville 2006 (Éd. juillet 2005)' (Loxane), already recorded.",
-      "sources": [
-        "cat-2002-atlas-routier-et-plans-de-villes-editions-2"
-      ]
+      "sources": ["cat-2002-atlas-routier-et-plans-de-villes-editions-2"]
     },
     {
       "id": "s014",
@@ -3155,9 +2978,7 @@
       "language": "fr",
       "category": "commercial",
       "result": "hit",
-      "sources": [
-        "viamichelin-navigation-mapsonic"
-      ],
+      "sources": ["viamichelin-navigation-mapsonic"],
       "note": "ViaMichelin CD-ROM series: FR-LU-BE-CH (1997, 2003), BE-NL-LU, ES-PT, IT-CH (2003); 2005 \"Navigation\" edition with Tele Atlas data.",
       "origin": {
         "kind": "agent",
@@ -3172,9 +2993,7 @@
       "language": "en",
       "category": "archive",
       "result": "hit",
-      "sources": [
-        "autoroute-2003-eur"
-      ],
+      "sources": ["autoroute-2003-eur"],
       "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
       "origin": {
         "kind": "agent",
@@ -3189,9 +3008,7 @@
       "language": "en",
       "category": "archive",
       "result": "hit",
-      "sources": [
-        "autoroute-2005-eur"
-      ],
+      "sources": ["autoroute-2005-eur"],
       "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
       "origin": {
         "kind": "agent",
@@ -3206,9 +3023,7 @@
       "language": "en",
       "category": "archive",
       "result": "hit",
-      "sources": [
-        "mappoint-2001-eur"
-      ],
+      "sources": ["mappoint-2001-eur"],
       "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
       "origin": {
         "kind": "agent",
@@ -3296,10 +3111,7 @@
       "host": "search.worldcat.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
       "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:50Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:50Z"]
     },
     {
       "category": "commercial",
@@ -3307,10 +3119,7 @@
       "host": "catalog.hathitrust.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
-      "attempts": [
-        "2026-11-24",
-        "2026-11-25T01:18:51Z"
-      ]
+      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
     }
   ]
 }

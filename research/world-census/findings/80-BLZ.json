@@ -2,58 +2,28 @@
   "schema": 1,
   "entity": "80-BLZ",
   "status": "complete",
-  "researchedBy": [
-    "latam"
-  ],
-  "updated": "2026-11-24",
-  "languagesSearched": [
-    "en",
-    "es"
-  ],
+  "researchedBy": ["latam"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "es"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "diva-gis-roads",
-        "global-map-bz"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "gl-3",
-        "gl-4"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads", "global-map-bz"],
+      "searches": ["dcw-original", "natural-earth", "gl-3", "gl-4"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "lic-roads-blz",
-        "topo-series-eastview"
-      ],
-      "searches": [
-        "ws-1",
-        "cdx-5",
-        "wp-r-1"
-      ]
+      "sources": ["lic-roads-blz", "topo-series-eastview"],
+      "searches": ["ws-1", "cdx-5", "wp-r-1"]
     },
     "statistics": {
       "state": "found",
-      "sources": [
-        "sib-gis"
-      ],
-      "searches": [
-        "cdx-6",
-        "wp-r-2"
-      ]
+      "sources": ["sib-gis"],
+      "searches": ["cdx-6", "wp-r-2"]
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "blz-districts-dos"
-      ],
+      "sources": ["blz-districts-dos"],
       "searches": [
         "dv-8",
         "dv-r-en-historical-boundaries-gis",
@@ -65,28 +35,16 @@
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-11",
-        "ia-13",
-        "ia-r-en-a",
-        "ia-r-es-a"
-      ]
+      "searches": ["ia-11", "ia-13", "ia-r-en-a", "ia-r-es-a"]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-12",
-        "ia-14",
-        "ia-r-en-b",
-        "ia-r-es-b"
-      ]
+      "searches": ["ia-12", "ia-14", "ia-r-en-b", "ia-r-es-b"]
     },
     "academic": {
       "state": "found",
-      "sources": [
-        "macon95-blz-roads"
-      ],
+      "sources": ["macon95-blz-roads"],
       "searches": [
         "ws-2",
         "dv-7",
@@ -107,9 +65,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -151,9 +107,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -193,11 +147,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -206,29 +158,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 2003,
+          "to": 2003,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "downloadable",
-        "url": "https://web.archive.org/web/20140510094012id_/http://sedac.ciesin.columbia.edu/downloads/data/groads/groads-global-roads-open-access-v1/groads-v1-americas-shp.zip",
-        "checked": "2026-11-24",
-        "method": "Wayback HEAD 200, 65 MB (Americas file)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-americas-shp.zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local americas zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 americas shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 4,267 km in 886 features. By source id: s039_0001 ISCGM / CIESIN 100%; s034_0001 ITOS baseline (VMap0) 0%; s039_0002 ISCGM / CIESIN 0%. By vintage class: CCAD-Banco Mundial 2003 (s039_0001, dated by the gROADS documentation) 100%. VMap0 lineage 0% of km (strict s034_0001 plus s035_0001: 0%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 100%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -267,9 +219,7 @@
           "note": "HEAD 200 on the per-country road file"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -312,9 +262,7 @@
           "note": "repo exists; README credits the national agency"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -357,9 +305,7 @@
           "note": "Record returned by both the Belize and GfK MACON searches"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -401,9 +347,7 @@
           "note": "Data Basin dataset listed first in the Belize search; publication 2005, content date unspecified"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -445,9 +389,7 @@
           "note": "Data Basin: Administrative Districts of Belize"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -489,9 +431,7 @@
           "note": "SIB GIS page"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -533,9 +473,7 @@
           "note": "Series table: 1:50,000 (GSGS E755) DGMS 1976-1995 (44 sheets)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -586,10 +524,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "lic-roads-blz",
-        "macon95-blz-roads"
-      ],
+      "sources": ["lic-roads-blz", "macon95-blz-roads"],
       "note": "'Belize Major Roads, 1995' (GfK MACON) at Princeton; 'Roads of Belize' from the UK DOS and Belize Land Information Centre, published 2005 with unspecified content date; LIC set up 1992."
     },
     {
@@ -604,9 +539,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "macon95-blz-roads"
-      ],
+      "sources": ["macon95-blz-roads"],
       "note": "Princeton holds GfK MACON 1995 layers for Chile (municipalities, provinces, lakes, cities by population band; restricted), Belize major roads, Mexico municipalities (1995) and highways (1997), Nicaragua cities. None found for Argentina, Colombia or Venezuela."
     },
     {
@@ -621,9 +554,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "global-map-bz"
-      ],
+      "sources": ["global-map-bz"],
       "note": "Repository exists for Belize."
     },
     {
@@ -638,9 +569,7 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": [
-        "diva-gis-roads"
-      ],
+      "sources": ["diva-gis-roads"],
       "note": "HEAD 200, 20,009 B (VMap0 cut)."
     },
     {

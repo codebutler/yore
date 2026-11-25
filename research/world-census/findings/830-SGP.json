@@ -2,25 +2,13 @@
   "schema": 1,
   "entity": "830-SGP",
   "status": "complete",
-  "researchedBy": [
-    "asia"
-  ],
+  "researchedBy": ["asia"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "zh",
-    "ms"
-  ],
+  "languagesSearched": ["en", "zh", "ms"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "diva-gis-roads",
-        "globalmap-sg-10"
-      ],
+      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads", "globalmap-sg-10"],
       "searches": [
         "dcw-original",
         "natural-earth",
@@ -34,42 +22,24 @@
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "sla-street-directory-digital"
-      ],
-      "searches": [
-        "a003-nma-en",
-        "a011-nma-en",
-        "a021-nma-zh",
-        "a031-nma-ms"
-      ]
+      "sources": ["sla-street-directory-digital"],
+      "searches": ["a003-nma-en", "a011-nma-en", "a021-nma-zh", "a031-nma-ms"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a012-statistics-en",
-        "a022-statistics-zh",
-        "a032-statistics-ms"
-      ],
+      "searches": ["a012-statistics-en", "a022-statistics-zh", "a032-statistics-ms"],
       "note": "searched in en, ms, zh: nothing found"
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a013-historical-gis-en",
-        "a023-historical-gis-zh",
-        "a033-historical-gis-ms"
-      ],
+      "searches": ["a013-historical-gis-en", "a023-historical-gis-zh", "a033-historical-gis-ms"],
       "note": "searched in en, ms, zh: nothing found"
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "imap-singapore-2000",
-        "sg-street-directory-cd-2004"
-      ],
+      "sources": ["imap-singapore-2000", "sg-street-directory-cd-2004"],
       "searches": [
         "a004-commercial-en",
         "a006-commercial-en",
@@ -92,22 +62,13 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a005-archive-en",
-        "a015-archive-en",
-        "a025-archive-zh",
-        "a035-archive-ms"
-      ],
+      "searches": ["a005-archive-en", "a015-archive-en", "a025-archive-zh", "a035-archive-ms"],
       "note": "searched in en, ms, zh: nothing found"
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a014-academic-en",
-        "a024-academic-zh",
-        "a034-academic-ms"
-      ],
+      "searches": ["a014-academic-en", "a024-academic-zh", "a034-academic-ms"],
       "note": "searched in en, ms, zh: nothing found"
     }
   },
@@ -117,9 +78,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -161,9 +120,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -203,11 +160,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -216,29 +171,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-asia-shp.zip (sha256 c35bae995bb56817d030615c3d0a43b8ddde473a409abe717ce860faff45b31d); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local asia zip (sha256 c35bae995bb56817d030615c3d0a43b8ddde473a409abe717ce860faff45b31d); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 asia shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 122 km in 29 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 55%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -277,9 +232,7 @@
           "note": "per-country road shapefile exists (HEAD only, not opened)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -322,9 +275,7 @@
           "note": "ISCGM Global Map repository for this country (vector layers incl. roadl/railrdl at 1:1M in the repos read)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -375,9 +326,7 @@
           "note": "Streetdirectory.com licensed SLA data under a non-exclusive agreement until July 2004"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -419,9 +368,7 @@
           "note": "archive.org item record"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "Title says 2000; the item was uploaded 2021-05-31. Disc contents not examined, so detail and coverage are unknown.",
       "origin": {
@@ -463,9 +410,7 @@
           "note": "archive.org item record"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "Item date 2004-10-19, uploaded 2022-01-17. Contents not examined; may be a digital street directory.",
       "origin": {
@@ -516,9 +461,7 @@
         "kind": "agent",
         "region": "asia"
       },
-      "sources": [
-        "diva-gis-roads"
-      ],
+      "sources": ["diva-gis-roads"],
       "note": "HEAD 200, 3137 bytes"
     },
     {
@@ -533,9 +476,7 @@
         "kind": "agent",
         "region": "asia"
       },
-      "sources": [
-        "globalmap-sg-10"
-      ],
+      "sources": ["globalmap-sg-10"],
       "note": "repository exists"
     },
     {
@@ -550,9 +491,7 @@
         "kind": "agent",
         "region": "asia"
       },
-      "sources": [
-        "sla-street-directory-digital"
-      ],
+      "sources": ["sla-street-directory-digital"],
       "note": "No CD-ROM confirmed"
     },
     {
@@ -596,10 +535,7 @@
         "region": "asia"
       },
       "note": "retried 2026-11-25: 3 result(s), none relevant (e.g. i-Map of Singapore; Singapore Street Directory); found: i-Map of Singapore (CD-ROM, \"Online Street Digital Directory\"); found: Singapore Street Directory (disc, 2004)",
-      "sources": [
-        "imap-singapore-2000",
-        "sg-street-directory-cd-2004"
-      ]
+      "sources": ["imap-singapore-2000", "sg-street-directory-cd-2004"]
     },
     {
       "id": "a007-commercial-en",
@@ -656,9 +592,7 @@
         "region": "asia"
       },
       "note": "retried 2026-11-25: 67 result(s), none relevant (e.g. Spanish 2.0 : the interactive language course for the 21st c; i-Map of Singapore); found: i-Map of Singapore (CD-ROM, \"Online Street Digital Directory\")",
-      "sources": [
-        "imap-singapore-2000"
-      ]
+      "sources": ["imap-singapore-2000"]
     },
     {
       "id": "a011-nma-en",
@@ -729,9 +663,7 @@
         "region": "asia"
       },
       "note": "retried 2026-11-25: 35 result(s), none relevant (e.g. i-Map of Singapore; The Singapore Plant Health Guide); found: i-Map of Singapore (CD-ROM, \"Online Street Digital Directory\")",
-      "sources": [
-        "imap-singapore-2000"
-      ]
+      "sources": ["imap-singapore-2000"]
     },
     {
       "id": "a016-commercial-zh",
@@ -1079,11 +1011,7 @@
       "host": "dataverse.harvard.edu",
       "query": "(\"Singapore\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
       "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
-      "attempts": [
-        "2026-11-25T01:12:31Z",
-        "2026-11-25T01:13:02Z",
-        "2026-11-25T01:13:33Z"
-      ]
+      "attempts": ["2026-11-25T01:12:31Z", "2026-11-25T01:13:02Z", "2026-11-25T01:13:33Z"]
     }
   ]
 }

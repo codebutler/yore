@@ -2,23 +2,13 @@
   "schema": 1,
   "entity": "731-PRK",
   "status": "complete",
-  "researchedBy": [
-    "asia"
-  ],
+  "researchedBy": ["asia"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "ko"
-  ],
+  "languagesSearched": ["en", "ko"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "diva-gis-roads"
-      ],
+      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads"],
       "searches": [
         "dcw-original",
         "natural-earth",
@@ -32,35 +22,24 @@
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a009-nma-en",
-        "a019-nma-ko"
-      ],
+      "searches": ["a009-nma-en", "a019-nma-ko"],
       "note": "searched in en, ko: nothing found"
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a010-statistics-en",
-        "a020-statistics-ko"
-      ],
+      "searches": ["a010-statistics-en", "a020-statistics-ko"],
       "note": "searched in en, ko: nothing found"
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a011-historical-gis-en",
-        "a021-historical-gis-ko"
-      ],
+      "searches": ["a011-historical-gis-en", "a021-historical-gis-ko"],
       "note": "searched in en, ko: nothing found"
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "samchonri-koreanmap-2001"
-      ],
+      "sources": ["samchonri-koreanmap-2001"],
       "searches": [
         "a004-commercial-en",
         "a005-commercial-en",
@@ -77,20 +56,13 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a003-archive-en",
-        "a013-archive-en",
-        "a023-archive-ko"
-      ],
+      "searches": ["a003-archive-en", "a013-archive-en", "a023-archive-ko"],
       "note": "searched in en, ko: nothing found"
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a012-academic-en",
-        "a022-academic-ko"
-      ],
+      "searches": ["a012-academic-en", "a022-academic-ko"],
       "note": "searched in en, ko: nothing found"
     }
   },
@@ -100,9 +72,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -144,9 +114,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -186,11 +154,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -199,29 +165,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-asia-shp.zip (sha256 c35bae995bb56817d030615c3d0a43b8ddde473a409abe717ce860faff45b31d); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local asia zip (sha256 c35bae995bb56817d030615c3d0a43b8ddde473a409abe717ce860faff45b31d); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 asia shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 11,507 km in 867 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 17%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -260,9 +226,7 @@
           "note": "per-country road shapefile exists (HEAD only, not opened)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -305,9 +269,7 @@
           "note": "archive.org item record"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "Item year 2001, uploaded 2026-06-05. Maps of the peninsula; North Korean detail not examined.",
       "origin": {
@@ -358,9 +320,7 @@
         "kind": "agent",
         "region": "asia"
       },
-      "sources": [
-        "diva-gis-roads"
-      ],
+      "sources": ["diva-gis-roads"],
       "note": "HEAD 200, 165837 bytes"
     },
     {
@@ -460,9 +420,7 @@
         "region": "asia"
       },
       "note": "retried 2026-11-25: 10 result(s), none relevant (e.g. Korean Stamps (2001); SamHung (3.0) (2006)); found: Samchonri (KoreanMap), DPRK map software",
-      "sources": [
-        "samchonri-koreanmap-2001"
-      ]
+      "sources": ["samchonri-koreanmap-2001"]
     },
     {
       "id": "a009-nma-en",
@@ -533,9 +491,7 @@
         "region": "asia"
       },
       "note": "retried 2026-11-25: 7 result(s), none relevant (e.g. Le magazine officiel XBOX Le DVD Numero 38 - Microsoft XBOX ; SamHung (3.0) (2006)); found: Samchonri (KoreanMap), DPRK map software",
-      "sources": [
-        "samchonri-koreanmap-2001"
-      ]
+      "sources": ["samchonri-koreanmap-2001"]
     },
     {
       "id": "a014-commercial-ko",
@@ -729,11 +685,7 @@
       "host": "dataverse.harvard.edu",
       "query": "(\"North Korea\") AND \"GIS data\"",
       "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
-      "attempts": [
-        "2026-11-25T01:12:31Z",
-        "2026-11-25T01:13:02Z",
-        "2026-11-25T01:13:33Z"
-      ]
+      "attempts": ["2026-11-25T01:12:31Z", "2026-11-25T01:13:02Z", "2026-11-25T01:13:33Z"]
     },
     {
       "category": "global",
@@ -741,11 +693,7 @@
       "host": "dataverse.harvard.edu",
       "query": "(\"North Korea\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
       "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
-      "attempts": [
-        "2026-11-25T01:12:31Z",
-        "2026-11-25T01:13:02Z",
-        "2026-11-25T01:13:33Z"
-      ]
+      "attempts": ["2026-11-25T01:12:31Z", "2026-11-25T01:13:02Z", "2026-11-25T01:13:33Z"]
     }
   ]
 }

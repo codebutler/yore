@@ -2,92 +2,46 @@
   "schema": 1,
   "entity": "349-SVN",
   "status": "complete",
-  "researchedBy": [
-    "e-europe"
-  ],
-  "updated": "2026-11-24",
-  "languagesSearched": [
-    "en",
-    "sl"
-  ],
+  "researchedBy": ["e-europe"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "sl"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads",
-        "gisco"
-      ],
-      "searches": [
-        "en-global-1",
-        "en-global-2",
-        "sl-global-1"
-      ]
+      "sources": ["vmap0", "cshapes", "groads", "gisco"],
+      "searches": ["en-global-1", "en-global-2", "sl-global-1"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "gurs-cdrom-1995"
-      ],
-      "searches": [
-        "sl-nma-1",
-        "en-nma-1",
-        "sl-nma-2",
-        "r-sl-nma-1"
-      ]
+      "sources": ["gurs-cdrom-1995"],
+      "searches": ["sl-nma-1", "en-nma-1", "sl-nma-2", "r-sl-nma-1"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-statistics-1",
-        "sl-statistics-1"
-      ],
+      "searches": ["en-statistics-1", "sl-statistics-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "yu-municipalities-gis"
-      ],
-      "searches": [
-        "en-historical-gis-1",
-        "sl-historical-gis-1",
-        "r-en-historical-gis-1"
-      ]
+      "sources": ["yu-municipalities-gis"],
+      "searches": ["en-historical-gis-1", "sl-historical-gis-1", "r-en-historical-gis-1"]
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "navteq-ee-earlier",
-        "interaktivni-atlas-slovenije"
-      ],
-      "searches": [
-        "sl-commercial-1",
-        "en-commercial-1",
-        "sl-commercial-2",
-        "r-cat-1"
-      ]
+      "sources": ["navteq-ee-earlier", "interaktivni-atlas-slovenije"],
+      "searches": ["sl-commercial-1", "en-commercial-1", "sl-commercial-2", "r-cat-1"]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-archive-1",
-        "sl-archive-1",
-        "r-en-archive-1",
-        "r-en-archive-2"
-      ],
+      "searches": ["en-archive-1", "sl-archive-1", "r-en-archive-1", "r-en-archive-2"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-academic-1",
-        "sl-academic-1"
-      ],
+      "searches": ["en-academic-1", "sl-academic-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     }
   },
@@ -97,9 +51,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -141,9 +93,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -183,11 +133,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -196,29 +144,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 1,726 km in 98 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 16%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -229,9 +177,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -301,9 +247,7 @@
           "note": "April 2006 release lists Croatia, Romania, Slovenia among earlier NAVTEQ Eastern Europe maps"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "caveats": "Release years for these three not established (before April 2006).",
       "origin": {
@@ -345,9 +289,7 @@
           "note": "Search-result hit: GURS presented the new 1:250 000 overview map with municipalities on 2 Feb 1995 with a CD-ROM of 1:250k and 1:750k maps (which of the dlib.si PDFs held the sentence was not recorded; the URL is the first dlib.si result of that search)"
         }
       ],
-      "languages": [
-        "sl"
-      ],
+      "languages": ["sl"],
       "verified": false,
       "caveats": "Evidence is a search-result snippet; the dlib.si document URL may be a different one from the same result list. Roads on the maps not confirmed.",
       "origin": {
@@ -389,9 +331,7 @@
           "note": "University of Toronto Map & Data Library catalogue record (HEAD 200); a summary says the 2000 edition credits Geodetski zavod Slovenije"
         }
       ],
-      "languages": [
-        "sl"
-      ],
+      "languages": ["sl"],
       "verified": true,
       "caveats": "Catalogue record only; the 2000 date and v3.0 come from a search summary, earlier editions likely exist.",
       "origin": {
@@ -419,9 +359,7 @@
       "licence": null,
       "caveats": "Municipality boundaries only (no roads). Licence and access not checked (GESIS page refused automated fetch).",
       "verified": false,
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "yu-municipalities-gis",
       "name": "Spatial data of municipalities in Yugoslavia and its successor states, 1970-2020",
       "publisher": "Budimir and Ondrejka (Croatian State Geodetic Administration), published via GESIS",
@@ -533,9 +471,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "gurs-cdrom-1995"
-      ],
+      "sources": ["gurs-cdrom-1995"],
       "note": "GURS 1995 CD-ROM of overview maps; GKB 25 digitised 1:25 000 base (1996 article)."
     },
     {
@@ -550,9 +486,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "interaktivni-atlas-slovenije"
-      ],
+      "sources": ["interaktivni-atlas-slovenije"],
       "note": "Interaktivni atlas Slovenije (Mladinska knjiga), 2000 edition v3.0."
     },
     {
@@ -803,9 +737,7 @@
       "language": "en",
       "category": "historical-gis",
       "result": "hit",
-      "sources": [
-        "yu-municipalities-gis"
-      ],
+      "sources": ["yu-municipalities-gis"],
       "note": "Spatial data of municipalities in Yugoslavia and successor states 1970-2020 (GESIS DOI 10.7802/2358).",
       "origin": {
         "kind": "agent",
@@ -820,9 +752,7 @@
       "language": "sl",
       "category": "nma",
       "result": "hit",
-      "sources": [
-        "gurs-cdrom-1995"
-      ],
+      "sources": ["gurs-cdrom-1995"],
       "note": "GURS CD-ROM with 1:250000 and 1:750000 overview maps with municipalities (1995; Arc/Info, DXF).",
       "origin": {
         "kind": "agent",

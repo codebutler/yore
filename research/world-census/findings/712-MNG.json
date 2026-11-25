@@ -2,15 +2,9 @@
   "schema": 1,
   "entity": "712-MNG",
   "status": "complete",
-  "researchedBy": [
-    "asia"
-  ],
+  "researchedBy": ["asia"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en",
-    "mn",
-    "ru"
-  ],
+  "languagesSearched": ["en", "mn", "ru"],
   "checklist": {
     "global": {
       "state": "found",
@@ -37,31 +31,19 @@
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a010-nma-en",
-        "a020-nma-mn",
-        "a030-nma-ru"
-      ],
+      "searches": ["a010-nma-en", "a020-nma-mn", "a030-nma-ru"],
       "note": "searched in en, mn, ru: nothing found"
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a011-statistics-en",
-        "a021-statistics-mn",
-        "a031-statistics-ru"
-      ],
+      "searches": ["a011-statistics-en", "a021-statistics-mn", "a031-statistics-ru"],
       "note": "searched in en, mn, ru: nothing found"
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a012-historical-gis-en",
-        "a022-historical-gis-mn",
-        "a032-historical-gis-ru"
-      ],
+      "searches": ["a012-historical-gis-en", "a022-historical-gis-mn", "a032-historical-gis-ru"],
       "note": "searched in en, mn, ru: nothing found"
     },
     "commercial": {
@@ -89,22 +71,13 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a004-archive-en",
-        "a014-archive-en",
-        "a024-archive-mn",
-        "a034-archive-ru"
-      ],
+      "searches": ["a004-archive-en", "a014-archive-en", "a024-archive-mn", "a034-archive-ru"],
       "note": "searched in en, mn, ru: nothing found"
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "a013-academic-en",
-        "a023-academic-mn",
-        "a033-academic-ru"
-      ],
+      "searches": ["a013-academic-en", "a023-academic-mn", "a033-academic-ru"],
       "note": "searched in en, mn, ru: nothing found"
     }
   },
@@ -114,9 +87,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -158,9 +129,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -200,11 +169,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -213,29 +180,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-asia-shp.zip (sha256 c35bae995bb56817d030615c3d0a43b8ddde473a409abe717ce860faff45b31d); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local asia zip (sha256 c35bae995bb56817d030615c3d0a43b8ddde473a409abe717ce860faff45b31d); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 asia shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 75,331 km in 2,919 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 3%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -274,9 +241,7 @@
           "note": "per-country road shapefile exists (HEAD only, not opened)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -319,9 +284,7 @@
           "note": "ISCGM Global Map repository for this country (vector layers incl. roadl/railrdl at 1:1M in the repos read)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -364,9 +327,7 @@
           "note": "ISCGM Global Map repository for this country (vector layers incl. roadl/railrdl at 1:1M in the repos read)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -418,9 +379,7 @@
         "kind": "agent",
         "region": "asia"
       },
-      "sources": [
-        "diva-gis-roads"
-      ],
+      "sources": ["diva-gis-roads"],
       "note": "HEAD 200, 573199 bytes"
     },
     {
@@ -435,9 +394,7 @@
         "kind": "agent",
         "region": "asia"
       },
-      "sources": [
-        "globalmap-mn-10"
-      ],
+      "sources": ["globalmap-mn-10"],
       "note": "repository exists"
     },
     {
@@ -452,9 +409,7 @@
         "kind": "agent",
         "region": "asia"
       },
-      "sources": [
-        "globalmap-mn-20"
-      ],
+      "sources": ["globalmap-mn-20"],
       "note": "repository exists"
     },
     {

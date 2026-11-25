@@ -2,57 +2,29 @@
   "schema": 1,
   "entity": "369-UKR",
   "status": "complete",
-  "researchedBy": [
-    "e-europe"
-  ],
-  "updated": "2026-11-24",
-  "languagesSearched": [
-    "en",
-    "uk",
-    "ru"
-  ],
+  "researchedBy": ["e-europe"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "uk", "ru"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "cshapes",
-        "groads"
-      ],
-      "searches": [
-        "en-global-1",
-        "en-global-2",
-        "uk-global-1",
-        "ru-global-1"
-      ]
+      "sources": ["vmap0", "cshapes", "groads"],
+      "searches": ["en-global-1", "en-global-2", "uk-global-1", "ru-global-1"]
     },
     "nma": {
       "state": "found",
-      "sources": [
-        "ukr-digital-topo-maps"
-      ],
-      "searches": [
-        "en-nma-1",
-        "uk-nma-1",
-        "ru-nma-1",
-        "r-uk-nma-1"
-      ]
+      "sources": ["ukr-digital-topo-maps"],
+      "searches": ["en-nma-1", "uk-nma-1", "ru-nma-1", "r-uk-nma-1"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-statistics-1",
-        "uk-statistics-1",
-        "ru-statistics-1"
-      ],
+      "searches": ["en-statistics-1", "uk-statistics-1", "ru-statistics-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
       "state": "found",
-      "sources": [
-        "rlc-fsu-boundaries"
-      ],
+      "sources": ["rlc-fsu-boundaries"],
       "searches": [
         "en-historical-gis-1",
         "uk-historical-gis-1",
@@ -62,12 +34,7 @@
     },
     "commercial": {
       "state": "found",
-      "sources": [
-        "2gis-odesa",
-        "navteq-ukraine-entry",
-        "avtosputnik",
-        "lemko-road-atlas-ukraine"
-      ],
+      "sources": ["2gis-odesa", "navteq-ukraine-entry", "avtosputnik", "lemko-road-atlas-ukraine"],
       "searches": [
         "ru-commercial-1",
         "uk-commercial-1",
@@ -82,9 +49,7 @@
     },
     "archive": {
       "state": "found",
-      "sources": [
-        "ingit-ukraine-2001"
-      ],
+      "sources": ["ingit-ukraine-2001"],
       "searches": [
         "en-archive-1",
         "uk-archive-1",
@@ -97,11 +62,7 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "en-academic-1",
-        "uk-academic-1",
-        "ru-academic-1"
-      ],
+      "searches": ["en-academic-1", "uk-academic-1", "ru-academic-1"],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     }
   },
@@ -111,9 +72,7 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -155,9 +114,7 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -197,11 +154,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -210,29 +165,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-europe-shp.zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local europe zip (sha256 0010332f028214dd03e7c014d4ad796c5eb227537e36ef0fe0d084a227e98569); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 europe shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 78,323 km in 11,350 features. By source id: s034_0001 ITOS baseline (VMap0) 100%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 40%.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -271,9 +226,7 @@
           "note": "\"2007: franchise in Odesa (Ukraine)\""
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "One city; opening year only, product form not stated.",
       "origin": {
@@ -316,9 +269,7 @@
           "note": "NAVTEQ Eastern Europe release summaries mention an entry-level Ukraine map (major highways and intercity roads)"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": false,
       "caveats": "Date unknown; the range is a guess from the search-result listing.",
       "origin": {
@@ -364,9 +315,7 @@
           "note": "Avtosputnik 3.2.7 review (maps for Russia, Ukraine, Belarus, Kazakhstan, Uzbekistan, Armenia, Baltics, Poland)"
         }
       ],
-      "languages": [
-        "ru"
-      ],
+      "languages": ["ru"],
       "verified": false,
       "caveats": "Years are a guess from the review period (Windows CE era); search summaries say its maps came from Tele Atlas. Country list from a summary of a later page, not period-checked.",
       "origin": {
@@ -409,9 +358,7 @@
           "note": "Sales page: interactive Road Atlas of Ukraine and street maps of downtown Kyiv on one CD; no year stated"
         }
       ],
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "verified": true,
       "caveats": "Year not stated; range is a placeholder (the unknown basis keeps it off the matrix).",
       "origin": {
@@ -440,9 +387,7 @@
       "licence": null,
       "caveats": "Disc image only (about 687 MB). Kyiv is house-level; the other five cities are at 1:25000.",
       "verified": true,
-      "languages": [
-        "ru"
-      ],
+      "languages": ["ru"],
       "id": "ingit-ukraine-2001",
       "name": "Карты Украины, Ближнее Зарубежье (GWUA-03/01, 2nd edition)",
       "publisher": "Ingit (ИНГИТ)",
@@ -485,9 +430,7 @@
       "licence": null,
       "caveats": "Existence only; creation date and release terms unknown. Years bracket a 1991 base date and the 2004 paper; creation date of the digital maps is not shown.",
       "verified": false,
-      "languages": [
-        "uk"
-      ],
+      "languages": ["uk"],
       "id": "ukr-digital-topo-maps",
       "name": "Digital topographic maps of Ukraine 1:1M, 1:500k, 1:200k, 1:50k",
       "publisher": "Ukrainian state geodesy and cartography bodies",
@@ -529,9 +472,7 @@
       "licence": null,
       "caveats": "Single snapshot, not dated boundaries; coarse (1:3M).",
       "verified": false,
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "rlc-fsu-boundaries",
       "name": "RLC State and Regional Boundaries for the Former Soviet Union",
       "publisher": "ORNL DAAC (from ESRI 1998 1:3M administrative boundaries)",
@@ -611,9 +552,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "lemko-road-atlas-ukraine"
-      ],
+      "sources": ["lemko-road-atlas-ukraine"],
       "note": "No ISGEO trace; found an undated Road Atlas of Ukraine CD. Visicom/Mapia/YarMap are 2009-10 online or later products."
     },
     {
@@ -642,9 +581,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "navteq-ukraine-entry"
-      ],
+      "sources": ["navteq-ukraine-entry"],
       "note": "Entry-level NAVTEQ Ukraine map listed in a release summary, undated."
     },
     {
@@ -659,9 +596,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "avtosputnik"
-      ],
+      "sources": ["avtosputnik"],
       "note": "Country named in a summary of Avtosputnik map coverage; period not established."
     },
     {
@@ -676,9 +611,7 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": [
-        "2gis-odesa"
-      ],
+      "sources": ["2gis-odesa"],
       "note": "Odesa franchise 2007."
     },
     {
@@ -974,9 +907,7 @@
         "region": "e-europe"
       },
       "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 5 raw matches, top non-CIA titles: Саламмбо / Salambo (1С / 2003 / PC / RU) [1200 DPI Scan; Жовті Сторінки Україна 2006 / Жёлтые Страницы Украина 2; Ближнее Зарубежье - Украина (2001); Обучение Windows Me. Relevant item recorded as a source.",
-      "sources": [
-        "ingit-ukraine-2001"
-      ]
+      "sources": ["ingit-ukraine-2001"]
     },
     {
       "id": "ru-academic-1",
@@ -1030,9 +961,7 @@
       "language": "ru",
       "category": "archive",
       "result": "hit",
-      "sources": [
-        "ingit-ukraine-2001"
-      ],
+      "sources": ["ingit-ukraine-2001"],
       "note": "Ingit Ukraine disc GWUA-03/01 (2001).",
       "origin": {
         "kind": "agent",
@@ -1047,9 +976,7 @@
       "language": "en",
       "category": "historical-gis",
       "result": "hit",
-      "sources": [
-        "rlc-fsu-boundaries"
-      ],
+      "sources": ["rlc-fsu-boundaries"],
       "note": "RLC FSU boundaries (ORNL DAAC, 1998 snapshot, 1:3M) covers this territory.",
       "origin": {
         "kind": "agent",
@@ -1064,9 +991,7 @@
       "language": "uk",
       "category": "nma",
       "result": "hit",
-      "sources": [
-        "ukr-digital-topo-maps"
-      ],
+      "sources": ["ukr-digital-topo-maps"],
       "note": "Digital maps at 1:1M-1:50k exist for all Ukraine (date not shown).",
       "origin": {
         "kind": "agent",

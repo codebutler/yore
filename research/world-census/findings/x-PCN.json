@@ -2,61 +2,34 @@
   "schema": 1,
   "entity": "x-PCN",
   "status": "complete",
-  "researchedBy": [
-    "oceania"
-  ],
+  "researchedBy": ["oceania"],
   "updated": "2026-11-25",
-  "languagesSearched": [
-    "en"
-  ],
+  "languagesSearched": ["en"],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": [
-        "vmap0",
-        "groads",
-        "usgs-ds62-south-pacific"
-      ],
-      "searches": [
-        "dcw-original",
-        "natural-earth",
-        "diva-rds",
-        "gm-repos"
-      ]
+      "sources": ["vmap0", "groads", "usgs-ds62-south-pacific"],
+      "searches": ["dcw-original", "natural-earth", "diva-rds", "gm-repos"]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "dc-nma-en-1",
-        "ia-digital-en-10",
-        "ia-gis-en-11"
-      ]
+      "searches": ["dc-nma-en-1", "ia-digital-en-10", "ia-gis-en-11"]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "dc-statistics-en-2",
-        "ia-statistics-en-12"
-      ]
+      "searches": ["dc-statistics-en-2", "ia-statistics-en-12"]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "dc-historical-gis-en-3",
-        "ipums2"
-      ]
+      "searches": ["dc-historical-gis-en-3", "ipums2"]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "ia-route-en-8",
-        "ia-cd-en-9",
-        "ia-commercial-en-13"
-      ]
+      "searches": ["ia-route-en-8", "ia-cd-en-9", "ia-commercial-en-13"]
     },
     "archive": {
       "state": "none-found",
@@ -74,10 +47,7 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": [
-        "dc-academic-en-4",
-        "dc2-xpcn"
-      ]
+      "searches": ["dc-academic-en-4", "dc2-xpcn"]
     }
   },
   "sources": [
@@ -86,9 +56,7 @@
       "routing": "no",
       "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -132,11 +100,9 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -145,29 +111,29 @@
       "category": "global",
       "years": [
         {
-          "from": 1980,
-          "to": 2010,
-          "basis": "unknown"
+          "from": 2012,
+          "to": 2012,
+          "basis": "release"
         }
       ],
       "detail": "roads",
       "format": "shapefile / file geodatabase",
       "datum": "WGS84",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-americas-shp.zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); the owner fetched it from SEDAC 2026-11-25"
       },
       "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
-          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+          "note": "Measured on the local americas zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); per-country figures in research/world-census/groads-measurements.json"
         }
       ],
-      "verified": false,
-      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "verified": true,
+      "caveats": "Pitcairn: gROADS v1 carries 7.5 km in 5 features (source id s021_0003, ROADID prefix OSM, bounding box -130.11, -25.08, -130.09, -25.06), all OpenStreetMap-derived as the gROADS documentation says for this entity; the archive was compiled Oct-Nov 2012, so the vintage is 2012 (release), after the census window. Measured 2026-11-25 on the local gROADS v1 shapefiles; found by source id and extent, not by country polygon (CShapes 2.0 has none).",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
@@ -178,9 +144,7 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": [
-        "en"
-      ],
+      "languages": ["en"],
       "type": "open",
       "datum": null,
       "licence": null,
@@ -553,9 +517,7 @@
       "host": "pacific-data.sprep.org",
       "query": "Pacific Environment Data Portal (SPREP) record search for base maps/GIS layers",
       "error": "robots.txt request answered with a Cloudflare managed challenge (HTTP 403, 'Just a moment...'); not evaded",
-      "attempts": [
-        "2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"
-      ]
+      "attempts": ["2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"]
     }
   ]
 }

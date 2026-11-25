@@ -1,0 +1,424 @@
+{
+  "root": "/Volumes/mediaz/Data/GIS/manual",
+  "checked": "2026-11-24",
+  "sections": [
+    {
+      "id": "blocked",
+      "title": "Robots-forbidden or challenged, no account needed",
+      "intro": "These hosts forbid automated clients (robots.txt) or answer them with a Cloudflare challenge. A person in a browser can download them. Atlas code never fetches these URLs."
+    },
+    {
+      "id": "account",
+      "title": "Needs a free account",
+      "intro": "Anyone can sign up for these. Atlas code never logs in; the owner signs up, downloads, and drops the files in place."
+    },
+    {
+      "id": "institution",
+      "title": "Institution-only (no self-signup)",
+      "intro": "These portals admit only members of a subscribing university or library. They are listed so the gap is on record; tick one only if a library or colleague can fetch it for you."
+    }
+  ],
+  "entries": [
+    {
+      "section": "blocked",
+      "source": "statcan-rnf",
+      "edition": "2005",
+      "title": "Statistics Canada Road Network File 2005 (Canada, English, ArcGIS)",
+      "adds": "The oldest free national Canadian street file: every street with names, types, directions and address ranges per side (TIGER class). Atlas's first Canadian street edition.",
+      "page": "https://open.canada.ca/data/en/dataset/0bf53138-3336-4e8d-b9d9-ff87c4b40888",
+      "steps": "Open the URL in a browser and let the Cloudflare check pass.",
+      "gotchas": "www12.statcan.gc.ca answers scripts with a Cloudflare challenge (403, cf-mitigated). A 2017 Wayback copy exists with the same size: https://web.archive.org/web/20170720015130id_/http://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r05a_e.zip (whether to use it is the owner's call).",
+      "licence": "Open Government Licence – Canada",
+      "files": [
+        {
+          "name": "grnf000r05a_e.zip",
+          "url": "https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r05a_e.zip",
+          "size": 254323291,
+          "sizeKind": "exact"
+        }
+      ]
+    },
+    {
+      "section": "blocked",
+      "source": "statcan-rnf",
+      "edition": "2006",
+      "title": "Statistics Canada Road Network File, 2006 Census (Canada, English, ArcGIS)",
+      "adds": "The 2006 street edition: names, types, directions, address ranges.",
+      "page": "https://open.canada.ca/data/en/dataset/a5f6a2ec-7135-4205-a367-d31184472b2b",
+      "steps": "Open the URL in a browser and let the Cloudflare check pass.",
+      "gotchas": "Size is the Wayback copy's (Last-Modified 2006-09-28): https://web.archive.org/web/20170719134314id_/http://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r06a_e.zip",
+      "licence": "Open Government Licence – Canada",
+      "files": [
+        {
+          "name": "grnf000r06a_e.zip",
+          "url": "https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r06a_e.zip",
+          "size": 219260850,
+          "sizeKind": "exact"
+        }
+      ]
+    },
+    {
+      "section": "blocked",
+      "source": "statcan-rnf",
+      "edition": "2007",
+      "title": "Statistics Canada Road Network File 2007 (Canada, English, ArcGIS)",
+      "adds": "The 2007 street edition, the last before OpenStreetMap coverage.",
+      "page": "https://open.canada.ca/data/en/dataset/1633df33-b293-4dcf-a7af-b095e4d01291",
+      "steps": "Open the URL in a browser and let the Cloudflare check pass.",
+      "gotchas": "Size is the Wayback copy's (Last-Modified 2007-11-21): https://web.archive.org/web/20170719233218id_/http://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r07a_e.zip",
+      "licence": "Open Government Licence – Canada",
+      "files": [
+        {
+          "name": "grnf000r07a_e.zip",
+          "url": "https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r07a_e.zip",
+          "size": 214246348,
+          "sizeKind": "exact"
+        }
+      ]
+    },
+    {
+      "section": "blocked",
+      "source": "statcan-rngaf",
+      "edition": "2006",
+      "title": "Statistics Canada Road Network and Geographic Attribute File, 2006 Census (English, ArcGIS)",
+      "adds": "The 2006 streets with each side's census geography (CSD, CMA, tract) attached: names and boundaries in one file.",
+      "page": "https://open.canada.ca/data/en/dataset/d14af522-9f66-41ae-9a48-81a23b818f94",
+      "steps": "Open the URL in a browser and let the Cloudflare check pass.",
+      "gotchas": "Size is the Wayback copy's (Last-Modified 2012-06-29): https://web.archive.org/web/20170719094447id_/http://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grgf000r06a_e.zip",
+      "licence": "Open Government Licence – Canada",
+      "files": [
+        {
+          "name": "grgf000r06a_e.zip",
+          "url": "https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grgf000r06a_e.zip",
+          "size": 229275119,
+          "sizeKind": "exact"
+        }
+      ]
+    },
+    {
+      "section": "blocked",
+      "source": "statcan-rnf",
+      "edition": "2001",
+      "title": "Statistics Canada 2001 Census Road Network File",
+      "adds": "Streets for 2001, four years before the first free file. Its content was not inspected (no copy is archived).",
+      "page": "https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/index-2011-eng.cfm?year=01",
+      "steps": "On the page, under \"Road network files\", pick \"2001 Census Road Network File\", choose ArcInfo (.e00) and English, then Continue.",
+      "gotchas": "The page is behind the Cloudflare challenge. The file name is not known (no capture exists); drop whatever the page serves into the folder. The 2001 files are ArcInfo .e00 or MapInfo, not shapefiles.",
+      "licence": "Open Government Licence – Canada (assumed, as for later years)",
+      "files": [],
+      "tree": { "pattern": "*", "count": 1 }
+    },
+    {
+      "section": "blocked",
+      "source": "statcan-srnf",
+      "edition": "2001",
+      "title": "Statistics Canada 2001 Census Skeletal Road Network File",
+      "adds": "Selected 2001 streets with names (no address ranges), ranked in four levels: a small-scale 2001 road map.",
+      "page": "https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/index-2011-eng.cfm?year=01",
+      "steps": "Same page as the 2001 Road Network File; pick \"2001 Census Skeletal Road Network File\", ArcInfo (.e00), English.",
+      "gotchas": "Behind the Cloudflare challenge; file name not known.",
+      "licence": "Open Government Licence – Canada (assumed)",
+      "files": [],
+      "tree": { "pattern": "*", "count": 1 }
+    },
+    {
+      "section": "blocked",
+      "source": "borealis-historical-canadian-railroads",
+      "edition": "v1",
+      "title": "Historical Canadian Railroads (University of Toronto / GEORIA)",
+      "adds": "Canadian railway lines with dates of activity, places where construction dates change, and ownership transactions: a dated rail overlay for every Canadian year.",
+      "page": "https://borealisdata.ca/dataset.xhtml?persistentId=doi:10.5683/SP2/UCCFVQ",
+      "steps": "Open the dataset page and download each file under Files (or Access Dataset → Download ZIP, then keep the zip as is).",
+      "gotchas": "borealisdata.ca's robots.txt disallows everything except dataset pages, so no script may fetch the files. Licence is non-commercial.",
+      "licence": "CC BY-NC-SA 4.0",
+      "files": [
+        { "name": "HR_rails_new.zip", "size": 834050, "sizeKind": "exact" },
+        { "name": "hr_places_all-1.zip", "size": 75693, "sizeKind": "exact" },
+        { "name": "transactions.zip", "size": 82227, "sizeKind": "exact" },
+        { "name": "hr_codes.dbf.zip", "size": 12177, "sizeKind": "exact" },
+        { "name": "Historical Railways Distribution Info.doc", "size": 41984, "sizeKind": "exact" }
+      ]
+    },
+    {
+      "section": "blocked",
+      "source": "nrcan-ntdb",
+      "edition": "250k",
+      "title": "NRCan National Topographic Data Base 1:250,000 (shapefile, English)",
+      "adds": "Canada's 1:250k topographic vectors (roads by class, rail, built-up areas, names), each tile dated by its own edition, 1980s–2000s.",
+      "page": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/ntdb_bndt/250k_shp_en/",
+      "steps": "1,243 tile zips in <block>/<letter>/ folders (e.g. 031/g/). Keep that folder layout under the destination.",
+      "gotchas": "robots.txt disallows /pub on ftp.maps.canada.ca and ftp.geogratis.gc.ca. Clicking 1,243 links is impractical; whether to run a download manager yourself is your call. Tile count from the archived index KML (archive_BNDT_250k_index.kml); size not known.",
+      "licence": "Open Government Licence – Canada",
+      "files": [],
+      "tree": { "pattern": "*.zip", "count": 1243 }
+    },
+    {
+      "section": "blocked",
+      "source": "nrcan-ntdb",
+      "edition": "50k",
+      "title": "NRCan National Topographic Data Base 1:50,000 (shapefile, English)",
+      "adds": "Canada's 1:50k topographic vectors: roads with classes (some names), rail, buildings, per-tile editions. The nearest thing to a pre-2005 Canadian street layer outside cities.",
+      "page": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/ntdb_bndt/50k_shp_en/",
+      "steps": "11,525 tile zips in <block>/<letter>/ folders. Keep that layout.",
+      "gotchas": "Same robots rule as the 1:250k set. Tile count from archive_BNDT_index_50k.kml; size not known.",
+      "licence": "Open Government Licence – Canada",
+      "files": [],
+      "tree": { "pattern": "*.zip", "count": 11525 }
+    },
+    {
+      "section": "blocked",
+      "source": "nrcan-canvec-archive",
+      "edition": "2013-05-15",
+      "title": "CanVec 1:50,000 archive, 1944–2013 (shapefile)",
+      "adds": "The NTDB's successor frozen in May 2013; each tile keeps its source date, so older tiles still describe 1944–2007 Canada. A cross-check for the NTDB.",
+      "page": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/canvec/archive/canvec_archive_20130515/50k_shp/",
+      "steps": "Download the 50k_shp tree (and the index/ KML for tile dates). Keep the layout.",
+      "gotchas": "robots.txt disallows /pub. File count and size not known.",
+      "licence": "Open Government Licence – Canada",
+      "files": [],
+      "tree": { "pattern": "*.zip" }
+    },
+    {
+      "section": "blocked",
+      "source": "ga-geodata-topo250k",
+      "edition": "series3",
+      "title": "Geoscience Australia GEODATA TOPO 250K Series 3 (shapefile)",
+      "adds": "Australia's national roads with names and classes, rail and places as of 2006 (GDA94).",
+      "page": "https://ecat.ga.gov.au/geonetwork/srv/eng/catalog.search#/metadata/a05f7892-ecbd-7506-e044-00144fdd4fa6",
+      "steps": "Click the zip link.",
+      "gotchas": "The CloudFront host's robots.txt disallows /.",
+      "licence": "CC BY 4.0 (GA default; not confirmed for this record)",
+      "files": [
+        {
+          "name": "64058.zip",
+          "url": "https://d28rz98at9flks.cloudfront.net/64058/64058.zip",
+          "size": 1094062052,
+          "sizeKind": "exact"
+        }
+      ]
+    },
+    {
+      "section": "blocked",
+      "source": "nrcan-vmap1",
+      "edition": "shp",
+      "title": "VMap Level 1 libraries (NRCan copy, shapefile)",
+      "adds": "1:250k military vector map (roads, rail, places) over Canada and beyond, 1990s content; fills gaps the NTDB leaves.",
+      "page": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/vmap1/shp/",
+      "steps": "Download every vmap1_lib_NNN_shp.zip on the page.",
+      "gotchas": "robots.txt disallows /pub. 24 libraries of 32–184 MB each (world survey, 2026-11-24).",
+      "licence": "Open Government Licence – Canada",
+      "files": [],
+      "tree": { "pattern": "vmap1_lib_*_shp.zip", "count": 24 }
+    },
+    {
+      "section": "blocked",
+      "source": "geonames",
+      "edition": "2026-11",
+      "title": "GeoNames dump: places, alternate names with from/to dates, hierarchy",
+      "adds": "Dated place renames (Leningrad → Saint Petersburg), alongside the Wikidata dump.",
+      "page": "https://download.geonames.org/export/dump/",
+      "steps": "Click each file name on the listing.",
+      "gotchas": "robots.txt on download.geonames.org disallows everything. The files are rebuilt daily, so sizes are approximate (from a Wayback capture of the listing, 2026-11-17).",
+      "licence": "CC BY 4.0",
+      "files": [
+        {
+          "name": "allCountries.zip",
+          "url": "https://download.geonames.org/export/dump/allCountries.zip",
+          "size": 422576128,
+          "sizeKind": "approx"
+        },
+        {
+          "name": "alternateNamesV2.zip",
+          "url": "https://download.geonames.org/export/dump/alternateNamesV2.zip",
+          "size": 205520896,
+          "sizeKind": "approx"
+        },
+        {
+          "name": "hierarchy.zip",
+          "url": "https://download.geonames.org/export/dump/hierarchy.zip",
+          "size": 2097152,
+          "sizeKind": "approx"
+        }
+      ]
+    },
+    {
+      "section": "blocked",
+      "source": "zenodo-itinere",
+      "edition": "2024-v1.3",
+      "title": "Itiner-e: roads of the Roman Empire, static version 2024 (Zenodo 17122148)",
+      "adds": "299,171 km of dated Roman roads (c. 300 BCE–300 CE): an antiquity overlay.",
+      "page": "https://zenodo.org/records/17122148",
+      "steps": "On the record page, download the GeoPackage and the field description.",
+      "gotchas": "zenodo.org's robots.txt disallows /api; record pages are fine for a person. Sizes as the record page shows them.",
+      "licence": "CC BY 4.0",
+      "files": [
+        {
+          "name": "itinere_roads.gpkg",
+          "url": "https://zenodo.org/records/17122148/files/itinere_roads.gpkg?download=1",
+          "size": 33600000,
+          "sizeKind": "approx"
+        },
+        {
+          "name": "Data field description.docx",
+          "url": "https://zenodo.org/records/17122148/files/Data%20field%20description.docx?download=1",
+          "size": 18000,
+          "sizeKind": "approx"
+        }
+      ]
+    },
+    {
+      "section": "blocked",
+      "source": "nrcan-atlas-1m",
+      "edition": "2014",
+      "title": "Atlas of Canada 1:1,000,000 roads, railways and place names (shapefile)",
+      "adds": "A clean national roads/rail/places layer. Published 2014 (2017 metadata), so it is not a period source; use only as a generalised base.",
+      "page": "https://open.canada.ca/data/en/dataset/a53b65d8-f12e-52ba-b890-af12dfa6075a",
+      "steps": "Click each zip from the dataset page (Roads, Railways, Place Names).",
+      "gotchas": "robots.txt disallows /pub. Sizes are approximate (Wayback CDX record lengths, 2017).",
+      "licence": "Open Government Licence – Canada",
+      "files": [
+        {
+          "name": "AC_1M_Roads.shp.zip",
+          "url": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/framework_cadre/Atlas_of_Canada_1M/transportation/AC_1M_Roads.shp.zip",
+          "size": 7737169,
+          "sizeKind": "approx"
+        },
+        {
+          "name": "AC_1M_Railways.shp.zip",
+          "url": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/framework_cadre/Atlas_of_Canada_1M/transportation/AC_1M_Railways.shp.zip",
+          "size": 991417,
+          "sizeKind": "approx"
+        },
+        {
+          "name": "AC_1M_PlaceNames.shp.zip",
+          "url": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/framework_cadre/Atlas_of_Canada_1M/place_names/AC_1M_PlaceNames.shp.zip",
+          "size": 866426,
+          "sizeKind": "approx"
+        }
+      ]
+    },
+    {
+      "section": "blocked",
+      "source": "darmc",
+      "edition": "web",
+      "title": "Digital Atlas of Roman and Medieval Civilizations (Harvard)",
+      "adds": "Roman and medieval roads and settlements; overlaps Itiner-e.",
+      "page": "https://darmc.harvard.edu/",
+      "steps": "From the site's data page, download whatever road and settlement layers it offers.",
+      "gotchas": "The host answered scripted requests with 403 (world survey). File names and sizes not known.",
+      "licence": "per the site",
+      "files": [],
+      "tree": { "pattern": "*" }
+    },
+    {
+      "section": "account",
+      "source": "ukds-reshare-rail",
+      "edition": "1861",
+      "title": "CAMPOP/Lleida rail lines of England, Wales and Scotland, 1861 (ReShare 852992)",
+      "adds": "Great Britain's rail network in 1861, between the open 1851 snapshot and 1881.",
+      "page": "https://reshare.ukdataservice.ac.uk/852992/",
+      "steps": "Log in to ReShare with a UK Data Service account, then click the zip under Downloads.",
+      "signup": "UK Data Service registration (anyone may register; non-UK users get a UKDS username): https://ukdataservice.ac.uk/ → Login → Register. Not verified here.",
+      "gotchas": "\"Safeguarded\" data: you agree to the End User Licence when downloading.",
+      "licence": "UKDS End User Licence (safeguarded)",
+      "files": [
+        {
+          "name": "1861EnglandWalesandScotlandraillines.zip",
+          "url": "https://reshare.ukdataservice.ac.uk/852992/1/1861EnglandWalesandScotlandraillines.zip",
+          "size": 563200,
+          "sizeKind": "approx"
+        }
+      ]
+    },
+    {
+      "section": "account",
+      "source": "ukds-reshare-rail",
+      "edition": "1881",
+      "title": "CAMPOP/Lleida rail stations of England, Wales and Scotland, 1881 (ReShare 852996)",
+      "adds": "Great Britain's stations in 1881.",
+      "page": "https://reshare.ukdataservice.ac.uk/852996/",
+      "steps": "Log in to ReShare, then click the zip under Downloads.",
+      "signup": "Same UK Data Service account.",
+      "gotchas": "Safeguarded data, End User Licence.",
+      "licence": "UKDS End User Licence (safeguarded)",
+      "files": [
+        {
+          "name": "1881EnglandWalesandScotlandrailstations.zip",
+          "url": "https://reshare.ukdataservice.ac.uk/852996/1/1881EnglandWalesandScotlandrailstations.zip",
+          "size": 165888,
+          "sizeKind": "approx"
+        }
+      ]
+    },
+    {
+      "section": "account",
+      "source": "sedac-groads",
+      "edition": "v1",
+      "title": "gROADS v1 (NASA SEDAC), global roads by continent",
+      "adds": "Mixed-vintage (c. 1980–2010) national roads gap-filled from DCW. Optional: a 2014 Wayback copy of each zip needs no login (see the world survey).",
+      "page": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+      "steps": "Sign in with Earthdata and download the shapefile zip for each continent.",
+      "signup": "NASA Earthdata Login (free): https://urs.earthdata.nasa.gov/users/new",
+      "gotchas": "The live SEDAC site timed out during the world survey.",
+      "licence": "CC BY 4.0",
+      "files": [],
+      "tree": { "pattern": "groads-v1-*.zip" }
+    },
+    {
+      "section": "account",
+      "source": "linz",
+      "edition": "none-found",
+      "title": "LINZ Data Service (New Zealand)",
+      "adds": "Nothing yet: no pre-2007 New Zealand road layer was identified. Kept so the gap is on record.",
+      "page": "https://data.linz.govt.nz/",
+      "steps": "Only if a historical road or boundary layer turns up: search the catalogue, export as shapefile.",
+      "signup": "Free LINZ account: https://id.linz.govt.nz/ (Register).",
+      "gotchas": "Downloads need the account; only the home page was checked.",
+      "licence": "CC BY 4.0 (LINZ default)",
+      "files": [],
+      "tree": { "pattern": "*" }
+    },
+    {
+      "section": "institution",
+      "source": "digimap-os-historic",
+      "edition": "pre-2017",
+      "title": "Ordnance Survey Meridian 2, Strategi and older Boundary-Line releases (EDINA Digimap)",
+      "adds": "Great Britain's 1:50k-class roads and boundaries from the 1990s–2010s.",
+      "page": "https://digimap.edina.ac.uk/",
+      "steps": "Data Download → Ordnance Survey → historic products (Meridian 2, Strategi, Boundary-Line by release).",
+      "signup": "UK higher-education institutions only (UK Access Management Federation); no self-signup.",
+      "gotchas": "Withdrawn from the OS Data Hub (Meridian 2 in 2017, Strategi in 2022).",
+      "licence": "Digimap licence (educational use)",
+      "files": [],
+      "tree": { "pattern": "*" }
+    },
+    {
+      "section": "institution",
+      "source": "statcan-street-files-1991-1996",
+      "edition": "1991-1996",
+      "title": "Statistics Canada 1991 and 1996 census street network files (Scholars GeoPortal / ODESI / Abacus)",
+      "adds": "Canadian city streets for 1991 and 1996, the only street files older than 2001.",
+      "page": "https://geo.scholarsportal.info/",
+      "steps": "Search \"street network file 1996\" (and 1991) and download per province or CMA.",
+      "signup": "Ontario university credentials (Scholars Portal); other Canadian university portals likewise. No self-signup.",
+      "gotchas": "Not found as an open download anywhere.",
+      "licence": "Statistics Canada DLI licence",
+      "files": [],
+      "tree": { "pattern": "*" }
+    },
+    {
+      "section": "institution",
+      "source": "ccri-census-geography",
+      "edition": "1911-1951",
+      "title": "CCRI reconstructed census geography, 1911–1951 (CSD by province, CD for Canada)",
+      "adds": "Canadian municipal and county boundaries for 1911, 1921, 1931, 1941 and 1951 as overlays.",
+      "page": "https://ccri.library.ualberta.ca/endatabase/geography/gislayers/index.html",
+      "steps": "Follow the page's instructions for obtaining the GIS layers.",
+      "signup": "Distributed through Canadian research data centres and university portals; no self-signup found.",
+      "gotchas": "The page describes the layers but offers no open link.",
+      "licence": "per CCRI",
+      "files": [],
+      "tree": { "pattern": "*" }
+    }
+  ]
+}

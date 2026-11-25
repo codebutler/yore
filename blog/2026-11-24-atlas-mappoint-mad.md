@@ -14,8 +14,9 @@ summary: >
   register. A second pass linked the street labels to their roads, and a
   third found that the 1990s discs' "compressed" streams are deflate and
   that the label-to-road table sits at the end of a word list. Every label
-  reference on three discs now lands inside its road. No disc yet: the 1997
-  edition is the next build.
+  reference on three discs now lands inside its road. A fifth pass decoded
+  the 1997 address index: house-number ranges, towns and ZIPs for every
+  labelled street, and a measurement showing why its roads cannot route.
 ---
 
 Atlas's maps stop at the US border, and inside it they have a hole. TIGER
@@ -286,6 +287,60 @@ saved trip remembers which.
 did not decode it. So the 1997 disc has no addresses, and the parts no label
 names stay unnamed: 12% in Connecticut.
 
+## Fifth pass: the address index, and a network that isn't one
+
+Expedia 98 found addresses and gave directions, so a 1997 map without either
+was half a map. The previous session ended with a record layout read out of
+`mapobj03.dll` and three questions: where each street's bytes start, how a
+street id becomes a name, and how a record's "cell" becomes a real cell.
+
+The first two turned out to be one answer. `GeoStreetFindLookup` holds three
+front-coded name lists in 4 KiB blocks: 52 states, 29,162 towns and 736,211
+street names in sorted order. Each street entry ends in a varint, and the
+varint is the byte length of that street's chunk. Add them up in name order
+and you land on 129,700,789, the stream's exact size, and on every block's
+own starting offset along the way. The "6-byte category table" I had been
+hunting for was already in hand: it is the 20-row geometry table at the head
+of the lookup.
+
+The third answer overturned the notes. The running number that each chunk's
+sub-chunks add to is not a street id but a level-9 cell id. The field I had
+written down as "cell" is the part index in that cell's road geometry, and
+the "first part, part count" pair is a vertex run inside that part. With
+that reading, 13,510,328 of 13,510,334 records land inside their part, and
+the runs tile the parts end to end. The six that don't each claim more
+vertices than their part has, all at part 0 or 1 of the first geometry: a
+default the encoder never overwrote. A shifted geometry table fits 3.5%.
+
+Which side is which took TIGER. Each record carries two ranges, and nothing
+in the flags says left or right. Matching runs to same-named TIGER 1999
+chains within 30 m and comparing parity settled it in Denver (97.6%),
+Portland, Chicago, Austin and Ames: the first range is the right-hand side of
+the vertex order. Middletown, Connecticut was the odd one out at 62%. Its
+ranges are the supplier's whole-block "2–98", not the houses TIGER files.
+One county shown alone would have read as noise.
+
+The names were the surprise. GeoStreetFind covers exactly the parts the map
+labels: 6,128,164 with runs, 6,128,158 with labels, 6,128,165 with either.
+The unnamed 41% stay unnamed. Most are rural minor roads. In several
+counties a quarter to two thirds of those near a TIGER 1999 road meet a named
+one, so the names existed in 1999; Expedia 98 just didn't carry them.
+
+Routing failed honestly. The same bars that decide the NHPN editions (98%
+of km in one piece, freeway junctions near real ramps) give 82% connected in
+Connecticut and 3.4% in Wyoming. The parts are drawing lines, and they run
+straight through crossings: 30% of Wyoming's chain ends land on another road
+between its ends. Splitting at every such vertex, a what-if the build
+doesn't do, still stops at 94.5%, and adds false junctions at overpasses.
+The parts and their objects carry no level or one-way field to tell those
+apart. So 1997 Streets gets addresses, towns and ZIP codes, and the NHPN
+1997 map keeps the directions.
+
+The rebuilt national disc splits its 10.3 million road parts into 16.4
+million chains at the address runs' ends: 74% of chains named, 18.4 million
+ranges, 21,532 towns, 345 MB. It still fits a CD; the build now peaks at
+8.7 GB, so it stays a local build.
+
 ## What to take from it
 
 - **Let the format check itself.** The lookup ending exactly at the stream
@@ -316,5 +371,11 @@ names stay unnamed: 12% in Connecticut.
 - **A one-unit error that is half right is a rounding mode.** Half the
   edges exact and the rest off by exactly one step is the signature of
   nearest against up; the answer was the first call in the function.
+- **When a field's meaning comes from a guess, test it against the data
+  before building on it.** "The cell" was a part index; the running "street
+  id" was the cell. Reading the in-range rate for each reading took a minute
+  and reversed both.
+- **A side convention needs several places to settle.** One county gave 62%;
+  five others gave 92–98%. The odd county had its own way of filing ranges.
 - **Check what a label's length limit does to its mount.** An ISO volume id
   allows 32 characters; Joliet's allows 16, and Joliet named the mount.

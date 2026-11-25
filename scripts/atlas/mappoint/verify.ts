@@ -33,6 +33,8 @@ import {
   readTagDirType,
   readObjectCell97,
   readTagDirType97,
+  readStreetFindLookup97,
+  readStreetFindChunk97,
   inflateBlock97,
   type ObjectRow97,
   readTypes,
@@ -149,6 +151,14 @@ if (cdDir.version === 0x65) {
   let parts = 0;
   let verts = 0;
   const geomByOffset = new Map<number, Map<string, number>>();
+  // GeoStreetFind's geometries: per block, per geometry, each part's vertex count.
+  const sfl = stream(cdDir, "GeoStreetFindLookup");
+  const sfs = stream(cdDir, "GeoStreetFind");
+  const findLookup = readStreetFindLookup97(readRange(cdPath, sfl.offset, sfl.size), sfs.size);
+  const findKeys = new Map(
+    findLookup.geometries.map((g, i) => [`${String(g.object)}/${String(g.sub)}`, i]),
+  );
+  const vertsByOffset = new Map<number, number[][]>();
   if (gem.gs.flags) {
     console.log(
       `${cdDir.tag} GeoGemGrid: flags ${String(gem.gs.flags)}; inflating only (no reader for this engine's cells)`,
@@ -170,11 +180,15 @@ if (cdDir.version === 0x65) {
         parts += c.parts.length;
         verts += c.vertices;
         const per = new Map<string, number>();
+        const vs: number[][] = [];
         for (const p of c.parts) {
           const k = `${String(p.object)}/${String(p.sub)}`;
           per.set(k, (per.get(k) ?? 0) + 1);
+          const fi = findKeys.get(k);
+          if (fi !== undefined) (vs[fi] ??= []).push(p.xy.length / 2);
         }
         geomByOffset.set(b.offset, per);
+        vertsByOffset.set(b.offset, vs);
       } catch (err) {
         if (++bad <= 3) console.error(String(err));
       }
@@ -230,6 +244,55 @@ if (cdDir.version === 0x65) {
     `; ${String(labels)} labels; ${String(inRange)}/${String(refs)} references inside their group's geometry`,
   );
   if (!gem.gs.flags && inRange !== refs) failed = true;
+
+  // GeoStreetFind: every street's chunk decodes exactly, the chunks tile the
+  // stream (readStreetFindLookup97), and every run's vertices lie inside its
+  // part: cell → geometry (the lookup's table) → part → vertices. Six runs in
+  // the source do not fit (part 0 or 1 of geometry 0, more vertices than the
+  // part has; named below), and are expected. As a control, the next
+  // geometry of the table must not fit as well.
+  if (!gem.gs.flags) {
+    const sf = readRange(cdPath, sfs.offset, sfs.size);
+    let runs = 0;
+    let fit = 0;
+    let shifted = 0;
+    let chunkBad = 0;
+    const misfits: string[] = [];
+    const G = findLookup.geometries.length;
+    for (let i = 0; i < findLookup.streets.names.length; i++) {
+      const o = findLookup.streets.offset[i] ?? 0;
+      let list;
+      try {
+        list = readStreetFindChunk97(sf.subarray(o, o + (findLookup.streets.length[i] ?? 0)));
+      } catch (err) {
+        if (++chunkBad <= 3) console.error(`GeoStreetFind street ${String(i)}: ${String(err)}`);
+        continue;
+      }
+      for (const r of list) {
+        runs++;
+        const gb = gem.lk.cells.get(r.cell);
+        const vs = gb ? vertsByOffset.get(gb.offset) : undefined;
+        const n = vs?.[r.geometry]?.[r.part];
+        if (n !== undefined && r.count >= 2 && r.first >= 0 && r.first + r.count <= n) fit++;
+        else misfits.push(`${findLookup.streets.names[i] ?? ""}@${String(r.cell)}`);
+        const c = vs?.[(r.geometry + 1) % G]?.[r.part];
+        if (c !== undefined && r.first + r.count <= c) shifted++;
+      }
+    }
+    const expected = [
+      "60th@2959944",
+      "Airport@2957896",
+      "Arlington@3011159",
+      "Avenue@2968138",
+      "Beeline@2988624",
+      "Beroon@2959956",
+    ];
+    const unexpected = misfits.filter((m) => !expected.includes(m));
+    console.log(
+      `${cdDir.tag} GeoStreetFind: ${String(findLookup.streets.names.length)} streets, ${String(findLookup.places.length)} places, chunks tile ${String(sfs.size)} B; ${String(runs)} runs, ${String(chunkBad)} chunks failed; ${String(fit)}/${String(runs)} inside their part (misfits: ${misfits.join(", ")}); control (next geometry) ${String(shifted)}`,
+    );
+    if (chunkBad || unexpected.length || misfits.length !== expected.length) failed = true;
+  }
   process.exit(failed ? 1 : 0);
 }
 const types = readTypes(part(hdDir, hd, "PDCAttribute"));

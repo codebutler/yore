@@ -29,7 +29,7 @@ describe("a year's alternate maps", () => {
     expect(ALTERNATE_EDITIONS.map((e) => e.mapLabel)).toEqual(["1997 Highways (NHPN)"]);
     expect(EXPEDIA_1997).toMatchObject({
       routable: false,
-      addresses: false,
+      addresses: true,
       publisher: "Microsoft",
     });
     expect(EXPEDIA_1997.noDirections).not.toBeNull();

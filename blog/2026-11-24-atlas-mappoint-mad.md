@@ -1,5 +1,5 @@
 ---
-title: "Opening MapPoint's .mad files, and the street names that got away"
+title: "Opening MapPoint's .mad files, and finding where the street names hide"
 date: 2026-11-24T23:40:06Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, rich-turkey"
@@ -11,8 +11,10 @@ summary: >
   lists found that one Microsoft format runs from 1996 to 2009. Decompiling
   MapPoint 2006's engine gave up the whole geometry codec: all 136,893 blocks
   of Europe decode to the last bit, within a few metres of the Dutch road
-  register. Street names are stored elsewhere, and the link to them wasn't
-  found, so no disc was built.
+  register. A second pass found the street names in the label stream (93%
+  of Amsterdam's labels match the register) and decoded Expedia 98's 1997
+  codec, but the label-to-road-class table was fitted rather than read, so
+  no disc was built.
 ---
 
 Atlas's maps stop at the US border, and inside it they have a hole. TIGER
@@ -168,6 +170,39 @@ is certainty or nothing. So there is no disc, and no catalog, registry or
 manifest rows. Instead there is a reader, three verification scripts, and a
 spec that lists the next steps in order.
 
+## The follow-up: the names were in the labels
+
+A second pass went after the missing link. The street names reach the map
+through `GeoTag`, the label stream. A label is its text plus a list of
+references, and the references turned out to be part indices inside one
+geometry of the same cell: the anonymous-road object of the label's road
+category. The first attempt took every street-class part in cell order and
+scored 6% against the Dutch national road register (NWB). One stray "Street,
+closed" part belonged to the access-ramp geometry and shifted every index by
+one. Fixing that offset scored 95%, which is what pointed at "one geometry
+per group".
+
+Measured as a match rate, a hit being an open-data road of the same name
+within 30 m: Amsterdam's minor roads 93.1% (runner-up geometry 0.1%),
+Utrecht's 90.5%, and Middletown, Connecticut on Streets & Trips 2005 against
+TIGER 2003 base names 81% for streets and 96% for major roads. Every label
+block decodes exactly on both discs, about 7.4 M labels each, and so do the
+street-name dictionaries (2.2 M names across 16 European countries, 1.9 M in
+the US) and the house-number pieces everywhere except the US 2005 grid.
+
+The same pass decoded Expedia Streets 98 (data 1997-06), whose 1997 engine
+has its own codec: four raw Huffman tables, latitude first, and an x axis
+stretched by a quantised 1/cos(latitude). All 180,642 blocks use exactly
+their bytes, and its roads sit a median 2.9 m from TIGER 1999. Without the
+cosine term, east/west cell edges meet 0% of the time; with it, 41–46%.
+
+It still ships no disc. Which label group belongs to which road category was
+fitted from the match rates, not read from the engine. Streets & Trips 2005
+may be GDT's 2003 data, which would duplicate TIGER 2003. Expedia 98's names
+sit in streams compressed with a block codec I have not found, and its road
+types have no names. Each of those is a guess a disc would carry to every
+user, so the readers and the measurements are what this pass delivers.
+
 ## What to take from it
 
 - **Let the format check itself.** The lookup ending exactly at the stream
@@ -187,3 +222,6 @@ spec that lists the next steps in order.
 - **An exact bit count doesn't check values.** Two coordinate layouts that
   read the same number of bits both "end exactly". A range check on every
   decoded coordinate is what catches the wrong one.
+- **A match rate needs a runner-up.** 93% means little until the next-best
+  geometry scores 0.1%. And a fitted mapping that scores well is still
+  fitted: it is a reason to keep looking for the table, not a reason to ship.

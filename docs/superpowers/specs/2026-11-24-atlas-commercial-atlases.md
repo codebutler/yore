@@ -191,10 +191,10 @@ Against that sits decoding cost. The Microsoft family dominates because
 its stream names (`GeoGemGrid`, `GeoObjGrid`, `GeoTag`) run from 1996 to
 2009, so a decoder may carry across vintages. Only the 0x2711 container
 (2004–2009) has actually been decoded (§ 5). The 1996 MOBB 2.0 `GeoGemGrid`
-is flagged compressed (flags 2, 8.0 bits/byte, no visible tables), and the
-1997 MOBB 3.0 one carries tables like the 2006 codec's but has not been run.
-Reaching 1995–1997 still means checking that older engine (`mapobj01.dll`,
-`mapobj03.dll`) against this one.
+is flagged compressed (flags 2, 8.0 bits/byte, no visible tables) and is
+still unread. The 1997 MOBB 3.0 one (Expedia Streets 98) now decodes exactly
+against `mapobj03.dll`'s format (§ 5.5); its street names are still in an
+unread compressed stream.
 
 | Rank | Source | Coverage | Data vintage | Supplier | Why |
 |---|---|---|---|---|---|
@@ -238,9 +238,12 @@ would need:
 
 ## 5. Phase B: decoding MapPoint Europe 2006
 
-**Outcome: the geometry, the named objects and the search index decode
-with certainty. Street names do not yet reach the street geometry, so no
-disc was built and nothing was published.**
+**Outcome: geometry, named objects, search index, labels, street names
+and (outside the US 2005 grid) street pieces decode with certainty, in
+MapPoint Europe 2006, Streets & Trips 2005 and 2009. Expedia Streets 98's
+geometry decodes too. Street labels reach street geometry by a link
+verified against open data at 81–96%, but the label-group table is fitted
+rather than read, so no disc was built and nothing was published (§ 5.6).**
 
 The reader is `scripts/atlas/mappoint/mad.ts`. Its header names the
 `Mobb200.dll` function behind each rule. The disc's own data files
@@ -304,22 +307,92 @@ The WFS silently caps a large box at about 1,000 sections; `startIndex` paging r
 - The stored resolution at level 9 is 90°/1024/1023 ≈ 8.6e-5° (about 9.5 m of latitude), and the error is within that.
 - NWB → MapPoint's p90 is higher than the other direction because NWB (2025) has paths and streets that a 2005 map does not.
 
-### 5.3 Where it stopped: street names
+### 5.3 Street names: in the street geometry's labels
 
-- In an Amsterdam box (4.6–5.2 E, 52.2–52.5 N), **every one of the 49,671 road parts points at a reserved object** ("{RESERVED}Anonymous Road – …"), across all 21 road types. That covers 37,502 "Street", 1,949 "Arterial", 315 "Motorway" and 92 "Highway" parts, and every ramp, tunnel and one-way variant. Not one is named. `GeoObjGrid` names places, POIs and areas, but not roads.
-- The street names exist per country:
-  - `GeoStreetBodyGrid<geoid>` (read by `0x601334b5`) is a front-coded name dictionary: keep-prefix in section 9, new-character counts in section 10, characters in section 11, and u32 ids in sections 2–5.
-  - `GeoStreetNPGrid<geoid>` (read by `0x60134390`) is numeric.
-- **Nothing in the geometry cell carries a street id, and the join from a street segment to its name was not found.**
-- The likely routes are `GeoStreetNP`'s columns or the routing files (`EURRoute.DAT`/`.DCT`/`.VLF`, `EURGeom.DAT`), and neither was decoded.
-- Matching names to segments by proximity would be a guess, so it was not done.
-- A street disc without names would be the only draw-only, unsearchable edition in Atlas. Under the brief's certainty rule, **no disc was built, and no catalog, registry or manifest row was added**.
+Street geometry carries no names itself. In an Amsterdam box (4.6–5.2 E,
+52.2–52.5 N), **every one of the 49,671 road parts points at a reserved
+object** ("{RESERVED}Anonymous Road – …"), across all 21 road types.
+`GeoObjGrid` names places, POIs and areas, but not roads.
 
-**Two more open leads.**
-- **`GeoTag`** has 13 descriptors with mode 2 on descriptor 11, and none of its blocks decode with the Find reader. The other 13-descriptor readers in the call table, `0x60125400` (with `0x60125350` before it) and `0x60191360`, read descriptors 2–0xc and are the next to try.
-- **`Find Grid`'s framing is certain** (every block exact), but its field meanings are not. Its rows look like front-coded fragments (" 8PB", "-le-Vieux", "Bank [10 Hart Street}"), and their character set is not established; HD has a `G1G2 to Unicode` stream.
+The names reach the streets through `GeoTag`, the map's label stream (read
+by `0x60125400`):
+- **All of it decodes exactly**, with 0 failures:
+  - Europe 2006: 77,252/77,252 blocks, 7,483,390 labels;
+  - Streets & Trips 2005: 148,557/148,557 blocks, 7,274,123 labels.
+- **A label** is its text (u16 characters; codes below 0x20 are route shields) with a list of references, grouped by a group number (`s3`).
+- **A reference is a part index inside one geometry of the same cell.** That geometry is the anonymous-road object of the group's road category: in Europe, group 8 is "minor road", 5 "major road", 9 "track/trail".
+- **Evidence** (`label-check.ts`): references are scored against every geometry in the cell, and a hit is an open-data road of the same name within 30 m of the referenced part.
 
-### 5.4 Next steps, in order
+| Cell | Group → geometry | Labels | Match | Runner-up |
+|---|---|---|---|---|
+| Amsterdam 1169135 (NWB) | 8 → minor road | 1,878 | 93.1% | 0.1% |
+| | 5 → major road | 156 | 95.7% | 0.3% |
+| | 4 → primary road | 43 | 85.4% | 0.8% |
+| | 9 → track and trail | 451 | 81.0% | 0.2% |
+| | 2 → major highway | 21 | 88.7% | 3.8% |
+| | 10 → roundabout | 4 | 75.0% | 0.0% |
+| Utrecht 1166066 (NWB) | 8 → minor road | 1,969 | 90.5% | 0.0% |
+| | 5 → major road | 83 | 89.0% | 0.0% |
+| Middletown CT 3141106, S&T 2005 (TIGER 2003 base names, 60 m) | 5 → street | 502 | 81.0% | 0.0% |
+| | 4 → major road | 23 | 96.3% | 3.7% |
+
+- **The order of a group's references was found by elimination**, and it is plain part order within that one geometry. Taking all street-class parts in cell order scores 6%. The difference is a single "Street – closed" part that belongs to the access-ramp geometry: index offset +1 scores 95%. Taking the group's own geometry removes that part.
+- **Open: the group → road-category mapping is fitted, not read.** The engine's table was not found; the decompiled functions near the label reader are constructors and destructors.
+  - The mapping differs by dataset: Europe's minor road is group 8, the US 2005 street is group 5.
+  - In Europe, group 3 has too few labels to settle, and US group 7 matches no geometry.
+  - A build would have to fit the mapping on some cells and score it on others, or recover it from the engine (or the Streets & Trips executable run as an oracle).
+- US 2005 labels are base names only ("Main", not "Main St"). The street type probably comes from label columns 5–7 or the style byte, through `GeoTagDirType`'s abbreviation list (N, SE, Rd, St, Ave). That is unverified.
+
+Other per-country streams, decoded exactly:
+- `GeoStreetBodyGrid<geoid>` (`0x601334b5`) is a front-coded street-name dictionary: each name with the level-9 cells it occurs in, and per cell `(s7, s8)` u16 pairs. The pairs are not part indices; what they index is unverified.
+  - Europe: 2,204,595 names across 16 countries.
+  - US 2005: 1,880,120 names; Canada: 118,178.
+- `GeoStreetNPGrid<geoid>` (`0x60134390`) is street pieces with house-number ranges: hundreds plus units, zigzag offsets, and odd/even rules (`0x60133da0`, `0x60133e30`).
+  - Every European country decodes exactly: 945,714 pieces in the Netherlands, 4.38 M in Germany.
+  - Canada 2005 decodes exactly (1,205,624).
+  - **The US 2005 grid decodes in 0 of 4,875 blocks**: a different layout, undecoded.
+
+`Find Grid`'s framing is certain (every block exact), but its field meanings are not. Its rows look like front-coded fragments (" 8PB", "-le-Vieux", "Bank [10 Hart Street}").
+
+### 5.4 Streets & Trips 2005 (US, data 2004)
+
+The same reader opens it unchanged:
+- **Geometry:** 370,749/370,749 blocks, 20.7 M parts, 226.7 M vertices, no coordinate out of range; every object reference resolves.
+- **Objects and search:** 3,037,369 named objects; 2,011 Find blocks.
+- **Labels and names:** as in § 5.3.
+
+It is **not** a 2004 edition yet, for two reasons:
+- the group mapping above is fitted;
+- the vintage is unsettled. The product credits read "© 2003 by Geographic Data Technology … © 2004 NAVTEQ". If the US streets are GDT's 2003 data, the disc duplicates TIGER 2003 and fills no gap.
+
+### 5.5 Expedia Streets 98 (US, data 1997-06) and Automap 1996
+
+Expedia 98's engine (`mapobj03.dll`, 1997-07-02) has its own geometry codec, now in `mad.ts` (`readTables97`, `readGeometryCell97`, `toLonLat97`):
+- **Layout:** four shared Huffman tables at the head of `GeoGemGrid`, with raw symbols and no descriptors. A cell is a byte count, byte-coded object runs, then a bit stream (part counts, types, vertex counts, coordinates) rounded up to a word.
+- **Projection:** latitude first; the in-cell x is stretched by a quantised 1/cos(latitude).
+- **Exact framing:**
+  - 180,642/180,642 blocks decode and each uses exactly its block's size;
+  - the blocks are contiguous to the stream's 257,817,685 bytes;
+  - 16.3 M parts, 164.8 M vertices;
+  - all x and y in 0..1023.
+- **Untested branch:** the four copy codes (0x4ad–0x4b0) never fire in this data.
+- **Against TIGER 1999**, Middletown CT (`cmp97` in the session): the commonest line type is a median 2.9 m from TIGER road chains, p90 11.0 m, 91.6% within 15 m. TIGER to MapPoint is 2.6 m, and the mean offset is 1.1 m east.
+- **The cosine term is confirmed by its control:** east/west edge endpoints meet their neighbour's 41–46% of the time with it and 0% without it. That figure counts every line type, area outlines included.
+- **No 1997 disc:**
+  - `GeoDraw`'s 1,026 types have no names, so road classes are unidentified;
+  - the street names (in `GeoObjGrid`, `GeoTag` and `GeoStreetFind`) are in streams flagged 2, block-compressed with a codec not yet found;
+  - address ranges were not reached.
+
+Automap Streets Plus 1996 (MOBB 2.0) flags its `GeoGemGrid` 2 as well, so it is not readable until that block codec is found. `verify.ts` reports so and exits 1.
+
+### 5.6 Next steps, in order
+
+1. **Recover the label group → road-category table** from `Mobb200.dll`'s label drawing, or with the Streets & Trips executable as an oracle. Settle the US base-name and street-type join.
+2. **Settle the 2005 US vintage** (GDT 2003 against NAVTEQ 2004) before treating it as a 2004 edition.
+3. **Find the flag-2 block codec** (follow the callers of `mapobj03.dll`'s lookup `0x1100fa3d` to the block read). That opens 1997's names and 1996's geometry.
+4. **Then build Connecticut first** and compare it with the existing CT TIGER fixtures.
+
+### 5.7 Earlier next steps (superseded by § 5.6)
 
 1. **Decode `GeoStreetBodyGrid00b0` (Netherlands, 869 KB) and `GeoStreetNPGrid00b0` (5.5 MB)** with their readers above, and look for the key that a street part or the routing graph shares with them.
 2. **If that join holds exactly,** for example every NWB `sttNaam` in the Amsterdam and Utrecht boxes matching the nearest MapPoint segment's name, build a `street`-format disc for the Netherlands. Its input would be level-9 road parts, rejoined across cell edges using the 1023-unit rule above.

@@ -892,6 +892,8 @@ export function readDrawKinds(b: Uint8Array): Uint8Array {
 }
 
 export interface GeometryCell97 {
+  /** How many times each copy code (0x4ad–0x4b0) fired. */
+  copies: [number, number, number, number];
   geometries: number;
   parts: Part[];
   vertices: number;
@@ -1018,6 +1020,7 @@ export function readGeometryCell97(
     return [acc, ((d + v - 0x20 + acc) << 16) >> 16];
   };
   let n = 0;
+  const copies: [number, number, number, number] = [0, 0, 0, 0];
   while (n < P) {
     const s = sym(t3);
     if (s < 0x4ad) {
@@ -1027,6 +1030,7 @@ export function readGeometryCell97(
       xs[n] = st.b;
       n++;
     } else if (s <= 0x4b0) {
+      copies[s - 0x4ad] = (copies[s - 0x4ad] ?? 0) + 1;
       const wide = s === 0x4ad || s === 0x4af;
       const d = b.read(wide ? 16 : 10);
       const len = b.read(wide ? 8 : 5) + 3;
@@ -1067,7 +1071,7 @@ export function readGeometryCell97(
     vi += c;
     parts.push({ geometry: g, object, sub: s, type: types[k] ?? 0, xy });
   }
-  return { geometries: N, parts, vertices: P, used };
+  return { copies, geometries: N, parts, vertices: P, used };
 }
 
 /** Cell-local (x, y) → [lon, lat] for MOBB 3.0 (0x1100a930, 0x11007b90). */
@@ -1121,7 +1125,7 @@ export interface LabelGroup {
  * a byte text length, the text as u16 characters (codes below 0x20 are
  * shield markers), a u16 reference count, the u16 references, and a byte
  * style. A reference is a part index within the cell's geometry for that
- * group's road category (verified by name match, spec § 5.5).
+ * group's road category (verified by name match, spec § 5.3; the group → category table is fitted, not read).
  */
 export function readLabelCell(cb: Codebook, data: Uint8Array): LabelGroup[] {
   const b = new CellBits(data);
@@ -1175,7 +1179,7 @@ export function readLabelCell(cb: Codebook, data: Uint8Array): LabelGroup[] {
 
 export interface StreetName {
   name: string;
-  /** Level-9 cells the name occurs in, each with (s7, s8) pairs (suffix/locality ids, not part indices). */
+  /** Level-9 cells the name occurs in, each with its (s7, s8) pairs. Not part indices; what they index (they look like street-type and locality ids) is unverified. */
   cells: Array<{ cell: number; refs: Array<[number, number]> }>;
 }
 

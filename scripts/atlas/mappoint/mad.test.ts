@@ -4,6 +4,11 @@ import {
   cellAt,
   placeCell,
   readCodebook,
+  readDirectory,
+  readGeometryCell97,
+  readLevels97,
+  readTables97,
+  toLonLat97,
   readGeometryCell,
   readLevels,
   readLookup,
@@ -211,5 +216,99 @@ describe("types", () => {
     r.set(new TextEncoder().encode("Street"), 14);
     expect(readTypes(r)).toEqual([{ id: 0, flag: 2, name: "Street" }]);
     expect(() => readTypes(new Uint8Array(61))).toThrow();
+  });
+});
+
+describe("MOBB 3.0 (1997)", () => {
+  /** A 1997-style table: one 12-bit row and the identity symbols 0..4095. */
+  function identityTable(): number[] {
+    const out: number[] = [];
+    const u32 = (v: number) =>
+      out.push(v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff);
+    const body: number[] = [];
+    const b32 = (v: number) =>
+      body.push(v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff);
+    b32(4);
+    b32(0xffffffff);
+    b32(0);
+    b32(12);
+    b32(0x01000100); // not a count in this version
+    for (let s = 0; s < 4096; s++) body.push(s & 0xff, s >>> 8);
+    u32(body.length);
+    return [...out, ...body];
+  }
+
+  test("the directory of a MOBB 3.0 file", () => {
+    const h = new Uint8Array(0x80);
+    const dv = new DataView(h.buffer);
+    dv.setUint32(0, 0x65, true);
+    dv.setUint32(4, 1, true);
+    h.set(new TextEncoder().encode("MOBB - Version 3.0"), 8);
+    dv.setUint32(0x1b, 0xabcd1234, true);
+    dv.setUint32(0x40, 320, true);
+    dv.setUint32(0x44, 99, true);
+    dv.setUint32(0x48, 2, true);
+    h.set(new TextEncoder().encode("GeoObjGrid"), 0x4c);
+    const d = readDirectory(h);
+    expect(d.tag).toBe("MOBB - Version 3.0");
+    expect(d.streams).toEqual([{ offset: 320, size: 99, flags: 2, name: "GeoObjGrid" }]);
+  });
+
+  test("a cell: header bytes, part counts, types, vertex counts, deltas", () => {
+    const stream = new Uint8Array([
+      ...identityTable(),
+      ...identityTable(),
+      ...identityTable(),
+      ...identityTable(),
+    ]);
+    const { tables, size } = readTables97(stream);
+    expect(size).toBe(stream.length);
+    const cellBits = new BitWriter();
+    const s12 = (v: number) => cellBits.put(v, 12);
+    s12(0);
+    s12(1); // part counts
+    s12(0);
+    s12(0x7ff);
+    s12(1);
+    s12(1); // types: 0, then two of type 1
+    s12(2);
+    s12(3); // vertex counts of the two line parts
+    // vertices: (lat, lon) pairs; absolute, then a delta step.
+    for (const [a, b] of [
+      [0x40 + 5, 0x40 + 6],
+      [0x40 + 100, 0x40 + 200],
+      [0x20 + 3, 0x20 - 2], // previous steps clamp to ±4: 100 + 4 + 3, 200 + 4 − 2
+      [0x40 + 500, 0x40 + 510],
+      [0x40 + 501, 0x40 + 511],
+      [0x40 + 502, 0x40 + 512],
+    ])
+      s12(a ?? 0).put(b ?? 0, 12);
+    const bits = cellBits.bytes();
+    const header = [2, 0x00, 0xc1]; // N = 2; object += 1; a run of 2 geometries
+    const cell = new Uint8Array([...header, ...bits]);
+    const kinds = new Uint8Array([0, 2]);
+    const c = readGeometryCell97(tables, kinds, cell);
+    expect(c.geometries).toBe(2);
+    expect(c.parts.map((p) => [p.geometry, p.object, p.sub, p.type, p.xy.length / 2])).toEqual([
+      [0, 1, 0, 0, 1],
+      [1, 1, 1, 1, 2],
+      [1, 1, 1, 1, 3],
+    ]);
+    // xy holds (x, y) = (lon, lat) coordinates.
+    expect(Array.from(c.parts[1]?.xy ?? [])).toEqual([200, 100, 202, 107]);
+    expect(c.used).toBe(cell.length);
+    expect(c.copies).toEqual([0, 0, 0, 0]);
+  });
+
+  test("the quantised-cosine projection keeps east edges on the neighbour's west edge", () => {
+    const rec = (shift: number) => [0, 0, 0, 0, shift];
+    const levels = readLevels97(new Uint8Array([...rec(0), ...rec(3)]));
+    const level = levels[1];
+    if (!level) throw new Error("no level 1");
+    const a = placeCell(levels, cellAt(level, 20, 45));
+    const b = placeCell(levels, cellAt(level, 30, 45));
+    const lat = toLonLat97(a, 0, 500)[1];
+    const k = Math.round(1023 * Math.cos((lat * Math.PI) / 180));
+    expect(toLonLat97(a, k, 500)[0]).toBeCloseTo(toLonLat97(b, 0, 500)[0], 9);
   });
 });

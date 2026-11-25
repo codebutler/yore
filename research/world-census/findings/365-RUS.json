@@ -1392,6 +1392,777 @@
         "2026-11-24 curl robots.txt timeout 12s",
         "2026-11-24 curl robots.txt HTTP 000 after 20s"
       ]
+    },
+    {
+      "category": "directories",
+      "host": "www.econbiz.de",
+      "query": "Search/Results?type=AllFields&lookfor=CD-ROM business directory <country> / Kompass Russia",
+      "error": "Anubis proof-of-work bot challenge page instead of results (robots.txt allows /Search/Results)",
+      "attempts": [
+        "2026-11-25T15:59Z HTTP 200 Anubis challenge (5 queries, each the challenge page)"
+      ],
+      "language": "en"
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "partial",
+        "licence": "commercial (free distribution of the application)",
+        "languages": [
+          "ru"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/2gis-102007",
+          "checked": "2026-11-25",
+          "method": "IA metadata: 2gis.iso, 170143744 B"
+        },
+        "decode": "not-decoded",
+        "id": "ru-2gis-cd",
+        "name": "DoubleGIS (ДубльГИС) city directory-with-map CDs, 1999–2007 (October 2007 regional disc on archive.org)",
+        "publisher": "Technograd Plus / DoubleGIS LLC (ДубльГИС)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 1999,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "vintage": "first release 25 April 1999; regional disc October 2007 (functions valid to 29 Feb 2008)",
+        "extentNote": "City by city: Novosibirsk from April 1999 (free CDs to 15,000 Novosibirsk offices in 2002); Chelyabinsk and Perm branches 2007; the October 2007 disc names 15 of 18 cities, mostly Ural and Siberian",
+        "format": "DoubleGIS Windows application on CD (disc image 170 MB); proprietary data files",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/2gis-102007",
+            "note": "IA item: Карты \"ДубльГИС\" за Октябрь 2007, regional version, 15 Ural/Siberian cities listed"
+          },
+          {
+            "url": "https://en.wikipedia.org/wiki/2GIS",
+            "note": "first DoubleGIS release 25 Apr 1999; CDs free to 15,000 Novosibirsk offices 2002; Chelyabinsk, Perm 2007; DoubleGIS 3.0 2007"
+          },
+          {
+            "url": "https://ru.wikipedia.org/wiki/2ГИС",
+            "note": "электронный справочник с картами городов с 1999; earlier Technograd Plus Novosibirsk map CDs and a CD \"Строительные фирмы и организации\""
+          }
+        ],
+        "sameAs": "2gis-novosibirsk-1999",
+        "caveats": "A directory of organisations tied to a city map; the map side is the census source 2gis-novosibirsk-1999. Later discs on archive.org are out of period: DoubleGIS 3.0 February 2009 (2gis_20230903), Sochi December 2010 (5-2010), Krasnodar 05/2011, June 2012 (2gis_20260925)."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "ru"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/zheltie-stranici-2003-ravnovesie",
+          "checked": "2026-11-25",
+          "method": "IA metadata: Желтые страницы России 2003 [Равновесие-Медиа].iso, 51472384 B"
+        },
+        "decode": "not-decoded",
+        "id": "ru-yp-russia-2003",
+        "name": "Желтые страницы России 2003 (Yellow Pages of Russia 2003), CD edition",
+        "publisher": "Равновесие-Медиа (disc); Желтые страницы России series",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2003,
+        "years": [
+          {
+            "from": 2003,
+            "to": 2003,
+            "basis": "release"
+          }
+        ],
+        "vintage": "disc label 0212061346 (6 Dec 2002)",
+        "format": "Windows directory application on CD (disc image 51 MB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/zheltie-stranici-2003-ravnovesie",
+            "note": "IA item: Справочник \"Желтые страницы России 2003\", Равновесие-Медиа, disc ID NG 2721"
+          },
+          {
+            "url": "https://archive.org/details/yellow-pages-russia-2009",
+            "note": "IA item (2009 edition, out of period): the all-Russian industrial-commercial directory 'published since 1995, once a year'; 2009 disc ~190,000 enterprises, rubric classification, fax/e-mail filters"
+          }
+        ],
+        "caveats": "Record count not stated for 2003 (the ~190,000 figure is the 2009 edition's). The 2009 disc (yellow-pages-russia-2009, YP2009.iso 102,160,384 B) is outside the period."
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "ru"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/allspb2005",
+          "checked": "2026-11-25",
+          "method": "IA metadata: AllSpb2005.iso, 101421056 B"
+        },
+        "decode": "not-decoded",
+        "id": "ru-ves-peterburg-2005",
+        "name": "Весь Петербург 2005. Жёлтые страницы (Весь Петербург + Северо-Запад), CD edition",
+        "publisher": "ИД «Пресском»; telephone directory of ОАО «Северо-Западный Телеком»",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 2005,
+        "years": [
+          {
+            "from": 2005,
+            "to": 2005,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "St Petersburg, Leningrad oblast, Arkhangelsk, Veliky Novgorod, Vologda, Murmansk, Pskov, Karelia, Komi",
+        "format": "Windows directory application on CD (disc image 101 MB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/allspb2005",
+            "note": "IA item: Весь Петербург 2005. Жёлтые страницы; телефонный справочник ОАО «Северо-Западный Телеком», nine regions listed"
+          }
+        ],
+        "caveats": "Listing type not stated beyond 'telephone directory' plus Yellow Pages; recorded as mixed and not opened. The 2009 edition (allinform-2009, database December 2008) is out of period."
+      },
+      {
+        "extent": "partial",
+        "licence": null,
+        "languages": [
+          "ru"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/2006_20250918_202509",
+          "checked": "2026-11-25",
+          "method": "IA metadata: Телефонный справочник Липецк 2006.exe, 6382214 B"
+        },
+        "decode": "not-decoded",
+        "id": "ru-lipetsk-2006",
+        "name": "Телефонный справочник г. Липецк 2006, version 1.0",
+        "publisher": "unknown",
+        "medium": "data-file",
+        "listings": "mixed",
+        "edition": 2006,
+        "years": [
+          {
+            "from": 2006,
+            "to": 2006,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "Lipetsk city only",
+        "format": "Windows executable with embedded database (6.4 MB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/2006_20250918_202509",
+            "note": "IA item: Телефонный Справочник г. Липецк 2006 версия 1.0, subject database"
+          }
+        ],
+        "caveats": "A city telephone directory whose listing type is not stated; recorded as mixed and never opened."
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial subscription",
+        "languages": [
+          "ru"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 715000,
+          "business": 715000,
+          "residential": null,
+          "basis": "stated",
+          "note": "'адреса, телефоны и некоторые дополнительные сведения о 715 тыс. организаций'"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "ru-mgts-09-modem-1992",
+        "name": "MGTS directory service \"09\" and \"Москва для Вас\" databanks by modem",
+        "publisher": "МГТС, Справочно-информационный узел (СИУ)",
+        "medium": "online",
+        "listings": "business",
+        "edition": 1992,
+        "years": [
+          {
+            "from": 1992,
+            "to": 1992,
+            "basis": "release"
+          }
+        ],
+        "vintage": "service opened 7 July 1992",
+        "extentNote": "Moscow organisations (the city's 09 enquiry databank)",
+        "format": "dial-up subscription with client software (200 enquiries a month)",
+        "evidence": [
+          {
+            "url": "https://www.kommersant.ru/doc/5613",
+            "note": "Коммерсантъ Власть №128, 13 Jul 1992: modem access to the 09 and Москва для Вас databanks, 715,000 organisations"
+          }
+        ],
+        "caveats": "Organisations only per the article; the databank itself survives only as this citation."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Russia\" OR \"Россия\") OR subject:(\"Russia\" OR \"Россия\") OR description:(\"Russia\" OR \"Россия\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"телефонный справочник\" OR справочник) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"телефонный справочник\" OR справочник)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "13 items reviewed; YP Russia 2009 only (out of period)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-ru-cities",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Вся Москва\") OR title:(\"Деловая Москва\") OR title:(\"Весь Петербург\") OR title:(\"Весь Санкт-Петербург\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "ru-ves-peterburg-2005"
+        ],
+        "note": "2 items; Весь Петербург 2009 out of period"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-yp-ru",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Желтые страницы\") OR title:(\"Жёлтые страницы\") OR title:(\"Золотые страницы\") OR title:(\"Жовті сторінки\") OR title:(\"Золоті сторінки\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "ru-yp-russia-2003",
+          "ru-ves-peterburg-2005"
+        ],
+        "note": "4 items; YP Russia 2009 out of period"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-2gis",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(2gis) OR title:(ДубльГИС) OR title:(\"Дубль ГИС\") OR title:(doublegis) OR subject:(ДубльГИС)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "ru-2gis-cd"
+        ],
+        "note": "10 items: Oct 2007 disc in period; 2009–2012 discs and mobile apps not"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-spravochnik",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"телефонный справочник\") OR title:(\"справочник предприятий\") OR title:(\"справочник организаций\") OR title:(\"телефонний довідник\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "ru-lipetsk-2006"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-kompass-east",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(kompass) AND (title:(russia OR россия OR CIS OR СНГ OR ukraine OR romania OR bulgaria OR croatia OR slovenia OR yugoslavia OR baltic OR \"eastern europe\" OR \"central europe\"))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-yp-east-en",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(spyur) OR title:(\"yellow pages\") AND (title:(armenia OR georgia OR azerbaijan OR kazakhstan OR belarus OR moldova OR uzbekistan OR kyrgyzstan OR baltic OR russia OR ukraine OR romania OR bulgaria OR croatia OR serbia OR slovenia OR yugoslavia OR estonia OR latvia OR lithuania))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-registers-ru",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"реестр предприятий\") OR title:(ЕГРПО) OR title:(ЕГРЮЛ) OR title:(ЄДРПОУ) OR title:(\"бизнес-карта\") OR title:(\"бизнес карта\")) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-ves-gorod",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"visa lietuva\") OR subject:(\"visa lietuva\") OR creator:(eniro) OR title:(\"Весь Петербург\") OR title:(\"Вся Россия\") OR title:(\"Вся Украина\") OR title:(\"Весь Киев\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "ru-ves-peterburg-2005"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-spravochnik-city",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(справочник) AND (title:(москва OR москвы OR петербург OR киев OR минск OR алматы OR ташкент OR рига OR таллин OR вильнюс OR баку OR тбилиси OR ереван OR кишинев OR бишкек OR новосибирск OR екатеринбург))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-kompass-dnb-eu",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(kompass) OR title:(\"dun & bradstreet\") OR title:(\"dun and bradstreet\") OR title:(\"europages\") OR title:(infobel)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "Kompass Mexico, a Kompass CD with no stated country, Infobel 2011 (out of period); none names a region country"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-cis-firms",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(украина OR україна OR киев OR київ OR беларусь OR минск OR казахстан OR алматы OR узбекистан OR молдова) AND title:(справочник OR довідник OR каталог OR предприятия OR \"бизнес\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "three 2014 Kazakh product catalogues, not directories"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-ru-firms",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(россия OR москва OR \"санкт-петербург\" OR russia OR moscow) AND title:(предприятия OR организации OR \"бизнес\" OR \"business directory\" OR \"каталог фирм\" OR \"база данных\")) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-publishers",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(creator:(eniro OR findexa OR \"interinfo\" OR \"verslo žinios\" OR \"пресском\" OR \"равновесие\") OR publisher:(eniro OR findexa OR interinfo)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "ru-yp-russia-2003",
+          "ru-ves-peterburg-2005"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-spravochnik-dated",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(subject:(справочник) AND date:[1980-01-01 TO 2007-12-31]) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "handbooks and encyclopedias; Euro Pages 2003 (European business directory, countries not stated)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-ves-cis",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Весь Минск\") OR title:(\"Вся Беларусь\") OR title:(\"Весь Киев\") OR title:(\"Вся Одесса\") OR title:(\"Весь Екатеринбург\") OR title:(\"Вся Казань\") OR title:(\"Весь Новосибирск\") OR title:(\"Деловой Петербург\") OR title:(\"Адрес-Москва\")) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-yp-intl",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"yellow pages\" OR \"gelbe seiten\" OR \"pages jaunes\" OR \"zlaté stránky\") AND (title:(europe OR \"east\" OR \"ost\" OR international))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-technograd",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Строительные фирмы\") OR title:(\"Стройка\") OR title:(\"Техноград\") OR title:(\"ДубльГИС\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "ru-2gis-cd"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-phonebook-ru",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"телефонная книга\") OR title:(\"телефонний справочник\") OR title:(\"телефоны\") AND title:(москв OR петербург OR россии OR украины OR города)) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-postsoviet-coll",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "collection:(russian-post-soviet-cds) AND (title:(справочник OR страницы OR телефон OR каталог OR предприятий OR фирм OR бизнес OR pages OR directory OR \"who is who\") OR subject:(справочник OR бизнес OR телефон))",
+        "result": "none",
+        "note": "28 items: product catalogues, handbooks, Красные Страницы Internet 2000 (a website list), Euro Pages 2003"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-europages",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "title:(europages OR \"euro pages\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "Euro Pages 1994, 1995, 2003 exist; item metadata does not name the countries covered, so not attributed to this region"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-dnb-kompass",
+        "where": "DNB SRU https://services.dnb.de/sru/dnb",
+        "query": "tit=Kompass and (tit=Russland or tit=Russia or tit=Osteuropa or tit=Rumänien or tit=Romania or tit=Bulgarien or tit=Kroatien or tit=Slowenien or tit=Ukraine or tit=Baltikum)",
+        "result": "none",
+        "note": "24 records: Kompass maps and guides only"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-dnb-telefonbuch",
+        "where": "DNB SRU https://services.dnb.de/sru/dnb",
+        "query": "tit=Telefonbuch and (tit=Moskau or tit=Russland or tit=Osteuropa or tit=Baltikum)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-dnb-yp",
+        "where": "DNB SRU https://services.dnb.de/sru/dnb",
+        "query": "tit=\"Yellow pages\" and (tit=Russia or tit=Moscow or tit=Ukraine or tit=Romania or tit=Bulgaria)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-dnb-firmen",
+        "where": "DNB SRU https://services.dnb.de/sru/dnb",
+        "query": "tit=Firmenverzeichnis and (tit=Russland or tit=Osteuropa or tit=GUS or tit=Ukraine or tit=Rumänien or tit=Kroatien or tit=Slowenien)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-dnb-cdrom-gus",
+        "where": "DNB SRU https://services.dnb.de/sru/dnb",
+        "query": "tit=CD-ROM and (tit=Russland or tit=Osteuropa or tit=GUS) and (tit=Firmen or tit=Unternehmen or tit=Adressen)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-econbiz",
+        "where": "EconBiz (ZBW) catalogue search",
+        "query": "CD-ROM business directory / Kompass / company directory: Russia, Ukraine, Romania, Bulgaria",
+        "result": "blocked",
+        "note": "blocked: Anubis bot challenge"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ws-moscow",
+        "where": "WebSearch",
+        "query": "справочник \"Вся Москва\" OR \"Золотые страницы\" OR \"Адрес Москва\" CD-ROM 1996 OR 1997 OR 1998 OR 1999 электронная версия база предприятий",
+        "result": "hit",
+        "sources": [
+          "ru-mgts-09-modem-1992"
+        ],
+        "note": "led to Kommersant 1990 and 1992 notices; Вся Москва revived 1990 in print only"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-wp-2gis-en",
+        "where": "Wikipedia article en: 2GIS",
+        "query": "2GIS",
+        "result": "hit",
+        "sources": [
+          "ru-2gis-cd"
+        ],
+        "note": "Odesa franchise 2007 (product form not stated)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-wp-2gis-ru",
+        "where": "Wikipedia article ru: 2ГИС",
+        "query": "2ГИС",
+        "result": "hit",
+        "sources": [
+          "ru-2gis-cd"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-wp-yp-ru",
+        "where": "Wikipedia article ru: Жёлтые страницы",
+        "query": "Жёлтые страницы",
+        "result": "none",
+        "note": "Russian online Yellow Pages project 2001 (no product detail)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-wp-egrul",
+        "where": "Wikipedia article ru: Единый государственный реестр юридических лиц",
+        "query": "ЕГРЮЛ",
+        "result": "none",
+        "note": "register holds legal addresses; start date not in the fetched text"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-wp-egrpo",
+        "where": "Wikipedia article ru: ЕГРПО",
+        "query": "ЕГРПО",
+        "result": "none",
+        "note": "404"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-wp-vsya-moskva",
+        "where": "Wikipedia article ru: Вся Москва",
+        "query": "Вся Москва",
+        "result": "none",
+        "note": "print series 1872–1936; no digital edition"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "e-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "DoubleGIS 1999–2007 (Oct 2007 disc downloadable), Yellow Pages of Russia 2003, Весь Петербург 2005, Lipetsk 2006 and the MGTS 09 modem databank (1992, 715,000 organisations). Out of period on archive.org: YP Russia 2009 (~190,000 enterprises), Весь Петербург 2009, DoubleGIS 2009–2012. Leads not confirmed: Technograd Plus CD 'Строительные фирмы и организации' (Novosibirsk, pre-1999, named on ru.wikipedia 2ГИС but undated); ЕГРЮЛ (2002) and Goskomstat ЕГРПО registers, no period release found."
+  }
 }

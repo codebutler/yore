@@ -629,5 +629,130 @@
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven.\n\nRetry pass 2026-11-24 (e-europe): archive.org and Harvard Dataverse searches that were blocked on the first pass were re-run (one request at a time, 2.5 s apart, generic User-Agent) and now carry real results; archive.org software/collection searches by local names were added; web searches were run for the national-agency, commercial, statistics and historical-GIS categories. National library catalogues reachable only through robots-disallowed or unreachable hosts are listed under manual and problems. First-pass none-found results for nma, statistics and historical-gis rest on Wikipedia/Dataverse title scans plus the web searches above; they are still not exhaustive."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven.\n\nRetry pass 2026-11-24 (e-europe): archive.org and Harvard Dataverse searches that were blocked on the first pass were re-run (one request at a time, 2.5 s apart, generic User-Agent) and now carry real results; archive.org software/collection searches by local names were added; web searches were run for the national-agency, commercial, statistics and historical-GIS categories. National library catalogues reachable only through robots-disallowed or unreachable hosts are listed under manual and problems. First-pass none-found results for nma, statistics and historical-gis rest on Wikipedia/Dataverse title scans plus the web searches above; they are still not exhaustive.",
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Crna Gora\" OR \"Montenegro\" OR \"Црна Гора\") OR subject:(\"Crna Gora\" OR \"Montenegro\" OR \"Црна Гора\") OR description:(\"Crna Gora\" OR \"Montenegro\" OR \"Црна Гора\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"телефонски именик\" OR imenik) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"телефонски именик\" OR imenik)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "0 items reviewed"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-kompass-east",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(kompass) AND (title:(russia OR россия OR CIS OR СНГ OR ukraine OR romania OR bulgaria OR croatia OR slovenia OR yugoslavia OR baltic OR \"eastern europe\" OR \"central europe\"))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-yp-east-en",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(spyur) OR title:(\"yellow pages\") AND (title:(armenia OR georgia OR azerbaijan OR kazakhstan OR belarus OR moldova OR uzbekistan OR kyrgyzstan OR baltic OR russia OR ukraine OR romania OR bulgaria OR croatia OR serbia OR slovenia OR yugoslavia OR estonia OR latvia OR lithuania))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-kompass-dnb-eu",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(kompass) OR title:(\"dun & bradstreet\") OR title:(\"dun and bradstreet\") OR title:(\"europages\") OR title:(infobel)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "Kompass Mexico, a Kompass CD with no stated country, Infobel 2011 (out of period); none names a region country"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sh",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-yu-firms",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(srbija OR србија OR beograd OR београд OR hrvatska OR zagreb OR slovenija OR ljubljana OR bosna OR sarajevo OR makedonija OR skopje OR crna) AND title:(imenik OR adresar OR \"poslovni\" OR firme OR \"katalog\")) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-yp-intl",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"yellow pages\" OR \"gelbe seiten\" OR \"pages jaunes\" OR \"zlaté stránky\") AND (title:(europe OR \"east\" OR \"ost\" OR international))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-europages",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "title:(europages OR \"euro pages\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "Euro Pages 1994, 1995, 2003 exist; item metadata does not name the countries covered, so not attributed to this region"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sr",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-imenik-sr",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(imenik) OR title:(\"zlatne stranice\") OR title:(\"zlate strani\") OR title:(\"telefonski imenik\") OR title:(\"телефонски именик\") OR title:(\"rumene strani\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "2 items: a 1985 ZX Spectrum phone-book program (not a directory) and the Slovenian @ In WWW 2002"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sr",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ws-sr",
+        "where": "WebSearch",
+        "query": "\"telefonski imenik\" OR \"Zlatne stranice\" OR \"Yellow pages\" Srbija OR Jugoslavija OR Beograd CD-ROM 1998 OR 2000 OR 2002 OR 2004 izdanje \"na CD\"",
+        "result": "none",
+        "note": "only print Telefonski imenik SFRJ volumes (to 1990) and a Belgrade print book"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "e-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No directory product found for 1980–2007 in archive.org (entity and language queries), DNB SRU or the region's web searches."
+  }
 }

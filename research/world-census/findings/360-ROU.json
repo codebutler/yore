@@ -956,5 +956,291 @@
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven.\n\nRetry pass 2026-11-24 (e-europe): archive.org and Harvard Dataverse searches that were blocked on the first pass were re-run (one request at a time, 2.5 s apart, generic User-Agent) and now carry real results; archive.org software/collection searches by local names were added; web searches were run for the national-agency, commercial, statistics and historical-GIS categories. National library catalogues reachable only through robots-disallowed or unreachable hosts are listed under manual and problems. First-pass none-found results for nma, statistics and historical-gis rest on Wikipedia/Dataverse title scans plus the web searches above; they are still not exhaustive."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven.\n\nRetry pass 2026-11-24 (e-europe): archive.org and Harvard Dataverse searches that were blocked on the first pass were re-run (one request at a time, 2.5 s apart, generic User-Agent) and now carry real results; archive.org software/collection searches by local names were added; web searches were run for the national-agency, commercial, statistics and historical-GIS categories. National library catalogues reachable only through robots-disallowed or unreachable hosts are listed under manual and problems. First-pass none-found results for nma, statistics and historical-gis rest on Wikipedia/Dataverse title scans plus the web searches above; they are still not exhaustive.",
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000009583",
+          "checked": "2026-11-25",
+          "method": "catalogue record: CD ROM 159 ROM, MATRADE Business Information Centre"
+        },
+        "decode": "not-decoded",
+        "id": "ro-aneir-business-partner-1999",
+        "name": "Romania your business partner, 1999/2000 edition (CD-ROM)",
+        "publisher": "ANEIR (Bucharest)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 2000,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000009583",
+            "note": "MATRADE library record: subjects Exporters/Importers/Companies — Directories — Romania; holding is a CD-ROM"
+          }
+        ],
+        "caveats": "An exporters/importers and companies directory, not a telephone book."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"România\" OR \"Romania\") OR subject:(\"România\" OR \"Romania\") OR description:(\"România\" OR \"Romania\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"carte de telefon\" OR \"pagini aurii\" OR telefonkönyv) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"carte de telefon\" OR \"pagini aurii\" OR telefonkönyv)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "5 items reviewed"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-kompass-east",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(kompass) AND (title:(russia OR россия OR CIS OR СНГ OR ukraine OR romania OR bulgaria OR croatia OR slovenia OR yugoslavia OR baltic OR \"eastern europe\" OR \"central europe\"))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ro",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-ro",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"pagini aurii\") OR title:(\"carte de telefon\") OR title:(romtelecom) OR title:(\"cartea de telefon\") OR title:(\"pagini albe\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "2 Romtelecom router CDs, not directories"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-yp-east-en",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(spyur) OR title:(\"yellow pages\") AND (title:(armenia OR georgia OR azerbaijan OR kazakhstan OR belarus OR moldova OR uzbekistan OR kyrgyzstan OR baltic OR russia OR ukraine OR romania OR bulgaria OR croatia OR serbia OR slovenia OR yugoslavia OR estonia OR latvia OR lithuania))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-kompass-dnb-eu",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(kompass) OR title:(\"dun & bradstreet\") OR title:(\"dun and bradstreet\") OR title:(\"europages\") OR title:(infobel)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "Kompass Mexico, a Kompass CD with no stated country, Infobel 2011 (out of period); none names a region country"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ro",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-ro-firms",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(românia OR romania OR bucuresti OR bucurești) AND title:(firme OR \"anuar\" OR \"ghid\" OR telefon OR \"pagini\")) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-yp-intl",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"yellow pages\" OR \"gelbe seiten\" OR \"pages jaunes\" OR \"zlaté stránky\") AND (title:(europe OR \"east\" OR \"ost\" OR international))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-europages",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "title:(europages OR \"euro pages\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "Euro Pages 1994, 1995, 2003 exist; item metadata does not name the countries covered, so not attributed to this region"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "hu",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-lang-hu",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(telefonkönyv) AND (title:(vajdaság OR erdély OR romania OR szerbia OR újvidék OR kolozsvár))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ro",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-lang-ro",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(firme OR \"anuarul\" OR \"carte de telefon\" OR \"pagini aurii\") AND title:(moldova OR chișinău OR chisinau OR românia OR romania)) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-dnb-kompass",
+        "where": "DNB SRU https://services.dnb.de/sru/dnb",
+        "query": "tit=Kompass and (tit=Russland or tit=Russia or tit=Osteuropa or tit=Rumänien or tit=Romania or tit=Bulgarien or tit=Kroatien or tit=Slowenien or tit=Ukraine or tit=Baltikum)",
+        "result": "none",
+        "note": "24 records: Kompass maps and guides only"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-dnb-yp",
+        "where": "DNB SRU https://services.dnb.de/sru/dnb",
+        "query": "tit=\"Yellow pages\" and (tit=Russia or tit=Moscow or tit=Ukraine or tit=Romania or tit=Bulgaria)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-dnb-firmen",
+        "where": "DNB SRU https://services.dnb.de/sru/dnb",
+        "query": "tit=Firmenverzeichnis and (tit=Russland or tit=Osteuropa or tit=GUS or tit=Ukraine or tit=Rumänien or tit=Kroatien or tit=Slowenien)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-econbiz",
+        "where": "EconBiz (ZBW) catalogue search",
+        "query": "CD-ROM business directory / Kompass / company directory: Russia, Ukraine, Romania, Bulgaria",
+        "result": "blocked",
+        "note": "blocked: Anubis bot challenge"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ro",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ws-ro",
+        "where": "WebSearch",
+        "query": "\"Pagini Aurii\" CD-ROM 1998 OR 1999 OR 2000 Romania business directory",
+        "result": "hit",
+        "sources": [
+          "ro-aneir-business-partner-1999"
+        ],
+        "note": "led to the MATRADE record; Pagini Aurii's CD applications attested only in a 2008 article (wall-street.ro) with no edition year"
+      }
+    ],
+    "manual": [
+      {
+        "source": "ro-aneir-business-partner-1999",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000009583",
+        "reason": "other",
+        "note": "library copy, on-site: MATRADE Business Information Centre, Kuala Lumpur, call no. CD ROM 159 ROM"
+      }
+    ],
+    "researchedBy": [
+      "e-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "ANEIR 'Romania your business partner' 1999/2000 CD-ROM (library copy, Malaysia). Pagini Aurii's 'multimedia applications on CD' are attested only in a 2008 wall-street.ro article with no edition year (lead)."
+  },
+  "problems": [
+    {
+      "category": "directories",
+      "host": "www.econbiz.de",
+      "query": "Search/Results?type=AllFields&lookfor=CD-ROM business directory <country> / Kompass Russia",
+      "error": "Anubis proof-of-work bot challenge page instead of results (robots.txt allows /Search/Results)",
+      "attempts": [
+        "2026-11-25T15:59Z HTTP 200 Anubis challenge (5 queries, each the challenge page)"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "directories",
+      "host": "webarchive.library.unt.edu",
+      "query": "robots.txt (before LoC European Reading Room online-directory finding aids, eot2008 crawl)",
+      "error": "curl: SSL certificate problem: unable to get local issuer certificate; robots not read, host not fetched",
+      "attempts": [
+        "2026-11-25T15:57Z curl exit 60"
+      ],
+      "language": "en"
+    }
+  ]
 }

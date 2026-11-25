@@ -846,5 +846,410 @@
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven.\n\nRetry pass 2026-11-24 (e-europe): archive.org and Harvard Dataverse searches that were blocked on the first pass were re-run (one request at a time, 2.5 s apart, generic User-Agent) and now carry real results; archive.org software/collection searches by local names were added; web searches were run for the national-agency, commercial, statistics and historical-GIS categories. National library catalogues reachable only through robots-disallowed or unreachable hosts are listed under manual and problems. First-pass none-found results for nma, statistics and historical-gis rest on Wikipedia/Dataverse title scans plus the web searches above; they are still not exhaustive."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven.\n\nRetry pass 2026-11-24 (e-europe): archive.org and Harvard Dataverse searches that were blocked on the first pass were re-run (one request at a time, 2.5 s apart, generic User-Agent) and now carry real results; archive.org software/collection searches by local names were added; web searches were run for the national-agency, commercial, statistics and historical-GIS categories. National library catalogues reachable only through robots-disallowed or unreachable hosts are listed under manual and problems. First-pass none-found results for nma, statistics and historical-gis rest on Wikipedia/Dataverse title scans plus the web searches above; they are still not exhaustive.",
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "sl"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "si-telefonski-imenik-2001-cd",
+        "name": "Telefonski imenik Slovenije 2001 on CD (zgoščenka)",
+        "publisher": "Telekom Slovenije",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 2001,
+        "years": [
+          {
+            "from": 2001,
+            "to": 2001,
+            "basis": "release"
+          }
+        ],
+        "vintage": "issued November 2000 with the new numbering",
+        "format": "CD edition of the national directory",
+        "evidence": [
+          {
+            "url": "https://www.24ur.com/od-ponedeljka-nove-telefonske-stevilke.html",
+            "note": "24ur, 2000: 'Telekom je ... izdal Telefonski imenik Slovenije 2001 v knjižni obliki in na zgoščenki' (new numbers only)"
+          },
+          {
+            "url": "https://www.24ur.com/cas-starih-telefonskih-stevilk-se-izteka.html",
+            "note": "24ur, 2000: the new Telefonski imenik Slovenije 2001 to appear 7 November"
+          }
+        ],
+        "caveats": "National telephone directory: residential and business together."
+      },
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "sl"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "si-telefonski-imenik-online",
+        "name": "Telefonski imenik Slovenije online (Telekom Slovenije website)",
+        "publisher": "Telekom Slovenije",
+        "medium": "online",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 2000,
+            "to": 2000,
+            "basis": "release"
+          }
+        ],
+        "format": "web directory, updated continuously",
+        "evidence": [
+          {
+            "url": "https://www.24ur.com/od-ponedeljka-nove-telefonske-stevilke.html",
+            "note": "'imenik na spletni strani ažuriran sproti' (2000)"
+          }
+        ],
+        "caveats": "Start year not stated; attested in 2000."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "sl"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/in-www",
+          "checked": "2026-11-25",
+          "method": "IA metadata: @ in WWW.iso, 25595904 B"
+        },
+        "decode": "not-decoded",
+        "id": "si-in-www-2002",
+        "name": "@ In WWW – Imenik e-poštnih in spletnih naslovov 2002",
+        "publisher": "unknown",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 2002,
+        "years": [
+          {
+            "from": 2002,
+            "to": 2002,
+            "basis": "release"
+          }
+        ],
+        "format": "CD (disc image 26 MB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/in-www",
+            "note": "IA item: 'Directory of Slovenian web and e-mail addresses from 2002'"
+          }
+        ],
+        "caveats": "A directory of web and e-mail addresses rather than telephones; whether it holds private persons is not stated, so recorded as mixed."
+      },
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "sl"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "si-poslovni-register",
+        "name": "Poslovni register Slovenije (Slovenian Business Register), AJPES",
+        "publisher": "AJPES",
+        "medium": "register",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 2002,
+            "to": 2007,
+            "basis": "unknown"
+          }
+        ],
+        "format": "government register",
+        "evidence": [
+          {
+            "url": "https://sl.wikipedia.org/wiki/AJPES",
+            "note": "AJPES founded 2002; keeps the Poslovni register Slovenije; publishes data on business entities"
+          }
+        ],
+        "caveats": "Release of the register as data in the period not established."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Slovenia\" OR \"Slovenija\") OR subject:(\"Slovenia\" OR \"Slovenija\") OR description:(\"Slovenia\" OR \"Slovenija\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR imenik) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR imenik)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "1 items reviewed"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-kompass-east",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(kompass) AND (title:(russia OR россия OR CIS OR СНГ OR ukraine OR romania OR bulgaria OR croatia OR slovenia OR yugoslavia OR baltic OR \"eastern europe\" OR \"central europe\"))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-yp-east-en",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(spyur) OR title:(\"yellow pages\") AND (title:(armenia OR georgia OR azerbaijan OR kazakhstan OR belarus OR moldova OR uzbekistan OR kyrgyzstan OR baltic OR russia OR ukraine OR romania OR bulgaria OR croatia OR serbia OR slovenia OR yugoslavia OR estonia OR latvia OR lithuania))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-kompass-dnb-eu",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(kompass) OR title:(\"dun & bradstreet\") OR title:(\"dun and bradstreet\") OR title:(\"europages\") OR title:(infobel)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "Kompass Mexico, a Kompass CD with no stated country, Infobel 2011 (out of period); none names a region country"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sh",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-yu-firms",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(srbija OR србија OR beograd OR београд OR hrvatska OR zagreb OR slovenija OR ljubljana OR bosna OR sarajevo OR makedonija OR skopje OR crna) AND title:(imenik OR adresar OR \"poslovni\" OR firme OR \"katalog\")) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-yp-intl",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"yellow pages\" OR \"gelbe seiten\" OR \"pages jaunes\" OR \"zlaté stránky\") AND (title:(europe OR \"east\" OR \"ost\" OR international))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-europages",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "title:(europages OR \"euro pages\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "Euro Pages 1994, 1995, 2003 exist; item metadata does not name the countries covered, so not attributed to this region"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sl",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-imenik-sl",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(imenik) OR title:(\"zlatne stranice\") OR title:(\"zlate strani\") OR title:(\"telefonski imenik\") OR title:(\"телефонски именик\") OR title:(\"rumene strani\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "si-in-www-2002"
+        ],
+        "note": "2 items: a 1985 ZX Spectrum phone-book program (not a directory) and the Slovenian @ In WWW 2002"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-dnb-kompass",
+        "where": "DNB SRU https://services.dnb.de/sru/dnb",
+        "query": "tit=Kompass and (tit=Russland or tit=Russia or tit=Osteuropa or tit=Rumänien or tit=Romania or tit=Bulgarien or tit=Kroatien or tit=Slowenien or tit=Ukraine or tit=Baltikum)",
+        "result": "none",
+        "note": "24 records: Kompass maps and guides only"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-dnb-firmen",
+        "where": "DNB SRU https://services.dnb.de/sru/dnb",
+        "query": "tit=Firmenverzeichnis and (tit=Russland or tit=Osteuropa or tit=GUS or tit=Ukraine or tit=Rumänien or tit=Kroatien or tit=Slowenien)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sl",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ws-sl-hr",
+        "where": "WebSearch",
+        "query": "\"telefonski imenik\" CD-ROM Telekom Slovenije OR \"Hrvatske telekomunikacije\" 1997 OR 1998 OR 1999 OR 2000 OR 2001 izdaja",
+        "result": "hit",
+        "sources": [
+          "si-telefonski-imenik-2001-cd",
+          "si-telefonski-imenik-online"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sl",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-wp-ajpes",
+        "where": "Wikipedia article sl: AJPES",
+        "query": "AJPES",
+        "result": "hit",
+        "sources": [
+          "si-poslovni-register"
+        ]
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "e-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Telekom Slovenije's Telefonski imenik Slovenije 2001 on CD and its live web directory (2000), @ In WWW 2002 (downloadable) and AJPES's Poslovni register (2002). COBISS records surfaced in search but plus.cobiss.net robots.txt disallows ClaudeBot, so they were not opened."
+  },
+  "problems": [
+    {
+      "category": "directories",
+      "host": "plus.cobiss.net",
+      "query": "COBISS+ records for Telefonski imenik / CD-ROM (e.g. /cobiss/si/en/bib/4045852)",
+      "error": "robots.txt disallows ClaudeBot (User-agent: * allowed); not fetched",
+      "attempts": [
+        "2026-11-25T16:03Z robots.txt read, not fetched"
+      ],
+      "language": "sl"
+    }
+  ]
 }

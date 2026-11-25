@@ -6,7 +6,7 @@
 // here, never newer, and no roads ("none") when there is none. Pure and
 // headless (only the catalog comes in), so it runs under `bun test`.
 
-import { EDITIONS, NO_ROADS, editionById } from "./catalog.ts";
+import { EDITIONS, NO_ROADS, editionById, yearMaps } from "./catalog.ts";
 
 /** Which kind of map: the built-in highways, Detailed, or a year's edition. */
 export type MapKind = "base" | "detailed" | "year";
@@ -17,6 +17,16 @@ export type MapKind = "base" | "detailed" | "year";
 export interface MapChoice {
   readonly map: MapKind;
   readonly year: number;
+  /** One of the year's other maps (catalog.ts `ALTERNATE_EDITIONS`), by
+   *  edition id; absent for the year's default map. */
+  readonly edition?: string;
+}
+
+/** The alternate a year choice names, when it is one of that year's maps and not its default. */
+function alternateOf(c: MapChoice): string | null {
+  if (c.map !== "year" || c.edition === undefined) return null;
+  const maps = yearMaps(c.year);
+  return maps.slice(1).some((e) => e.id === c.edition) ? c.edition : null;
 }
 
 /** The years the timeline reaches. */
@@ -59,6 +69,8 @@ function latestAtOrBefore(year: number, ok: (id: string) => boolean): string | n
 export function editionInEffect(c: MapChoice, published: PublishedLookup): string | null {
   if (c.map === "base") return "base";
   if (c.map === "detailed") return DETAILED;
+  const alt = alternateOf(c);
+  if (alt !== null && published(alt)) return alt;
   return latestAtOrBefore(c.year, published);
 }
 
@@ -77,6 +89,8 @@ export function shownEdition(
 ): string {
   if (c.map === "base") return "base";
   if (c.map === "detailed") return current(DETAILED) ? DETAILED : "base";
+  const alt = alternateOf(c);
+  if (alt !== null && published(alt)) return current(alt) ? alt : NO_ROADS;
   return latestAtOrBefore(c.year, (id) => published(id) && current(id)) ?? NO_ROADS;
 }
 
@@ -89,7 +103,10 @@ export function choiceFromEdition(id: string, fallbackYear: number): MapChoice {
   const year = clampYear(fallbackYear);
   if (id === DETAILED) return { map: "detailed", year };
   const e = editionById(id);
-  if (e) return { map: "year", year: e.year };
+  if (e) {
+    const alt = yearMaps(e.year).indexOf(e) > 0;
+    return alt ? { map: "year", year: e.year, edition: e.id } : { map: "year", year: e.year };
+  }
   return { map: "base", year };
 }
 
@@ -104,16 +121,21 @@ const isRecord = (v: unknown): v is { readonly [key: string]: unknown } =>
  *  [YEAR_MIN, YEAR_MAX]) and a known map kind, else null. */
 export function parseChoice(v: unknown): MapChoice | null {
   if (!isRecord(v)) return null;
-  const { map, year } = v;
+  const { map, year, edition } = v;
   if (map !== "base" && map !== "detailed" && map !== "year") return null;
   if (typeof year !== "number" || !Number.isInteger(year)) return null;
-  return { map, year: clampYear(year) };
+  const c: MapChoice = { map, year: clampYear(year) };
+  // An edition that is not one of the year's alternates is dropped.
+  if (typeof edition === "string" && alternateOf({ ...c, edition }) !== null) return { ...c, edition };
+  return c;
 }
 
 /** The Undo label for a change of choice: "Year" when only the year moved
  *  (a constant label, so a run of steps reads the same), else "Map". */
 export function choiceLabel(prev: MapChoice, next: MapChoice): string {
-  return prev.map === next.map && next.map === "year" && prev.year !== next.year ? "Year" : "Map";
+  return prev.map === next.map && next.map === "year" && prev.year !== next.year && prev.edition === next.edition
+    ? "Year"
+    : "Map";
 }
 
 const editionLabel = (id: string): string => editionById(id)?.label ?? id;

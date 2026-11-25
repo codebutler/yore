@@ -242,6 +242,23 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Data 1997",
   },
+  // The 1997 street map for Atlas: Microsoft Expedia Streets 98's own road
+  // data (June 1997), built by scripts/atlas/build-expedia-edition.mjs into a
+  // street disc with no routing and no addresses. The source sits on the
+  // owner's NAS, so the disc is built locally and staged as a release; until
+  // it is published there is no seed object (bytes/sha256 zeroed). 1997's
+  // default map; atlas-1997 (NHPN) stays as its alternate.
+  "atlas-1997-streets": {
+    pkgId: "atlas-1997-streets",
+    title: "Atlas USA 1997 Streets",
+    isoName: "atlas-1997-streets.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1997-streets/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 1997 Streets",
+  },
   "atlas-1998": {
     pkgId: "atlas-1998",
     title: "Atlas USA 1998",

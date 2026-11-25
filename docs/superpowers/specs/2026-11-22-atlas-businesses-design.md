@@ -32,7 +32,7 @@ All four come from one new overlay disc, **`atlas-businesses`**
   neighbour (1995 → 1992, 1999; 1996 → 1999, 1992; 1997, 1998 and 1999 → 1999,
   2000); a tie goes to the earlier year; 2000 keeps Select Phone's own
   coordinates and precision. Each point records its source year and
-  precision (interpolated, street midpoint, ZIP centroid); unmatched rows
+  precision (interpolated, street midpoint, ZIP+4, ZIP centroid); unmatched rows
   are counted.
 
 ## Rulings

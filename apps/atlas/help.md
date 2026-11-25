@@ -328,7 +328,12 @@ other years' listings were placed on the TIGER
 street maps of the nearest years (1995 on 1992's then 1999's; 1996 to 1999
 on 1999's then 2000's or 1992's; 2002 on 2000's then 1999's): by the house
 number along the street when a range holds it, else at the middle of the
-street in that ZIP code or town, else at the ZIP code's centre. The card says which. A listing
+street in that ZIP code or town, else at the ZIP code's centre. A listing
+that would go to its ZIP code's centre but carries a ZIP+4 is placed by its
+house number on the street the 1996 ZIP+4 file names for that ZIP+4, when
+the street map has that street ("Placed by its ZIP+4"); so is a Select
+Phone 2000 listing the directory itself left at its ZIP code's centre. The
+card says which. A listing
 with no street (a post office box) is at its ZIP code's centre.
 
 1998's listings are PhoneDisc's in the Northeast, the Middle Atlantic

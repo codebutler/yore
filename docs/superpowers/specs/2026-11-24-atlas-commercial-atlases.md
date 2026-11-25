@@ -429,8 +429,10 @@ The build is `scripts/atlas/build-expedia-edition.mjs` over
 - **Roads:** every level-9 part of the 21 "Anonymous Road" objects.
 - **Classes:** `expediaRoadCode` turns the category names into draw codes. Interstates, turnpikes and any "primary road with limited access" are EXP-P; other primary roads EXP-S; major roads EXP-A; minor and local roads EXP (`apps/atlas/tiger/classes.ts` `EXPEDIA_DRAW_CODES`). Like DIME's codes, they set drawing only.
 - **Names:** from the labels through `GeoTagDirType` (§ 5.5). A part no label references is drawn unnamed.
-- **`GeoStreetFind`** holds no text (its records are numbers that name road objects, such as 184989, and house numbers), and its layout was not decoded. So it was not shown to name the unlabelled parts, and the disc has no addresses.
+- **`GeoStreetFind`** holds no text: a scan of all 129,700,789 bytes finds no run of four lowercase letters. Its records are numbers that name road objects, such as 184989, and house numbers), and its layout was not decoded. So it was not shown to name the unlabelled parts, and the disc has no addresses.
 - **States:** the 2020 Census county polygon that holds each part's middle vertex (`tl_2020_us_county`). Boundaries only; no other year's roads.
+- **Alternates:** a year's alternates stand in for its default (in order) before an earlier year does, so a user with only NHPN 1997 installed, or with the street disc not yet published, keeps 1997's highways. Play and Compare see NHPN 1997 too.
+- **Find:** the disc names no towns, so Find uses the built-in towns, as on the NHPN editions (checked: "Denver" finds Denver, CO).
 - **Routing:** none. The parts were not measured as a road network (their ends need not be intersections), so the edition is non-routable, like 1980. NHPN 1997 keeps its directions.
 - **Volume label:** "Atlas Sts 1997". Joliet keeps 16 characters of a volume id and the mount is named by it, so "Atlas Data 1997 Streets" mounted as "Atlas Data 1997", NHPN's mount.
 - **The national disc:** `atlas-1997-streets.iso` is 232,062,976 bytes, sha256 `7cfaad4350ae75049e8796ed6ce91e0aac46f0a6f6e50d6f0ba94d12a8df229a`.

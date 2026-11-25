@@ -1,53 +1,94 @@
 {
   "schema": 1,
   "entity": "160-ARG",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "latam"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "es"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-gis-roads",
+        "global-map-ar"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "gl-9",
+        "gl-10"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "topo-series-eastview"
+      ],
+      "searches": [
+        "ws-1",
+        "cdx-11",
+        "cdx-12"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "indec-radios-2001"
+      ],
+      "searches": [
+        "ws-6",
+        "cdx-13"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "ipums-geo"
+      ],
+      "searches": [
+        "ws-7",
+        "dv-15"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "tele-atlas-arg"
+      ],
+      "searches": [
+        "ws-2",
+        "ws-3",
+        "ws-4",
+        "ws-5",
+        "ws-8",
+        "ia-18",
+        "ia-20"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-19",
+        "ia-21"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dv-14",
+        "dv-16",
+        "fs-17"
+      ]
     }
   },
   "sources": [
@@ -182,6 +223,277 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS roads for Argentina (ARG_rds)",
+      "publisher": "UC Davis / DIVA-GIS (a VMap0 cut)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/ARG_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 1,461,384 B"
+      },
+      "licence": "free for non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/ARG_rds.zip",
+          "note": "HEAD 200 on the per-country road file"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country: the same data as the seeded vmap0 source, not a second independent source. 1:1M road class only.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "global-map-ar",
+      "name": "Global Map Argentina 1.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping agency",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 2000
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (GitHub repo)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmar10",
+        "checked": "2026-11-24",
+        "method": "repo page 200 on github.com/globalmaps"
+      },
+      "licence": "ISCGM Global Map terms (attribution for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmar10",
+          "note": "repo exists; README credits the national agency"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "1:1,000,000 Global Map v1.0 (roads, rail, built-up areas, boundaries, water). The repo states no content date; release year unconfirmed, so years are an unknown-basis guess for the v1 era.",
+      "globalId": "global-map"
+    },
+    {
+      "id": "indec-radios-2001",
+      "name": "INDEC census 2001 radios censales (digital census cartography)",
+      "publisher": "INDEC (corrected set: CONICET repository)",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "to": 2001,
+          "basis": "content",
+          "from": 2001
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (one per province) / parquet mirror",
+      "datum": "POSGAR (as published)",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://ri.conicet.gov.ar/handle/11336/149867",
+        "checked": "2026-11-24",
+        "method": "HEAD 200 on the CONICET record"
+      },
+      "licence": "CC-style repository licence not read",
+      "evidence": [
+        {
+          "url": "https://ri.conicet.gov.ar/handle/11336/149867",
+          "note": "CONICET record: shapefiles of radios 1991, 2001, 2010"
+        },
+        {
+          "url": "https://source.coop/nlebovits/censo-argentino/2001",
+          "note": "Source Cooperative mirror of the 2001 radios (about 55.85 MB parquet)"
+        }
+      ],
+      "languages": [
+        "es"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Census-unit polygons (radios of about 300 dwellings), not streets. A 2020 article says INDEC's own 1991 and 2001 files were not openly published, so the CONICET set is a corrected rebuild. Seen only in search results; the record page answers 200."
+    },
+    {
+      "id": "tele-atlas-arg",
+      "name": "Tele Atlas Argentina map data",
+      "publisher": "Tele Atlas",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "release",
+          "from": 2006
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "vendor database",
+      "datum": "unknown",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "listed in search results; not fetched"
+      },
+      "licence": "commercial licence",
+      "evidence": [
+        {
+          "url": "https://www.gim-international.com/content/news/tele-atlas-acquires-digital-map-data-of-mexico",
+          "note": "May 2006 release: Tele Atlas database already includes roads in Canada, the US, Brazil and Argentina"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Coverage level (cities, navigable or not) unknown; Tele Atlas rebuilt Argentina with Datamap from Nov 2008. Navteq's first Argentina map was Oct 2008. Not obtainable as data."
+    },
+    {
+      "id": "ipums-geo",
+      "name": "IPUMS-International GIS boundary files (Argentina provinces and departments)",
+      "publisher": "IPUMS / University of Minnesota",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "to": 2010,
+          "basis": "content",
+          "from": 1970
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "unknown",
+      "availability": {
+        "state": "unknown",
+        "url": "https://international.ipums.org/international/gis.shtml",
+        "checked": null,
+        "method": "listed in search results; not fetched"
+      },
+      "licence": "IPUMS terms",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis.shtml",
+          "note": "IPUMS GIS boundary page answers 200; GEO1_AR harmonized first level covers 1970-2010 per its geography page"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Download terms (registration) not confirmed. Harmonized units, not dated snapshots.",
+      "globalId": "ipums-geo"
+    },
+    {
+      "id": "topo-series-eastview",
+      "name": "Argentina national topographic series (sold as print, raster and vector by East View Geospatial)",
+      "publisher": "Instituto Geográfico Militar (IGM, now IGN)",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2012,
+          "basis": "release",
+          "from": 1933
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "print / digital raster / digital vector (as sold)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geospatial.com/country_profiles/argentina/",
+        "checked": "2026-11-24",
+        "method": "East View Geospatial country profile read (series table)"
+      },
+      "licence": "commercial licence (East View Geospatial)",
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/argentina/",
+          "note": "Series table: 1:50,000 IGMA 1941-1988 (1,702 sheets); 1:100,000 IGMA 1933-2012 (1,132 sheets); 1:250,000 IGMA 1953-2005 (227 sheets); 1:500,000 IGMA 1940-1991 (92 sheets)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Years are sheet dates from the vendor's catalogue (release dates), not necessarily digital capture dates. East View says these products are available in digital vector GIS format; scope and detail of the vector data were not seen. Buying is the only route found."
     }
   ],
   "searches": [
@@ -212,8 +524,330 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "ws-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Instituto Geográfico Nacional Argentina cartografía digital 1:250.000 red vial histórica descarga",
+      "language": "es",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No IGN download of a digital 1:250,000 road layer found; results were the print IGM 1:250,000 sheets (1951-1979 in a Spanish catalogue card) and East View's resale of IGMA 1:250,000 sheets 1953-2005."
+    },
+    {
+      "id": "ws-2",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Garmin City Navigator South America Navteq coverage Brazil Argentina Chile 2006 2007 map release",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Regional query. Garmin City Navigator South America NT listings (Argentina, Brazil, Chile, Colombia, Costa Rica, Panama, Uruguay, Venezuela, French Guiana) are undated or 2013; Navteq's first navigable Argentina map was Oct 2008 and Chile/Venezuela Feb 2009, all after 2007."
+    },
+    {
+      "id": "ws-3",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Navteq Tele Atlas Latin America street data coverage launch Mexico Brazil Argentina 2005 2006",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "tele-atlas-arg"
+      ],
+      "note": "Regional query; per-entity hits listed in the sources. Tele Atlas bought Mexico data in May 2006 and already had Brazil and Argentina; Microsoft chose Navteq Mexico in Sept 2007."
+    },
+    {
+      "id": "ws-4",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Tele Atlas Brazil Argentina digital map data 2004 2005 coverage street-level Latin America",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "tele-atlas-arg"
+      ],
+      "note": "PocketGPS (Aug 2005) says Tele Atlas had some coverage in Mexico, Brazil and Argentina, without figures; Tele Atlas Argentina rebuilt with Datamap from Nov 2008."
+    },
+    {
+      "id": "ws-5",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "callejero Buenos Aires CD-ROM guía digital Peuser Filcar mapa digital años 90",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Only printed Peuser (1953, 1980) and Filcar guides and a 1990 Automapa plan with callejero; no CD-ROM."
+    },
+    {
+      "id": "ws-6",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "INDEC cartografía digital censo 2001 radios censales fracciones cartografía censal Argentina descarga",
+      "language": "es",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "indec-radios-2001"
+      ],
+      "note": "2001 was the first census to digitise every radio censal (23 shapefiles, one per province); INDEC's 1991 and 2001 files were not openly published; CONICET dataset corrects 1991/2001/2010/2022."
+    },
+    {
+      "id": "ws-7",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "IPUMS International GIS boundary files Latin America first-level second-level geography harmonized Argentina Brazil Chile Colombia Peru census boundaries download registration",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "ipums-geo"
+      ],
+      "note": "IPUMS-International GIS boundary files (harmonized first level; Argentina GEO1_AR 1970-2010; Chile has two harmonized sets); access terms not confirmed."
+    },
+    {
+      "id": "ws-8",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Microsoft Streets Trips Mexico OR Latin America MapPoint coverage Mexico streets Brazil Argentina 2005 2006 2007 software",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "tele-atlas-arg"
+      ],
+      "note": "Regional query. Streets & Trips 2000 (1999) covers the US, Canada and Mexico (6 million miles; Mexico thin per a 2003 post); Navteq Mexico chosen for Microsoft products Sept 2007; no Brazil or Argentina coverage found."
+    },
+    {
+      "id": "gl-9",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (ISCGM Global Map repositories)",
+      "query": "gmar10 repository HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "global-map-ar"
+      ],
+      "note": "Repository exists for Argentina."
+    },
+    {
+      "id": "gl-10",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS",
+      "query": "diva/rds/ARG_rds.zip HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 1,461,384 B (VMap0 cut)."
+    },
+    {
+      "id": "cdx-11",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=ign.gob.ar (agency website)",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 2009 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "cdx-12",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=vialidad.gob.ar (agency website)",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 2008 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "cdx-13",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=indec.gob.ar (agency website)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 2009 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "dv-14",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Argentina roads",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "11247 full-text matches, none relevant to period map data. Top: Ikeja Roads and Boundaries (2025); Data for: Pavement Design for Local Roads and Streets (2022); Replication data for: Legislator Success in Fragmented Congr (2019)"
+    },
+    {
+      "id": "dv-15",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Argentina historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+    },
+    {
+      "id": "dv-16",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Argentina cartografía digital",
+      "language": "es",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+    },
+    {
+      "id": "fs-17",
+      "date": "2026-11-24",
+      "where": "figshare API (articles/search)",
+      "query": "Argentina road network",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "4 results, none relevant. Top: Data Sheet 1_Computational model integration for high-resolu; Effects of forest structure and human influence on the call ; Bioceanic Route: an approach based on economic indicators fr"
+    },
+    {
+      "id": "ia-18",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Argentina street map CD-ROM",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: The read operation timed out (the endpoint also timed out for a 60 s test query)."
+    },
+    {
+      "id": "ia-19",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Argentina digital map GIS data",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: The read operation timed out (the endpoint also timed out for a 60 s test query)."
+    },
+    {
+      "id": "ia-20",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Argentina callejero CD-ROM",
+      "language": "es",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: The read operation timed out (the endpoint also timed out for a 60 s test query)."
+    },
+    {
+      "id": "ia-21",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Argentina mapa digital cartografía",
+      "language": "es",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: The read operation timed out (the endpoint also timed out for a 60 s test query)."
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "topo-series-eastview",
+      "url": "https://geospatial.com/country_profiles/argentina/",
+      "reason": "other",
+      "note": "Commercial vendor (East View Geospatial); purchase only. Profile read, data not fetched."
+    }
+  ],
+  "notes": "Best: Global Map Argentina (IGM) and the corrected INDEC census radios (2001). No digital street or road dataset of the period found; Tele Atlas Argentina existed by 2006. Gaps: national library catalogues, WorldCat and the national-language Wikipedias were not searched (the shared web-search budget ran out mid-run, and catalogue robots files were not read); Harvard Dataverse refused most requests; Zenodo's API is robots-disallowed and was not queried; archive.org was searched only by keyword."
 }

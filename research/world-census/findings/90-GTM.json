@@ -1,53 +1,80 @@
 {
   "schema": 1,
   "entity": "90-GTM",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "latam"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "es"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-gis-roads",
+        "global-map-gt"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "gl-2",
+        "gl-3"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "topo-series-eastview"
+      ],
+      "searches": [
+        "ws-1",
+        "cdx-4"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "cdx-5"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dv-7"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-10",
+        "ia-12"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-11",
+        "ia-13"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dv-6",
+        "dv-8",
+        "fs-9"
+      ]
     }
   },
   "sources": [
@@ -182,6 +209,140 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS roads for Guatemala (GTM_rds)",
+      "publisher": "UC Davis / DIVA-GIS (a VMap0 cut)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/GTM_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 121,399 B"
+      },
+      "licence": "free for non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/GTM_rds.zip",
+          "note": "HEAD 200 on the per-country road file"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country: the same data as the seeded vmap0 source, not a second independent source. 1:1M road class only.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "global-map-gt",
+      "name": "Global Map Guatemala 1.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping agency",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 2000
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (GitHub repo)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmgt10",
+        "checked": "2026-11-24",
+        "method": "repo page 200 on github.com/globalmaps"
+      },
+      "licence": "ISCGM Global Map terms (attribution for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmgt10",
+          "note": "repo exists; README credits the national agency"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "1:1,000,000 Global Map v1.0 (roads, rail, built-up areas, boundaries, water). The repo states no content date; release year unconfirmed, so years are an unknown-basis guess for the v1 era.",
+      "globalId": "global-map"
+    },
+    {
+      "id": "topo-series-eastview",
+      "name": "Guatemala national topographic series (sold as print, raster and vector by East View Geospatial)",
+      "publisher": "Instituto Geográfico Nacional (IGN)",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2006,
+          "basis": "release",
+          "from": 1958
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "print / digital raster / digital vector (as sold)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geospatial.com/country_profiles/guatemala/",
+        "checked": "2026-11-24",
+        "method": "East View Geospatial country profile read (series table)"
+      },
+      "licence": "commercial licence (East View Geospatial)",
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/guatemala/",
+          "note": "Series table: 1:50,000 (DMA E754) DMA 1958-2006 (237 sheets); 1:250,000 IGN 1977-1981 (3 sheets)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Years are sheet dates from the vendor's catalogue (release dates), not necessarily digital capture dates. East View says these products are available in digital vector GIS format; scope and detail of the vector data were not seen. Buying is the only route found. A JICA project produced digital 1:50,000 data on CD-ROM for about 30,000 km2."
     }
   ],
   "searches": [
@@ -212,8 +373,206 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "ws-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Guatemala Instituto Geográfico Nacional cartografía digital 1:50,000 INE Guatemala censo 2002 cartografía digital MAGA",
+      "language": "es",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "topo-series-eastview"
+      ],
+      "note": "IGN 1:50,000: 369 sheets 1960-[1997]; digital raster/vector via East View; a JICA project produced digital 1:50,000 on CD-ROM for about 30,000 km2; MAGA's 2003 land-cover map is 1:50,000."
+    },
+    {
+      "id": "gl-2",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (ISCGM Global Map repositories)",
+      "query": "gmgt10 repository HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "global-map-gt"
+      ],
+      "note": "Repository exists for Guatemala."
+    },
+    {
+      "id": "gl-3",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS",
+      "query": "diva/rds/GTM_rds.zip HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 121,399 B (VMap0 cut)."
+    },
+    {
+      "id": "cdx-4",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=ign.gob.gt (agency website)",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 1999 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "cdx-5",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=ine.gob.gt (agency website)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 1999 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "dv-6",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Guatemala roads",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+    },
+    {
+      "id": "dv-7",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Guatemala historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+    },
+    {
+      "id": "dv-8",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Guatemala cartografía digital",
+      "language": "es",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+    },
+    {
+      "id": "fs-9",
+      "date": "2026-11-24",
+      "where": "figshare API (articles/search)",
+      "query": "Guatemala road network",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "1 results, none relevant. Top: Two Thousand Years of Garden Urbanism in the Upper Amazon"
+    },
+    {
+      "id": "ia-10",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Guatemala street map CD-ROM",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: <urlopen error timed out> (the endpoint also timed out for a 60 s test query)."
+    },
+    {
+      "id": "ia-11",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Guatemala digital map GIS data",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: <urlopen error timed out> (the endpoint also timed out for a 60 s test query)."
+    },
+    {
+      "id": "ia-12",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Guatemala callejero CD-ROM",
+      "language": "es",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: <urlopen error Tunnel connection failed: 502 Bad Gateway> (the endpoint also timed out for a 60 s test query)."
+    },
+    {
+      "id": "ia-13",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Guatemala mapa digital cartografía",
+      "language": "es",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: <urlopen error Tunnel connection failed: 502 Bad Gateway> (the endpoint also timed out for a 60 s test query)."
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "topo-series-eastview",
+      "url": "https://geospatial.com/country_profiles/guatemala/",
+      "reason": "other",
+      "note": "Commercial vendor (East View Geospatial); purchase only. Profile read, data not fetched."
+    }
+  ],
+  "notes": "Gaps: national library catalogues, WorldCat and the national-language Wikipedias were not searched (the shared web-search budget ran out mid-run, and catalogue robots files were not read); Harvard Dataverse refused most requests; Zenodo's API is robots-disallowed and was not queried; archive.org was searched only by keyword."
 }

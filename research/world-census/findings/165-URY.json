@@ -1,53 +1,84 @@
 {
   "schema": 1,
   "entity": "165-URY",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "latam"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "es"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-gis-roads",
+        "global-map-uy"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "gl-5",
+        "gl-6"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "sgm-uruguay-1-50k",
+        "topo-series-eastview"
+      ],
+      "searches": [
+        "ws-3",
+        "cdx-7"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "cdx-8"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dv-10"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ws-1",
+        "ws-2",
+        "ws-4",
+        "ia-13",
+        "ia-15"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-14",
+        "ia-16"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dv-9",
+        "dv-11",
+        "fs-12"
+      ]
     }
   },
   "sources": [
@@ -182,6 +213,188 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS roads for Uruguay (URY_rds)",
+      "publisher": "UC Davis / DIVA-GIS (a VMap0 cut)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/URY_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 117,825 B"
+      },
+      "licence": "free for non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/URY_rds.zip",
+          "note": "HEAD 200 on the per-country road file"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country: the same data as the seeded vmap0 source, not a second independent source. 1:1M road class only.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "global-map-uy",
+      "name": "Global Map Uruguay 1.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping agency",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 2000
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (GitHub repo)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmuy10",
+        "checked": "2026-11-24",
+        "method": "repo page 200 on github.com/globalmaps"
+      },
+      "licence": "ISCGM Global Map terms (attribution for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmuy10",
+          "note": "repo exists; README credits the national agency"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "1:1,000,000 Global Map v1.0 (roads, rail, built-up areas, boundaries, water). The repo states no content date; release year unconfirmed, so years are an unknown-basis guess for the v1 era.",
+      "globalId": "global-map"
+    },
+    {
+      "id": "sgm-uruguay-1-50k",
+      "name": "SGM Uruguay 1:50,000 series (vector offered on request)",
+      "publisher": "Servicio Geográfico Militar",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2002,
+          "basis": "release",
+          "from": 1980
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "paper, raster and vector",
+      "datum": "unknown",
+      "availability": {
+        "state": "manual",
+        "url": "https://www.gub.uy/tramites/solicitud-productos-servicios-cartografias-fotos-aereas-instituto-geografico-militar",
+        "checked": "2026-11-24",
+        "method": "gub.uy request page answers 200; order route not tried"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://www.gub.uy/tramites/solicitud-productos-servicios-cartografias-fotos-aereas-instituto-geografico-militar",
+          "note": "SGM says its cartography is available in paper, raster and vector"
+        },
+        {
+          "url": "https://geospatial.com/?p=19736",
+          "note": "East View profile: 300 sheets 1:50,000 1967-2002"
+        }
+      ],
+      "languages": [
+        "es"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "UN country report: complete 1:50,000 coverage since 1980 (303 sheets), paper. A Japanese library entry ends the series at 1985, so the end year is disputed."
+    },
+    {
+      "id": "topo-series-eastview",
+      "name": "Uruguay national topographic series (sold as print, raster and vector by East View Geospatial)",
+      "publisher": "Servicio Geográfico Militar (SGM/IGM)",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2012,
+          "basis": "release",
+          "from": 1983
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "print / digital raster / digital vector (as sold)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geospatial.com/country_profiles/uruguay/",
+        "checked": "2026-11-24",
+        "method": "East View Geospatial country profile read (series table)"
+      },
+      "licence": "commercial licence (East View Geospatial)",
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/uruguay/",
+          "note": "Series table: 1:50,000 SGM 1983-1999 (300 sheets); 1:250,000 SGM 1984-1990 (5 sheets); 1:250,000 (PCD) SGM 2011-2012 (19 sheets); 1:250,000 (PCN) SGM 2008-2011 (17 sheets)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Years are sheet dates from the vendor's catalogue (release dates), not necessarily digital capture dates. East View says these products are available in digital vector GIS format; scope and detail of the vector data were not seen. Buying is the only route found."
     }
   ],
   "searches": [
@@ -212,8 +425,254 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "ws-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Garmin City Navigator South America Navteq coverage Brazil Argentina Chile 2006 2007 map release",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Regional query. Garmin City Navigator South America NT listings (Argentina, Brazil, Chile, Colombia, Costa Rica, Panama, Uruguay, Venezuela, French Guiana) are undated or 2013; Navteq's first navigable Argentina map was Oct 2008 and Chile/Venezuela Feb 2009, all after 2007."
+    },
+    {
+      "id": "ws-2",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Navteq Tele Atlas Latin America street data coverage launch Mexico Brazil Argentina 2005 2006",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Regional query; per-entity hits listed in the sources. Tele Atlas bought Mexico data in May 2006 and already had Brazil and Argentina; Microsoft chose Navteq Mexico in Sept 2007."
+    },
+    {
+      "id": "ws-3",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Servicio Geográfico Militar Uruguay cartografía digital vectorial 1:50.000 INE Uruguay cartografía censal 1996 2004 IDE",
+      "language": "es",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "sgm-uruguay-1-50k"
+      ],
+      "note": "SGM 1:50,000 complete coverage since 1980 (303 sheets, East View 1967-2002); SGM now offers paper, raster and vector; nothing found on INE census cartography."
+    },
+    {
+      "id": "ws-4",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Montevideo guía de calles CD-ROM Uruguay mapa digital callejero Intendencia Montevideo cartografía digital años 90",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Only a 1989 SGM Carta de Montevideo and recent Argenguide digital maps; no 1990s CD-ROM."
+    },
+    {
+      "id": "gl-5",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (ISCGM Global Map repositories)",
+      "query": "gmuy10 repository HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "global-map-uy"
+      ],
+      "note": "Repository exists for Uruguay."
+    },
+    {
+      "id": "gl-6",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS",
+      "query": "diva/rds/URY_rds.zip HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 117,825 B (VMap0 cut)."
+    },
+    {
+      "id": "cdx-7",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=sgm.gub.uy (agency website)",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 2005 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "cdx-8",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=ine.gub.uy (agency website)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 1998 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "dv-9",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Uruguay roads",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+    },
+    {
+      "id": "dv-10",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Uruguay historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+    },
+    {
+      "id": "dv-11",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Uruguay cartografía digital",
+      "language": "es",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+    },
+    {
+      "id": "fs-12",
+      "date": "2026-11-24",
+      "where": "figshare API (articles/search)",
+      "query": "Uruguay road network",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "1 results, none relevant. Top: Connecting Network Properties of Rapidly Disseminating Epizo"
+    },
+    {
+      "id": "ia-13",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Uruguay street map CD-ROM",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: <urlopen error timed out> (the endpoint also timed out for a 60 s test query)."
+    },
+    {
+      "id": "ia-14",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Uruguay digital map GIS data",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: <urlopen error timed out> (the endpoint also timed out for a 60 s test query)."
+    },
+    {
+      "id": "ia-15",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Uruguay callejero CD-ROM",
+      "language": "es",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: <urlopen error Tunnel connection failed: 502 Bad Gateway> (the endpoint also timed out for a 60 s test query)."
+    },
+    {
+      "id": "ia-16",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Uruguay mapa digital cartografía",
+      "language": "es",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: <urlopen error timed out> (the endpoint also timed out for a 60 s test query)."
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "sgm-uruguay-1-50k",
+      "url": "https://www.gub.uy/tramites/solicitud-productos-servicios-cartografias-fotos-aereas-instituto-geografico-militar",
+      "reason": "other",
+      "note": "Vector cartography is supplied on request through the SGM order form; not requested."
+    },
+    {
+      "source": "topo-series-eastview",
+      "url": "https://geospatial.com/country_profiles/uruguay/",
+      "reason": "other",
+      "note": "Commercial vendor (East View Geospatial); purchase only. Profile read, data not fetched."
+    }
+  ],
+  "notes": "Gaps: national library catalogues, WorldCat and the national-language Wikipedias were not searched (the shared web-search budget ran out mid-run, and catalogue robots files were not read); Harvard Dataverse refused most requests; Zenodo's API is robots-disallowed and was not queried; archive.org was searched only by keyword."
 }

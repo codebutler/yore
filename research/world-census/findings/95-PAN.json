@@ -1,53 +1,81 @@
 {
   "schema": 1,
   "entity": "95-PAN",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "latam"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "es"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-gis-roads",
+        "global-map-pa"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "gl-3",
+        "gl-4"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "topo-series-eastview"
+      ],
+      "searches": [
+        "ws-2",
+        "cdx-5"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "cdx-6"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dv-8"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ws-1",
+        "ia-11",
+        "ia-13"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-12",
+        "ia-14"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "dv-7",
+        "dv-9",
+        "fs-10"
+      ]
     }
   },
   "sources": [
@@ -182,6 +210,140 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS roads for Panama (PAN_rds)",
+      "publisher": "UC Davis / DIVA-GIS (a VMap0 cut)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/PAN_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 49,254 B"
+      },
+      "licence": "free for non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/PAN_rds.zip",
+          "note": "HEAD 200 on the per-country road file"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country: the same data as the seeded vmap0 source, not a second independent source. 1:1M road class only.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "global-map-pa",
+      "name": "Global Map Panama 1.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping agency",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 2000
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (GitHub repo)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmpa10",
+        "checked": "2026-11-24",
+        "method": "repo page 200 on github.com/globalmaps"
+      },
+      "licence": "ISCGM Global Map terms (attribution for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmpa10",
+          "note": "repo exists; README credits the national agency"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "1:1,000,000 Global Map v1.0 (roads, rail, built-up areas, boundaries, water). The repo states no content date; release year unconfirmed, so years are an unknown-basis guess for the v1 era.",
+      "globalId": "global-map"
+    },
+    {
+      "id": "topo-series-eastview",
+      "name": "Panama national topographic series (sold as print, raster and vector by East View Geospatial)",
+      "publisher": "Instituto Geográfico Nacional Tommy Guardia",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2012,
+          "basis": "release",
+          "from": 1960
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "print / digital raster / digital vector (as sold)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geospatial.com/country_profiles/panama/",
+        "checked": "2026-11-24",
+        "method": "East View Geospatial country profile read (series table)"
+      },
+      "licence": "commercial licence (East View Geospatial)",
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/panama/",
+          "note": "Series table: 1:50,000 (DMA E762) DMA 1962-2001 (85 sheets); 1:25,000 (E862) IGNTG 2012-2012 (814 sheets); 1:50,000 IGNTG 1960-1999 (161 sheets); 1:250,000 IGNTG 1966-1997 (10 sheets)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Years are sheet dates from the vendor's catalogue (release dates), not necessarily digital capture dates. East View says these products are available in digital vector GIS format; scope and detail of the vector data were not seen. Buying is the only route found. City maps: Panama City) IGNTG 1:12,500 1984 – 1996 9 ANATI's catalogue (ignpanama.anati.gob.pa/images/catalogo.pdf) lists IGNTG cartography 1950-2004; sheets were made with the Inter American Geodetic Survey."
     }
   ],
   "searches": [
@@ -212,8 +374,220 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "ws-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Garmin City Navigator South America Navteq coverage Brazil Argentina Chile 2006 2007 map release",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Regional query. Garmin City Navigator South America NT listings (Argentina, Brazil, Chile, Colombia, Costa Rica, Panama, Uruguay, Venezuela, French Guiana) are undated or 2013; Navteq's first navigable Argentina map was Oct 2008 and Chile/Venezuela Feb 2009, all after 2007."
+    },
+    {
+      "id": "ws-2",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Panamá Instituto Geográfico Nacional Tommy Guardia cartografía digital 1:50,000 Contraloría censo 2000 cartografía digital",
+      "language": "es",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "topo-series-eastview"
+      ],
+      "note": "ANATI catalogue covers IGNTG cartography 1950-2004; 1:50,000 sheets made with the Inter American Geodetic Survey (e.g. 1991); a digital cartography project exists (SIRGAS 2013 paper); nothing on Contraloría or census 2000."
+    },
+    {
+      "id": "gl-3",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (ISCGM Global Map repositories)",
+      "query": "gmpa10 repository HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "global-map-pa"
+      ],
+      "note": "Repository exists for Panama."
+    },
+    {
+      "id": "gl-4",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS",
+      "query": "diva/rds/PAN_rds.zip HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 49,254 B (VMap0 cut)."
+    },
+    {
+      "id": "cdx-5",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=ign.gob.pa (agency website)",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX returned no capture for the domain."
+    },
+    {
+      "id": "cdx-6",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=contraloria.gob.pa (agency website)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 1999 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "dv-7",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Panama roads",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+    },
+    {
+      "id": "dv-8",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Panama historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "23846 full-text matches, none relevant to period map data. Top: Border Crossings of the World (V 1.1) (2024); Border Crossings of the World V.2.0, 1993-2025 (2026); Geolocated International Border Wall Data (2026)"
+    },
+    {
+      "id": "dv-9",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Panama cartografía digital",
+      "language": "es",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Server closed the connection without a response on three tries (no challenge page; likely rate limiting). Not retried further."
+    },
+    {
+      "id": "fs-10",
+      "date": "2026-11-24",
+      "where": "figshare API (articles/search)",
+      "query": "Panama road network",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "2 results, none relevant. Top: Reconfiguring maritime networks due to the Belt and Road Ini; Logistic groups in the Republic of Panama"
+    },
+    {
+      "id": "ia-11",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Panamá street map CD-ROM",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: <urlopen error timed out> (the endpoint also timed out for a 60 s test query)."
+    },
+    {
+      "id": "ia-12",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Panamá digital map GIS data",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: <urlopen error timed out> (the endpoint also timed out for a 60 s test query)."
+    },
+    {
+      "id": "ia-13",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Panamá callejero CD-ROM",
+      "language": "es",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: <urlopen error timed out> (the endpoint also timed out for a 60 s test query)."
+    },
+    {
+      "id": "ia-14",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Panamá mapa digital cartografía",
+      "language": "es",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No answer: <urlopen error timed out> (the endpoint also timed out for a 60 s test query)."
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "topo-series-eastview",
+      "url": "https://geospatial.com/country_profiles/panama/",
+      "reason": "other",
+      "note": "Commercial vendor (East View Geospatial); purchase only. Profile read, data not fetched."
+    }
+  ],
+  "notes": "Gaps: national library catalogues, WorldCat and the national-language Wikipedias were not searched (the shared web-search budget ran out mid-run, and catalogue robots files were not read); Harvard Dataverse refused most requests; Zenodo's API is robots-disallowed and was not queried; archive.org was searched only by keyword."
 }

@@ -1,0 +1,633 @@
+{
+  "schema": 1,
+  "entity": "290-POL",
+  "status": "complete",
+  "researchedBy": [
+    "nc-europe"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "pl"
+  ],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gisco"
+      ],
+      "searches": [
+        "dcw-original",
+        "egm-old",
+        "global-map-none",
+        "iscgm",
+        "natural-earth"
+      ],
+      "note": "seeded sources"
+    },
+    "nma": {
+      "state": "found",
+      "sources": [
+        "gugik-bdo-vmap-l2"
+      ],
+      "searches": [
+        "nma-archive",
+        "r2-web-pl-gugik"
+      ],
+      "note": "seeded searches only; not yet searched"
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "r2-web-pl-gus"
+      ]
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "en-hgis-cee"
+      ]
+    },
+    "commercial": {
+      "state": "found",
+      "sources": [
+        "cartall-mapa-polski-98"
+      ],
+      "searches": [
+        "ia-en-commercial",
+        "ia-pl-commercial",
+        "pl-comm"
+      ]
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "ia-en-archive",
+        "ia-pl-archive"
+      ]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "gisco",
+      "globalId": "gisco",
+      "name": "Eurostat GISCO administrative units (communes, NUTS)",
+      "publisher": "Eurostat / EuroGeographics",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2006,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile / GeoJSON",
+      "datum": "ETRS89",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gisco-services.ec.europa.eu/distribution/v2/communes/datasets.json",
+        "checked": "2026-11-24",
+        "method": "datasets.json read (communes 2001, 2004, 2006; NUTS 2003, 2006)"
+      },
+      "licence": "Eurostat: free with attribution (EuroGeographics for administrative units)",
+      "evidence": [
+        {
+          "url": "https://gisco-services.ec.europa.eu/distribution/v2/nuts/datasets.json",
+          "note": "NUTS releases 2003 and 2006"
+        }
+      ],
+      "verified": false,
+      "caveats": "Communes 2001, 2004, 2006; NUTS 2003, 2006. Whether this entity's communes are in each release was not checked.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 GISCO"
+      }
+    },
+    {
+      "id": "cartall-mapa-polski-98",
+      "name": "Cartall 'Mapa Polski '98' (CD with city plans and an institutions directory)",
+      "publisher": "Cartall (Łódź)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": "https://www.chip.pl/1999/11/w-polske-jedziemy",
+        "checked": "2026-11-24",
+        "method": "Chip.pl review page HEAD 200 (review text via search snippet; Windows 9x, 2x CD-ROM)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.chip.pl/1999/11/w-polske-jedziemy",
+          "note": "1999 review of Polish map CDs"
+        }
+      ],
+      "languages": [
+        "pl"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Reviewer noted detailed city plans and a built-in phone book but no topographic information. Coverage of towns unknown."
+    },
+    {
+      "id": "gugik-bdo-vmap-l2",
+      "name": "BDO (1:250,000) and VMap L2 (1:50,000) general-geographic databases",
+      "publisher": "Główny Urząd Geodezji i Kartografii (GUGiK) with the military geography service",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1998,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "search-result summaries only; no product page opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geoforum.pl/wydanie/1208/artykul/1933/archiwum-geodety/wydanie/78.pdf",
+          "note": "Geoforum article on VMap L1 and the BDO/VMap L2/L3/TBD scale ladder"
+        }
+      ],
+      "languages": [
+        "pl"
+      ],
+      "verified": false,
+      "caveats": "Names from a Geoforum article; when the Polish BDO and VMap L2 first existed, and whether they can be had, is unconfirmed. Today's BDOO is generated from BDOT10k (modern, not period data).",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "egm-old",
+      "where": "data.geopf.fr resource EGM; mapsforeurope.org",
+      "query": "EuroGlobalMap releases before 2008",
+      "category": "global",
+      "result": "none",
+      "note": "geopf.fr holds only the 2022-01-31 release; mapsforeurope.org is a JavaScript shell (not verified). (WS, 'Looked for, not found')",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "global-map-none",
+      "where": "github.com/globalmaps REPOS.md and metadata.csv",
+      "query": "Global Map release for Poland",
+      "category": "global",
+      "result": "none",
+      "note": "No national Global Map release (WS, Soviet section 1). EU members are covered only by EuroGlobalMap, whose old releases are not open.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "nma-archive",
+      "where": "national mapping agency sites (summary in WS)",
+      "query": "open archived national roads before 2008",
+      "category": "nma",
+      "result": "none",
+      "note": "No open archived national roads found (WS, Soviet section 2). GUGiK (Poland) has no open archive.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmpl10 / gmpl20 or any ISCGM Global Map release for Poland",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "Poland digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still disallows /search and /api (record pages only are allowed), so no query was made. Recorded as a problem, not a negative."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "Poland GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still answers with a WAF challenge (HTTP 202, empty body). Not evaded; recorded as a problem."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-25",
+      "where": "B2FIND (EUDAT) /dataset/ search page (robots.txt: /api/ disallowed, Crawl-Delay 60)",
+      "query": "Poland road map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25: the CKAN /api/ the first pass used is robots-disallowed, so this reads the HTML search page, one request per entity 61 s apart. 9 datasets matched 'road map'; top titles are surveys and climate data (e.g. Eurobarometer 79.2 (2013)  Internal mark; Eurobarometer 92.1 (2019)  Expectations ). No map or road data for this entity."
+    },
+    {
+      "id": "pl-comm",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Polska cyfrowa mapa samochodowa CD-ROM 1990s PPWK Automapa AutoMapa 1998 Polska atlas CD-ROM plan miasta",
+      "language": "pl",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "cartall-mapa-polski-98"
+      ],
+      "note": "AutoMapa Polska 50k undated; PPWK CD not found; 1998 navigation CDs covered only Western Europe."
+    },
+    {
+      "id": "en-hgis-cee",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Poland Hungary Czechoslovakia historical GIS administrative boundaries 1980s 1990s dataset Czechoslovakia okres boundaries 1980 Hungary megye járás GIS history",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "MPIDR Poland shapes stop at 1978."
+    },
+    {
+      "id": "ia-pl-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Polska\" AND (\"atlas samochodowy\" OR \"plan ulic\" OR \"plan miasta\") AND (\"CD-ROM\" OR \"mapa cyfrowa\")",
+      "language": "pl",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-pl-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Polska\" AND (\"CD-ROM\" OR \"mapa cyfrowa\" OR \"planer trasy\") AND mediatype:(software OR cdrom OR data)",
+      "language": "pl",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 19 full-text matches). None is a map-data or map-software product for this entity (top matches: mustang-z-zielonej-doliny-pc-pl-20 (Mustang z Zielonej Doliny (Polska Wersja, 2005); bakus-czekoladowy-zdobywca-bakoma (Bakuś: Czekoladowy zdobywca (Bakoma CD-R, 2004); kochane-zwierzaki-kotki-i-pieski (Kochane Zwierzaki - Kotki i Pieski, 2009); cliford-w-miescie (Clifford W Miescie, 2000))."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Poland\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 1 full-text matches). None is a map-data or map-software product for this entity (top matches: prog64_69 (\"Prog64-69\" 1994 (MeiMei's BBS? Hard Dri, 1994))."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Poland\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 114 full-text matches). None is a map-data or map-software product for this entity (top matches: github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2023); github.com-avelino-awesome-go_-_20 (github.com-avelino-awesome-go_-_2022-11-, 2022); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021))."
+    },
+    {
+      "id": "r2-web-pl-gus",
+      "date": "2026-11-25",
+      "where": "Web search (search-engine results; pages summarised, robots-respecting)",
+      "query": "GUS Główny Urząd Statystyczny Państwowy Rejestr Granic mapa numeryczna rejony statystyczne spis powszechny 2002 dane przestrzenne",
+      "language": "pl",
+      "category": "statistics",
+      "result": "none",
+      "note": "GUS statistical districts and census areas are published only as INSPIRE datasets (2014, 2024 revisions); the PRG boundary register and its archive are on Geoportal. Nothing confirmed for the 1988 or 2002 censuses.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    },
+    {
+      "id": "r2-web-pl-gugik",
+      "date": "2026-11-25",
+      "where": "Web search (search-engine results; pages summarised, robots-respecting)",
+      "query": "GUGiK Baza Danych Ogólnogeograficznych BDO mapa numeryczna 1:250 000 VMap poziom 1 Polska CODGiK historia",
+      "language": "pl",
+      "category": "nma",
+      "result": "hit",
+      "sources": [
+        "gugik-bdo-vmap-l2"
+      ],
+      "note": "BDO and VMap L2 named; dates and availability not established.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    }
+  ],
+  "manual": [],
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "zenodo.org",
+      "query": "Poland digital map GIS road data",
+      "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "Poland GIS roads boundaries",
+      "error": "robots.txt request answered HTTP 202, empty body, x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded",
+      "attempts": [
+        "2026-11-24 three tries HTTP 202 (first pass)",
+        "2026-11-25T00:46Z HTTP 202 challenge"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "pl",
+      "host": "katalogi.bn.org.pl (Polish National Library)",
+      "query": "catalogue search: digital map, street atlas, route planner, CD-ROM",
+      "error": "robots.txt Disallow: /discovery/search, /primaws, /nde/search (Crawl-delay 10); not queried",
+      "attempts": [
+        "2026-11-25T00:47Z robots.txt HTTP 200"
+      ]
+    }
+  ]
+}

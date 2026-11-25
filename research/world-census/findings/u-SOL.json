@@ -1,0 +1,852 @@
+{
+  "schema": 1,
+  "entity": "u-SOL",
+  "status": "complete",
+  "researchedBy": [
+    "africa-es"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "ar",
+    "en",
+    "so"
+  ],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": [
+        "vmap0",
+        "groads"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "a001"
+      ]
+    },
+    "nma": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a002",
+        "r004",
+        "r005",
+        "r007"
+      ]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "r003"
+      ]
+    },
+    "historical-gis": {
+      "state": "found",
+      "sources": [
+        "swalim-roads-2005",
+        "hargeisa-gis-2004"
+      ],
+      "searches": [
+        "a003",
+        "a026",
+        "a027",
+        "a028",
+        "r006",
+        "r008"
+      ]
+    },
+    "commercial": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a004",
+        "a006",
+        "a008"
+      ]
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a005",
+        "a007",
+        "a009",
+        "a010",
+        "a011"
+      ]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a012",
+        "a013",
+        "a014",
+        "a015",
+        "a016",
+        "a017",
+        "a018",
+        "a019",
+        "a020",
+        "a021",
+        "a022",
+        "a023",
+        "a024",
+        "a025",
+        "r001",
+        "r002"
+      ]
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "id": "swalim-roads-2005",
+      "name": "FAO SWALIM primary and major/secondary road network (2005)",
+      "publisher": "FAO Somalia Water and Land Information Management (SWALIM)",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "UNEP WESR CKAN records returned HTTP 502 from the sandbox"
+      },
+      "licence": "free; cite FAO SWALIM",
+      "evidence": [
+        {
+          "url": "https://wesr-search.unep.org/ckan/dataset/83654773-6324-48b5-80ad-7028c10a6266",
+          "note": "primary road network, digitised from 1:100,000 topographic maps"
+        },
+        {
+          "url": "https://wesr-search.unep.org/ckan/dataset/8721c3af-8d94-479d-9ed6-8a40401b305d",
+          "note": "major and secondary roads"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "caveats": "Digitised from older 1:100,000 topographic maps; the map dates are not stated. Roads only.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Somalia-wide layer; Somaliland is part of it"
+    },
+    {
+      "id": "hargeisa-gis-2004",
+      "name": "GIS-based land-management system, Hargeisa and other Somaliland municipalities",
+      "publisher": "UN-Habitat",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "partial",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "described in a 2019 news article; no data located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://somalilandchronicle.com/2019/08/28/geosol-how-mayor-soltelco-and-his-friends-plan-to-make-millions-in-unlawful-taxes-from-hargeisa-property-owners/",
+          "note": "Somaliland Chronicle: UN-Habitat created a GIS-based land management system for many Somaliland municipalities including Hargeisa 'as far back as 2004'"
+        }
+      ],
+      "languages": [
+        "so"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-25"
+      },
+      "extentNote": "Hargeisa and other municipalities",
+      "caveats": "Secondary source (news article); the end year is a placeholder for 'in use from 2004'."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "a001",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps organisation repository list + metadata.csv (GitHub API)",
+      "query": "Global Map repository for Somaliland (gm<cc>10/11/20)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "No Global Map road layer repository found for this entity among the 144 repositories listed."
+    },
+    {
+      "id": "a002",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Somalia Somaliland digital map GIS data roads FAO SWALIM Hargeisa Mogadishu street map 1980s 1990s",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "No national agency product for Somaliland found; a first Hargeisa city map was made in 2013 (UN-Habitat)."
+    },
+    {
+      "id": "a003",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Somalia Somaliland digital map GIS data roads FAO SWALIM Hargeisa Mogadishu street map 1980s 1990s",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "swalim-roads-2005"
+      ],
+      "note": "Incidental result of the same query: Somalia-wide FAO SWALIM roads (2005)."
+    },
+    {
+      "id": "a004",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Somaliland\" OR \"Soomaaliland\") OR subject:(\"Somaliland\" OR \"Soomaaliland\")) AND (title:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR subject:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR description:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\"))",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a005",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Somaliland\" OR \"Soomaaliland\") OR subject:(\"Somaliland\" OR \"Soomaaliland\")) AND (title:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR subject:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR description:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\"))",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a006",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Somaliland\" OR \"Soomaaliland\") OR subject:(\"Somaliland\" OR \"Soomaaliland\")) AND (title:(\"khariidadda waddooyinka\" OR \"khariidadda magaalada\" OR \"atlas waddooyin\" OR \"qorshaha jidka\") OR subject:(\"khariidadda waddooyinka\" OR \"khariidadda magaalada\" OR \"atlas waddooyin\" OR \"qorshaha jidka\") OR description:(\"khariidadda waddooyinka\" OR \"khariidadda magaalada\" OR \"atlas waddooyin\" OR \"qorshaha jidka\"))",
+      "language": "so",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a007",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Somaliland\" OR \"Soomaaliland\") OR subject:(\"Somaliland\" OR \"Soomaaliland\")) AND (title:(\"CD-ROM\" OR \"khariidad dijitaal ah\" OR \"xogta GIS\") OR subject:(\"CD-ROM\" OR \"khariidad dijitaal ah\" OR \"xogta GIS\") OR description:(\"CD-ROM\" OR \"khariidad dijitaal ah\" OR \"xogta GIS\"))",
+      "language": "so",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a008",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Somaliland\" OR \"Soomaaliland\") OR subject:(\"Somaliland\" OR \"Soomaaliland\")) AND (title:(\"خريطة الشوارع\" OR \"دليل الشوارع\" OR \"مخطط المدينة\" OR \"خريطة المدينة\" OR \"أطلس الطرق\" OR \"خريطة الطرق\" OR \"مخطط المسار\") OR subject:(\"خريطة الشوارع\" OR \"دليل الشوارع\" OR \"مخطط المدينة\" OR \"خريطة المدينة\" OR \"أطلس الطرق\" OR \"خريطة الطرق\" OR \"مخطط المسار\") OR description:(\"خريطة الشوارع\" OR \"دليل الشوارع\" OR \"مخطط المدينة\" OR \"خريطة المدينة\" OR \"أطلس الطرق\" OR \"خريطة الطرق\" OR \"مخطط المسار\"))",
+      "language": "ar",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a009",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Somaliland\" OR \"Soomaaliland\") OR subject:(\"Somaliland\" OR \"Soomaaliland\")) AND (title:(\"قرص مدمج\" OR \"سي دي روم\" OR \"خريطة رقمية\" OR \"بيانات نظم المعلومات الجغرافية\" OR \"نظم المعلومات الجغرافية\") OR subject:(\"قرص مدمج\" OR \"سي دي روم\" OR \"خريطة رقمية\" OR \"بيانات نظم المعلومات الجغرافية\" OR \"نظم المعلومات الجغرافية\") OR description:(\"قرص مدمج\" OR \"سي دي روم\" OR \"خريطة رقمية\" OR \"بيانات نظم المعلومات الجغرافية\" OR \"نظم المعلومات الجغرافية\"))",
+      "language": "ar",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a010",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Somaliland\" OR \"Soomaaliland\") AND mediatype:(software) AND (map OR maps OR atlas OR street OR streets OR GIS OR navigator OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a011",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Somaliland\" OR \"Soomaaliland\") AND (map OR maps OR atlas OR GIS OR gazetteer) AND (cd OR cdrom OR cd-rom OR digital OR data OR shapefile)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "4 matches, none a map product for this entity (e.g. Non-communicable disease burden in Somaliland: a s; One label, two health realities: a scoping review ; CIA Reading Room cia-rdp84-00825r000100050002-9: G; Dacar Cas/Somali Red Aloe: a new species of Aloe ()"
+    },
+    {
+      "id": "a012",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Somaliland GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a013",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Somaliland GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 records, none a road/map dataset for this entity (e.g. Data Sheet 1_Spatial distribution and determinants)"
+    },
+    {
+      "id": "a014",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Somaliland digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a015",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Somaliland digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a016",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Soomaaliland xogta GIS",
+      "language": "so",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a017",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Soomaaliland xogta GIS",
+      "language": "so",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a018",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Soomaaliland khariidad dijitaal ah",
+      "language": "so",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a019",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Soomaaliland khariidad dijitaal ah",
+      "language": "so",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a020",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Somaliland بيانات نظم المعلومات الجغرافية",
+      "language": "ar",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a021",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Somaliland بيانات نظم المعلومات الجغرافية",
+      "language": "ar",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a022",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Somaliland خريطة رقمية",
+      "language": "ar",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a023",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Somaliland خريطة رقمية",
+      "language": "ar",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a024",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse (dataverse.harvard.edu)",
+      "query": "search for Somaliland map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
+    },
+    {
+      "id": "a025",
+      "date": "2026-11-25",
+      "where": "Zenodo (zenodo.org)",
+      "query": "search for Somaliland map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
+    },
+    {
+      "id": "a026",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Somaliland historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a027",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Soomaaliland xogta GIS",
+      "language": "so",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a028",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Somaliland بيانات نظم المعلومات الجغرافية",
+      "language": "ar",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Somaliland AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "6 DOI record(s) matched, relevance-ranked; first: Somaliland (2013): MAP study evaluating coverage and quality (2014); Somaliland (2012): MAP study evaluating coverage and quality (2014); Somaliland (2010): Pharmacy mapping study evaluating the ava (2011). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Somaliland AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "40 DOI record(s) matched, relevance-ranked; first: \"The Influence of Organizational Climate on Employees' Organ (2025); \"The Influence of Organizational Climate on Employees' Organ (2025); \"The Influence of Organizational Climate on Employees' Organ (2023). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd)",
+      "query": "Somaliland year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "not listed in the first-, second- or third-level year-specific tables"
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "so.wikipedia.org (article read, no /w/api.php)",
+      "query": "Soomaaliland scanned for map/GIS/mapping-agency terms",
+      "language": "so",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (5 term match(es) in 64,882 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "ar.wikipedia.org (article read, no /w/api.php)",
+      "query": "%D8%A3%D8%B1%D8%B6_%D8%A7%D9%84%D8%B5%D9%88%D9%85%D8%A7%D9%84 scanned for map/GIS/mapping-agency terms",
+      "language": "ar",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (19 term match(es) in 72,433 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r006",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "Somaliland Somalia digital topographic map GIS data SWALIM FAO administrative boundaries roads dataset",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "SWALIM primary roads digitised from 1:100,000 sheets (2005) already recorded as swalim-roads-2005; no Somaliland boundary layer found; Somaliland land-cover and 1:50,000 soil map are later and partial."
+    },
+    {
+      "id": "r007",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "خريطة رقمية جيبوتي الصومال أرض الصومال بيانات نظم المعلومات الجغرافية خرائط الطرق",
+      "language": "ar",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "Arabic query returned English/French pages: SimpleMaps and MAPOG boundary sets (modern), CIA maps at UT Austin, UN geospatial maps; no 1980-2007 digital product."
+    },
+    {
+      "id": "r008",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "Soomaaliya khariidad dijitaal ah xogta GIS Soomaaliland khariidadda waddooyinka",
+      "language": "so",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "hargeisa-gis-2004"
+      ],
+      "note": "UN-Habitat built a GIS-based land-management system for Somaliland municipalities including Hargeisa from 2004; GIS work in Somaliland dates from the late 1990s (UN agencies and NGOs)."
+    }
+  ],
+  "manual": [],
+  "notes": "Declared 18 May 1991. Land cover of part of Somaliland exists on a Somali data portal (not assessed). africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Somaliland map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Somaliland map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    }
+  ]
+}

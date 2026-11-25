@@ -1,0 +1,760 @@
+{
+  "schema": 1,
+  "entity": "390-DNK",
+  "status": "complete",
+  "researchedBy": [
+    "nc-europe"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "da",
+    "en"
+  ],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gisco"
+      ],
+      "searches": [
+        "dcw-original",
+        "egm-old",
+        "iscgm",
+        "natural-earth"
+      ],
+      "note": "seeded sources"
+    },
+    "nma": {
+      "state": "found",
+      "sources": [
+        "top10dk",
+        "vejnetdk"
+      ],
+      "searches": [
+        "da-nma"
+      ]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "da-stat"
+      ]
+    },
+    "historical-gis": {
+      "state": "found",
+      "sources": [
+        "digdag"
+      ],
+      "searches": [
+        "da-digdag",
+        "en-hgis-nordic"
+      ]
+    },
+    "commercial": {
+      "state": "found",
+      "sources": [
+        "mappoint-eu-2006",
+        "krak-cdrom"
+      ],
+      "searches": [
+        "da-vej",
+        "ia-da-commercial",
+        "ia-en-commercial"
+      ],
+      "note": "seeded sources"
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "ia-da-archive",
+        "ia-en-archive"
+      ]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "gisco",
+      "globalId": "gisco",
+      "name": "Eurostat GISCO administrative units (communes, NUTS)",
+      "publisher": "Eurostat / EuroGeographics",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2006,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile / GeoJSON",
+      "datum": "ETRS89",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gisco-services.ec.europa.eu/distribution/v2/communes/datasets.json",
+        "checked": "2026-11-24",
+        "method": "datasets.json read (communes 2001, 2004, 2006; NUTS 2003, 2006)"
+      },
+      "licence": "Eurostat: free with attribution (EuroGeographics for administrative units)",
+      "evidence": [
+        {
+          "url": "https://gisco-services.ec.europa.eu/distribution/v2/nuts/datasets.json",
+          "note": "NUTS releases 2003 and 2006"
+        }
+      ],
+      "verified": false,
+      "caveats": "Communes 2001, 2004, 2006; NUTS 2003, 2006. Whether this entity's communes are in each release was not checked.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 GISCO"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "mappoint-eu-2006",
+      "name": "Microsoft MapPoint 2006 Europe",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "content"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (decoded by scripts/atlas/mappoint)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "held on the owner's NAS; no public copy confirmed"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/search?query=mappoint+europe",
+          "note": "supplier: NAVTEQ 2005; Ordnance Survey for GB"
+        }
+      ],
+      "verified": true,
+      "caveats": "Streets in 16 countries, named by GeoStCountryData streams; data tag EU.ZE.CD.0905. Owner's NAS copy; the Archive's microsoft-map-point-2006 item does not state its coverage. Undecoded .mad format (Microsoft map engine). Decoded: scripts/atlas/mappoint/mad.ts reads every geometry block, named object and street label of EUR_CD.mad (363 M vertices; names match NWB at 81–96%) — PR #2487 (atlas-commercial-atlases, 639f27339) docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md §5.",
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1 (NAS)"
+      }
+    },
+    {
+      "id": "top10dk",
+      "name": "TOP10DK digital base map (from 1994) and KMS digital topographic mapping",
+      "publisher": "Kort & Matrikelstyrelsen (now SDFE / Geodatastyrelsen)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1994,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Kortforsyningen archive app reportedly holds historical maps but its page was not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://lex.dk/topografisk_kort",
+          "note": "Danish encyclopedia text: TOP10DK started 1994 with municipalities; KMS used digital methods for all maps by end 1997 (search snippet)"
+        }
+      ],
+      "languages": [
+        "da"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Since 2013 topographic data are free via Kortforsyningen / Dataforsyningen; whether 1990s TOP10DK versions are still downloadable was not confirmed. kortforsyningen.dk failed TLS verification from this host."
+    },
+    {
+      "id": "vejnetdk",
+      "name": "VejnetDK (national digital road network) version 1.0",
+      "publisher": "Vejdirektoratet with Kort- og Matrikelstyrelsen",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1994,
+          "to": 1994,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": "https://journals.aau.dk/index.php/td/article/download/3889/3352/13865",
+        "checked": "2026-11-24",
+        "method": "paper PDF HEAD 200 (describes the dataset; data not located)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://journals.aau.dk/index.php/td/article/download/3889/3352/13865",
+          "note": "Danish paper describing VejnetDK v1.0 based on a 1 Jan 1994 count"
+        }
+      ],
+      "languages": [
+        "da"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Only the paper was seen; no download of the 1994 network was found."
+    },
+    {
+      "id": "krak-cdrom",
+      "name": "Krak vector maps and CD-ROM applications",
+      "publisher": "Krak",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": "https://proceedings.esri.com/library/userconf/proc98/PROCEED/ABSTRACT/A914.HTM",
+        "checked": "2026-11-24",
+        "method": "ESRI user-conference abstract HEAD 200 (a 1998 abstract: Krak had vectorized all its maps by 1997 and used them for www.krak.dk and CD-ROM applications)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://proceedings.esri.com/library/userconf/proc98/PROCEED/ABSTRACT/A914.HTM",
+          "note": "abstract text on Krak's vectorized maps and CD-ROM products"
+        }
+      ],
+      "languages": [
+        "da"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Product titles, years and coverage of the CD-ROMs are not established; this is a lead only."
+    },
+    {
+      "id": "digdag",
+      "name": "DigDag – digital atlas of Denmark's historical-administrative geography",
+      "publisher": "Rigsarkivet / University of Copenhagen",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "web viewer (GIS polygons behind it)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://digdag.dk/",
+        "checked": "2026-11-24",
+        "method": "homepage read: map viewer ('Almindeligt kort', 'Dobbelt kort', 'Søg stednavne'); parts closed for technical problems; no download offered on the page"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://digdag.dk/",
+          "note": "homepage"
+        },
+        {
+          "url": "https://videnskab.dk/kultur-samfund/nyt-danmarkskort-rejser-tilbage-i-tiden/",
+          "note": "press story: maps 1660–2012, ~80 administrative units (search snippet)"
+        }
+      ],
+      "languages": [
+        "da"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "A viewer; whether polygons are downloadable is not stated."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "egm-old",
+      "where": "data.geopf.fr resource EGM; mapsforeurope.org",
+      "query": "EuroGlobalMap releases before 2008",
+      "category": "global",
+      "result": "none",
+      "note": "geopf.fr holds only the 2022-01-31 release; mapsforeurope.org is a JavaScript shell (not verified). (WS, 'Looked for, not found')",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmdk10 / gmdk20 or any ISCGM Global Map release for Denmark",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "Denmark digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still disallows /search and /api (record pages only are allowed), so no query was made. Recorded as a problem, not a negative."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "Denmark GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still answers with a WAF challenge (HTTP 202, empty body). Not evaded; recorded as a problem."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-25",
+      "where": "B2FIND (EUDAT) /dataset/ search page (robots.txt: /api/ disallowed, Crawl-Delay 60)",
+      "query": "Denmark road map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25: the CKAN /api/ the first pass used is robots-disallowed, so this reads the HTML search page, one request per entity 61 s apart. 12 datasets matched 'road map'; top titles are surveys and climate data (e.g. International Energy Agency World Energy; Eurobarometer 79.2 (2013)  Internal mark). No map or road data for this entity."
+    },
+    {
+      "id": "da-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Geodatastyrelsen Kort10 Kort25 KMS historiske digitale kortdata 1990erne TOP10DK arkiv",
+      "language": "da",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "top10dk"
+      ],
+      "note": "TOP10DK from 1994, KMS fully digital by 1997; no confirmed archive of 1990s releases."
+    },
+    {
+      "id": "da-vej",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Danmark vejkort CD-ROM 1990erne Krak Kort CD-ROM Krak vejnet digitalt Kraks Landkort Danmark",
+      "language": "da",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "krak-cdrom"
+      ],
+      "note": "Krak vectorized all maps by 1997 (ESRI abstract); VejnetDK v1.0 (1994) paper found (nma source)."
+    },
+    {
+      "id": "da-stat",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Danmarks Statistik sognegrænser kommunegrænser historiske digitale kort GIS data adresseregister BBR 1990erne census Danmark",
+      "language": "da",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Only parish population series (from 1976), printed 'administrativ inddeling' publications with boundary maps (1981, 1986), and DigDag; no digital 1990s census geography or address register."
+    },
+    {
+      "id": "da-digdag",
+      "date": "2026-11-24",
+      "where": "digdag.dk page read",
+      "query": "digdag.dk homepage",
+      "language": "da",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "digdag"
+      ],
+      "note": "Viewer of historical-administrative geography; download not offered on the page."
+    },
+    {
+      "id": "en-hgis-nordic",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "historical GIS Sweden Norway Denmark Finland Iceland administrative boundaries 1980-2007 historical dataset municipality boundaries Nordic Historical GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "No Danish result."
+    },
+    {
+      "id": "ia-da-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Danmark\" AND (\"cd-rom\" OR \"digitalt kort\" OR \"ruteplanlægger\") AND mediatype:(software OR cdrom OR data)",
+      "language": "da",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 23 full-text matches). None is a map-data or map-software product for this entity (top matches: guesswho_202610 (Hvem Er Hvem (1999) [Sjældent Dansk PC S, 1999); 500-mb-nyheder-direkte-fra-interne (500 MB Nyheder Direkte fra Internet CD 8, 1996); Skywatching_KOMPUTER_CD-ROM_SERIEN (Skywatching [A PRACTICAL GUIDE FOR THE B, 1997); 500-mb-nyheder-direkte-fra-interne (500 MB Nyheder Direkte fra Internet CD 7, 1995))."
+    },
+    {
+      "id": "ia-da-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Danmark\" AND (\"vejatlas\" OR \"vejkort\" OR \"byplan\") AND (\"cd-rom\" OR \"digitalt kort\")",
+      "language": "da",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Denmark\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 78 full-text matches). None is a map-data or map-software product for this entity (top matches: yahoo-groups-2018-09-12T21-05-21Z- (yahoo-groups-2018-09-12T21-05-21Z-9caea1, None); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2023); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2023); github.com-hng-tech-coops_-_2022-0 (github.com-hng-tech-coops_-_2022-05-23_1, 2022))."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Denmark\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    }
+  ],
+  "manual": [],
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "zenodo.org",
+      "query": "Denmark digital map GIS road data",
+      "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "Denmark GIS roads boundaries",
+      "error": "robots.txt request answered HTTP 202, empty body, x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded",
+      "attempts": [
+        "2026-11-24 three tries HTTP 202 (first pass)",
+        "2026-11-25T00:46Z HTTP 202 challenge"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "da",
+      "host": "soeg.kb.dk (Royal Danish Library)",
+      "query": "catalogue search: digital map, street atlas, route planner, CD-ROM",
+      "error": "robots.txt Disallow: /discovery/search, /primaws, /nde/search; not queried",
+      "attempts": [
+        "2026-11-25T00:47Z robots.txt HTTP 200"
+      ]
+    }
+  ]
+}

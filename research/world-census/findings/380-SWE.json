@@ -1,0 +1,1010 @@
+{
+  "schema": 1,
+  "entity": "380-SWE",
+  "status": "complete",
+  "researchedBy": [
+    "nc-europe"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "sv"
+  ],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gisco"
+      ],
+      "searches": [
+        "dcw-original",
+        "egm-old",
+        "iscgm",
+        "natural-earth"
+      ],
+      "note": "seeded sources"
+    },
+    "nma": {
+      "state": "found",
+      "sources": [
+        "lantmateriet-historical",
+        "lm-gronakartan",
+        "lm-blakartan",
+        "lm-rodakartan",
+        "lm-vagkarta",
+        "lm-terrangkarta",
+        "lm-oversiktskarta"
+      ],
+      "searches": [
+        "sv-nma",
+        "r2-libris-cd"
+      ]
+    },
+    "statistics": {
+      "state": "found",
+      "sources": [
+        "scb-digital-boundaries"
+      ],
+      "searches": [
+        "sv-stat"
+      ]
+    },
+    "historical-gis": {
+      "state": "found",
+      "sources": [
+        "sweboundaries"
+      ],
+      "searches": [
+        "en-hgis-nordic"
+      ]
+    },
+    "commercial": {
+      "state": "found",
+      "sources": [
+        "mappoint-eu-2006"
+      ],
+      "searches": [
+        "ia-en-commercial",
+        "ia-sv-commercial",
+        "sv-eniro",
+        "r2-libris-gatukarta"
+      ],
+      "note": "seeded sources"
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "ia-en-archive",
+        "ia-sv-archive"
+      ]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "gisco",
+      "globalId": "gisco",
+      "name": "Eurostat GISCO administrative units (communes, NUTS)",
+      "publisher": "Eurostat / EuroGeographics",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2006,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile / GeoJSON",
+      "datum": "ETRS89",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gisco-services.ec.europa.eu/distribution/v2/communes/datasets.json",
+        "checked": "2026-11-24",
+        "method": "datasets.json read (communes 2001, 2004, 2006; NUTS 2003, 2006)"
+      },
+      "licence": "Eurostat: free with attribution (EuroGeographics for administrative units)",
+      "evidence": [
+        {
+          "url": "https://gisco-services.ec.europa.eu/distribution/v2/nuts/datasets.json",
+          "note": "NUTS releases 2003 and 2006"
+        }
+      ],
+      "verified": false,
+      "caveats": "Communes 2001, 2004, 2006; NUTS 2003, 2006. Whether this entity's communes are in each release was not checked.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 GISCO"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "mappoint-eu-2006",
+      "name": "Microsoft MapPoint 2006 Europe",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "content"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (decoded by scripts/atlas/mappoint)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "held on the owner's NAS; no public copy confirmed"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/search?query=mappoint+europe",
+          "note": "supplier: NAVTEQ 2005; Ordnance Survey for GB"
+        }
+      ],
+      "verified": true,
+      "caveats": "Streets in 16 countries, named by GeoStCountryData streams; data tag EU.ZE.CD.0905. Owner's NAS copy; the Archive's microsoft-map-point-2006 item does not state its coverage. Undecoded .mad format (Microsoft map engine). Decoded: scripts/atlas/mappoint/mad.ts reads every geometry block, named object and street label of EUR_CD.mad (363 M vertices; names match NWB at 81–96%) — PR #2487 (atlas-commercial-atlases, 639f27339) docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md §5.",
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1 (NAS)"
+      }
+    },
+    {
+      "id": "sweboundaries",
+      "name": "sweboundaries (R package: county and municipality boundaries 1977–2008)",
+      "publisher": "Junkka (R package, GitHub)",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1977,
+          "to": 2008,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "R data package",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://rdrr.io/github/junkka/sweboundaries/f/README.Rmd",
+        "checked": "2026-11-24",
+        "method": "README page HEAD 200; package data not downloaded"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://rdrr.io/github/junkka/sweboundaries/f/README.Rmd",
+          "note": "README describing county and municipality boundaries 1977–2008"
+        }
+      ],
+      "languages": [
+        "sv"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Boundaries only; derived from Swedish administrative-boundary sources. Not opened beyond the README listing."
+    },
+    {
+      "id": "scb-digital-boundaries",
+      "name": "SCB geographical divisions and digital boundaries (and SAMS from 1994, NYKO)",
+      "publisher": "Statistiska centralbyrån",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1994,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://www.scb.se/en/services/ordering-data-and-statistics/inquiry-for-statistical-tables/geographical-divisions-and-digital-boundaries/",
+        "checked": "2026-11-24",
+        "method": "page HEAD 200; ordering page, not read in full"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.scb.se/en/services/ordering-data-and-statistics/inquiry-for-statistical-tables/geographical-divisions-and-digital-boundaries/",
+          "note": "SCB offers simplified digital county and municipality boundaries; Lantmäteriet holds the full data"
+        },
+        {
+          "url": "https://www.scb.se/hitta-statistik/artiklar/2018/demografiska-statistikomraden-en-ny-regional-indelning-under-kommuner/",
+          "note": "SAMS created by SCB with the municipalities in 1994 (search snippet)"
+        }
+      ],
+      "languages": [
+        "sv"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "NYKO and SAMS sub-municipal areas are owned by the municipalities and need permission. No evidence that digital historical boundaries were released in the 1990s."
+    },
+    {
+      "id": "lantmateriet-historical",
+      "name": "Lantmäteriet historical geodata and historical maps (no 1990s GSD product page found)",
+      "publisher": "Lantmäteriet",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "account",
+        "url": "https://minkarta.lantmateriet.se/",
+        "checked": "2026-11-24",
+        "method": "homepage HEAD 200; Lantmäteriet open data downloads need a user account (search summary); historical maps by e-mail to the agency"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://lantmateriet.se/en/geodata",
+          "note": "Lantmäteriet states both current and historical geodata exist"
+        },
+        {
+          "url": "https://www.lantmateriet.se/globalassets/geodata/geodataprodukter/avgifter_och_leveransinformation_for_geodata.pdf",
+          "note": "price list naming the historical-maps contact"
+        }
+      ],
+      "languages": [
+        "sv"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "No archived GSD-Vägkartan, GSD-Terrängkartan or GSD-Fastighetskartan release (1990s) was located. The NGP historical-data specification covers the new base map only."
+    },
+    {
+      "id": "lm-gronakartan",
+      "name": "Gröna kartan: CD-ROM för Windows och Macintosh",
+      "publisher": "Kartförlaget / Lantmäteriet, Gävle",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1996,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (cartographic, per Libris)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (Libris); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://libris.kb.se/bib/2243000",
+          "note": "Libris record"
+        }
+      ],
+      "languages": [
+        "sv"
+      ],
+      "verified": true,
+      "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "lm-blakartan",
+      "name": "Blå kartan: CD-ROM för Windows och Macintosh",
+      "publisher": "Kartförlaget / Lantmäteriet, Gävle",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (cartographic, per Libris)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (Libris); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://libris.kb.se/bib/2243282",
+          "note": "Libris record"
+        }
+      ],
+      "languages": [
+        "sv"
+      ],
+      "verified": true,
+      "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "lm-rodakartan",
+      "name": "Röda kartan: CD-ROM för Windows och Macintosh",
+      "publisher": "Kartförlaget / Lantmäteriet, Gävle",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (cartographic, per Libris)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (Libris); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://libris.kb.se/bib/2377821",
+          "note": "Libris record"
+        }
+      ],
+      "languages": [
+        "sv"
+      ],
+      "verified": true,
+      "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "lm-vagkarta",
+      "name": "Lantmäteriets vägkarta: CD-ROM för Windows",
+      "publisher": "Kartförlaget / Lantmäteriet, Gävle",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (cartographic, per Libris)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (Libris); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://libris.kb.se/bib/3136498",
+          "note": "Libris record"
+        }
+      ],
+      "languages": [
+        "sv"
+      ],
+      "verified": true,
+      "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "lm-terrangkarta",
+      "name": "Lantmäteriets terrängkarta: CD-ROM för Windows",
+      "publisher": "Kartförlaget / Lantmäteriet, Gävle",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (cartographic, per Libris)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (Libris); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://libris.kb.se/bib/8239675",
+          "note": "Libris record"
+        }
+      ],
+      "languages": [
+        "sv"
+      ],
+      "verified": true,
+      "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "lm-oversiktskarta",
+      "name": "Lantmäteriets översiktskarta: CD-ROM för Windows (whole Sweden on one CD; 2004 edition also for Pocket PC)",
+      "publisher": "Kartförlaget / Lantmäteriet, Gävle",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (cartographic, per Libris)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (Libris); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://libris.kb.se/bib/7439425",
+          "note": "Libris record"
+        }
+      ],
+      "languages": [
+        "sv"
+      ],
+      "verified": true,
+      "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "egm-old",
+      "where": "data.geopf.fr resource EGM; mapsforeurope.org",
+      "query": "EuroGlobalMap releases before 2008",
+      "category": "global",
+      "result": "none",
+      "note": "geopf.fr holds only the 2022-01-31 release; mapsforeurope.org is a JavaScript shell (not verified). (WS, 'Looked for, not found')",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmse10 / gmse20 or any ISCGM Global Map release for Sweden",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "Sweden digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still disallows /search and /api (record pages only are allowed), so no query was made. Recorded as a problem, not a negative."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "Sweden GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still answers with a WAF challenge (HTTP 202, empty body). Not evaded; recorded as a problem."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-25",
+      "where": "B2FIND (EUDAT) /dataset/ search page (robots.txt: /api/ disallowed, Crawl-Delay 60)",
+      "query": "Sweden road map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25: the CKAN /api/ the first pass used is robots-disallowed, so this reads the HTML search page, one request per entity 61 s apart. 31 datasets matched 'road map'; top titles are surveys and climate data (e.g. Spatial Morphology Lab 01. International; Spatial Morphology Lab 01. International). No map or road data for this entity."
+    },
+    {
+      "id": "sv-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Lantmäteriet historiska geodata äldre versioner GSD-Vägkartan GSD-Fastighetskartan 1990-talet nedladdning",
+      "language": "sv",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "lantmateriet-historical"
+      ],
+      "note": "No product page for 1990s GSD releases; historical maps via historiska-kartor@lm.se; open data needs an account."
+    },
+    {
+      "id": "sv-stat",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "SCB Statistiska centralbyrån småområdesindelning SAMS NYKO geografiska data historiska kommungränser digitala 1990-talet",
+      "language": "sv",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "scb-digital-boundaries"
+      ],
+      "note": "SAMS 1994, NYKO, a list of municipal changes since 1974; no confirmation of 1990s digital historical boundaries."
+    },
+    {
+      "id": "en-hgis-nordic",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "historical GIS Sweden Norway Denmark Finland Iceland administrative boundaries 1980-2007 historical dataset municipality boundaries Nordic Historical GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "sweboundaries"
+      ],
+      "note": "SweBoundaries (R package) 1977–2008."
+    },
+    {
+      "id": "sv-eniro",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Eniro Sverige vägkarta CD-ROM 1990-talet Sverigekartan digital Lantmäteriet GSD-Vägkartan Hitta.se historia",
+      "language": "sv",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Only Eniro's 2003 web portal history; no 1990s road-map CD-ROM located. A 1990 Kümmerly+Frey print map surfaced."
+    },
+    {
+      "id": "ia-sv-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Sverige\" AND (\"vägatlas\" OR \"gatukarta\" OR \"stadskarta\") AND (\"cd-rom\" OR \"digital karta\")",
+      "language": "sv",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Sweden\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 155 full-text matches). None is a map-data or map-software product for this entity (top matches: github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2020); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021))."
+    },
+    {
+      "id": "ia-sv-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Sverige\" AND (\"cd-rom\" OR \"digital karta\" OR \"ruttplanerare\") AND mediatype:(software OR cdrom OR data)",
+      "language": "sv",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 36 full-text matches). None is a map-data or map-software product for this entity (top matches: det-flyvende-taeppe (Det Flyvende Tæppe, 2002); 3d_body_adventure_swe (3D-Äventyret Människan (Svenska), 1996); cdjunior_spiderman_swe (Spider-Man: Kampen om Evigt Liv (Svenska, 2001); barbie-and-the-magic-of-pegasus-pc (Barbie och Pegasus förtrollning - datasp, 2005))."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Sweden\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "r2-libris-cd",
+      "date": "2026-11-25",
+      "where": "Libris xsearch (libris.kb.se; robots.txt does not disallow /xsearch)",
+      "query": "digital karta Sverige cd-rom",
+      "language": "sv",
+      "category": "nma",
+      "result": "hit",
+      "sources": [
+        "lm-gronakartan",
+        "lm-blakartan",
+        "lm-rodakartan",
+        "lm-vagkarta",
+        "lm-terrangkarta",
+        "lm-oversiktskarta"
+      ],
+      "note": "190 records; six Lantmäteriet CD-ROM products 1996-2005 listed as sources.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    },
+    {
+      "id": "r2-libris-gatukarta",
+      "date": "2026-11-25",
+      "where": "Libris xsearch (libris.kb.se)",
+      "query": "Sverige gatukarta cd-rom; vägatlas cd-rom",
+      "language": "sv",
+      "category": "commercial",
+      "result": "none",
+      "note": "0 records for either query.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    }
+  ],
+  "manual": [
+    {
+      "source": "lantmateriet-historical",
+      "url": "https://minkarta.lantmateriet.se/",
+      "reason": "account",
+      "note": "Lantmäteriet open-data downloads require a user account (not created)."
+    }
+  ],
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "zenodo.org",
+      "query": "Sweden digital map GIS road data",
+      "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "Sweden GIS roads boundaries",
+      "error": "robots.txt request answered HTTP 202, empty body, x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded",
+      "attempts": [
+        "2026-11-24 three tries HTTP 202 (first pass)",
+        "2026-11-25T00:46Z HTTP 202 challenge"
+      ]
+    }
+  ]
+}

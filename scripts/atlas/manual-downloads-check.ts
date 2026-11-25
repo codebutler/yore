@@ -177,7 +177,8 @@ export function parseManifest(text: string): ManualManifest {
     }
     if (entry.files.length === 0 && entry.tree === undefined)
       throw new Error(`${where}: needs files or a tree`);
-    if (section !== "blocked" && entry.signup === undefined)
+    // Ungated sections: robots-forbidden or challenged downloads, and catalogue searches.
+    if (section !== "blocked" && section !== "searches" && entry.signup === undefined)
       throw new Error(`${where}: a gated entry needs signup`);
     return entry;
   });

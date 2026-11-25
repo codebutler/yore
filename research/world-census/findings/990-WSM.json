@@ -1,0 +1,674 @@
+{
+  "schema": 1,
+  "entity": "990-WSM",
+  "status": "complete",
+  "researchedBy": [
+    "oceania"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "sm"
+  ],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": [
+        "vmap0",
+        "groads",
+        "gmws10",
+        "usgs-ds62-south-pacific"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "diva-rds",
+        "gm-repos"
+      ]
+    },
+    "nma": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "dc-nma-en-1",
+        "ia-digital-en-10",
+        "ia-gis-en-11"
+      ]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "dc-statistics-en-2",
+        "ia-statistics-en-15"
+      ]
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "dc-historical-gis-en-3",
+        "ipums2"
+      ]
+    },
+    "commercial": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "ia-route-en-8",
+        "ia-cd-en-9",
+        "ia-cd-sm-14",
+        "ia-commercial-en-16"
+      ]
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "ia-q-pacific",
+        "ia-street-en-5",
+        "ia-city-en-6",
+        "ia-atlas-en-7",
+        "ia-street-sm-12",
+        "ia-city-sm-13",
+        "ia-archive-en-17",
+        "ia2-ws-map",
+        "ia2-pacific",
+        "ia2-spc"
+      ]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "dc-academic-en-4",
+        "dc2-990wsm"
+      ]
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/WSM_rds.zip",
+          "note": "DIVA-GIS road+rail cut of VMap0 for this entity: 8,338 B (HEAD 2026-11-24)"
+        }
+      ],
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. Checked 2026-11-24: DIVA-GIS publishes a 8,338 B road+rail archive for this entity, so VMap0 does carry linework here.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "gmws10",
+      "name": "Global Map Samoa 1.0",
+      "publisher": "ISCGM / Ministry of Natural Resources and Environment, Samoa",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmws10",
+        "checked": "2026-11-24",
+        "method": "GitHub contents API listing (roadl.shp 243,660 B)"
+      },
+      "licence": "LICENSE in repo (non-commercial attribution; commercial use by inquiry)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmws10",
+          "note": "repo listing: roadl, builtupa, polbnda, coastl, el256.tif"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-24"
+      },
+      "caveats": "README gives no content or production date; Global Map version 1.0 national releases date from the 2000s and 2.0 from the late 2000s–2010s, so the year range is a placeholder (basis unknown). 1 km-class 1:1M content: road lines, rail, boundaries, built-up areas, drainage; no road names assumed.",
+      "globalId": "globalmap"
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "type": "open",
+      "datum": null,
+      "licence": null,
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-25"
+      },
+      "id": "usgs-ds62-south-pacific",
+      "globalId": "usgs-ds62",
+      "name": "Global GIS Database: Digital Atlas of South Pacific (USGS Data Series 62, CD-ROM)",
+      "publisher": "U.S. Geological Survey",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extentNote": "regional atlas of the South Pacific; coverage of this entity and its layers not established",
+      "format": "CD-ROM",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "University of Toronto Map & Data Library record read (CD #007); the USGS publication page returned HTTP 403, so layers and countries are unread"
+      },
+      "evidence": [
+        {
+          "url": "https://mdl-data.library.utoronto.ca/items/show/531",
+          "note": "'Global GIS Database: Digital Atlas of South Pacific', available on CD-ROM, CD #007 (the USGS citation gives 2001, Hearn et al., Data Series 62)"
+        }
+      ],
+      "caveats": "Same disc for every entity it covers: do not count twice. A regional GIS atlas, so layers (boundaries, roads, towns) are unconfirmed."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "diva-rds",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu/diva/rds (DIVA-GIS roads+rail by country)",
+      "query": "HEAD diva/rds/WSM_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "8,338 B road+rail archive exists: a VMap0 cut, 1:1M, not counted separately from vmap0.",
+      "sources": [
+        "vmap0"
+      ]
+    },
+    {
+      "id": "gm-repos",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps/projectmanagement REPOS.md (ISCGM Global Map national versions)",
+      "query": "list of national/regional Global Map repositories, Oceania section",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Listed in the Oceania section.",
+      "sources": [
+        "gmws10"
+      ]
+    },
+    {
+      "id": "ia-q-pacific",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "title:(fiji OR \"papua new guinea\" OR vanuatu OR tonga OR samoa OR \"solomon islands\") AND (map OR atlas OR gis OR street)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "180 results: 19th-century dictionaries and travel books, a tree guide, concert recordings; no map data."
+    },
+    {
+      "id": "dc-nma-en-1",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Samoa\" AND (\"national mapping\" OR topographic OR \"survey department\" OR cadastre OR \"digital topographic\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "12 results; none about map data for this entity. Top: PACN Monitoring Focal Terrestrial Plant Communities; PACN Monitoring Focal Terrestrial Plant Communities; NOAA Pacific Islands Fisheries Science Center, Ecosystem Sci"
+    },
+    {
+      "id": "dc-statistics-en-2",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Samoa\" AND (census OR \"statistical\") AND (boundaries OR \"enumeration area\" OR GIS)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "42 results; none about map data for this entity. Top: Legal market crosswalks: practice areas, federal case codes,; Legal market crosswalks: practice areas, federal case codes,; The United States of America — Insular Areas and States (Edi"
+    },
+    {
+      "id": "dc-historical-gis-en-3",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Samoa\" AND (historical OR \"historical GIS\") AND (map OR GIS OR boundaries)",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "13 results; none about map data for this entity. Top: When Did Your Country Lose 11 Days? Four Great Switches, fro; When Did Your Country Lose 11 Days? Four Great Switches, fro; When Did Your Country Lose 11 Days? Four Great Switches, fro"
+    },
+    {
+      "id": "dc-academic-en-4",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Samoa\" AND (GIS OR shapefile OR \"road network\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "59 results; none about map data for this entity. Top: GIS database of archaeological remains on Samoa; GIS database of archaeological remains on Samoa; EnviroAtlas - Hydrologic Sinks for the U.S. Pacific Territor"
+    },
+    {
+      "id": "ia-street-en-5",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Samoa\" AND (\"street map\" OR \"street directory\" OR \"street atlas\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1 results; none about map data for this entity. Top: hpr3336 :: HPR 2020 - 2021 New Years Eve Show Episode 1"
+    },
+    {
+      "id": "ia-city-en-6",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Samoa\" AND (\"city plan\" OR \"town plan\" OR \"city map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1 results; none about map data for this entity. Top: CIA Reading Room cia-rdp79-01055a000200030001-5: NATIONAL IN"
+    },
+    {
+      "id": "ia-atlas-en-7",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Samoa\" AND (\"road atlas\" OR \"road map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "6 results; none about map data for this entity. Top: VOA [Voice of America] Global English : March 04, 2020 06:00; VOA [Voice of America] Global English : March 04, 2020 05:00; VOA [Voice of America] Africa : December 04, 2017 03:00PM-04"
+    },
+    {
+      "id": "ia-route-en-8",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Samoa\" AND (\"route planner\" OR \"trip planner\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-cd-en-9",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Samoa\" AND (\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "5 results; none about map data for this entity. Top: Enciclopédia Digital MARKVISION (1995) [CDRM1-OEM]; Geology of national parks; Global development finance 2012 : external debt of developin"
+    },
+    {
+      "id": "ia-digital-en-10",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Samoa\" AND (\"digital map\" OR \"digital road map\" OR \"vector map\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-gis-en-11",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Samoa\" AND (\"GIS data\" OR \"shapefile\" OR \"road network data\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-street-sm-12",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Sāmoa\" AND (\"faafanua o auala\")",
+      "language": "sm",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-city-sm-13",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Sāmoa\" AND (\"faafanua o le taulaga\")",
+      "language": "sm",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-cd-sm-14",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Sāmoa\" AND (\"CD-ROM\")",
+      "language": "sm",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "5 results; none about map data for this entity. Top: Enciclopédia Digital MARKVISION (1995) [CDRM1-OEM]; Geology of national parks; Global development finance 2012 : external debt of developin"
+    },
+    {
+      "id": "ia-statistics-en-15",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Samoa\" AND (census OR \"enumeration area\" OR \"statistical geography\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "152 results; none about map data for this entity. Top: 15th Population Census of the United States - 1930; 14th Population Census of the United States - 1920; 1987 census of agriculture"
+    },
+    {
+      "id": "ia-commercial-en-16",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Samoa\" AND (street OR navigation OR \"route planner\") AND mediatype:software",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "10 results; none about map data for this entity. Top: RIAG Crate 010: 110 Volume 110; github.com-josephmisiti-awesome-machine-learning_-_2021-12-3; github.com-josephmisiti-awesome-machine-learning_-_2021-03-0"
+    },
+    {
+      "id": "ia-archive-en-17",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "title:(\"Samoa\") AND (map OR atlas OR gis OR \"street guide\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "33 results; none about map data for this entity. Top: Die Samoa-Inseln : Entwurfeiner Monographie mit besonderer B; Samoafahrten. Reisen in Kaiser Wilhelms-Land und Englisch-Ne; Tala o le Vavau : the myths, legends, and customs of old Sam"
+    },
+    {
+      "id": "dc2-990wsm",
+      "date": "2026-11-25",
+      "where": "DataCite API (REST /dois, query as written)",
+      "query": "(Samoa NOT American) AND (GIS OR shapefile OR \"digital map\" OR \"road network\" OR \"topographic\" OR \"base map\" OR cadastre OR \"administrative boundaries\") [page 1 of 8 read]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "22 DOIs; none is a 1980-2007 map dataset. Top: 2018 GIS database of archaeological remains on Samoa; 2018 GIS database of archaeological remains on Samoa; 2026 National Transportation Atlas Database (NTAD) — Time Zones 2; 2026 National Transportation Atlas Database (NTAD) — Time Zones 2."
+    },
+    {
+      "id": "ipums2",
+      "date": "2026-11-25",
+      "where": "international.ipums.org GIS boundary list",
+      "query": "gis_yrspecific_2nd.shtml: row for this country",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Listing of 101 countries read in full: no row for this entity (only Fiji and Papua New Guinea in Oceania). robots.txt of international.ipums.org has no active Disallow."
+    },
+    {
+      "id": "ia2-ws-map",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(samoa OR \"western samoa\" OR \"american samoa\") AND (map OR gis OR atlas OR \"digital\" OR \"fa'afanua\") AND (data OR cd-rom OR shapefile OR gis)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "161 hits, noise. (numFound 161; first 12 read)"
+    },
+    {
+      "id": "ia2-pacific",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(pacific OR oceania OR \"south pacific\") AND (gis OR \"digital map\" OR \"cd-rom\") AND (atlas OR map OR islands) AND mediatype:(software OR data OR texts)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "81 hits for the Pacific/Oceania GIS query, noise. (numFound 81; first 12 read)"
+    },
+    {
+      "id": "ia2-spc",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"pacific community\" OR spc OR \"south pacific commission\" OR sopac) AND (gis OR atlas OR map OR \"digital\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "268 hits for the SPC/SOPAC query, noise (an SPC telephone-exchange book; SOPAC matched NCompass talk). (numFound 268; first 12 read)"
+    }
+  ],
+  "manual": [],
+  "notes": "Small Pacific entity: beyond VMap0 (DIVA cut) and the searches recorded here, no national, commercial or academic digital map source was found for 1980–2007.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "pacific-data.sprep.org",
+      "query": "Pacific Environment Data Portal (SPREP) record search for base maps/GIS layers",
+      "error": "robots.txt request answered with a Cloudflare managed challenge (HTTP 403, 'Just a moment...'); not evaded",
+      "attempts": [
+        "2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"
+      ]
+    }
+  ]
+}

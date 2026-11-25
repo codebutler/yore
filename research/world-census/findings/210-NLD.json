@@ -1,0 +1,2391 @@
+{
+  "schema": 1,
+  "entity": "210-NLD",
+  "status": "complete",
+  "researchedBy": [
+    "w-europe"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "fr",
+    "nl"
+  ],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gisco"
+      ],
+      "searches": [
+        "egm-old",
+        "dcw-original",
+        "natural-earth",
+        "s001",
+        "s002"
+      ]
+    },
+    "nma": {
+      "state": "found",
+      "sources": [
+        "nwb-wegen"
+      ],
+      "searches": [
+        "s016",
+        "s017",
+        "s019"
+      ]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "s006",
+        "s010",
+        "s018",
+        "s020"
+      ]
+    },
+    "historical-gis": {
+      "state": "found",
+      "sources": [
+        "nlgis-historical-boundaries"
+      ],
+      "searches": [
+        "s004",
+        "s005",
+        "s008",
+        "s009",
+        "s015"
+      ]
+    },
+    "commercial": {
+      "state": "found",
+      "sources": [
+        "mappoint-eu-2006",
+        "citydisc-nl",
+        "route66-benelux-1997",
+        "blaupunkt-benelux-2001",
+        "autoroute-2003-eur",
+        "autoroute-2005-eur",
+        "visual-map-europa-1997",
+        "viamichelin-navigation-mapsonic",
+        "routeplanner-benelux-europa-1999",
+        "autoroute-express-eur-2000",
+        "cat-1992-alhroute-1992-alh-routeplanner",
+        "cat-1994-citydisc-v2-3-tilburg-dos",
+        "cat-1994-citydisc-v2-3-amsterdam",
+        "cat-1994-citydisc-v2-3-den-bosch",
+        "cat-1995-alh-routeplanner-95",
+        "cat-1990-bruna-routeplanner-ms-dos",
+        "cat-1997-atlas-van-nederland-thematic",
+        "cat-1996-historische-gemeente-atlas-van-nederland",
+        "cat-1999-routeplanner-nederland-99-routeplanner-euro",
+        "cat-1999-topo-rom-de-educatieve-atlas-van-nederland",
+        "cat-2000-routeplanner-nederland-europa-2000",
+        "cat-2001-benelux-toeristische-routeplanner-planifica",
+        "cat-1990-cd-foon-gids-landelijke-telefoongids-op-cd-",
+        "cat-1996-anwb-routeplanner-routeplanner-benelux",
+        "cat-1996-mobidisk-de-complete-routeplanner-car-train",
+        "cat-1996-route-66-first-catalogued-edition",
+        "cat-1997-routeplanner-nederland-europa",
+        "cat-1997-de-complete-stratengids-van-nederland-the-c",
+        "cat-1998-routeplanner-van-straat-naar-straat-street-",
+        "cat-1998-musea-in-kaart-99",
+        "cat-1999-alle-straten-van-nederland-op-cd-rom-routep",
+        "cat-2000-anwb-stratenplanner-nederland-plan-your-rou",
+        "cat-2000-travelmanager-europa-route-compact-europe-e"
+      ],
+      "searches": [
+        "s011",
+        "s023",
+        "s027"
+      ]
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "s012",
+        "s013",
+        "s014",
+        "s025",
+        "s026"
+      ]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "s003",
+        "s007"
+      ]
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/NLD_rds.zip",
+          "note": "DIVA-GIS roads for NLD: 682 features, 81,573 B"
+        }
+      ],
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. DIVA-GIS NLD_rds.zip (VMap0 roads cut), read in full 2026-11-24: 81,573 B, 682 road features.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "gisco",
+      "globalId": "gisco",
+      "name": "Eurostat GISCO administrative units (communes, NUTS)",
+      "publisher": "Eurostat / EuroGeographics",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2006,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile / GeoJSON",
+      "datum": "ETRS89",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gisco-services.ec.europa.eu/distribution/v2/communes/datasets.json",
+        "checked": "2026-11-24",
+        "method": "datasets.json read (communes 2001, 2004, 2006; NUTS 2003, 2006)"
+      },
+      "licence": "Eurostat: free with attribution (EuroGeographics for administrative units)",
+      "evidence": [
+        {
+          "url": "https://gisco-services.ec.europa.eu/distribution/v2/nuts/datasets.json",
+          "note": "NUTS releases 2003 and 2006"
+        }
+      ],
+      "verified": false,
+      "caveats": "Communes 2001, 2004, 2006; NUTS 2003, 2006. Whether this entity's communes are in each release was not checked.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 GISCO"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": [
+        "nl",
+        "en"
+      ],
+      "id": "nwb-wegen",
+      "name": "Nationaal Wegenbestand (NWB-Wegen)",
+      "publisher": "Rijkswaterstaat",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1982,
+          "to": 1996,
+          "basis": "retro-filter"
+        },
+        {
+          "from": 1997,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "street",
+      "format": "shapefile, geopackage",
+      "datum": "RD New (Amersfoort / Bessel)",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://downloads.rijkswaterstaatdata.nl/nwb-wegen/geogegevens/shapefile/Nederland_totaal/",
+        "checked": "2026-11-24",
+        "method": "directory listing + DBF range-read"
+      },
+      "licence": "CC0 (per product info; licence text not read)",
+      "evidence": [
+        {
+          "url": "https://downloads.rijkswaterstaatdata.nl/nwb-wegen/geogegevens/shapefile/Nederland_totaal/01-01-1982/Wegvakken/",
+          "note": "1982 folder: 401,161 segments; WVK_BEGDAT all 1982 (floor), BRONJAAR 1994–95"
+        }
+      ],
+      "verified": true,
+      "caveats": "One folder per 1 January 1982–2026, produced 2020–23 as retro-filters of the current database. Treat ≈1997 on as genuine; 1982–1996 is the mid-1990s network less later additions. About half the segments carry house-number ranges.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §1 NWB-Wegen"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "mappoint-eu-2006",
+      "name": "Microsoft MapPoint 2006 Europe",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "content"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (decoded by scripts/atlas/mappoint)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "held on the owner's NAS; no public copy confirmed"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/search?query=mappoint+europe",
+          "note": "supplier: NAVTEQ 2005; Ordnance Survey for GB"
+        }
+      ],
+      "verified": true,
+      "caveats": "Streets in 16 countries, named by GeoStCountryData streams; data tag EU.ZE.CD.0905. Owner's NAS copy; the Archive's microsoft-map-point-2006 item does not state its coverage. Undecoded .mad format (Microsoft map engine). Correction (w-europe): the Archive item microsoft-map-point-2006 is the North America edition (CD2 holds USA_CD.MAD 578,329,479 B, tag NA.US.CD.1102, GeoStCountryData 0x0027, 0x00ca, 0x00f4), so it is not a public copy of this Europe disc. Decoded: scripts/atlas/mappoint/mad.ts reads every geometry block, named object and street label of EUR_CD.mad (363 M vertices; names match NWB at 81–96%) — PR #2487 (atlas-commercial-atlases, 639f27339) docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md §5.",
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1 (NAS)"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "citydisc-nl",
+      "name": "CityDisc Nederland",
+      "publisher": "not checked",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1996,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "proprietary disc format (undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/citydisc-nl",
+        "checked": "2026-11-24",
+        "method": "archive.org advancedsearch + /metadata files: item holds the disc image (commercial-atlases survey)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/citydisc-nl",
+          "note": "supplier: not checked"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §2.4"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "route66-benelux-1997",
+      "name": "ROUTE 66 Streets Benelux v2.00",
+      "publisher": "ROUTE 66",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "proprietary disc format (undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/980120-2139",
+        "checked": "2026-11-24",
+        "method": "archive.org advancedsearch + /metadata files: item holds the disc image (commercial-atlases survey)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/980120-2139",
+          "note": "supplier: not checked"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §2.4"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "blaupunkt-benelux-2001",
+      "name": "Blaupunkt Tele Atlas Benelux 2001 (navigation CD)",
+      "publisher": "Blaupunkt / Tele Atlas",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "proprietary disc format (undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/cd-1-1151-v-2",
+        "checked": "2026-11-24",
+        "method": "archive.org advancedsearch + /metadata files: item holds the disc image (commercial-atlases survey)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/cd-1-1151-v-2",
+          "note": "supplier: Tele Atlas"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §2.4"
+      }
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-2003-eur",
+      "globalId": "autoroute-2003-eur",
+      "name": "Microsoft AutoRoute 2003 (Europe edition)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (MOBB-family, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/microsoft-auto-route-2003",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: Disc 2 (Europe Run).iso 660,031,488 B. Range-read of the ISO: /AUTORTE/MSMAP/PFILES/MSMAP/DATA/EUR_CD.MAD 612,747,476 B, header tag EU.ZE.0C.0609, 15 GeoStCountryData streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/microsoft-auto-route-2003",
+          "note": "IA item: disc 1 and disc 2 (Europe Run) ISO images"
+        },
+        {
+          "url": "https://archive.org/download/microsoft-auto-route-2003/(Appz)%20%5BMicrosoft%5D%20AutoRoute%202003%20Disc%202%20(Europe%20Run).iso",
+          "note": "byte-range read of the ISO directory and the EUR_CD.MAD stream directory (GeoStCountryData0x000e, 0015, 003d, 004d, 0054, 005e, 0076, 0093, 00b0, 00b1, 00c1, 00d9, 00dd, 00df, 00f2)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "15 countries with street streams: Austria, Belgium, Denmark, Finland, France, Germany, Italy, Luxembourg, Netherlands, Norway, Portugal, Spain, Sweden, Switzerland, United Kingdom (not Greece).",
+      "caveats": "Release year from the product name (AutoRoute 2003, an autumn-2002 edition); the disc dates were not read. Per-country coverage is the set of GeoStCountryData stream names in the MAD directory; the geometry is undecoded, so street-level detail is inferred from those streams, as in the commercial-atlases survey of the 2006 disc. GeoIDs: 0x0e AT, 0x15 BE, 0x3d DK, 0x4d FI, 0x54 FR, 0x5e DE, 0x76 IT, 0x93 LU, 0xb0 NL, 0xb1 NO, 0xc1 PT, 0xd9 ES, 0xdd SE, 0xdf CH, 0xf2 GB."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-2005-eur",
+      "globalId": "autoroute-2005-eur",
+      "name": "Microsoft AutoRoute 2005 (Europe)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (0x2711, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/MicrosoftAutoRoute2005ENG2004",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: CD1 548,792,320 B + CD2 644,657,152 B ISO images, item date 2004-07-19. Range-read of CD2: EUR_CD.MAD header tag EU.ZE.CD.2205, 16 GeoStCountryData streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/MicrosoftAutoRoute2005ENG2004",
+          "note": "IA item: two ISO images, English, 2004-07-19"
+        },
+        {
+          "url": "https://archive.org/download/MicrosoftAutoRoute2005ENG2004/Microsoft%20AutoRoute%202005%20CD2.iso",
+          "note": "byte-range read of EUR_CD.MAD stream directory (GeoIDs 0e 15 3d 4d 54 5e 62 76 93 b0 b1 c1 d9 dd df f2)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "16 countries with street streams: the 2003 fifteen plus Greece.",
+      "caveats": "Same container family and the same 16-country list the survey read from the NAS MapPoint 2006 Europe disc (data tag EU.ZE.CD.0905); the data tag of this disc is EU.ZE.CD.2205. Streets inferred from stream names; geometry undecoded."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "de"
+      ],
+      "id": "visual-map-europa-1997",
+      "globalId": "visual-map-europa-1997",
+      "name": "Visual map Europa (route planner with digital travel information system)",
+      "publisher": "bhv (Kaarst); programme Visual GIS Engineering",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "1 CD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "DNB catalogue record only (format 1 CD-ROM); no disc image found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=WOE%3D%22Visual+map+Europa%22&recordSchema=oai_dc&maximumRecords=5",
+          "note": "DNB SRU record: title with the country list, 1997, bhv Kaarst, 1 CD-ROM"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Title lists Spain, Portugal, Denmark, Great Britain, Finland, France, Ireland, Iceland, Norway, Sweden, Hungary, Russia, Lithuania, Poland, Germany, Netherlands, Belgium, Luxembourg, Switzerland, Italy, Ukraine, Austria, Greece, Albania, Turkey, Bulgaria, Romania, Bosnia-Herzegovina, Malta, Czech Republic, Slovakia and more.",
+      "caveats": "Route planner for ~35 countries; the catalogue gives no map detail level. Presumably roads, not streets. Only a citation survives unless a disc image turns up."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "fr"
+      ],
+      "id": "viamichelin-navigation-mapsonic",
+      "globalId": "viamichelin-navigation-mapsonic",
+      "name": "ViaMichelin Navigation mapsonic CD-ROMs (France-Luxembourg-Belgium-Switzerland; Belgium-Netherlands-Luxembourg; Spain-Portugal; Italy-Switzerland)",
+      "publisher": "ViaMichelin, Boulogne-Billancourt",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        },
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "1 CD-ROM per region",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "BnF catalogue records only (ark:/12148/cb391623815, cb39162527x, cb39162412m, cb39162355m, cb40066812c); no disc image found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb391623815",
+          "note": "BnF record: Navigation mapsonic. France - Luxembourg - Belgium - Switzerland, 2003, 1 CD-ROM"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb40066812c",
+          "note": "BnF record: Navigation. France - Luxembourg - Belgium - Switzerland / cartography, ViaMichelin; digital data, Tele Atlas, 2005"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb39162527x",
+          "note": "BnF record: Belgium - Netherlands - Luxembourg, 2003"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb39162412m",
+          "note": "BnF record: Spain - Portugal, 2003"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb39162355m",
+          "note": "BnF record: Italy - Switzerland, 2003"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Per disc: FR-LU-BE-CH (2003, and the 2005 \"Navigation\" edition with Tele Atlas digital data); BE-NL-LU, ES-PT and IT-CH (2003).",
+      "caveats": "Michelin did ship navigation CD-ROMs, contrary to the seeded \"no Michelin route-planner CD found\" archive.org search. Detail level not stated."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "nl",
+        "en"
+      ],
+      "id": "routeplanner-benelux-europa-1999",
+      "globalId": "routeplanner-benelux-europa-1999",
+      "name": "RoutePlanner Benelux en Europa (Easy Computing / VTV Belgium) and AND Routeplanner 99 / Route Planner Europe 2003",
+      "publisher": "Easy Computing / VTV Belgium; AND",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1998,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "CD-ROM (disc images/zip)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/androute-03",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: ANDROUTE03.zip 124,444,365 B; routeplannerec and r-99-eur-1 hold scans and descriptions"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/routeplannerec",
+          "note": "IA: \"RoutePlanner Benelux en Europa (Easy Computing) cd-rom\", 1999, mastering code VTV BELGIUM"
+        },
+        {
+          "url": "https://archive.org/details/r-99-eur-1",
+          "note": "IA: AND Routeplanner 99 cd-rom, 1998"
+        },
+        {
+          "url": "https://archive.org/details/androute-03",
+          "note": "IA: AND Route Planner Europe 2003, PC CD-ROM, region Belgium, Netherlands"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Benelux plus Europe route planners: routeplannerec (1999), r-99-eur-1 (1998), androute-03 (2003, disc region Belgium/Netherlands, six languages).",
+      "caveats": "Detail and country coverage not established (the 124 MB zip suggests roads/places, not streets). Leads from the commercial-atlases survey, now with their metadata read."
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "nl",
+        "en"
+      ],
+      "id": "nlgis-historical-boundaries",
+      "globalId": "nlgis-historical-boundaries",
+      "name": "NLGis: historical municipal boundaries of the Netherlands 1812-1997",
+      "publisher": "IISH (International Institute of Social History), after Onno Boonstra",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1982,
+          "to": 1997,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile (tar.gz per year), PDF, SVG",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://nlgis.nl/",
+        "checked": "2026-11-24",
+        "method": "Home page read (\"period 1812 - 1997\"); /download?year=1982&province=&code=TXGE&format=shapefile returns a link to /get?nlgis=1982_TXGE_.tar.gz"
+      },
+      "licence": "not read",
+      "evidence": [
+        {
+          "url": "https://nlgis.nl/",
+          "note": "NLGIS: plot data on historically accurate municipality boundaries for 1812-1997"
+        },
+        {
+          "url": "https://nlgis.nl/download?year=1982&province=&code=TXGE&format=shapefile",
+          "note": "download endpoint for the 1982 shapefile"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Municipal boundaries only; the project spans 1812-1997, so it covers 1980-1997 of the census range."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-express-eur-2000",
+      "globalId": "autoroute-express-eur-2000",
+      "name": "Microsoft AutoRoute Express Europe 2000",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "Microsoft .mad map container (0x0fa3, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/arx-7-eur",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: ARX7EUR.iso 543,920,128 B (item date 2000). Range-read of the ISO: /DATA/EUR_CD.MAD 132,333,594 B, tag EU.ZE.0C.1711; its stream directory has GeoObjGrid/GeoGemGrid/Terrain/Legend streams for Europe and no GeoStCountryData or street streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/arx-7-eur",
+          "note": "IA item, ISO image"
+        },
+        {
+          "url": "https://archive.org/download/arx-7-eur/ARX7EUR.iso",
+          "note": "byte-range read of the ISO and the EUR_CD.MAD stream directory: no per-country street streams"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Europe-wide; per-country coverage not established.",
+      "caveats": "Europe-wide road/place map with routing, no street streams: contrast the 2003 and 2005 AutoRoute discs. Which of this entity's roads it carries was not read (verified false for this entity)."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1992-alhroute-1992-alh-routeplanner",
+      "globalId": "cat-1992-alhroute-1992-alh-routeplanner",
+      "name": "ALHRoute 1992 (ALH Routeplanner) (ALH)",
+      "publisher": "ALH",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1992,
+          "to": 1992,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/alhroute92dos",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`alhroute92dos`](https://archive.org/details/alhroute92dos) ✓ 0.4 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/alhroute92dos",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: Netherlands",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1994-citydisc-v2-3-tilburg-dos",
+      "globalId": "cat-1994-citydisc-v2-3-tilburg-dos",
+      "name": "CityDisc v2.3 Tilburg (DOS) ()",
+      "publisher": "not stated in the catalogue row",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1994,
+          "to": 1994,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/citydisctidos",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`citydisctidos`](https://archive.org/details/citydisctidos) ✓ 0.2 MB; IA [`citydisc-tilburg-1994"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/citydisctidos",
+          "note": "row source: IA"
+        },
+        {
+          "url": "https://archive.org/details/citydisc-tilburg-1994",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: Tilburg",
+      "caveats": "Catalogue row, first reading (detail codes 'S', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1994-citydisc-v2-3-amsterdam",
+      "globalId": "cat-1994-citydisc-v2-3-amsterdam",
+      "name": "CityDisc v2.3 Amsterdam ()",
+      "publisher": "not stated in the catalogue row",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1994,
+          "to": 1994,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://archive.org/details/citydisc-amsterdam-1994",
+        "checked": null,
+        "method": "catalogue: item without a disc image or unverified: IA [`citydisc-amsterdam-1994`](https://archive.org/details/citydisc-amsterdam-1994) (listed; metadat"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/citydisc-amsterdam-1994",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: Amsterdam",
+      "caveats": "Catalogue row, first reading (detail codes 'S', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1994-citydisc-v2-3-den-bosch",
+      "globalId": "cat-1994-citydisc-v2-3-den-bosch",
+      "name": "CityDisc v2.3 Den Bosch ()",
+      "publisher": "not stated in the catalogue row",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1994,
+          "to": 1994,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/citydiscdbdos",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`citydiscdbdos`](https://archive.org/details/citydiscdbdos) ✓ 0.2 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/citydiscdbdos",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: 's-Hertogenbosch",
+      "caveats": "Catalogue row, first reading (detail codes 'S', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1995-alh-routeplanner-95",
+      "globalId": "cat-1995-alh-routeplanner-95",
+      "name": "ALH Routeplanner 95 (ALH)",
+      "publisher": "ALH",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1995,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/m000flop56",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`m000flop56`](https://archive.org/details/m000flop56) ✓ 0.7 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/m000flop56",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: Netherlands",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1990-bruna-routeplanner-ms-dos",
+      "globalId": "cat-1990-bruna-routeplanner-ms-dos",
+      "name": "BRUNA Routeplanner (MS-DOS) (Bruna)",
+      "publisher": "Bruna",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1990,
+          "to": 1990,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/bruna-routeplanner-ms-dos",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`bruna-routeplanner-ms-dos`](https://archive.org/details/bruna-routeplanner-ms-dos) ✓ 2 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/bruna-routeplanner-ms-dos",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: Netherlands",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1997-atlas-van-nederland-thematic",
+      "globalId": "cat-1997-atlas-van-nederland-thematic",
+      "name": "Atlas van Nederland (thematic) ()",
+      "publisher": "not stated in the catalogue row",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/atlasvannl97",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`atlasvannl97`](https://archive.org/details/atlasvannl97) ✓ 4 MB; IA [`stvatlasnl`](https://arch"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/atlasvannl97",
+          "note": "row source: IA"
+        },
+        {
+          "url": "https://archive.org/details/stvatlasnl",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: NL",
+      "caveats": "Catalogue row, first reading (detail codes 'M', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1996-historische-gemeente-atlas-van-nederland",
+      "globalId": "cat-1996-historische-gemeente-atlas-van-nederland",
+      "name": "Historische Gemeente Atlas van Nederland ()",
+      "publisher": "not stated in the catalogue row",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1996,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/histgematlas",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`histgematlas`](https://archive.org/details/histgematlas) ✓ 361 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/histgematlas",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: NL municipalities",
+      "caveats": "Catalogue row, first reading (detail codes 'M', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1999-routeplanner-nederland-99-routeplanner-euro",
+      "globalId": "cat-1999-routeplanner-nederland-99-routeplanner-euro",
+      "name": "Routeplanner Nederland 99; Routeplanner Europa 99 (\"Refresh Your Trip!\") (Coca-Cola (promo))",
+      "publisher": "Coca-Cola (promo)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/CCROUTNL99",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`CCROUTNL99`](https://archive.org/details/CCROUTNL99) ✓ 36 MB; IA [`CCROUTEU99`](https://archive"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/CCROUTNL99",
+          "note": "row source: IA"
+        },
+        {
+          "url": "https://archive.org/details/CCROUTEU99",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: NL; Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1999-topo-rom-de-educatieve-atlas-van-nederland",
+      "globalId": "cat-1999-topo-rom-de-educatieve-atlas-van-nederland",
+      "name": "TOPO-ROM: de educatieve atlas van Nederland ()",
+      "publisher": "not stated in the catalogue row",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/TOPOROMNED",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`TOPOROMNED`](https://archive.org/details/TOPOROMNED) ✓ 6 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/TOPOROMNED",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: NL",
+      "caveats": "Catalogue row, first reading (detail codes 'M', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2000-routeplanner-nederland-europa-2000",
+      "globalId": "cat-2000-routeplanner-nederland-europa-2000",
+      "name": "Routeplanner Nederland / Europa (2000) (MMI)",
+      "publisher": "MMI",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/routeplanner-nl-eu-cd",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`routeplanner-nl-eu-cd`](https://archive.org/details/routeplanner-nl-eu-cd) ✓ 83 MB; IA [`rplann"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/routeplanner-nl-eu-cd",
+          "note": "row source: IA"
+        },
+        {
+          "url": "https://archive.org/details/rplannl",
+          "note": "row source: IA"
+        },
+        {
+          "url": "https://archive.org/details/MMIRTEEU",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: NL; Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2001-benelux-toeristische-routeplanner-planifica",
+      "globalId": "cat-2001-benelux-toeristische-routeplanner-planifica",
+      "name": "Benelux Toeristische Routeplanner / Planificateur d'itinéraires touristiques ()",
+      "publisher": "not stated in the catalogue row",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/route-bnx",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`route-bnx`](https://archive.org/details/route-bnx) ✓ 402 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/route-bnx",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: Benelux",
+      "caveats": "Catalogue row, first reading (detail codes 'M R P', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1990-cd-foon-gids-landelijke-telefoongids-op-cd-",
+      "globalId": "cat-1990-cd-foon-gids-landelijke-telefoongids-op-cd-",
+      "name": "CD-foon gids: landelijke telefoongids op CD-ROM (national phone book on CD-ROM) (PTT Telecom)",
+      "publisher": "PTT Telecom",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1990,
+          "to": 1990,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: Netherlands",
+      "caveats": "Catalogue row, first reading (detail codes 'H', data: PTT); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1996-anwb-routeplanner-routeplanner-benelux",
+      "globalId": "cat-1996-anwb-routeplanner-routeplanner-benelux",
+      "name": "ANWB Routeplanner; Routeplanner Benelux (ANWB)",
+      "publisher": "ANWB",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1996,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: NL; Benelux",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1996-mobidisk-de-complete-routeplanner-car-train",
+      "globalId": "cat-1996-mobidisk-de-complete-routeplanner-car-train",
+      "name": "MobiDisk: de complete routeplanner (car, train, Interliner) (Multimodale Reisinformatie)",
+      "publisher": "Multimodale Reisinformatie",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1996,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: Netherlands",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1996-route-66-first-catalogued-edition",
+      "globalId": "cat-1996-route-66-first-catalogued-edition",
+      "name": "Route 66 (first catalogued edition) (Route 66 Geographic Information Systems (Veenendaal))",
+      "publisher": "Route 66 Geographic Information Systems (Veenendaal)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1996,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: NL / Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1997-routeplanner-nederland-europa",
+      "globalId": "cat-1997-routeplanner-nederland-europa",
+      "name": "Routeplanner Nederland & Europa (ANWB / Tirion)",
+      "publisher": "ANWB / Tirion",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: NL, Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1997-de-complete-stratengids-van-nederland-the-c",
+      "globalId": "cat-1997-de-complete-stratengids-van-nederland-the-c",
+      "name": "De complete stratengids van Nederland (the complete street guide of the Netherlands) (Robas)",
+      "publisher": "Robas",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: Netherlands",
+      "caveats": "Catalogue row, first reading (detail codes 'S', data: Robas); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1998-routeplanner-van-straat-naar-straat-street-",
+      "globalId": "cat-1998-routeplanner-van-straat-naar-straat-street-",
+      "name": "Routeplanner van straat naar straat (street-to-street): Benelux; Routeplanner van stad naar stad: Europe (Route 66)",
+      "publisher": "Route 66",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: Benelux streets; Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'S A R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1998-musea-in-kaart-99",
+      "globalId": "cat-1998-musea-in-kaart-99",
+      "name": "Musea in kaart '99 (AND Publishers)",
+      "publisher": "AND Publishers",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: NL",
+      "caveats": "Catalogue row, first reading (detail codes 'P', data: AND); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1999-alle-straten-van-nederland-op-cd-rom-routep",
+      "globalId": "cat-1999-alle-straten-van-nederland-op-cd-rom-routep",
+      "name": "Alle straten van Nederland op CD-Rom: routeplanner Nederland (all streets of the Netherlands) (Andes VSP (Eindhoven))",
+      "publisher": "Andes VSP (Eindhoven)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: Netherlands",
+      "caveats": "Catalogue row, first reading (detail codes 'S A R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2000-anwb-stratenplanner-nederland-plan-your-rou",
+      "globalId": "cat-2000-anwb-stratenplanner-nederland-plan-your-rou",
+      "name": "ANWB stratenplanner Nederland (plan your route from street to street; annual) (ANWB Media)",
+      "publisher": "ANWB Media",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: Netherlands",
+      "caveats": "Catalogue row, first reading (detail codes 'S A R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2000-travelmanager-europa-route-compact-europe-e",
+      "globalId": "cat-2000-travelmanager-europa-route-compact-europe-e",
+      "name": "Travelmanager Europa (Route compact Europe; Europe deluxe; France); Travelmanager Nederland professional; Alle straten van Nederland (2001) (Andes / Falkplan)",
+      "publisher": "Andes / Falkplan",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/benelux.md"
+      },
+      "extentNote": "Catalogue coverage cell: NL, Europe, France",
+      "caveats": "Catalogue row, first reading (detail codes 'S A R', data: not stated); provenance Cat. Not checked this session."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "egm-old",
+      "where": "data.geopf.fr resource EGM; mapsforeurope.org",
+      "query": "EuroGlobalMap releases before 2008",
+      "category": "global",
+      "result": "none",
+      "note": "geopf.fr holds only the 2022-01-31 release; mapsforeurope.org is a JavaScript shell (not verified). (WS, 'Looked for, not found')",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "where": "DIVA-GIS rds/NLD_rds.zip (geodata.ucdavis.edu)",
+      "query": "NLD_rds.zip: HEAD, then read in full",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "sources": [
+        "vmap0"
+      ],
+      "note": "81,573 B, 682 road features",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s001"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "GitHub API: orgs/globalmaps/repos (all 144 repositories)",
+      "query": "repositories gmnl10 / gmnl20 (ISCGM Global Map)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "note": "The org holds 144 repositories (gmcg10 … gmxk20); none for this entity.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s002"
+    },
+    {
+      "id": "s003",
+      "date": "2026-11-25",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Netherlands\" AND (\"GIS data\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(3548 bytes read)). 10 records; top: LiDAR-Based Tree Models for Amsterdam, the Netherlands (2020) [2025] | Landscape reconstruction of the western part of the Limes-zone in the  [2011] | Catalogue of Bog Tracks in the Netherlands [2026]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
+    },
+    {
+      "id": "s004",
+      "date": "2026-11-25",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Netherlands\" AND \"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(19932 bytes read)). 3 records; top: Historical Settlement Data Compilation for the Netherlands (HISDAC-NL) [2026] | (GIS)-data Colonial Coffee Chain (The Netherlands - Java) 1700-1950 [2026] | (GIS)-data Colonial Coffee Chain (The Netherlands - Java) 1700-1950 [2026]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
+    },
+    {
+      "id": "s005",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Netherlands\" +\"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 3 records; top: Historical Atlas of the Low Countries (1350–1800) [2026] | Reconstruction of the Grote Waard (Holland) prior to the St Elisabeth' [2026] | Paramaribo historical address locations, 1885 [2026]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
+    },
+    {
+      "id": "s006",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Netherlands\" AND \"census\"",
+      "language": "en",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "29 records; top by relevance: Results of the eighth population census in the Kingdom of th [1998] | Results of the seventh population census in the Kingdom of t [1998] | Results of the ninth population census (housing and occupati [1998]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s007",
+      "date": "2026-11-25",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Nederland\" AND (\"GIS-data\" OR \"digitale kaart\")",
+      "language": "nl",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(76411 bytes read)). 4 records; top: Landschapskaarten en hoogtemodellen naar periode en diepte voor archeo [2017] | Archeologische Landschappenkaart van Nederland, versie 3.0 [2020] | Landschapskaarten naar periode en diepte voor archeologisch gebruik in [2024]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
+    },
+    {
+      "id": "s008",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Nederland\" AND \"historisch GIS\"",
+      "language": "nl",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s009",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Nederland\" +\"historisch GIS\"",
+      "language": "nl",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "1 records; top by relevance: NLGis shapefiles [2026]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s010",
+      "date": "2026-11-25",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Nederland\" AND \"volkstelling\"",
+      "language": "nl",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(35931 bytes read)). 3 records; top: 12th population census 31 may 1947 - Nederland [1947] | Twee eeuwen Nederland geteld. [2007] | 13e Algemene Volkstelling, 31 mei 1960 - Nederland, Noordoostelijke Po [1960]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
+    },
+    {
+      "date": "2026-11-24",
+      "where": "BnF catalogue général SRU",
+      "query": "bib.anywhere all \"Navigation mapsonic\"",
+      "language": "fr",
+      "category": "commercial",
+      "result": "hit",
+      "sources": [
+        "viamichelin-navigation-mapsonic"
+      ],
+      "note": "ViaMichelin CD-ROM series: FR-LU-BE-CH (1997, 2003), BE-NL-LU, ES-PT, IT-CH (2003); 2005 \"Navigation\" edition with Tele Atlas data.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s011"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org /metadata and /download byte-range reads",
+      "query": "autoroute-2003-eur: item metadata + ISO range read",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "sources": [
+        "autoroute-2003-eur"
+      ],
+      "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s012"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org /metadata and /download byte-range reads",
+      "query": "autoroute-2005-eur: item metadata + ISO range read",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "sources": [
+        "autoroute-2005-eur"
+      ],
+      "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s013"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org /metadata and /download byte-range reads",
+      "query": "routeplanner-benelux-europa-1999: item metadata (3 items)",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "sources": [
+        "routeplanner-benelux-europa-1999"
+      ],
+      "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s014"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "nlgis.nl page + download endpoint",
+      "query": "NLGis historische gemeentegrenzen 1812-1997",
+      "language": "nl",
+      "category": "historical-gis",
+      "result": "hit",
+      "sources": [
+        "nlgis-historical-boundaries"
+      ],
+      "note": "download endpoint returns /get?nlgis=1982_TXGE_.tar.gz",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s015"
+    },
+    {
+      "date": "2026-11-25",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.tdn.nl, captures 2002-2004 (HTTP 200)",
+      "language": "nl",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020119094537): https://web.archive.org/web/20020119094537/http://www.tdn.nl:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
+      "id": "s016"
+    },
+    {
+      "date": "2026-11-25",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.kadaster.nl, captures 2002-2004 (HTTP 200)",
+      "language": "nl",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020328113305): https://web.archive.org/web/20020328113305/http://www.kadaster.nl:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
+      "id": "s017"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.cbs.nl, captures 2002-2004 (HTTP 200)",
+      "language": "nl",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "capture exists (20020331102723): https://web.archive.org/web/20020331102723/http://www.cbs.nl:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
+      "id": "s018"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "nl.wikipedia.org/wiki/Kadaster",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "nl",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (7,609 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
+      "id": "s019"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "nl.wikipedia.org/wiki/Centraal_Bureau_voor_de_Statistiek",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "nl",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (11,233 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
+      "id": "s020"
+    },
+    {
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"Netherlands\" AND \"CD-ROM\" AND (map OR route OR atlas)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 1 records; top: cd-rom. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s023"
+    },
+    {
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Netherlands\"), plus one loose (software|data) query",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 0, route 0, cd 2, digital 0, gis 0; loose software/data query 572 records (mostly operating-system and game discs). Top title hits: cd: CompuKids (Netherlands) Magazine CD Rom 2001 [2001] <CompuKidsCDRom2001> | NL-INFO Address- and Telephone Information for the Netherlan [1996] <nlinfo_1996>. Checked by title: no map or route product for this entity beyond those already recorded.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s025"
+    },
+    {
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Nederland\"), plus one loose (software|data) query",
+      "language": "nl",
+      "category": "archive",
+      "result": "hit",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 3, route 3, cd 19, digital 0, gis 0; loose software/data query 74 records (mostly operating-system and game discs). Top title hits: atlas: Toeristische wegenatlas Nederland : het ideeënboek voor thu [1992] <toeristischewege0000unse_c4o6> | Toeristische wegenatlas Nederland : het ideeënboek voor thu [1996] <toeristischewege0000unse> | … ; route: Routeplanner Nederland cd-rom [2000] <rplannl> | Routeplanner Nederland / Europa cd-rom (2000) [2000] <routeplanner-nl-eu-cd> | Coca-Cola Routeplanner Nederland 99 (Refresh Your Trip!, Dut [1999] <CC… ; cd: Atlas van Nederland cd-rom (Dutch, 1997) [1997] <atlasvannl97> | Nederland Interaktief: Kinderen cd-rom [1997] <NLeduca> | Coca-Cola Routeplanner Nederland 99 (Refresh Your Trip!, Dut [1999] <CCROUTN…. Titles found by the route and atlas groups (Routeplanner Nederland cd-rom 2000, Routeplanner Nederland / Europa 2000, Coca-Cola Routeplanner Nederland 99, Atlas van Nederland cd-rom 1997) are the Archive items the catalogue-seeded sources already cite. Nothing new.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s026",
+      "sources": [
+        "cat-2000-routeplanner-nederland-europa-2000",
+        "cat-1999-routeplanner-nederland-99-routeplanner-euro",
+        "cat-1997-atlas-van-nederland-thematic"
+      ]
+    },
+    {
+      "id": "s027",
+      "date": "2026-11-25",
+      "where": "KB national bibliography linked data (data.bibliotheken.nl SPARQL)",
+      "query": "title contains ['nederland', 'nederlandse'] and one of cd-rom/routeplanner/plattegrond/wegenkaart/stratenkaart",
+      "language": "nl",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "12 records; top: Plattegrond-teekeningen van de geneeskundige gestichten voor krankzin… | Plantenga's Nederland : reisboek met reiskaart en plattegronden, aang… | Plantenga's Nederland : reisboek met reiskaart en plattegronden, aang… | Nieuw-Nederlandsche bouwkunst : een verzameling van fotografische afb…. Printed atlases, city maps and travel guides; no disc."
+    }
+  ],
+  "manual": [],
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Top10vector / Top25raster / Topografische Atlas on CD (NL); 1990s Tele Atlas Route Planner (consumer) (Benelux); 1990s Falk Netherlands city-plan CD (NL). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 11 searches now stand with a real answer from that pass; 3 still fail and are listed in `problems` (hosts: catalog.hathitrust.org, jsru.kb.nl, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "nl",
+      "host": "jsru.kb.nl",
+      "query": "catalogue search for CD-ROM / digital map editions (not run); URL http://jsru.kb.nl/sru/sru",
+      "error": "robots.txt (HTTP 200) is 'User-agent: * Disallow: /'; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:52Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,743 @@
+{
+  "schema": 1,
+  "entity": "315-CSK",
+  "status": "complete",
+  "researchedBy": [
+    "nc-europe"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "cs",
+    "en",
+    "sk"
+  ],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads"
+      ],
+      "searches": [
+        "dcw-original",
+        "iscgm",
+        "natural-earth"
+      ],
+      "note": "seeded sources"
+    },
+    "nma": {
+      "state": "found",
+      "sources": [
+        "zabaged",
+        "gku-archive"
+      ],
+      "searches": [
+        "cs-nma",
+        "sk-nma"
+      ]
+    },
+    "statistics": {
+      "state": "found",
+      "sources": [
+        "csu-sldb-maps"
+      ],
+      "searches": [
+        "cs-stat",
+        "sk-stat"
+      ]
+    },
+    "historical-gis": {
+      "state": "found",
+      "sources": [
+        "historickygis",
+        "sk-uzemne-zmeny-obci"
+      ],
+      "searches": [
+        "en-hgis-cee"
+      ]
+    },
+    "commercial": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "ia-cs-commercial",
+        "ia-en-commercial",
+        "ia-sk-commercial"
+      ]
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "ia-cs-archive",
+        "ia-en-archive",
+        "ia-sk-archive"
+      ]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 1992,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "id": "zabaged",
+      "name": "ZABAGED (basic geographic database of the Czech Republic; raster then vector from the 1990s)",
+      "publisher": "Zeměměřický úřad (ČÚZK)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1996,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://geoportal.cuzk.gov.cz/Dokumenty/gako_2016_04_ZABAGED.pdf",
+        "checked": "2026-11-24",
+        "method": "description PDF HEAD 200, 1.8 MB (data itself not requested)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geoportal.cuzk.gov.cz/Dokumenty/gako_2016_04_ZABAGED.pdf",
+          "note": "ZABAGED description"
+        }
+      ],
+      "languages": [
+        "cs"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Detail level of ZM 10. A 1996 project start is cited for ZABAGED/1; the first generation was a raster model. Military DMÚ25 (work from 1993, filled 1995–2000) is a separate product. Archived 1990s ZABAGED vector releases not located."
+    },
+    {
+      "id": "historickygis",
+      "name": "Historický GIS: Czech state, region and district borders with census data 1921–2011",
+      "publisher": "Charles University (Kupková et al.)",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www.historickygis.cz/",
+        "checked": "2026-11-24",
+        "method": "homepage read: shapefiles offered for the territory of today's Czech Republic; district (okres) level; Prague to cadastral areas"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.historickygis.cz/",
+          "note": "project page"
+        }
+      ],
+      "languages": [
+        "cs"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Census years 1980 and 1991 are not explicitly listed on the page. Slovakia is not covered."
+    },
+    {
+      "id": "csu-sldb-maps",
+      "name": "ČSÚ census 1991 and 2001 maps and municipality boundary changes",
+      "publisher": "Český statistický úřad",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1991,
+          "to": 2001,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "PDF/image",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://csu.gov.cz/vys/mapy_a_grafy_sldb",
+        "checked": "2026-11-24",
+        "method": "page HEAD 200 (67 KB); map images/PDF pages, not downloads of boundary data"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://csu.gov.cz/vys/mapy_a_grafy_sldb",
+          "note": "SLDB maps and graphs index"
+        }
+      ],
+      "languages": [
+        "cs"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Cartograms and administrative maps of the 2001 census; the Historický lexikon obcí 1869–2011 is a publication. No digital boundary file confirmed."
+    },
+    {
+      "id": "sk-uzemne-zmeny-obci",
+      "name": "Územné zmeny obcí v SR od roku 1990 (Berčík, Lovecký, 2003)",
+      "publisher": "Ministerstvo vnútra SR",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2001,
+          "basis": "content"
+        }
+      ],
+      "detail": "none",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "PDF",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://minv.sk/swift_data/source/verejna_sprava/documents/publikacie/Uz_zmeny_obci.pdf",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 7,498,729 B application/pdf"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://minv.sk/swift_data/source/verejna_sprava/documents/publikacie/Uz_zmeny_obci.pdf",
+          "note": "PDF report with colour map appendices"
+        }
+      ],
+      "languages": [
+        "sk"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Report of municipal boundary changes with map appendices; not a GIS dataset."
+    },
+    {
+      "id": "gku-archive",
+      "name": "GKÚ (Slovak geodesy office) archive: digital media, topographic and road maps",
+      "publisher": "Geodetický a kartografický ústav Bratislava",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://www.skgeodesy.sk/geoportal-en/archive",
+        "checked": "2026-11-24",
+        "method": "archive page read: ~1,000 digital media items; study room and requests by visit or e-mail; no online download described"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.skgeodesy.sk/geoportal-en/archive",
+          "note": "archive holdings page"
+        }
+      ],
+      "languages": [
+        "sk"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "The 1990s Slovak digital topographic model (DMÚ25 lineage; equipment moved to the Topografický ústav in 1994) is not described on the page."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmcs10 / gmcs20 or any ISCGM Global Map release for Czechoslovakia",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "Czechoslovakia digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still disallows /search and /api (record pages only are allowed), so no query was made. Recorded as a problem, not a negative."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "Czechoslovakia GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still answers with a WAF challenge (HTTP 202, empty body). Not evaded; recorded as a problem."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-25",
+      "where": "B2FIND (EUDAT) /dataset/ search page (robots.txt: /api/ disallowed, Crawl-Delay 60)",
+      "query": "Czechoslovakia road map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25: the CKAN /api/ the first pass used is robots-disallowed, so this reads the HTML search page, one request per entity 61 s apart. 0 datasets matched 'road map'; top titles are surveys and climate data (e.g. ). No map or road data for this entity."
+    },
+    {
+      "id": "cs-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "ZABAGED historie digitální geografický model ČR 1993 Zeměměřický úřad Czech data ArcČR 500 ArcČR 1999 verze",
+      "language": "cs",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "zabaged"
+      ],
+      "note": "ZABAGED raster first, vector later; ArcČR 500 built on Data200; no archived 1990s releases."
+    },
+    {
+      "id": "cs-stat",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "ČSÚ Český statistický úřad digitální hranice okresů obcí historické SLDB 1991 2001 sčítací obvody ulice RUIAN historie ČSÚ číselník ulic",
+      "language": "cs",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "csu-sldb-maps"
+      ],
+      "note": "SLDB 1991/2001 maps and territorial overviews; street code list not found."
+    },
+    {
+      "id": "en-hgis-cee",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Poland Hungary Czechoslovakia historical GIS administrative boundaries 1980s 1990s dataset Czechoslovakia okres boundaries 1980 Hungary megye járás GIS history",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "historickygis"
+      ],
+      "note": "Czech Historický GIS district borders; Slovakia not covered."
+    },
+    {
+      "id": "sk-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Slovensko digitálna mapa CD-ROM 1990 Slovak autoatlas CD VKÚ Harmanec digitálny model územia Slovenskej republiky DMÚ25 história",
+      "language": "sk",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "gku-archive"
+      ],
+      "note": "Slovak archive page; DMÚ25 lineage 1993–2000 (military); no 1990 CD autoatlas found."
+    },
+    {
+      "id": "sk-stat",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Štatistický úrad SR digitálne hranice obcí okresov SODB 1991 2001 historické územnoštatistické jednotky GIS údaje mapa obcí",
+      "language": "sk",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "sk-uzemne-zmeny-obci"
+      ],
+      "note": "Berčík/Lovecký 2003 report; no GIS boundary files."
+    },
+    {
+      "id": "ia-cs-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Československo\" AND (\"autoatlas\" OR \"plán ulic\" OR \"plán města\") AND (\"CD-ROM\" OR \"digitální mapa\")",
+      "language": "cs",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-cs-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Československo\" AND (\"CD-ROM\" OR \"digitální mapa\" OR \"plánovač trasy\") AND mediatype:(software OR cdrom OR data)",
+      "language": "cs",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-sk-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Česko-Slovensko\" AND (\"autoatlas\" OR \"mapa ulíc\" OR \"plán mesta\") AND (\"CD-ROM\" OR \"digitálna mapa\")",
+      "language": "sk",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Czechoslovakia\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-sk-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Česko-Slovensko\" AND (\"CD-ROM\" OR \"digitálna mapa\" OR \"plánovač trasy\") AND mediatype:(software OR cdrom OR data)",
+      "language": "sk",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Czechoslovakia\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    }
+  ],
+  "manual": [],
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Czechoslovakia to 1992-12-31; sources are the Czech and Slovak halves' products (ZABAGED from the 1990s, GKÚ archive, Czech Historický GIS covers Czech lands only). Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "zenodo.org",
+      "query": "Czechoslovakia digital map GIS road data",
+      "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "Czechoslovakia GIS roads boundaries",
+      "error": "robots.txt request answered HTTP 202, empty body, x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded",
+      "attempts": [
+        "2026-11-24 three tries HTTP 202 (first pass)",
+        "2026-11-25T00:46Z HTTP 202 challenge"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "cs",
+      "host": "katalog.nkp.cz (National Library of the Czech Republic)",
+      "query": "catalogue search: digital map, street atlas, route planner, CD-ROM",
+      "error": "Anubis proof-of-work bot challenge; not evaded",
+      "attempts": [
+        "2026-11-25T00:47Z robots.txt HTTP 302 to challenge page"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "sk",
+      "host": "snk.sk (Slovak National Library)",
+      "query": "catalogue search: digital map, street atlas, route planner, CD-ROM",
+      "error": "robots.txt request returns an HTML page, not a robots file; no catalogue query made",
+      "attempts": [
+        "2026-11-25T00:47Z robots.txt HTTP 200 text/html"
+      ]
+    }
+  ]
+}

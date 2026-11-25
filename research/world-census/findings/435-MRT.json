@@ -1,0 +1,1161 @@
+{
+  "schema": 1,
+  "entity": "435-MRT",
+  "status": "complete",
+  "researchedBy": [
+    "africa-wc"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "fr",
+    "ar"
+  ],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "usgs-ds62b"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "wc-glob-1",
+        "wc-glob-2",
+        "wc-glob-3",
+        "wc-glob-4",
+        "wc2-3"
+      ]
+    },
+    "nma": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "wc-nma-1",
+        "wc-nma-2",
+        "wc-nma-3",
+        "wc2-2",
+        "wc2-7",
+        "wc2-10"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
+    },
+    "statistics": {
+      "state": "found",
+      "sources": [
+        "hdx-mauritania-roads"
+      ],
+      "searches": [
+        "wc-stat-1",
+        "wc-stat-2",
+        "wc-stat-3",
+        "wc-stat-4",
+        "wc2-8"
+      ]
+    },
+    "historical-gis": {
+      "state": "found",
+      "sources": [
+        "michelin-africa-1980s",
+        "michelin-africa-1990s"
+      ],
+      "searches": [
+        "wc-hist-1",
+        "wc-hist-2",
+        "wc2-4",
+        "wc2-5"
+      ]
+    },
+    "commercial": {
+      "state": "found",
+      "sources": [
+        "atlas-afrique-nord-saharienne-cdrom"
+      ],
+      "searches": [
+        "wc-comm-1",
+        "wc-comm-2",
+        "wc-comm-3",
+        "wc-comm-4",
+        "wc2-1",
+        "wc2-6"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
+    },
+    "archive": {
+      "state": "found",
+      "sources": [
+        "dcw-archive-org"
+      ],
+      "searches": [
+        "wc-arch-1",
+        "wc-arch-2",
+        "wc-arch-3",
+        "wc-arch-4",
+        "wc-arch-5",
+        "wc-arch-6",
+        "wc-arch-7",
+        "wc2-9"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "wc-acad-1",
+        "wc-acad-2",
+        "wc-acad-3",
+        "wc-acad-4"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "usgs-ds62b",
+      "globalId": "usgs-ds62b",
+      "name": "Global GIS database: Digital atlas of Africa (USGS Data Series 62-B)",
+      "publisher": "US Geological Survey",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "CD-ROM / GIS database",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "catalogue records seen in web-search results only; pubs.usgs.gov returned 403 to a page fetch"
+      },
+      "licence": "US government work (assumed public domain)",
+      "evidence": [
+        {
+          "url": "https://pubs.usgs.gov/publication/ds62B",
+          "note": "USGS publication record, DOI 10.3133/ds62B; catalogue records give scale 1:1,000,000 and the year 2001"
+        }
+      ],
+      "caveats": "CD-ROM digital atlas of Africa at a nominal 1:1,000,000, compiled from USGS and other data. Whether it holds a road layer, and for which countries, was not confirmed. Its separate Global GIS roads layer is documented as drawn from NIMA ONC sheets (the VMap0 family), so do not double-count."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "michelin-africa-1980s",
+      "globalId": "michelin-africa-1980s",
+      "name": "Africa road network, 1980s (Michelin 1:4,000,000 maps, digitised)",
+      "publisher": "Princeton University Library",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1985,
+          "to": 1986,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "manual",
+        "url": "https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75",
+        "checked": "2026-11-24",
+        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://geodiscovery.uwm.edu/catalog/princeton-kk91fw09g/metadata",
+          "note": "UWM GeoDiscovery mirror of the Princeton record: dates, sheets used, scale, licence"
+        }
+      ],
+      "caveats": "Continental layer traced from three Michelin sheets (Africa North and West 1985, North-East 1985, Central and South/Madagascar 1986), scale 1:4,000,000; attributes road category, surface, obstacles; georeferenced against 2015 GADM; tracks and railways included. Digitised 2015, published 2021. Coverage of this entity not checked (Cape Verde, Sao Tome and Saint Helena may fall off the sheets)."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "michelin-africa-1990s",
+      "globalId": "michelin-africa-1990s",
+      "name": "Africa road network, 1990s (Michelin 1:4,000,000 maps, digitised)",
+      "publisher": "Princeton University Library",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1993,
+          "to": 1995,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "manual",
+        "url": "https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6",
+        "checked": "2026-11-24",
+        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://geodiscovery.uwm.edu/catalog/princeton-ft849114b/metadata",
+          "note": "UWM GeoDiscovery mirror of the Princeton record: dates, sheets used, scale, licence"
+        }
+      ],
+      "caveats": "Continental layer traced from three Michelin sheets (Africa North and West 1993, North-East 1995, Central and South/Madagascar 1995), scale 1:4,000,000; attributes road category, surface, obstacles; georeferenced against 2015 GADM; tracks and railways included. Digitised 2015, published 2021. Coverage of this entity not checked (Cape Verde, Sao Tome and Saint Helena may fall off the sheets)."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "hdx-mauritania-roads",
+      "name": "Mauritania - Roads (HDX)",
+      "publisher": "Office National de la Statistique via HDX",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2012,
+          "to": 2012,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://data.humdata.org/dataset/435b4c71-f4c1-4ade-820c-ca3b281f676a/resource/fedcf2da-d63d-40d6-8bda-32fbbcb0b6bf/download/mrt_rds_1m_ons.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200 OK, 22198 B"
+      },
+      "licence": "Creative Commons Attribution for Intergovernmental Organisations (CC BY-IGO)",
+      "evidence": [
+        {
+          "url": "https://data.humdata.org/dataset/mauritania-roads",
+          "note": "Mauritania roads, 1M, from the Office National de la Statistique. HDX dataset_date [2012-01-25T]; source field: Office National de la Statistique"
+        }
+      ],
+      "caveats": "HDX date 2012 is a release after the census range; the 1M naming (mrt_rds_1m_ons) suggests a DCW-class layer. Content date unknown; not sampled."
+    },
+    {
+      "id": "atlas-afrique-nord-saharienne-cdrom",
+      "name": "Atlas de l'Afrique du nord et saharienne (CD-ROM, 2000): Maroc, Tunisie, Algérie, Libye, Mauritanie, Mali, Niger, Tchad",
+      "publisher": "as catalogued by BnF",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM",
+      "datum": "unknown",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "not checked: known from a catalogue record or search summary only"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb384827189",
+          "note": "BnF record: 1 CD-ROM, coul., son, 2000; title names this country"
+        }
+      ],
+      "languages": [
+        "fr"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-25"
+      },
+      "extentNote": "a single atlas or disc covering a region or theme, not a national base map",
+      "caveats": "BnF catalogue record only; an atlas/encyclopaedia-style multimedia disc, so likely thematic maps, not a road database. Not examined."
+    },
+    {
+      "id": "dcw-archive-org",
+      "name": "Digital Chart of the World, Edition 1 (4 optical discs, July 1992)",
+      "publisher": "DMA / ESRI (archive.org item)",
+      "type": "historical",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1992,
+          "to": 1992,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "other",
+      "datum": "unknown",
+      "availability": {
+        "state": "manual",
+        "url": "https://archive.org/details/digital-chart-of-the-world",
+        "checked": "2026-11-25",
+        "method": "archive.org metadata API: 16 files, 3.3 GB item, CC public-domain-mark"
+      },
+      "licence": "public domain mark (as set on the archive.org item)",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/digital-chart-of-the-world",
+          "note": "item description: 4 discs of vector maps, July 1992"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-25"
+      },
+      "caveats": "World product (VMap0 ancestor); coverage of this entity was not checked. 3.3 GB so not downloaded."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "wc-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia",
+      "query": "Mauritania survey department mapping agency",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: List of Cessna 208 Caravan operators; Islam by country; List of administrative divisions by country"
+    },
+    {
+      "id": "wc-stat-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia",
+      "query": "Mauritania census enumeration area mapping",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: List of administrative divisions by country; Demographics of the United States; White Americans"
+    },
+    {
+      "id": "wc-nma-2",
+      "date": "2026-11-24",
+      "where": "fr.wikipedia",
+      "query": "institut géographique Mauritanie",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Rosso (Mauritanie); Frontière entre la Mauritanie et le Sahara occidental; Histoire de la Mauritanie"
+    },
+    {
+      "id": "wc-stat-2",
+      "date": "2026-11-24",
+      "where": "fr.wikipedia",
+      "query": "recensement Mauritanie cartographie",
+      "language": "fr",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Sahara occidental; Peuls; Recensement général de la population et de l'habitat 2021 (C"
+    },
+    {
+      "id": "wc-nma-3",
+      "date": "2026-11-24",
+      "where": "ar.wikipedia",
+      "query": "هيئة المساحة موريتانيا",
+      "language": "ar",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: موريتانيا; نايف بن عبد العزيز آل سعود; اضطهاد المسيحيين"
+    },
+    {
+      "id": "wc-stat-3",
+      "date": "2026-11-24",
+      "where": "ar.wikipedia",
+      "query": "تعداد موريتانيا خرائط",
+      "language": "ar",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: ولاية أدرار (موريتانيا); مقاطعة الشامي; مقاطعة كوبني"
+    },
+    {
+      "id": "wc-glob-1",
+      "date": "2026-11-24",
+      "where": "HDX",
+      "query": "roads Mauritania",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results (first: mauritania-roads; hotosm_mrt_roads; mauritania-road-surface-data); pre-2008 road datasets: none. Package-level lookups below recorded the roads datasets."
+    },
+    {
+      "id": "wc-glob-2",
+      "date": "2026-11-24",
+      "where": "HDX",
+      "query": "Mauritania topographic map vector",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results (first: hotosm_mrt_roads; hotosm_mrt_railways; hotosm_mrt_buildings); pre-2008 road datasets: none. Package-level lookups below recorded the roads datasets."
+    },
+    {
+      "id": "wc-hist-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Mauritania historical GIS map",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Japan Tokugawa GIS; Developing Historical Geographic Information Systems for Jap; Savoy Historical Geographic Information System"
+    },
+    {
+      "id": "wc-acad-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Mauritania road network GIS",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Ikeja Roads and Boundaries; Japan Tokugawa GIS; Developing Historical Geographic Information Systems for Jap"
+    },
+    {
+      "id": "wc-comm-1",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Mauritania\" AND (\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 full-text matches, none a map, atlas or map CD (first: CIA Reading Room cia-rdp63-00314r000200240001-5: GRA ACTIVIT; VOA [Voice of America] Africa : July 28, 2017 12:00PM-01:00P; VOA [Voice of America] Africa : June 24, 2019 01:00AM-02:00A)"
+    },
+    {
+      "id": "wc-arch-1",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Mauritania\" AND (\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "2 full-text matches, none a map, atlas or map CD (first: Enciclopédia Digital MARKVISION (1995) [CDRM1-OEM]; Global development finance 2012 : external debt of developin)"
+    },
+    {
+      "id": "wc-arch-2",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Mauritania\" AND (\"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-comm-2",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Mauritanie\" AND (\"plan des rues\" OR \"répertoire des rues\" OR \"plan de ville\" OR \"plan de la ville\" OR \"atlas routier\" OR \"carte routière\" OR \"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-arch-3",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Mauritanie\" AND (\"CD-ROM\" OR \"cédérom\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-arch-4",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Mauritanie\" AND (\"carte numérique\" OR \"cartographie numérique\" OR \"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-comm-3",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"موريتانيا\" AND (\"خريطة الشوارع\" OR \"دليل الشوارع\" OR \"مخطط المدينة\" OR \"خريطة المدينة\" OR \"أطلس الطرق\" OR \"خريطة الطرق\" OR \"مخطط المسار\")",
+      "language": "ar",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-arch-5",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"موريتانيا\" AND (\"قرص مدمج\" OR \"سي دي روم\")",
+      "language": "ar",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-arch-6",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"موريتانيا\" AND (\"خريطة رقمية\" OR \"بيانات نظم المعلومات الجغرافية\" OR \"نظم المعلومات الجغرافية\")",
+      "language": "ar",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-arch-7",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Mauritania\" AND (africover OR \"digital chart of the world\" OR vmap)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-acad-2",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Mauritania GIS roads shapefile",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "6 results, none a map product: Ikeja Roads and Boundaries; Palestine administrative boundaries 1843; Palestine administrative boundaries 1896"
+    },
+    {
+      "id": "wc-acad-3",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Mauritanie données SIG",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "6 results, none a map product: SMIC historique France 2001-2026 : brut horaire et mensuel (; Barème kilométrique fiscal France 2022-2026 : coefficients c; Coronavírus (Covid-19) nos municípios do Rio Grande do Sul"
+    },
+    {
+      "id": "wc-acad-4",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "موريتانيا بيانات نظم المعلومات الجغرافية",
+      "language": "ar",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "2 results, none a map product: Dataset Package for Fusha–Darija Evaluation Tests (1–4): Mat; Ottoman Waqf Bibliography"
+    },
+    {
+      "id": "wc-stat-4",
+      "date": "2026-11-24",
+      "where": "HDX package_show (data.humdata.org API)",
+      "query": "mauritania-roads",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "dataset_date [2012-01-25T]",
+      "sources": [
+        "hdx-mauritania-roads"
+      ]
+    },
+    {
+      "id": "wc-glob-3",
+      "date": "2026-11-24",
+      "where": "HDX package_show (data.humdata.org API)",
+      "query": "mauritania-road-network",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no such dataset"
+    },
+    {
+      "id": "wc-glob-4",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "USGS Global GIS database Digital atlas of Africa Data Series 62B",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "USGS DS-62B CD-ROM (2001, 1:1M) found; roads layer unconfirmed.",
+      "sources": [
+        "usgs-ds62b"
+      ]
+    },
+    {
+      "id": "wc-comm-4",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "Michelin Afrique CD-ROM OR Michelin Route Planner Africa digital 1990s OR Microsoft Encarta Atlas Africa street map CD",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "No Michelin or Encarta Africa street-map CD found; Michelin's Africa maps exist on paper and later digitised (Princeton)."
+    },
+    {
+      "id": "wc-hist-2",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "Princeton Africa road network 1980s 1990s Michelin 1:4,000,000 shapefile",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "Princeton's Michelin-derived continental road layers for the 1960s to 1990s found.",
+      "sources": [
+        "michelin-africa-1980s",
+        "michelin-africa-1990s"
+      ]
+    },
+    {
+      "id": "wc2-1",
+      "date": "2026-11-25",
+      "where": "BnF catalogue (SRU, 1 request / 6.5 s)",
+      "query": "bib.anywhere all \"Mauritanie\" and (bib.anywhere all \"carte\" or bib.anywhere all \"cartographie\" or bib.anywhere all \"atlas\" or bib.anywhere all \"plan\") and (bib.anywhere all \"CD-ROM\" or bib.anywhere all \"cédérom\" or bib.anywhere all \"disque optique\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "hit",
+      "sources": [
+        "atlas-afrique-nord-saharienne-cdrom"
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "3 record(s); relevant disc(s) kept as sources"
+    },
+    {
+      "id": "wc2-2",
+      "date": "2026-11-25",
+      "where": "BnF catalogue (SRU, 1 request / 6.5 s)",
+      "query": "bib.anywhere all \"Mauritanie\" and (bib.anywhere all \"système d'information géographique\" or bib.anywhere all \"SIG\" or bib.anywhere all \"données géographiques numériques\" or bib.anywhere all \"cartographie numérique\")",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "1 record(s); Saint-Louis (Éd. 2) conception et réalisation Éditions Laure Kane, DTG"
+    },
+    {
+      "id": "wc2-3",
+      "date": "2026-11-25",
+      "where": "ISCGM Global Map archive (github.com/globalmaps/entries)",
+      "query": "entries.json: MRT",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "not among the 79 countries in entries.json"
+    },
+    {
+      "id": "wc2-4",
+      "date": "2026-11-25",
+      "where": "figgy.princeton.edu (Michelin Africa road layers)",
+      "query": "robots.txt, then layer download",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "blocked",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "robots.txt Disallow: / ; moved to manual (robots)"
+    },
+    {
+      "id": "wc2-5",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary files (gis_yrspecific_1st/2nd/3rd)",
+      "query": "MRT",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "country not in the year-specific boundary tables"
+    },
+    {
+      "id": "wc2-6",
+      "date": "2026-11-25",
+      "where": "web search",
+      "query": "Michelin Africa road map digital CD-ROM 1990s / Michelin Afrique cartographie numérique CD (pan-African, run once)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "only paper sheets and Princeton vector layers digitised from them; no Michelin Africa CD-ROM found"
+    },
+    {
+      "id": "wc2-7",
+      "date": "2026-11-25",
+      "where": "web search",
+      "query": "IGN France International BD Carto Afrique de l'Ouest produits numériques 1990s; BRGM (pan-African, run once)",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "IGN FI digital projects found are post-2007; BRGM digital Africa products not found for the period"
+    },
+    {
+      "id": "wc2-8",
+      "date": "2026-11-25",
+      "where": "web search",
+      "query": "recensement cartographie censitaire zones de dénombrement SIG base de données (pan-African, run once)",
+      "language": "fr",
+      "category": "statistics",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "methodological material only (AFRISTAT, UN workshops); no national EA map dataset named"
+    },
+    {
+      "id": "wc2-9",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (1 request / 2.8 s)",
+      "query": "Michelin Africa; IRD 'cartes et notices'; Africover; Digital Atlas of Africa; encarta/streets Africa; Africa GIS CD-ROM 1990-2008 (pan-African, 7 queries)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "Michelin/IRD/Africover/DS-62B queries returned 0-2 unrelated items; Encarta Africana (1999, 2000, 2000; encyclopaedia, not map data) found"
+    },
+    {
+      "id": "wc2-10",
+      "date": "2026-11-25",
+      "where": "Wayback Machine CDX (1 request / 2.8 s)",
+      "query": "CDX cartographie.gov.mr/* 1996-2008 status 200",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no captures 1996-2008 (domain name is a guess; no capture means it was never archived under that name)"
+    }
+  ],
+  "manual": [
+    {
+      "source": "michelin-africa-1980s",
+      "url": "https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75",
+      "reason": "robots",
+      "note": "figgy.princeton.edu/robots.txt is 'User-agent: * / Disallow: /' (read 2026-11-25), so the download is not fetched; a person must get it by hand. (Earlier note: host did not respond and maps.princeton.edu showed a bot-check.)"
+    },
+    {
+      "source": "michelin-africa-1990s",
+      "url": "https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6",
+      "reason": "robots",
+      "note": "figgy.princeton.edu/robots.txt is 'User-agent: * / Disallow: /' (read 2026-11-25), so the download is not fetched; a person must get it by hand. (Earlier note: host did not respond and maps.princeton.edu showed a bot-check.)"
+    },
+    {
+      "source": "dcw-archive-org",
+      "url": "https://archive.org/details/digital-chart-of-the-world",
+      "reason": "size",
+      "note": "3.3 GB item"
+    }
+  ],
+  "notes": "africa-wc, 2026-11-24. Sources recorded: continental Michelin-derived road layers (Princeton), USGS DS-62B, OCHA/HDX country road layers where the dataset date or lineage is pre-2008 or DCW-class. Searches were run through APIs (archive.org advancedsearch full text, Harvard Dataverse, HDX, Wikipedia full-text search in each language) and a handful of web searches; a national-library catalogue (KVK/WorldCat/BnF/Biblioteca Nacional), the agencies' own sites and a Wayback sweep were NOT reached, so the negatives for nma, statistics and commercial are real but shallow. archive.org found only noise (no map CD or atlas). | Retry pass 2026-11-25 (africa-wc): BnF SRU, ISCGM entries.json + gm repos, IPUMS-International boundary zips, archive.org advancedsearch, Wayback CDX, ~30 web searches. Princeton figgy is robots-disallowed (manual). KVK is behind a bot challenge, WorldCat /search is robots-disallowed, Gallica is Cloudflare-challenged: all in problems. Agency sites for most entities had no archived product pages; negatives remain shallow for statistics.",
+  "problems": [
+    {
+      "category": "commercial",
+      "host": "kvk.bibliothek.kit.edu",
+      "query": "Karlsruhe Virtual Catalog metasearch (carte/CD-ROM + country)",
+      "error": "robots.txt answered with a JavaScript bot challenge page (fast_challenge); not evaded",
+      "attempts": [
+        "2026-11-25T03:20Z GET /robots.txt HTTP 200 challenge page"
+      ]
+    },
+    {
+      "category": "commercial",
+      "host": "search.worldcat.org",
+      "query": "WorldCat search (carte/CD-ROM + country)",
+      "error": "robots.txt: User-agent * Disallow: /search; not fetched",
+      "attempts": [
+        "2026-11-25T03:20Z GET /robots.txt HTTP 200, Disallow /search"
+      ]
+    },
+    {
+      "category": "archive",
+      "host": "gallica.bnf.fr",
+      "query": "Gallica catalogue / robots.txt",
+      "error": "Cloudflare 'Attention Required' challenge HTTP 403; not evaded",
+      "attempts": [
+        "2026-11-25T03:05Z GET /robots.txt HTTP 403"
+      ]
+    },
+    {
+      "category": "global",
+      "host": "www.iscgm.org",
+      "query": "ISCGM metadata.csv / site",
+      "error": "TLS certificate does not match host name (curl 60); metadata.csv not served. Used github.com/globalmaps/entries instead",
+      "attempts": [
+        "2026-11-25T03:00Z GET /robots.txt TLS error"
+      ]
+    }
+  ]
+}

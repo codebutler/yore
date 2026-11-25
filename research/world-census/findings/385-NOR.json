@@ -1,0 +1,838 @@
+{
+  "schema": 1,
+  "entity": "385-NOR",
+  "status": "complete",
+  "researchedBy": [
+    "nc-europe"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "nb",
+    "nn"
+  ],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gisco"
+      ],
+      "searches": [
+        "dcw-original",
+        "egm-old",
+        "iscgm",
+        "natural-earth"
+      ],
+      "note": "seeded sources"
+    },
+    "nma": {
+      "state": "found",
+      "sources": [
+        "n50-historical",
+        "kartverket-opplev-norge-2000"
+      ],
+      "searches": [
+        "nb-nma",
+        "r2-nb-veiatlas"
+      ]
+    },
+    "statistics": {
+      "state": "found",
+      "sources": [
+        "ssb-kommunegrenser-1986-2019",
+        "grunnkretser-historical"
+      ],
+      "searches": [
+        "nb-stat"
+      ]
+    },
+    "historical-gis": {
+      "state": "found",
+      "sources": [
+        "adm-enheter-historical-1998"
+      ],
+      "searches": [
+        "en-hgis-nordic"
+      ]
+    },
+    "commercial": {
+      "state": "found",
+      "sources": [
+        "mappoint-eu-2006"
+      ],
+      "searches": [
+        "ia-en-commercial",
+        "ia-nb-commercial",
+        "ia-nn-commercial",
+        "nb-gulesider"
+      ],
+      "note": "seeded sources"
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "ia-en-archive",
+        "ia-nb-archive",
+        "ia-nn-archive"
+      ]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
+      "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "gisco",
+      "globalId": "gisco",
+      "name": "Eurostat GISCO administrative units (communes, NUTS)",
+      "publisher": "Eurostat / EuroGeographics",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2006,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile / GeoJSON",
+      "datum": "ETRS89",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gisco-services.ec.europa.eu/distribution/v2/communes/datasets.json",
+        "checked": "2026-11-24",
+        "method": "datasets.json read (communes 2001, 2004, 2006; NUTS 2003, 2006)"
+      },
+      "licence": "Eurostat: free with attribution (EuroGeographics for administrative units)",
+      "evidence": [
+        {
+          "url": "https://gisco-services.ec.europa.eu/distribution/v2/nuts/datasets.json",
+          "note": "NUTS releases 2003 and 2006"
+        }
+      ],
+      "verified": false,
+      "caveats": "Communes 2001, 2004, 2006; NUTS 2003, 2006. Whether this entity's communes are in each release was not checked.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 GISCO"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "mappoint-eu-2006",
+      "name": "Microsoft MapPoint 2006 Europe",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "content"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (decoded by scripts/atlas/mappoint)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "held on the owner's NAS; no public copy confirmed"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/search?query=mappoint+europe",
+          "note": "supplier: NAVTEQ 2005; Ordnance Survey for GB"
+        }
+      ],
+      "verified": true,
+      "caveats": "Streets in 16 countries, named by GeoStCountryData streams; data tag EU.ZE.CD.0905. Owner's NAS copy; the Archive's microsoft-map-point-2006 item does not state its coverage. Undecoded .mad format (Microsoft map engine). Decoded: scripts/atlas/mappoint/mad.ts reads every geometry block, named object and street label of EUR_CD.mad (363 M vertices; names match NWB at 81–96%) — PR #2487 (atlas-commercial-atlases, 639f27339) docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md §5.",
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1 (NAS)"
+      }
+    },
+    {
+      "id": "n50-historical",
+      "name": "N50 Kartdata – historiske data (yearly snapshots, 2006 and 2007 records seen)",
+      "publisher": "Kartverket (Geonorge)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2006,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "file geodatabase (older years also SOSI/GML per the series record)",
+      "datum": "ETRS89 / EUREF89 (assumed)",
+      "availability": {
+        "state": "manual",
+        "url": "https://data.norge.no/en/datasets/4774d251-168e-3ee5-a927-1104d5cd4bd3/n50-kartdata-historiske-data-2007",
+        "checked": "2026-11-24",
+        "method": "dataset page read; delivery is the Geonorge download cart (nedlasting.geonorge.no API), file URL not confirmed; data.geonorge.no robots.txt is Disallow: /"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://data.norge.no/en/datasets/4774d251-168e-3ee5-a927-1104d5cd4bd3/n50-kartdata-historiske-data-2007",
+          "note": "2007 record: gdb, CC BY 4.0, 1:25k-1:100k, theme samferdsel (transport), first issued 2020-04-20"
+        },
+        {
+          "url": "https://geonorge.no:/geonetworktest/srv/api/records/3905d686-bd06-4423-8d40-f4f757639f66",
+          "note": "2006 record (seen in a search listing, not opened)"
+        }
+      ],
+      "languages": [
+        "nb"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Yearly snapshots published in 2020 as 'historiske data <year>'; whether the 2006/2007 snapshot content is dated to that year is not stated on the page (the page's temporal scope reads 2020). No record older than 2006 was found. 1:50k topographic data: roads yes, address ranges no."
+    },
+    {
+      "id": "ssb-kommunegrenser-1986-2019",
+      "name": "SSB municipal boundaries 1986–2019 (improved accuracy series)",
+      "publisher": "Statistisk sentralbyrå",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1986,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "file geodatabase",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://www.ssb.no/natur-og-miljo/_attachment/461392",
+        "checked": "2026-11-24",
+        "method": "ssb.no/geodata page read (link text and relative href); the attachment itself was not requested"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.ssb.no/geodata",
+          "note": "SSB geodata page: municipal boundaries 1986–2019, annual files, FGDB; earlier years reconstructed backward from 2019"
+        }
+      ],
+      "languages": [
+        "nb"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Years before 2019 are reconstructed backward from the 2019 geometry (page statement), so it is a retro-filter series. Also on that page: tettsteder (urban settlement) boundaries 2003–2021 except 2010 (shapefile/SOSI)."
+    },
+    {
+      "id": "grunnkretser-historical",
+      "name": "Statistiske enheter grunnkretser – historiske data (2000, 2001, 2003 and later records)",
+      "publisher": "Kartverket (Geonorge) / SSB",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://data.norge.no/en/datasets/58fa95ae-fee2-3056-b07e-cfd74ca2ede4/statistiske-enheter-grunnkretser-historiske-data-2001",
+        "checked": "2026-11-24",
+        "method": "dataset page HEAD 200; content not read"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://data.norge.no/en/datasets/58fa95ae-fee2-3056-b07e-cfd74ca2ede4/statistiske-enheter-grunnkretser-historiske-data-2001",
+          "note": "2001 record (state of 23 Jan and 23 Jul 2001 per a search snippet)"
+        }
+      ],
+      "languages": [
+        "nb"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Basic statistical-unit polygons, not streets. Catalogue records for 2000, 2001 and 2003 were seen in a search listing."
+    },
+    {
+      "id": "adm-enheter-historical-1998",
+      "name": "Administrative enheter – historiske data (1998 record seen)",
+      "publisher": "Kartverket (Geonorge)",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "SOSI",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://geonorge.no/geonetworktest/srv/api/records/9bc064e3-6c34-4c3a-8421-00290052e9c0",
+        "checked": "2026-11-24",
+        "method": "series record HEAD 200 (XML)"
+      },
+      "licence": "CC BY 4.0 (series record, per a search snippet)",
+      "evidence": [
+        {
+          "url": "https://geonorge.no:/geonetworktest/srv/api/records/e78d49fc-2e3c-4149-841d-49210b94768a",
+          "note": "1998 snapshot record (from a search listing)"
+        }
+      ],
+      "languages": [
+        "nb"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Municipal and county boundaries, SOSI format per the search snippet."
+    },
+    {
+      "id": "kartverket-opplev-norge-2000",
+      "name": "Opplev Norge! 2000: interaktivt atlas over Norge og Svalbard på din egen PC",
+      "publisher": "Kartverket",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "PC media (per NB catalogue)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (National Library of Norway)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://api.nb.no/catalog/v1/items/c30cd586ec9ba9d0c47b69006bfcee98",
+          "note": "NB catalogue record: publisher Kartverket, issued 1999"
+        }
+      ],
+      "languages": [
+        "nb"
+      ],
+      "verified": true,
+      "caveats": "Interactive atlas of Norway and Svalbard from the Norwegian Mapping Authority; content and detail not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "egm-old",
+      "where": "data.geopf.fr resource EGM; mapsforeurope.org",
+      "query": "EuroGlobalMap releases before 2008",
+      "category": "global",
+      "result": "none",
+      "note": "geopf.fr holds only the 2022-01-31 release; mapsforeurope.org is a JavaScript shell (not verified). (WS, 'Looked for, not found')",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "iscgm",
+      "date": "2026-11-24",
+      "where": "GitHub org globalmaps repository list (api.github.com/orgs/globalmaps/repos, 144 repos)",
+      "query": "repository gmno10 / gmno20 or any ISCGM Global Map release for Norway",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "None of the 144 repos is for this entity (prefix gm<iso2>; checked by name list)."
+    },
+    {
+      "id": "zenodo",
+      "date": "2026-11-24",
+      "where": "Zenodo (robots.txt read)",
+      "query": "Norway digital map GIS road data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still disallows /search and /api (record pages only are allowed), so no query was made. Recorded as a problem, not a negative."
+    },
+    {
+      "id": "dataverse",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "Norway GIS roads boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retry 2026-11-25: robots.txt still answers with a WAF challenge (HTTP 202, empty body). Not evaded; recorded as a problem."
+    },
+    {
+      "id": "b2find",
+      "date": "2026-11-25",
+      "where": "B2FIND (EUDAT) /dataset/ search page (robots.txt: /api/ disallowed, Crawl-Delay 60)",
+      "query": "Norway road map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25: the CKAN /api/ the first pass used is robots-disallowed, so this reads the HTML search page, one request per entity 61 s apart. 8 datasets matched 'road map'; top titles are surveys and climate data (e.g. Calibration data for Infratructure mappi; Supplementary data and code for: Replaci). No map or road data for this entity."
+    },
+    {
+      "id": "nb-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Kartverket N50 kartdata historisk versjon 1990-tallet digitalt kartverk Norge N250 FKB historikk",
+      "language": "nb",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "n50-historical"
+      ],
+      "note": "Yearly 'historiske data' snapshots found from 2006; nothing earlier; nothing on N250/FKB history."
+    },
+    {
+      "id": "nb-stat",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "SSB Statistisk sentralbyrå grunnkretser kartdata historiske kommunegrenser digitalt folketelling 2001 gatenavn adresseregister Norge historie",
+      "language": "nb",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "ssb-kommunegrenser-1986-2019",
+        "grunnkretser-historical"
+      ],
+      "note": "No census street or address-register history found."
+    },
+    {
+      "id": "en-hgis-nordic",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "historical GIS Sweden Norway Denmark Finland Iceland administrative boundaries 1980-2007 historical dataset municipality boundaries Nordic Historical GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "sources": [
+        "adm-enheter-historical-1998"
+      ],
+      "note": "Kartverket historical administrative units (1998 record)."
+    },
+    {
+      "id": "nb-gulesider",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Kummerly Frey OR Gule Sider kartCD Norge CD-ROM 1990-tallet veikart digitalt \"CD-ROM\" Norge Gulesider Kart Norgeskart historie",
+      "language": "nb",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Only a 1997 Gule Sider phone-directory CD-ROM and print Kümmerly+Frey maps; no digital map CD found."
+    },
+    {
+      "id": "ia-nb-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Norge\" AND (\"cd-rom\" OR \"digitalt kart\" OR \"ruteplanlegger\") AND mediatype:(software OR cdrom OR data)",
+      "language": "nb",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-nn-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Noreg\" AND (\"cd-rom\" OR \"digitalt kart\" OR \"ruteplanleggjar\") AND mediatype:(software OR cdrom OR data)",
+      "language": "nn",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-nn-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Noreg\" AND (\"vegatlas\" OR \"gatekart\" OR \"bykart\") AND (\"cd-rom\" OR \"digitalt kart\")",
+      "language": "nn",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-nb-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Norge\" AND (\"veiatlas\" OR \"gatekart\" OR \"bykart\") AND (\"cd-rom\" OR \"digitalt kart\")",
+      "language": "nb",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Norway\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 128 full-text matches). None is a map-data or map-software product for this entity (top matches: github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021))."
+    },
+    {
+      "id": "ia-en-commercial",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
+      "query": "\"Norway\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      },
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "r2-nb-veiatlas",
+      "date": "2026-11-25",
+      "where": "National Library of Norway catalogue API (api.nb.no/catalog/v1; no robots.txt published)",
+      "query": "veiatlas cd-rom; digitalt kart Norge cd-rom",
+      "language": "nb",
+      "category": "nma",
+      "result": "hit",
+      "sources": [
+        "kartverket-opplev-norge-2000"
+      ],
+      "note": "480 and 70,625 records; 'Opplev Norge! 2000' (Kartverket 1999) listed as a source. Veiatlas Norge 1997/1999/2002 records exist but their medium (printed or CD) was not established.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    }
+  ],
+  "manual": [
+    {
+      "source": "n50-historical",
+      "url": "https://data.norge.no/en/datasets/4774d251-168e-3ee5-a927-1104d5cd4bd3/n50-kartdata-historiske-data-2007",
+      "reason": "other",
+      "note": "Delivered through the Geonorge download cart; data.geonorge.no robots.txt is Disallow: /, so no file request was made."
+    }
+  ],
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "zenodo.org",
+      "query": "Norway digital map GIS road data",
+      "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "Norway GIS roads boundaries",
+      "error": "robots.txt request answered HTTP 202, empty body, x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded",
+      "attempts": [
+        "2026-11-24 three tries HTTP 202 (first pass)",
+        "2026-11-25T00:46Z HTTP 202 challenge"
+      ]
+    }
+  ]
+}

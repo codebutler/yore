@@ -1,12 +1,17 @@
 // The committed Connecticut fixture of the 1997 street disc
 // (test-fixtures/atlas-1997-streets-ct.iso, built by
 // scripts/atlas/build-expedia-edition.mjs --state 09): its record matches
-// its pin, and its meta says a drawn-only Expedia street disc.
+// its pin, its meta says an Expedia street disc with no routing, and Find
+// searches its addresses (GeoStreetFind's ranges, spec § 5.9).
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { comparePin, type Json } from "../tiger/compare-pin.ts";
-import { isoMeta, isoReader } from "../tiger/iso-files.ts";
+import { isoMeta, isoReader, tigerFilesFromIso } from "../tiger/iso-files.ts";
+import { searchAddress } from "../../../apps/atlas/address-search.ts";
+import { haversineMeters } from "../../../apps/atlas/network.ts";
+import { openAddressShard } from "../../../apps/atlas/tiger/address3.ts";
+import { openTigerSource } from "../../../apps/atlas/tiger/plan.ts";
 
 const root = new URL("../../../test-fixtures/", import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, root));
@@ -40,5 +45,24 @@ describe("the 1997 Expedia street disc, Connecticut", () => {
     expect(meta.tiger.states).toEqual(["09"]);
     expect(meta.tiger.classes.map((c) => c[0]).sort()).toEqual(["EXP", "EXP-A", "EXP-P", "EXP-S"]);
     expect(meta.tiger.classes.every((c) => c[1] === null)).toBe(true);
+  });
+
+  test("Find searches its addresses by town and by ZIP code", async () => {
+    const files = await tigerFilesFromIso(new Uint8Array(read("atlas-1997-streets-ct.iso")));
+    const src = await openTigerSource(files);
+    const shards = (st: string) => {
+      const blob = files.address[st];
+      if (!blob) return Promise.reject(new Error(`no shard for ${st}`));
+      return openAddressShard(blob, (id) => src.homeTile(id));
+    };
+    for (const q of ["500 Main St, Middletown", "500 Main St 06457"]) {
+      const a = await searchAddress(src, shards, "atlas-1997-streets", q);
+      if (a.kind !== "hits") throw new Error(`${q}: ${JSON.stringify(a)}`);
+      const hit = a.hits[0];
+      expect(hit?.label).toBe("500 Main St");
+      expect(hit?.detail).toBe("Middletown, CT 06457");
+      // Downtown Middletown's Main Street, not some other town's.
+      expect(haversineMeters(hit?.lon ?? 0, hit?.lat ?? 0, -72.6506, 41.5623)).toBeLessThan(1500);
+    }
   });
 });

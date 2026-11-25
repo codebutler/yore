@@ -1,10 +1,15 @@
 {
   "schema": 1,
   "entity": "200-GBR",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "w-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "cy",
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -17,51 +22,105 @@
       "searches": [
         "egm-old",
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "s001",
+        "s002"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "os-mastermap-2001"
+      ],
       "searches": [
         "os-meridian",
-        "os-addresspoint"
-      ],
-      "note": "seeded searches only; not yet searched"
+        "os-addresspoint",
+        "s015",
+        "s017"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "ukborders-census-boundaries"
+      ],
+      "searches": [
+        "s006",
+        "s010",
+        "s014",
+        "s016",
+        "s018"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "campop"
+      "state": "found",
+      "sources": [
+        "gbhgis-vision-of-britain"
       ],
-      "note": "seeded searches only; not yet searched"
+      "searches": [
+        "campop",
+        "s004",
+        "s005",
+        "s008",
+        "s009",
+        "s024"
+      ]
     },
     "commercial": {
       "state": "found",
       "sources": [
         "mappoint-eu-2006",
         "route66-britain-99",
-        "autoroute-express-gb"
+        "autoroute-express-gb",
+        "autoroute-2003-eur",
+        "autoroute-2005-eur",
+        "mappoint-2001-eur",
+        "visual-map-europa-1997",
+        "autoroute-express-eur-2000",
+        "ptv-map-travel-europe-2006",
+        "cat-1988-autoroute-dos-later-mac-atari-st-psion",
+        "cat-1989-autoroute-plus-villages-landmarks-fleet-fea",
+        "cat-1994-route-66-1-5-0-uk-ireland-macintosh",
+        "cat-1995-autoroute-express-great-britain",
+        "cat-1995-os-interactive-atlas-of-great-britain-1st-3",
+        "cat-1997-autoroute-express-great-britain-98",
+        "cat-1998-a-to-b-uk-route-planner",
+        "cat-1999-interactive-atlas-of-great-britain-2nd-ed-w",
+        "cat-1999-interactive-atlas-of-great-britain-4th-ed",
+        "cat-1999-autoroute-express-great-britain-2000",
+        "cat-2000-autoroute-express-uk-ireland",
+        "cat-2000-bt-phone-disc-1-0-millennium",
+        "cat-2005-viamichelin-navigation-uk-ireland-for-pda-v",
+        "cat-1993-autoroute-express-dos-windows-1-0-brd-and-e",
+        "cat-1999-all-the-streets-in-great-britain-on-cd-rom",
+        "cat-2000-route-britain-2000-2001-2002-edition"
       ],
-      "searches": [],
-      "note": "seeded sources"
+      "searches": [
+        "s019",
+        "s020",
+        "s021",
+        "s022",
+        "s023"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s011",
+        "s012",
+        "s013",
+        "s025",
+        "s026"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s003",
+        "s007"
+      ]
     }
   },
   "sources": [
@@ -100,10 +159,14 @@
         {
           "url": "https://gis-lab.info/qa/vmap0-eng.html",
           "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/GBR_rds.zip",
+          "note": "DIVA-GIS roads for GBR: 5026 features, 788,762 B"
         }
       ],
-      "verified": false,
-      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. DIVA-GIS GBR_rds.zip (VMap0 roads cut), read in full 2026-11-24: 788,762 B, 5026 road features.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
@@ -278,7 +341,7 @@
         }
       ],
       "verified": true,
-      "caveats": "Streets in 16 countries, named by GeoStCountryData streams; data tag EU.ZE.CD.0905. Owner's NAS copy; the Archive's microsoft-map-point-2006 item does not state its coverage. Undecoded .mad format (Microsoft map engine).",
+      "caveats": "Streets in 16 countries, named by GeoStCountryData streams; data tag EU.ZE.CD.0905. Owner's NAS copy; the Archive's microsoft-map-point-2006 item does not state its coverage. Undecoded .mad format (Microsoft map engine). Correction (w-europe): the Archive item microsoft-map-point-2006 is the North America edition (CD2 holds USA_CD.MAD 578,329,479 B, tag NA.US.CD.1102, GeoStCountryData 0x0027, 0x00ca, 0x00f4), so it is not a public copy of this Europe disc.",
       "origin": {
         "kind": "seed",
         "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1 (NAS)"
@@ -369,6 +432,1165 @@
         "kind": "seed",
         "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §2.1"
       }
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-2003-eur",
+      "globalId": "autoroute-2003-eur",
+      "name": "Microsoft AutoRoute 2003 (Europe edition)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (MOBB-family, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/microsoft-auto-route-2003",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: Disc 2 (Europe Run).iso 660,031,488 B. Range-read of the ISO: /AUTORTE/MSMAP/PFILES/MSMAP/DATA/EUR_CD.MAD 612,747,476 B, header tag EU.ZE.0C.0609, 15 GeoStCountryData streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/microsoft-auto-route-2003",
+          "note": "IA item: disc 1 and disc 2 (Europe Run) ISO images"
+        },
+        {
+          "url": "https://archive.org/download/microsoft-auto-route-2003/(Appz)%20%5BMicrosoft%5D%20AutoRoute%202003%20Disc%202%20(Europe%20Run).iso",
+          "note": "byte-range read of the ISO directory and the EUR_CD.MAD stream directory (GeoStCountryData0x000e, 0015, 003d, 004d, 0054, 005e, 0076, 0093, 00b0, 00b1, 00c1, 00d9, 00dd, 00df, 00f2)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "15 countries with street streams: Austria, Belgium, Denmark, Finland, France, Germany, Italy, Luxembourg, Netherlands, Norway, Portugal, Spain, Sweden, Switzerland, United Kingdom (not Greece).",
+      "caveats": "Release year from the product name (AutoRoute 2003, an autumn-2002 edition); the disc dates were not read. Per-country coverage is the set of GeoStCountryData stream names in the MAD directory; the geometry is undecoded, so street-level detail is inferred from those streams, as in the commercial-atlases survey of the 2006 disc. GeoIDs: 0x0e AT, 0x15 BE, 0x3d DK, 0x4d FI, 0x54 FR, 0x5e DE, 0x76 IT, 0x93 LU, 0xb0 NL, 0xb1 NO, 0xc1 PT, 0xd9 ES, 0xdd SE, 0xdf CH, 0xf2 GB."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-2005-eur",
+      "globalId": "autoroute-2005-eur",
+      "name": "Microsoft AutoRoute 2005 (Europe)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (0x2711, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/MicrosoftAutoRoute2005ENG2004",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: CD1 548,792,320 B + CD2 644,657,152 B ISO images, item date 2004-07-19. Range-read of CD2: EUR_CD.MAD header tag EU.ZE.CD.2205, 16 GeoStCountryData streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/MicrosoftAutoRoute2005ENG2004",
+          "note": "IA item: two ISO images, English, 2004-07-19"
+        },
+        {
+          "url": "https://archive.org/download/MicrosoftAutoRoute2005ENG2004/Microsoft%20AutoRoute%202005%20CD2.iso",
+          "note": "byte-range read of EUR_CD.MAD stream directory (GeoIDs 0e 15 3d 4d 54 5e 62 76 93 b0 b1 c1 d9 dd df f2)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "16 countries with street streams: the 2003 fifteen plus Greece.",
+      "caveats": "Same container family and the same 16-country list the survey read from the NAS MapPoint 2006 Europe disc (data tag EU.ZE.CD.0905); the data tag of this disc is EU.ZE.CD.2205. Streets inferred from stream names; geometry undecoded."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "mappoint-2001-eur",
+      "globalId": "mappoint-2001-eur",
+      "name": "Microsoft MapPoint 2001 Europe (GEO8EU)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (0x1f46, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/microsoft-mappoint-2001-english-europe-select",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: GEO8EU.iso 663,828,480 B (English, SELECT media); sibling items X05-77751/53/55 (de/it/en, 2000-07). Range-read of the ISO: EUR_CD.MAD 362,516,632 B, tag EU.ZE.0C.2403"
+      },
+      "licence": "commercial (Microsoft SELECT media); no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/microsoft-mappoint-2001-english-europe-select",
+          "note": "IA item, ISO image, July 2000 release"
+        },
+        {
+          "url": "https://archive.org/download/microsoft-mappoint-2001-english-europe-select/GEO8EU.iso",
+          "note": "byte-range read: ISO9660 tree, EUR_CD.MAD directory lists GeoStCountryData0054, 005e, 00f2 only"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Street streams (GeoStCountryData) for only three countries: France (0x54), Germany (0x5e) and the United Kingdom (0xf2). No street streams for any other country; the disc also holds EURROUTE route data whose per-country coverage was not read.",
+      "caveats": "The earliest street-level Microsoft Europe disc in the Archive: three countries only. Release date 2000-07 is from the Archive item record; content date unknown."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "de"
+      ],
+      "id": "visual-map-europa-1997",
+      "globalId": "visual-map-europa-1997",
+      "name": "Visual map Europa (route planner with digital travel information system)",
+      "publisher": "bhv (Kaarst); programme Visual GIS Engineering",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "1 CD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "DNB catalogue record only (format 1 CD-ROM); no disc image found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=WOE%3D%22Visual+map+Europa%22&recordSchema=oai_dc&maximumRecords=5",
+          "note": "DNB SRU record: title with the country list, 1997, bhv Kaarst, 1 CD-ROM"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Title lists Spain, Portugal, Denmark, Great Britain, Finland, France, Ireland, Iceland, Norway, Sweden, Hungary, Russia, Lithuania, Poland, Germany, Netherlands, Belgium, Luxembourg, Switzerland, Italy, Ukraine, Austria, Greece, Albania, Turkey, Bulgaria, Romania, Bosnia-Herzegovina, Malta, Czech Republic, Slovakia and more.",
+      "caveats": "Route planner for ~35 countries; the catalogue gives no map detail level. Presumably roads, not streets. Only a citation survives unless a disc image turns up."
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "ukborders-census-boundaries",
+      "globalId": "ukborders-census-boundaries",
+      "name": "UKBORDERS / Census boundary data (enumeration-district and later census geographies)",
+      "publisher": "UK Data Service (EDINA / Census Dissemination Unit)",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1981,
+          "to": 2001,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "unknown",
+      "datum": "OSGB36",
+      "availability": {
+        "state": "account",
+        "url": "https://borders.ukdataservice.ac.uk/",
+        "checked": "2026-11-24",
+        "method": "robots.txt of the host disallows generic crawlers; not fetched. Access needs UK academic (Shibboleth) login"
+      },
+      "licence": "UK academic licence (Census data, OGL for later boundary sets)",
+      "evidence": [
+        {
+          "url": "https://borders.ukdataservice.ac.uk/",
+          "note": "host reached by name only; robots.txt disallow for User-agent *"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Years are the census years the service is known to hold (1981, 1991, 2001); not confirmed this session because the site is robots-forbidden and login-gated."
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "gbhgis-vision-of-britain",
+      "globalId": "gbhgis-vision-of-britain",
+      "name": "Great Britain Historical GIS (A Vision of Britain through Time)",
+      "publisher": "University of Portsmouth (GBHGIS)",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2001,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://www.visionofbritain.org.uk/data/",
+        "checked": "2026-11-24",
+        "method": "host not reachable this session (TLS error via the sandbox proxy, timeout when unproxied); catalogue pages and download links not read"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.visionofbritain.org.uk/data/",
+          "note": "named in the census protocol; site not reached this session"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Known to hold historical boundaries and census statistics for Great Britain; the 1980-2001 coverage and download terms were not confirmed because the site could not be reached."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-express-eur-2000",
+      "globalId": "autoroute-express-eur-2000",
+      "name": "Microsoft AutoRoute Express Europe 2000",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "Microsoft .mad map container (0x0fa3, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/arx-7-eur",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: ARX7EUR.iso 543,920,128 B (item date 2000). Range-read of the ISO: /DATA/EUR_CD.MAD 132,333,594 B, tag EU.ZE.0C.1711; its stream directory has GeoObjGrid/GeoGemGrid/Terrain/Legend streams for Europe and no GeoStCountryData or street streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/arx-7-eur",
+          "note": "IA item, ISO image"
+        },
+        {
+          "url": "https://archive.org/download/arx-7-eur/ARX7EUR.iso",
+          "note": "byte-range read of the ISO and the EUR_CD.MAD stream directory: no per-country street streams"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Europe-wide; per-country coverage not established.",
+      "caveats": "Europe-wide road/place map with routing, no street streams: contrast the 2003 and 2005 AutoRoute discs. Which of this entity's roads it carries was not read (verified false for this entity)."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "os-mastermap-2001",
+      "globalId": "os-mastermap-2001",
+      "name": "OS MasterMap (launched November 2001)",
+      "publisher": "Ordnance Survey",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "GML (OS licence)",
+      "datum": "OSGB36",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "Wikipedia (en) Ordnance_Survey article read: \"flagship digital product, launched in November 2001\". No historical release is offered; current data is licensed"
+      },
+      "licence": "Ordnance Survey licence",
+      "evidence": [
+        {
+          "url": "https://en.wikipedia.org/wiki/Ordnance_Survey",
+          "note": "article section \"OS MasterMap\": launched November 2001, one continuous digital map of every fixed feature larger than a few metres"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "National large-scale vector database (every road, building and boundary). A 2001-2007 snapshot is not obtainable from OS; included so the matrix shows it exists. Meridian/Strategi/OSCAR/Land-Line remain only as the seeded negative searches (os-meridian, os-addresspoint)."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "de"
+      ],
+      "id": "ptv-map-travel-europe-2006",
+      "globalId": "ptv-map-travel-europe-2006",
+      "name": "Map & Travel: Travel Planner Europe 2006 - Premium Edition (per-country editions)",
+      "publisher": "PTV Planung Transport Verkehr, Karlsruhe",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "not stated in the records",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "DNB catalogue records only (2005); no disc image found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=WOE%3D%22Map+%26+Travel%22+and+WOE%3D%22Travel+Planner+Europe+2006%22&recordSchema=oai_dc&maximumRecords=5",
+          "note": "DNB SRU: Premium Edition France / Great Britain / Italy, PTV, 2005"
+        },
+        {
+          "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=%28WOE%3D%22Routenplaner%22%29+and+%28WOE%3D%22%C3%96sterreich%22%29+and+WOE%3D%22CD-ROM%22&recordSchema=oai_dc&maximumRecords=5",
+          "note": "DNB SRU: Premium Edition Österreich, Schweiz, 2005"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "One catalogue record per country edition: France, Great Britain, Italy, and \"Österreich, Schweiz\".",
+      "caveats": "PTV's Map&Guide/Map&Travel line. Map detail and carrier not stated in the catalogue records."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1988-autoroute-dos-later-mac-atari-st-psion",
+      "globalId": "cat-1988-autoroute-dos-later-mac-atari-st-psion",
+      "name": "AutoRoute (DOS; later Mac, Atari ST, Psion) (NextBase)",
+      "publisher": "NextBase",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1988,
+          "to": 1988,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Src ([Wikipedia](https://en.wikipedia.or)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://en.wikipedia.org/wiki/Microsoft_AutoRoute",
+          "note": "row source: Src ([Wikipedia](https://en.wikipedia.org/wiki/Microsoft_Aut"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: Great Britain",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance Src ([Wikipedia](https://en.wikipedia.org/wiki/Microsoft_Aut. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1989-autoroute-plus-villages-landmarks-fleet-fea",
+      "globalId": "cat-1989-autoroute-plus-villages-landmarks-fleet-fea",
+      "name": "AutoRoute Plus (villages, landmarks; fleet features) (NextBase)",
+      "publisher": "NextBase",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1989,
+          "to": 1989,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Src ([Commercial Motor 1989](https://arc)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.commercialmotor.com/article/4th-may-1989/42/autoroute",
+          "note": "row source: Src ([Commercial Motor 1989](https://archive.commercialmotor"
+        },
+        {
+          "url": "https://winworldpc.com/product/autoroute/plus-1x",
+          "note": "row source: Src ([Commercial Motor 1989](https://archive.commercialmotor"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: Great Britain",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance Src ([Commercial Motor 1989](https://archive.commercialmotor. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1994-route-66-1-5-0-uk-ireland-macintosh",
+      "globalId": "cat-1994-route-66-1-5-0-uk-ireland-macintosh",
+      "name": "ROUTE 66 1.5.0 UK & Ireland (Macintosh) (Route 66)",
+      "publisher": "Route 66",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1994,
+          "to": 1994,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://archive.org/details/route66-uk-and-ireland",
+        "checked": null,
+        "method": "catalogue: item without a disc image or unverified: IA [`route66-uk-and-ireland`](https://archive.org/details/route66-uk-and-ireland) (no disc image)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/route66-uk-and-ireland",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: UK + Ireland",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1995-autoroute-express-great-britain",
+      "globalId": "cat-1995-autoroute-express-great-britain",
+      "name": "AutoRoute Express Great Britain (Microsoft)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1995,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/msautorouteexpress",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`msautorouteexpress`](https://archive.org/details/msautorouteexpress) ✓ 40 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/msautorouteexpress",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: GB",
+      "caveats": "Catalogue row, first reading (detail codes 'M R P', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1995-os-interactive-atlas-of-great-britain-1st-3",
+      "globalId": "cat-1995-os-interactive-atlas-of-great-britain-1st-3",
+      "name": "OS Interactive Atlas of Great Britain (1st–3rd eds.) (Attica Cybernetics / Ordnance Survey)",
+      "publisher": "Attica Cybernetics / Ordnance Survey",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1995,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/os-interact-atlas-95-pc",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`os-interact-atlas-95-pc`](https://archive.org/details/os-interact-atlas-95-pc) ✓ 590 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/os-interact-atlas-95-pc",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: GB",
+      "caveats": "Catalogue row, first reading (detail codes 'M', data: OS (R)); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1997-autoroute-express-great-britain-98",
+      "globalId": "cat-1997-autoroute-express-great-britain-98",
+      "name": "AutoRoute Express Great Britain 98 (Microsoft)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/microsoft-auto-route-express-great-britain-98",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`microsoft-auto-route-express-great-britain-98`](https://archive.org/details/microsoft-auto-rout"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/microsoft-auto-route-express-great-britain-98",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: GB",
+      "caveats": "Catalogue row, first reading (detail codes 'M R P', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1998-a-to-b-uk-route-planner",
+      "globalId": "cat-1998-a-to-b-uk-route-planner",
+      "name": "A to B UK Route Planner (The AA)",
+      "publisher": "The AA",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/atob-98",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`atob-98`](https://archive.org/details/atob-98) ✓ 5 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/atob-98",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: GB",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1999-interactive-atlas-of-great-britain-2nd-ed-w",
+      "globalId": "cat-1999-interactive-atlas-of-great-britain-2nd-ed-w",
+      "name": "Interactive Atlas of Great Britain, 2nd ed. (What PC? cover, Jan 1999) (Ordnance Survey)",
+      "publisher": "Ordnance Survey",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/os-2971013-a",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`os-2971013-a`](https://archive.org/details/os-2971013-a) ✓ 638 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/os-2971013-a",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: GB",
+      "caveats": "Catalogue row, first reading (detail codes 'M', data: OS (R)); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1999-interactive-atlas-of-great-britain-4th-ed",
+      "globalId": "cat-1999-interactive-atlas-of-great-britain-4th-ed",
+      "name": "Interactive Atlas of Great Britain, 4th ed. (Ordnance Survey)",
+      "publisher": "Ordnance Survey",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/InteractiveAtlasofGreatBritain4thEdition",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`InteractiveAtlasofGreatBritain4thEdition`](https://archive.org/details/InteractiveAtlasofGreatB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/InteractiveAtlasofGreatBritain4thEdition",
+          "note": "row source: IA"
+        },
+        {
+          "url": "https://archive.org/details/os-4000224",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: GB",
+      "caveats": "Catalogue row, first reading (detail codes 'M', data: OS (R)); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1999-autoroute-express-great-britain-2000",
+      "globalId": "cat-1999-autoroute-express-great-britain-2000",
+      "name": "AutoRoute Express Great Britain 2000 (Microsoft)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Src)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://www.computinghistory.org.uk/det/52735/Microsoft-AutoRoute-Express-Great-Britain-2000/",
+          "note": "row source: Src"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: GB",
+      "caveats": "Catalogue row, first reading (detail codes 'M R P', data: not stated); provenance Src. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2000-autoroute-express-uk-ireland",
+      "globalId": "cat-2000-autoroute-express-uk-ireland",
+      "name": "AutoRoute Express UK & Ireland (Microsoft)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Src)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://www.computinghistory.org.uk/det/60798/Microsoft-AutoRoute-Express-UK-Ireland/",
+          "note": "row source: Src"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: UK + Ireland",
+      "caveats": "Catalogue row, first reading (detail codes 'M R P', data: not stated); provenance Src. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2000-bt-phone-disc-1-0-millennium",
+      "globalId": "cat-2000-bt-phone-disc-1-0-millennium",
+      "name": "BT Phone Disc 1.0 Millennium (British Telecom)",
+      "publisher": "British Telecom",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/bt-phone-disc",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`bt-phone-disc`](https://archive.org/details/bt-phone-disc) ✓ 657 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/bt-phone-disc",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: UK",
+      "caveats": "Catalogue row, first reading (detail codes 'H', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2005-viamichelin-navigation-uk-ireland-for-pda-v",
+      "globalId": "cat-2005-viamichelin-navigation-uk-ireland-for-pda-v",
+      "name": "ViaMichelin Navigation UK & Ireland for PDA v4.4 (ViaMichelin)",
+      "publisher": "ViaMichelin",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/vm-45-gbi",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`vm-45-gbi`](https://archive.org/details/vm-45-gbi) ✓ 211 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/vm-45-gbi",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: UK + Ireland",
+      "caveats": "Catalogue row, first reading (detail codes 'S A R', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1993-autoroute-express-dos-windows-1-0-brd-and-e",
+      "globalId": "cat-1993-autoroute-express-dos-windows-1-0-brd-and-e",
+      "name": "AutoRoute Express (DOS, Windows 1.0) BRD and Europa; AutoRoute Plus (DOS) D, EU, GB, F, BNL and USA editions (NextBase)",
+      "publisher": "NextBase",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1993,
+          "to": 1993,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Src (DOS International 1993 price lists,)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Src (DOS International 1993 price lists, IA full text `dos-i"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: GB, Europe, USA",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: NextBase); provenance Src (DOS International 1993 price lists, IA full text `dos-i. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1999-all-the-streets-in-great-britain-on-cd-rom",
+      "globalId": "cat-1999-all-the-streets-in-great-britain-on-cd-rom",
+      "name": "All the streets in Great Britain on CD-Rom (Andes VSP (Eindhoven))",
+      "publisher": "Andes VSP (Eindhoven)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat (KB NL))"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat (KB NL)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: Great Britain",
+      "caveats": "Catalogue row, first reading (detail codes 'S', data: not stated); provenance Cat (KB NL). Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2000-route-britain-2000-2001-2002-edition",
+      "globalId": "cat-2000-route-britain-2000-2001-2002-edition",
+      "name": "Route Britain (2000; 2001–2002 edition) (ROUTE 66)",
+      "publisher": "ROUTE 66",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat (KB NL))"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat (KB NL)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/uk-ireland.md"
+      },
+      "extentNote": "Catalogue coverage cell: GB",
+      "caveats": "Catalogue row, first reading (detail codes 'S R', data: not stated); provenance Cat (KB NL). Not checked this session."
     }
   ],
   "searches": [
@@ -455,8 +1677,403 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "date": "2026-11-24",
+      "where": "DIVA-GIS rds/GBR_rds.zip (geodata.ucdavis.edu)",
+      "query": "GBR_rds.zip: HEAD, then read in full",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "sources": [
+        "vmap0"
+      ],
+      "note": "788,762 B, 5026 road features",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s001"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "GitHub API: orgs/globalmaps/repos (all 144 repositories)",
+      "query": "repositories gmgb10 / gmgb20 (ISCGM Global Map)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "note": "The org holds 144 repositories (gmcg10 … gmxk20); none for this entity.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s002"
+    },
+    {
+      "id": "s003",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Cymru\" AND (\"data GIS\" OR \"map digidol\")",
+      "language": "cy",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s004",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Cymru\" AND \"GIS\"",
+      "language": "cy",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s005",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Cymru\" +\"GIS hanesyddol\"",
+      "language": "cy",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s006",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Cymru\" AND \"cyfrifiad\"",
+      "language": "cy",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "1 records; top by relevance: Ymateb y beirdd i argyfwng y Gymraeg yng nghymunedau gwledig [2015]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s007",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"United Kingdom\" AND (\"GIS data\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "blocked",
+      "note": "request failed: ERR Remote end closed connection without response"
+    },
+    {
+      "id": "s008",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"United Kingdom\" AND \"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s009",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"United Kingdom\" +\"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "blocked",
+      "note": "request failed: ERR IncompleteRead(7790 bytes read)"
+    },
+    {
+      "id": "s010",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"United Kingdom\" AND \"census\"",
+      "language": "en",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "blocked",
+      "note": "request failed: ERR IncompleteRead(11644 bytes read)"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org /metadata and /download byte-range reads",
+      "query": "autoroute-2003-eur: item metadata + ISO range read",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "sources": [
+        "autoroute-2003-eur"
+      ],
+      "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s011"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org /metadata and /download byte-range reads",
+      "query": "autoroute-2005-eur: item metadata + ISO range read",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "sources": [
+        "autoroute-2005-eur"
+      ],
+      "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s012"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org /metadata and /download byte-range reads",
+      "query": "mappoint-2001-eur: item metadata + ISO range read",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "sources": [
+        "mappoint-2001-eur"
+      ],
+      "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s013"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "borders.ukdataservice.ac.uk robots.txt",
+      "query": "UKBORDERS census boundary data",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "sources": [
+        "ukborders-census-boundaries"
+      ],
+      "note": "robots disallow + login; not fetched",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s014"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.ordnancesurvey.co.uk, captures 2002-2004 (HTTP 200)",
+      "language": "en",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "capture exists (20020124204001): https://web.archive.org/web/20020124204001/http://www.ordnancesurvey.co.uk:80/; capture reads \"OS MasterMap\", \"Land-Line\", digital map and data products; no free download. It documents the agency site only; no downloadable historical release.",
+      "id": "s015"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.statistics.gov.uk, captures 2002-2004 (HTTP 200)",
+      "language": "en",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "blocked",
+      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "id": "s016"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org/wiki/Ordnance_Survey",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "en",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (77,547 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
+      "id": "s017"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org/wiki/Office_for_National_Statistics",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "en",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (26,784 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
+      "id": "s018"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "British Library catalogue (explore.bl.uk)",
+      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://explore.bl.uk/",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "robots: explore.bl.uk/robots.txt: Disallow /primaws, /discovery/search, /nde/search; not queried",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s019"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Jisc Library Hub Discover",
+      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://discover.libraryhub.jisc.ac.uk/search",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "other: HTTP 403 \"web page blocked\" to a generic User-Agent; not worked around",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s020"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "WorldCat (search.worldcat.org)",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s021"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Europeana",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s022"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "HathiTrust catalog",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s023"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "visionofbritain.org.uk (GBHGIS)",
+      "query": "https://www.visionofbritain.org.uk/ and /data/",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "sources": [
+        "gbhgis-vision-of-britain"
+      ],
+      "note": "site unreachable this session (TLS error through proxy, timeout direct)",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s024"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "combined-terms query for ['\"United Kingdom\"', 'Britain'] in language en (not completed)",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s025"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "combined-terms query for ['Cymru', 'Prydain'] in language cy (not completed)",
+      "language": "cy",
+      "category": "archive",
+      "result": "blocked",
+      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s026"
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "ukborders-census-boundaries",
+      "url": "https://borders.ukdataservice.ac.uk/",
+      "reason": "robots",
+      "note": "robots.txt disallows generic crawlers; also login-gated (UK academic Shibboleth). Not fetched."
+    },
+    {
+      "source": "gbhgis-vision-of-britain",
+      "url": "https://www.visionofbritain.org.uk/data/",
+      "reason": "other",
+      "note": "TLS certificate error through the sandbox proxy; connection timed out unproxied. Not reached."
+    }
+  ],
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (68 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s AA Route Planner / AA Streetwise / AA Europe Route Planner (GB, Europe); 1990s Philip's Navigator / Philip's Interactive Road Atlas (GB); 1990s–2000s A–Z London / A–Z digital street atlases on CD (London, GB cities); 1990s Strategi, Meridian, OSCAR, Panorama, Land-Line (data on CD) (GB); 2000s OS Landranger / Explorer raster on CD/DVD (GB regions); 1990s Discovery / digital road maps on CD (Ireland, N. Ireland). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
 }

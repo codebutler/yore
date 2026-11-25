@@ -1,10 +1,17 @@
 {
   "schema": 1,
   "entity": "325-ITA",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "w-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "de",
+    "en",
+    "fr",
+    "it"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -17,42 +24,93 @@
       "searches": [
         "egm-old",
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "s001",
+        "s002",
+        "s017"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s030",
+        "s032"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "istat-basi-territoriali"
+      ],
+      "searches": [
+        "s013",
+        "s020",
+        "s025",
+        "s029",
+        "s031",
+        "s033"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s011",
+        "s012",
+        "s018",
+        "s019",
+        "s023",
+        "s024"
+      ]
     },
     "commercial": {
       "state": "found",
       "sources": [
-        "mappoint-eu-2006"
+        "mappoint-eu-2006",
+        "autoroute-2003-eur",
+        "autoroute-2005-eur",
+        "visual-map-europa-1997",
+        "viamichelin-navigation-mapsonic",
+        "autoroute-express-eur-2000",
+        "ptv-map-travel-europe-2006",
+        "cat-1998-atlante-multimediale-d-italia-multimedia-at",
+        "cat-2000-route-italia-2000"
       ],
-      "searches": [],
-      "note": "seeded sources"
+      "searches": [
+        "s005",
+        "s006",
+        "s007",
+        "s008",
+        "s009",
+        "s010",
+        "s016",
+        "s026",
+        "s034",
+        "s035",
+        "s036",
+        "s037"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s004",
+        "s015",
+        "s022",
+        "s027",
+        "s028"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s003",
+        "s014",
+        "s021"
+      ]
     }
   },
   "sources": [
@@ -91,10 +149,14 @@
         {
           "url": "https://gis-lab.info/qa/vmap0-eng.html",
           "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/ITA_rds.zip",
+          "note": "DIVA-GIS roads for ITA: 3537 features, 582,144 B"
         }
       ],
-      "verified": false,
-      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. DIVA-GIS ITA_rds.zip (VMap0 roads cut), read in full 2026-11-24: 582,144 B, 3537 road features.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
@@ -269,11 +331,472 @@
         }
       ],
       "verified": true,
-      "caveats": "Streets in 16 countries, named by GeoStCountryData streams; data tag EU.ZE.CD.0905. Owner's NAS copy; the Archive's microsoft-map-point-2006 item does not state its coverage. Undecoded .mad format (Microsoft map engine).",
+      "caveats": "Streets in 16 countries, named by GeoStCountryData streams; data tag EU.ZE.CD.0905. Owner's NAS copy; the Archive's microsoft-map-point-2006 item does not state its coverage. Undecoded .mad format (Microsoft map engine). Correction (w-europe): the Archive item microsoft-map-point-2006 is the North America edition (CD2 holds USA_CD.MAD 578,329,479 B, tag NA.US.CD.1102, GeoStCountryData 0x0027, 0x00ca, 0x00f4), so it is not a public copy of this Europe disc.",
       "origin": {
         "kind": "seed",
         "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1 (NAS)"
       }
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-2003-eur",
+      "globalId": "autoroute-2003-eur",
+      "name": "Microsoft AutoRoute 2003 (Europe edition)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (MOBB-family, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/microsoft-auto-route-2003",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: Disc 2 (Europe Run).iso 660,031,488 B. Range-read of the ISO: /AUTORTE/MSMAP/PFILES/MSMAP/DATA/EUR_CD.MAD 612,747,476 B, header tag EU.ZE.0C.0609, 15 GeoStCountryData streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/microsoft-auto-route-2003",
+          "note": "IA item: disc 1 and disc 2 (Europe Run) ISO images"
+        },
+        {
+          "url": "https://archive.org/download/microsoft-auto-route-2003/(Appz)%20%5BMicrosoft%5D%20AutoRoute%202003%20Disc%202%20(Europe%20Run).iso",
+          "note": "byte-range read of the ISO directory and the EUR_CD.MAD stream directory (GeoStCountryData0x000e, 0015, 003d, 004d, 0054, 005e, 0076, 0093, 00b0, 00b1, 00c1, 00d9, 00dd, 00df, 00f2)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "15 countries with street streams: Austria, Belgium, Denmark, Finland, France, Germany, Italy, Luxembourg, Netherlands, Norway, Portugal, Spain, Sweden, Switzerland, United Kingdom (not Greece).",
+      "caveats": "Release year from the product name (AutoRoute 2003, an autumn-2002 edition); the disc dates were not read. Per-country coverage is the set of GeoStCountryData stream names in the MAD directory; the geometry is undecoded, so street-level detail is inferred from those streams, as in the commercial-atlases survey of the 2006 disc. GeoIDs: 0x0e AT, 0x15 BE, 0x3d DK, 0x4d FI, 0x54 FR, 0x5e DE, 0x76 IT, 0x93 LU, 0xb0 NL, 0xb1 NO, 0xc1 PT, 0xd9 ES, 0xdd SE, 0xdf CH, 0xf2 GB."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-2005-eur",
+      "globalId": "autoroute-2005-eur",
+      "name": "Microsoft AutoRoute 2005 (Europe)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (0x2711, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/MicrosoftAutoRoute2005ENG2004",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: CD1 548,792,320 B + CD2 644,657,152 B ISO images, item date 2004-07-19. Range-read of CD2: EUR_CD.MAD header tag EU.ZE.CD.2205, 16 GeoStCountryData streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/MicrosoftAutoRoute2005ENG2004",
+          "note": "IA item: two ISO images, English, 2004-07-19"
+        },
+        {
+          "url": "https://archive.org/download/MicrosoftAutoRoute2005ENG2004/Microsoft%20AutoRoute%202005%20CD2.iso",
+          "note": "byte-range read of EUR_CD.MAD stream directory (GeoIDs 0e 15 3d 4d 54 5e 62 76 93 b0 b1 c1 d9 dd df f2)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "16 countries with street streams: the 2003 fifteen plus Greece.",
+      "caveats": "Same container family and the same 16-country list the survey read from the NAS MapPoint 2006 Europe disc (data tag EU.ZE.CD.0905); the data tag of this disc is EU.ZE.CD.2205. Streets inferred from stream names; geometry undecoded."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "de"
+      ],
+      "id": "visual-map-europa-1997",
+      "globalId": "visual-map-europa-1997",
+      "name": "Visual map Europa (route planner with digital travel information system)",
+      "publisher": "bhv (Kaarst); programme Visual GIS Engineering",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "1 CD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "DNB catalogue record only (format 1 CD-ROM); no disc image found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=WOE%3D%22Visual+map+Europa%22&recordSchema=oai_dc&maximumRecords=5",
+          "note": "DNB SRU record: title with the country list, 1997, bhv Kaarst, 1 CD-ROM"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Title lists Spain, Portugal, Denmark, Great Britain, Finland, France, Ireland, Iceland, Norway, Sweden, Hungary, Russia, Lithuania, Poland, Germany, Netherlands, Belgium, Luxembourg, Switzerland, Italy, Ukraine, Austria, Greece, Albania, Turkey, Bulgaria, Romania, Bosnia-Herzegovina, Malta, Czech Republic, Slovakia and more.",
+      "caveats": "Route planner for ~35 countries; the catalogue gives no map detail level. Presumably roads, not streets. Only a citation survives unless a disc image turns up."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "fr"
+      ],
+      "id": "viamichelin-navigation-mapsonic",
+      "globalId": "viamichelin-navigation-mapsonic",
+      "name": "ViaMichelin Navigation mapsonic CD-ROMs (France-Luxembourg-Belgium-Switzerland; Belgium-Netherlands-Luxembourg; Spain-Portugal; Italy-Switzerland)",
+      "publisher": "ViaMichelin, Boulogne-Billancourt",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        },
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "1 CD-ROM per region",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "BnF catalogue records only (ark:/12148/cb391623815, cb39162527x, cb39162412m, cb39162355m, cb40066812c); no disc image found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb391623815",
+          "note": "BnF record: Navigation mapsonic. France - Luxembourg - Belgium - Switzerland, 2003, 1 CD-ROM"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb40066812c",
+          "note": "BnF record: Navigation. France - Luxembourg - Belgium - Switzerland / cartography, ViaMichelin; digital data, Tele Atlas, 2005"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb39162527x",
+          "note": "BnF record: Belgium - Netherlands - Luxembourg, 2003"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb39162412m",
+          "note": "BnF record: Spain - Portugal, 2003"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb39162355m",
+          "note": "BnF record: Italy - Switzerland, 2003"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Per disc: FR-LU-BE-CH (2003, and the 2005 \"Navigation\" edition with Tele Atlas digital data); BE-NL-LU, ES-PT and IT-CH (2003).",
+      "caveats": "Michelin did ship navigation CD-ROMs, contrary to the seeded \"no Michelin route-planner CD found\" archive.org search. Detail level not stated."
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "it"
+      ],
+      "id": "istat-basi-territoriali",
+      "globalId": "istat-basi-territoriali",
+      "name": "ISTAT basi territoriali: census sections 1991 and 2001",
+      "publisher": "ISTAT",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1991,
+          "to": 1991,
+          "basis": "content"
+        },
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile in per-region zips (WGS84 UTM)",
+      "datum": "WGS84 UTM",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www.istat.it/it/archivio/104317",
+        "checked": "2026-11-24",
+        "method": "Page read: censuses 1991, 2001, 2011, 2021 listed; HEAD 200 on .../WGS_84_UTM/1991/R01_91_WGS84.zip (16,783,978 B) and .../WGS_84_UTM/2001/R01_01_WGS84.zip (35,226,964 B); R02 1991 1,144,837 B"
+      },
+      "licence": "ISTAT open data (CC BY 4.0 per ISTAT policy; page licence not read)",
+      "evidence": [
+        {
+          "url": "https://www.istat.it/it/archivio/104317",
+          "note": "Basi territoriali e variabili censuarie: geographic data for 1991, 2001, 2011 and 2021 censuses"
+        },
+        {
+          "url": "https://www.istat.it/storage/cartografia/basi_territoriali/WGS_84_UTM/1991/R01_91_WGS84.zip",
+          "note": "HEAD 200 application/zip 16,783,978 B (Piemonte 1991)"
+        },
+        {
+          "url": "https://www.istat.it/storage/cartografia/basi_territoriali/WGS_84_UTM/2001/R01_01_WGS84.zip",
+          "note": "HEAD 200 application/zip 35,226,964 B (Piemonte 2001)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "caveats": "Census-section polygons with census variables, not street lines. Useful for place and area context in 1991 and 2001; the section boundaries follow streets in towns."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-express-eur-2000",
+      "globalId": "autoroute-express-eur-2000",
+      "name": "Microsoft AutoRoute Express Europe 2000",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "Microsoft .mad map container (0x0fa3, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/arx-7-eur",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: ARX7EUR.iso 543,920,128 B (item date 2000). Range-read of the ISO: /DATA/EUR_CD.MAD 132,333,594 B, tag EU.ZE.0C.1711; its stream directory has GeoObjGrid/GeoGemGrid/Terrain/Legend streams for Europe and no GeoStCountryData or street streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/arx-7-eur",
+          "note": "IA item, ISO image"
+        },
+        {
+          "url": "https://archive.org/download/arx-7-eur/ARX7EUR.iso",
+          "note": "byte-range read of the ISO and the EUR_CD.MAD stream directory: no per-country street streams"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Europe-wide; per-country coverage not established.",
+      "caveats": "Europe-wide road/place map with routing, no street streams: contrast the 2003 and 2005 AutoRoute discs. Which of this entity's roads it carries was not read (verified false for this entity)."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "de"
+      ],
+      "id": "ptv-map-travel-europe-2006",
+      "globalId": "ptv-map-travel-europe-2006",
+      "name": "Map & Travel: Travel Planner Europe 2006 - Premium Edition (per-country editions)",
+      "publisher": "PTV Planung Transport Verkehr, Karlsruhe",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "not stated in the records",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "DNB catalogue records only (2005); no disc image found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=WOE%3D%22Map+%26+Travel%22+and+WOE%3D%22Travel+Planner+Europe+2006%22&recordSchema=oai_dc&maximumRecords=5",
+          "note": "DNB SRU: Premium Edition France / Great Britain / Italy, PTV, 2005"
+        },
+        {
+          "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=%28WOE%3D%22Routenplaner%22%29+and+%28WOE%3D%22%C3%96sterreich%22%29+and+WOE%3D%22CD-ROM%22&recordSchema=oai_dc&maximumRecords=5",
+          "note": "DNB SRU: Premium Edition Österreich, Schweiz, 2005"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "One catalogue record per country edition: France, Great Britain, Italy, and \"Österreich, Schweiz\".",
+      "caveats": "PTV's Map&Guide/Map&Travel line. Map detail and carrier not stated in the catalogue records."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1998-atlante-multimediale-d-italia-multimedia-at",
+      "globalId": "cat-1998-atlante-multimediale-d-italia-multimedia-at",
+      "name": "Atlante Multimediale d'Italia (multimedia atlas of Italy) (Istituto Geografico De Agostini)",
+      "publisher": "Istituto Geografico De Agostini",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/Atlante_Multimediale_DItalia_Instituto_Geografico_De_Agostini_1998",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`Atlante_Multimediale_DItalia_Instituto_Geografico_De_Agostini_1998`](https://archive.org/detail"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/Atlante_Multimediale_DItalia_Instituto_Geografico_De_Agostini_1998",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/southern-europe.md"
+      },
+      "extentNote": "Catalogue coverage cell: Italy",
+      "caveats": "Catalogue row, first reading (detail codes 'M', data: De Agostini); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2000-route-italia-2000",
+      "globalId": "cat-2000-route-italia-2000",
+      "name": "Route Italia 2000 (ROUTE 66)",
+      "publisher": "ROUTE 66",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/route-66_202401",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`route-66_202401`](https://archive.org/details/route-66_202401) ✓ 263 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/route-66_202401",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/southern-europe.md"
+      },
+      "extentNote": "Catalogue coverage cell: Italy",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance IA. Not checked this session."
     }
   ],
   "searches": [
@@ -318,8 +841,544 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "date": "2026-11-24",
+      "where": "DIVA-GIS rds/ITA_rds.zip (geodata.ucdavis.edu)",
+      "query": "ITA_rds.zip: HEAD, then read in full",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "sources": [
+        "vmap0"
+      ],
+      "note": "582,144 B, 3537 road features",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s001"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "GitHub API: orgs/globalmaps/repos (all 144 repositories)",
+      "query": "repositories gmit10 / gmit20 (ISCGM Global Map)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "note": "The org holds 144 repositories (gmcg10 … gmxk20); none for this entity.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s002"
+    },
+    {
+      "id": "s003",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Italien\" AND (\"GIS-Daten\" OR \"digitale Karte\")",
+      "language": "de",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s004",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Straßenkarte OR Straßenverzeichnis OR Stadtplan OR Straßenatlas OR Autoatlas OR Routenplaner OR CD-ROM OR \"digitale Karte\" OR \"digitaler Stadtplan\" OR GIS-Daten OR Geodaten OR \"Straßennetz Vektordaten\") AND (Italien)",
+      "language": "de",
+      "category": "archive",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "10 records; top by relevance: Rom – Die ewige Stadt [1949] | CEUS Online [1995] | Italien : méthode intensive : intermédiaire, faux-débutan [2008]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s005",
+      "date": "2026-11-24",
+      "where": "Deutsche Nationalbibliothek SRU",
+      "query": "(WOE=\"Routenplaner\") and (WOE=\"Italien\") and WOE=\"CD-ROM\"",
+      "language": "de",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "hit",
+      "sources": [
+        "visual-map-europa-1997"
+      ],
+      "note": "5 records; top: Reise- & Sprachpaket Italienisch : Urlaubsvorbereitung stres [2004] | Rad.RoutenPlaner : die Software für ambitionierte Rennradfah [2003] | Italien [2001]"
+    },
+    {
+      "id": "s006",
+      "date": "2026-11-24",
+      "where": "Deutsche Nationalbibliothek SRU",
+      "query": "(WOE=\"Stadtplan\") and (WOE=\"Italien\") and WOE=\"CD-ROM\"",
+      "language": "de",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "1 records; top: PowerRoute professional : professionelle Routenplanung für g [2008]. Disc records in range that look like map or route products but were not attached as sources (Europe-wide, or not specific to this entity): none."
+    },
+    {
+      "id": "s007",
+      "date": "2026-11-24",
+      "where": "Deutsche Nationalbibliothek SRU",
+      "query": "(WOE=\"Straßenatlas\" or WOE=\"Autoatlas\") and (WOE=\"Italien\") and WOE=\"CD-ROM\"",
+      "language": "de",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s008",
+      "date": "2026-11-24",
+      "where": "Deutsche Nationalbibliothek SRU",
+      "query": "(WOE=\"Straßenkarte\" or WOE=\"Straßenverzeichnis\") and (WOE=\"Italien\") and WOE=\"CD-ROM\"",
+      "language": "de",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "1 records; top: PowerRoute professional : professionelle Routenplanung für g [2008]. Disc records in range that look like map or route products but were not attached as sources (Europe-wide, or not specific to this entity): none."
+    },
+    {
+      "id": "s009",
+      "date": "2026-11-24",
+      "where": "Deutsche Nationalbibliothek SRU",
+      "query": "(WOE=\"digitale Karte\" or WOE=\"digitaler Stadtplan\") and (WOE=\"Italien\") and WOE=\"CD-ROM\"",
+      "language": "de",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s010",
+      "date": "2026-11-24",
+      "where": "Deutsche Nationalbibliothek SRU",
+      "query": "WOE=\"CD-ROM\" and (WOE=\"Italien\") and (WOE=\"Karte\" or WOE=\"Stadtplan\" or WOE=\"Routenplaner\")",
+      "language": "de",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "24 records; top: PowerRoute professional : professionelle Routenplanung für g [2008] | Hagenuk 300 EU Navigationsgerät - Neues Kartenmaterial Weste [2007] | Intarsien : Entwicklung eines Bildmediums in der italienisch [2007]. Disc records in range that look like map or route products but were not attached as sources (Europe-wide, or not specific to this entity): none."
+    },
+    {
+      "id": "s011",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Italien\" AND \"historisches GIS\"",
+      "language": "de",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s012",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Italien\" +\"historisches GIS\"",
+      "language": "de",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s013",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Italien\" AND \"Volkszählung\"",
+      "language": "de",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "blocked",
+      "note": "request failed: ERR IncompleteRead(19932 bytes read)"
+    },
+    {
+      "id": "s014",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Italy\" AND (\"GIS data\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "13 records; top by relevance: Gravimetric gradient, Sicily and southern Calabria, Italy (C [2014] | Gravimetric gradient, Sicily and southern Calabria, Italy (C [2014] | Gravimetric gradient, Sicily and southern Calabria, Italy (C [2014]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s015",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\" OR CD-ROM OR DVD-ROM OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR shapefile OR \"road network data\") AND (Italy)",
+      "language": "en",
+      "category": "archive",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "457 records; top by relevance: Deskyop Reader [2011] | IBM OS/2 2.11 SMP [Multilingual] [1994] | Percorsi di Matematica 2 (Italy) (Book Bundle) [2015]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s016",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(AutoRoute OR MapPoint OR \"Tele Atlas\" OR Falk OR Michelin OR Navteq OR \"ROUTE 66\" OR \"Street Atlas\" OR Stadtplan OR callejero) AND (Italy)",
+      "language": "en",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "125 records; top by relevance: Venice [2007] | Italy [2000] | Rome [2012]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s017",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"VMap0\" OR \"Vector Map Level 0\" OR \"Digital Chart of the World\" OR \"EuroGlobalMap\" OR \"EuroRegionalMap\" OR \"Global Map\" ISCGM OR \"Digital Chart of the World\" OR DCW) AND (Italy)",
+      "language": "en",
+      "category": "global",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "7 records; top by relevance: CIA Reading Room cia-rdp91-00772r000201200043-6: A FR: IVANO [1983] | A review on opportunities and challenges of nitrogen removal [2021] | CIA Reading Room cia-rdp13x00001r000100090005-0: OSS - DOCUM [1946]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s018",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Italy\" AND \"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "12 records; top by relevance: Geodataset of historical heritage \"Cave delle Bore\" in Fiemm [2025] | Geodataset of historical heritage \"Cave delle Bore\" in Fiemm [2025] | Toponyms extracted from cartographic sources used in the Lig [2025]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s019",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Italy\" +\"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s020",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Italy\" AND \"census\"",
+      "language": "en",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "128 records; top by relevance: The use of lichen biomonitoring techniques for Environmental [2021] | Environmental effects caused by the I=IX, (Mw 6.1) 21 August [2026] | Environmental effects caused by the I=IX, (Mw 6.1) 21 August [2026]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s021",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Italia\" AND (\"dati GIS\" OR \"mappa digitale\")",
+      "language": "it",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s022",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(stradario OR \"mappa delle strade\" OR \"pianta della città\" OR \"pianta di città\" OR \"atlante stradale\" OR \"carta stradale\" OR \"calcolo percorso\" OR \"pianificatore di percorso\" OR CD-ROM OR \"mappa digitale\" OR \"cartografia digitale\" OR \"dati GIS\" OR \"cartografia vettoriale\" OR \"grafo stradale\") AND (Italia)",
+      "language": "it",
+      "category": "archive",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "151 records; top by relevance: PC World Italia 160 [2004] | PC World Italia 164 [2005] | Nuovo laboratorio d'arte - CD Rom per Windows [2007]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s023",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Italia\" AND \"GIS storico\"",
+      "language": "it",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s024",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Italia\" +\"GIS storico\"",
+      "language": "it",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s025",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Italia\" AND \"censimento\"",
+      "language": "it",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "16 records; top by relevance: La Lontra in Italia. Un nuovo censimento nell'areale storico [2024] | Contributo alla conoscenza floristica dei licheni italiani:  [2020] | Dischi di teatro in Italia 1955-2025 [2025]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "date": "2026-11-24",
+      "where": "BnF catalogue général SRU",
+      "query": "bib.anywhere all \"Navigation mapsonic\"",
+      "language": "fr",
+      "category": "commercial",
+      "result": "hit",
+      "sources": [
+        "viamichelin-navigation-mapsonic"
+      ],
+      "note": "ViaMichelin CD-ROM series: FR-LU-BE-CH (1997, 2003), BE-NL-LU, ES-PT, IT-CH (2003); 2005 \"Navigation\" edition with Tele Atlas data.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s026"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org /metadata and /download byte-range reads",
+      "query": "autoroute-2003-eur: item metadata + ISO range read",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "sources": [
+        "autoroute-2003-eur"
+      ],
+      "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s027"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org /metadata and /download byte-range reads",
+      "query": "autoroute-2005-eur: item metadata + ISO range read",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "sources": [
+        "autoroute-2005-eur"
+      ],
+      "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s028"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "istat.it page read + HEAD",
+      "query": "basi territoriali sezioni di censimento 1991 2001",
+      "language": "it",
+      "category": "statistics",
+      "result": "hit",
+      "sources": [
+        "istat-basi-territoriali"
+      ],
+      "note": "HEAD 200 on 1991 and 2001 R01 zips",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s029"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.igmi.org, captures 2002-2004 (HTTP 200)",
+      "language": "it",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "blocked",
+      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "id": "s030"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.istat.it, captures 2002-2004 (HTTP 200)",
+      "language": "it",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "blocked",
+      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "id": "s031"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "it.wikipedia.org/wiki/Istituto_geografico_militare",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "it",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (9,004 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
+      "id": "s032"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "it.wikipedia.org/wiki/Istituto_nazionale_di_statistica",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "it",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (31,357 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
+      "id": "s033"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "SBN OPAC (opac.sbn.it)",
+      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://opac.sbn.it/",
+      "language": "it",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "other: robots.txt allows all, but result pages are rendered client-side: the HTML a plain request returns holds no result list",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s034"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "WorldCat (search.worldcat.org)",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s035"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Europeana",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s036"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "HathiTrust catalog",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s037"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (68 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Atlante stradale d'Italia on CD (road atlas) (Italy); 1990s TuttoCittà (city street guides) / PagineBianche on CD (Italian cities); 1990s Stradario / route planner Italia (Italy); 1990s digital 1:25k/1:100k on CD (Italy). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
 }

@@ -1,10 +1,19 @@
 {
   "schema": 1,
   "entity": "230-ESP",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "w-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "ca",
+    "en",
+    "es",
+    "eu",
+    "fr",
+    "gl"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -17,45 +26,99 @@
       "searches": [
         "egm-old",
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "s001",
+        "s002"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s026",
+        "s027",
+        "s028",
+        "s030"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s006",
+        "s010",
+        "s014",
+        "s018",
+        "s022",
+        "s029",
+        "s031"
+      ]
     },
     "historical-gis": {
       "state": "found",
       "sources": [
         "cora-rail"
       ],
-      "searches": [],
-      "note": "seeded sources"
+      "searches": [
+        "s004",
+        "s005",
+        "s008",
+        "s009",
+        "s012",
+        "s013",
+        "s016",
+        "s017",
+        "s020",
+        "s021"
+      ]
     },
     "commercial": {
       "state": "found",
       "sources": [
-        "mappoint-eu-2006"
+        "mappoint-eu-2006",
+        "autoroute-2003-eur",
+        "autoroute-2005-eur",
+        "visual-map-europa-1997",
+        "viamichelin-navigation-mapsonic",
+        "autoroute-express-eur-2000",
+        "cat-1995-gu-a-informatizada-de-calles-de-palma-v2-0-",
+        "cat-2000-gu-a-campsa-2000-campsa-road-guide",
+        "cat-2000-cd-rom-interactivo-gu-a-campsa-2001",
+        "cat-2003-gu-a-campsa-espa-a-2003",
+        "cat-2004-gu-a-campsa-espa-a-2004",
+        "cat-2007-gu-a-campsa-espa-a-2007"
       ],
-      "searches": [],
-      "note": "seeded sources"
+      "searches": [
+        "s023",
+        "s032",
+        "s033",
+        "s034",
+        "s035"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s024",
+        "s025",
+        "s036",
+        "s037",
+        "s038",
+        "s039",
+        "s040"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s003",
+        "s007",
+        "s011",
+        "s015",
+        "s019"
+      ]
     }
   },
   "sources": [
@@ -94,10 +157,14 @@
         {
           "url": "https://gis-lab.info/qa/vmap0-eng.html",
           "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/ESP_rds.zip",
+          "note": "DIVA-GIS roads for ESP: 3669 features, 693,504 B"
         }
       ],
-      "verified": false,
-      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. DIVA-GIS ESP_rds.zip (VMap0 roads cut), read in full 2026-11-24: 693,504 B, 3669 road features.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
@@ -316,11 +383,544 @@
         }
       ],
       "verified": true,
-      "caveats": "Streets in 16 countries, named by GeoStCountryData streams; data tag EU.ZE.CD.0905. Owner's NAS copy; the Archive's microsoft-map-point-2006 item does not state its coverage. Undecoded .mad format (Microsoft map engine).",
+      "caveats": "Streets in 16 countries, named by GeoStCountryData streams; data tag EU.ZE.CD.0905. Owner's NAS copy; the Archive's microsoft-map-point-2006 item does not state its coverage. Undecoded .mad format (Microsoft map engine). Correction (w-europe): the Archive item microsoft-map-point-2006 is the North America edition (CD2 holds USA_CD.MAD 578,329,479 B, tag NA.US.CD.1102, GeoStCountryData 0x0027, 0x00ca, 0x00f4), so it is not a public copy of this Europe disc.",
       "origin": {
         "kind": "seed",
         "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1 (NAS)"
       }
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-2003-eur",
+      "globalId": "autoroute-2003-eur",
+      "name": "Microsoft AutoRoute 2003 (Europe edition)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (MOBB-family, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/microsoft-auto-route-2003",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: Disc 2 (Europe Run).iso 660,031,488 B. Range-read of the ISO: /AUTORTE/MSMAP/PFILES/MSMAP/DATA/EUR_CD.MAD 612,747,476 B, header tag EU.ZE.0C.0609, 15 GeoStCountryData streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/microsoft-auto-route-2003",
+          "note": "IA item: disc 1 and disc 2 (Europe Run) ISO images"
+        },
+        {
+          "url": "https://archive.org/download/microsoft-auto-route-2003/(Appz)%20%5BMicrosoft%5D%20AutoRoute%202003%20Disc%202%20(Europe%20Run).iso",
+          "note": "byte-range read of the ISO directory and the EUR_CD.MAD stream directory (GeoStCountryData0x000e, 0015, 003d, 004d, 0054, 005e, 0076, 0093, 00b0, 00b1, 00c1, 00d9, 00dd, 00df, 00f2)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "15 countries with street streams: Austria, Belgium, Denmark, Finland, France, Germany, Italy, Luxembourg, Netherlands, Norway, Portugal, Spain, Sweden, Switzerland, United Kingdom (not Greece).",
+      "caveats": "Release year from the product name (AutoRoute 2003, an autumn-2002 edition); the disc dates were not read. Per-country coverage is the set of GeoStCountryData stream names in the MAD directory; the geometry is undecoded, so street-level detail is inferred from those streams, as in the commercial-atlases survey of the 2006 disc. GeoIDs: 0x0e AT, 0x15 BE, 0x3d DK, 0x4d FI, 0x54 FR, 0x5e DE, 0x76 IT, 0x93 LU, 0xb0 NL, 0xb1 NO, 0xc1 PT, 0xd9 ES, 0xdd SE, 0xdf CH, 0xf2 GB."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-2005-eur",
+      "globalId": "autoroute-2005-eur",
+      "name": "Microsoft AutoRoute 2005 (Europe)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (0x2711, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/MicrosoftAutoRoute2005ENG2004",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: CD1 548,792,320 B + CD2 644,657,152 B ISO images, item date 2004-07-19. Range-read of CD2: EUR_CD.MAD header tag EU.ZE.CD.2205, 16 GeoStCountryData streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/MicrosoftAutoRoute2005ENG2004",
+          "note": "IA item: two ISO images, English, 2004-07-19"
+        },
+        {
+          "url": "https://archive.org/download/MicrosoftAutoRoute2005ENG2004/Microsoft%20AutoRoute%202005%20CD2.iso",
+          "note": "byte-range read of EUR_CD.MAD stream directory (GeoIDs 0e 15 3d 4d 54 5e 62 76 93 b0 b1 c1 d9 dd df f2)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "16 countries with street streams: the 2003 fifteen plus Greece.",
+      "caveats": "Same container family and the same 16-country list the survey read from the NAS MapPoint 2006 Europe disc (data tag EU.ZE.CD.0905); the data tag of this disc is EU.ZE.CD.2205. Streets inferred from stream names; geometry undecoded."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "de"
+      ],
+      "id": "visual-map-europa-1997",
+      "globalId": "visual-map-europa-1997",
+      "name": "Visual map Europa (route planner with digital travel information system)",
+      "publisher": "bhv (Kaarst); programme Visual GIS Engineering",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "1 CD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "DNB catalogue record only (format 1 CD-ROM); no disc image found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=WOE%3D%22Visual+map+Europa%22&recordSchema=oai_dc&maximumRecords=5",
+          "note": "DNB SRU record: title with the country list, 1997, bhv Kaarst, 1 CD-ROM"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Title lists Spain, Portugal, Denmark, Great Britain, Finland, France, Ireland, Iceland, Norway, Sweden, Hungary, Russia, Lithuania, Poland, Germany, Netherlands, Belgium, Luxembourg, Switzerland, Italy, Ukraine, Austria, Greece, Albania, Turkey, Bulgaria, Romania, Bosnia-Herzegovina, Malta, Czech Republic, Slovakia and more.",
+      "caveats": "Route planner for ~35 countries; the catalogue gives no map detail level. Presumably roads, not streets. Only a citation survives unless a disc image turns up."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "fr"
+      ],
+      "id": "viamichelin-navigation-mapsonic",
+      "globalId": "viamichelin-navigation-mapsonic",
+      "name": "ViaMichelin Navigation mapsonic CD-ROMs (France-Luxembourg-Belgium-Switzerland; Belgium-Netherlands-Luxembourg; Spain-Portugal; Italy-Switzerland)",
+      "publisher": "ViaMichelin, Boulogne-Billancourt",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        },
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "1 CD-ROM per region",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "BnF catalogue records only (ark:/12148/cb391623815, cb39162527x, cb39162412m, cb39162355m, cb40066812c); no disc image found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb391623815",
+          "note": "BnF record: Navigation mapsonic. France - Luxembourg - Belgium - Switzerland, 2003, 1 CD-ROM"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb40066812c",
+          "note": "BnF record: Navigation. France - Luxembourg - Belgium - Switzerland / cartography, ViaMichelin; digital data, Tele Atlas, 2005"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb39162527x",
+          "note": "BnF record: Belgium - Netherlands - Luxembourg, 2003"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb39162412m",
+          "note": "BnF record: Spain - Portugal, 2003"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb39162355m",
+          "note": "BnF record: Italy - Switzerland, 2003"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Per disc: FR-LU-BE-CH (2003, and the 2005 \"Navigation\" edition with Tele Atlas digital data); BE-NL-LU, ES-PT and IT-CH (2003).",
+      "caveats": "Michelin did ship navigation CD-ROMs, contrary to the seeded \"no Michelin route-planner CD found\" archive.org search. Detail level not stated."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-express-eur-2000",
+      "globalId": "autoroute-express-eur-2000",
+      "name": "Microsoft AutoRoute Express Europe 2000",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "Microsoft .mad map container (0x0fa3, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/arx-7-eur",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: ARX7EUR.iso 543,920,128 B (item date 2000). Range-read of the ISO: /DATA/EUR_CD.MAD 132,333,594 B, tag EU.ZE.0C.1711; its stream directory has GeoObjGrid/GeoGemGrid/Terrain/Legend streams for Europe and no GeoStCountryData or street streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/arx-7-eur",
+          "note": "IA item, ISO image"
+        },
+        {
+          "url": "https://archive.org/download/arx-7-eur/ARX7EUR.iso",
+          "note": "byte-range read of the ISO and the EUR_CD.MAD stream directory: no per-country street streams"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Europe-wide; per-country coverage not established.",
+      "caveats": "Europe-wide road/place map with routing, no street streams: contrast the 2003 and 2005 AutoRoute discs. Which of this entity's roads it carries was not read (verified false for this entity)."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1995-gu-a-informatizada-de-calles-de-palma-v2-0-",
+      "globalId": "cat-1995-gu-a-informatizada-de-calles-de-palma-v2-0-",
+      "name": "Guía informatizada de calles de Palma v2.0 (computerised street guide of Palma) ()",
+      "publisher": "not stated in the catalogue row",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1995,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/gip_20230623",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`gip_20230623`](https://archive.org/details/gip_20230623) ✓ 3 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/gip_20230623",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/southern-europe.md"
+      },
+      "extentNote": "Catalogue coverage cell: Palma de Mallorca",
+      "caveats": "Catalogue row, first reading (detail codes 'S', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2000-gu-a-campsa-2000-campsa-road-guide",
+      "globalId": "cat-2000-gu-a-campsa-2000-campsa-road-guide",
+      "name": "Guía Campsa 2000 (Campsa road guide) (Repsol-YPF / Campsa)",
+      "publisher": "Repsol-YPF / Campsa",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/guia-campsa-2000",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`guia-campsa-2000`](https://archive.org/details/guia-campsa-2000) ✓ 33 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/guia-campsa-2000",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/southern-europe.md"
+      },
+      "extentNote": "Catalogue coverage cell: Spain",
+      "caveats": "Catalogue row, first reading (detail codes 'M R P', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2000-cd-rom-interactivo-gu-a-campsa-2001",
+      "globalId": "cat-2000-cd-rom-interactivo-gu-a-campsa-2001",
+      "name": "CD-ROM Interactivo Guía Campsa 2001 (Campsa)",
+      "publisher": "Campsa",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/cd-rom-interactivo-guia-campsa-2001",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`cd-rom-interactivo-guia-campsa-2001`](https://archive.org/details/cd-rom-interactivo-guia-camps"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/cd-rom-interactivo-guia-campsa-2001",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/southern-europe.md"
+      },
+      "extentNote": "Catalogue coverage cell: Spain",
+      "caveats": "Catalogue row, first reading (detail codes 'M R P', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2003-gu-a-campsa-espa-a-2003",
+      "globalId": "cat-2003-gu-a-campsa-espa-a-2003",
+      "name": "Guía Campsa España 2003 (Campsa)",
+      "publisher": "Campsa",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/gci-2003",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`gci-2003`](https://archive.org/details/gci-2003) ✓ 136 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/gci-2003",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/southern-europe.md"
+      },
+      "extentNote": "Catalogue coverage cell: Spain",
+      "caveats": "Catalogue row, first reading (detail codes 'M R P', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2004-gu-a-campsa-espa-a-2004",
+      "globalId": "cat-2004-gu-a-campsa-espa-a-2004",
+      "name": "Guía Campsa España 2004 (Campsa)",
+      "publisher": "Campsa",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/guia-campsa-espana-2004",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`guia-campsa-espana-2004`](https://archive.org/details/guia-campsa-espana-2004) ✓ 324 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/guia-campsa-espana-2004",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/southern-europe.md"
+      },
+      "extentNote": "Catalogue coverage cell: Spain",
+      "caveats": "Catalogue row, first reading (detail codes 'M R P', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2007-gu-a-campsa-espa-a-2007",
+      "globalId": "cat-2007-gu-a-campsa-espa-a-2007",
+      "name": "Guía Campsa España 2007 (Campsa)",
+      "publisher": "Campsa",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2007,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/gc-2007",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`gc-2007`](https://archive.org/details/gc-2007) ✓ 644 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/gc-2007",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/southern-europe.md"
+      },
+      "extentNote": "Catalogue coverage cell: Spain",
+      "caveats": "Catalogue row, first reading (detail codes 'M R P', data: not stated); provenance IA. Not checked this session."
     }
   ],
   "searches": [
@@ -365,8 +965,580 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "date": "2026-11-24",
+      "where": "DIVA-GIS rds/ESP_rds.zip (geodata.ucdavis.edu)",
+      "query": "ESP_rds.zip: HEAD, then read in full",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "sources": [
+        "vmap0"
+      ],
+      "note": "693,504 B, 3669 road features",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s001"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "GitHub API: orgs/globalmaps/repos (all 144 repositories)",
+      "query": "repositories gmes10 / gmes20 (ISCGM Global Map)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "note": "The org holds 144 repositories (gmcg10 … gmxk20); none for this entity.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s002"
+    },
+    {
+      "id": "s003",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Espanya\" AND (\"dades SIG\" OR \"mapa digital\")",
+      "language": "ca",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s004",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Espanya\" AND \"SIG històric\"",
+      "language": "ca",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s005",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Espanya\" +\"SIG històric\"",
+      "language": "ca",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s006",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Espanya\" AND \"cens\"",
+      "language": "ca",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s007",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Spain\" AND (\"GIS data\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "blocked",
+      "note": "request failed: ERR IncompleteRead(15810 bytes read)"
+    },
+    {
+      "id": "s008",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Spain\" AND \"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "blocked",
+      "note": "request failed: ERR Remote end closed connection without response"
+    },
+    {
+      "id": "s009",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Spain\" +\"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "1 records; top by relevance: A GIS reconstruction of the Spanish postal network, 1720–186 [2026]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s010",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Spain\" AND \"census\"",
+      "language": "en",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "103 records; top by relevance: State of vinyl in Spain, November 2026 [2026] | State of vinyl in Spain, November 2026 [2026] | Social vulnerability and pluvial flood hazard at homes in Lo [2026]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s011",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"España\" AND (\"datos SIG\" OR \"mapa digital\")",
+      "language": "es",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s012",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"España\" AND \"SIG histórico\"",
+      "language": "es",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s013",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"España\" +\"SIG histórico\"",
+      "language": "es",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "2 records; top by relevance: El alquiler de casas, cuartos y piezas en Madrid a mediados  [2026] | El adorno doméstico en Madrid a finales del siglo XVIII: dat [2026]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s014",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"España\" AND \"censo\"",
+      "language": "es",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "44 records; top by relevance: Estado del vinilo en España, noviembre de 2026 [2026] | Estado del vinilo en España, noviembre de 2026 [2026] | Clínicas de fisioterapia de suelo pélvico en España · Fisios [2026]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s015",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Espainia\" AND (\"GIS datuak\" OR \"mapa digitala\")",
+      "language": "eu",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s016",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Espainia\" AND \"GIS\"",
+      "language": "eu",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s017",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Espainia\" +\"GIS historikoa\"",
+      "language": "eu",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s018",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Espainia\" AND \"erroldaren\"",
+      "language": "eu",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s019",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"España\" AND (\"datos SIX\" OR \"mapa dixital\")",
+      "language": "gl",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s020",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"España\" AND \"SIX histórico\"",
+      "language": "gl",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s021",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"España\" +\"SIX histórico\"",
+      "language": "gl",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s022",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"España\" AND \"censo\"",
+      "language": "gl",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "44 records; top by relevance: Estado del vinilo en España, noviembre de 2026 [2026] | Estado del vinilo en España, noviembre de 2026 [2026] | Clínicas de fisioterapia de suelo pélvico en España · Fisios [2026]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "date": "2026-11-24",
+      "where": "BnF catalogue général SRU",
+      "query": "bib.anywhere all \"Navigation mapsonic\"",
+      "language": "fr",
+      "category": "commercial",
+      "result": "hit",
+      "sources": [
+        "viamichelin-navigation-mapsonic"
+      ],
+      "note": "ViaMichelin CD-ROM series: FR-LU-BE-CH (1997, 2003), BE-NL-LU, ES-PT, IT-CH (2003); 2005 \"Navigation\" edition with Tele Atlas data.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s023"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org /metadata and /download byte-range reads",
+      "query": "autoroute-2003-eur: item metadata + ISO range read",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "sources": [
+        "autoroute-2003-eur"
+      ],
+      "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s024"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org /metadata and /download byte-range reads",
+      "query": "autoroute-2005-eur: item metadata + ISO range read",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "sources": [
+        "autoroute-2005-eur"
+      ],
+      "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s025"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.cnig.es, captures 2002-2004 (HTTP 200)",
+      "language": "es",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "capture exists (20030204163613): https://web.archive.org/web/20030204163613/http://www.cnig.es:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
+      "id": "s026"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.ign.es, captures 2002-2004 (HTTP 200)",
+      "language": "es",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "capture exists (20040925080416): https://web.archive.org/web/20040925080416/http://www.ign.es:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
+      "id": "s027"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.icc.es, captures 2002-2004 (HTTP 200)",
+      "language": "ca",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "capture exists (20030127024419): https://web.archive.org/web/20030127024419/http://www.icc.es:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
+      "id": "s028"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.ine.es, captures 2002-2004 (HTTP 200)",
+      "language": "es",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "capture exists (20020528205929): https://web.archive.org/web/20020528205929/http://www.ine.es:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
+      "id": "s029"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org/wiki/Instituto_Geográfico_Nacional_(España)",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "es",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (15,620 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
+      "id": "s030"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org/wiki/Instituto_Nacional_de_Estadística_(España)",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "es",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (18,421 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
+      "id": "s031"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Biblioteca Nacional de España (datos.bne.es)",
+      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://datos.bne.es/",
+      "language": "es",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "other: host unreachable in this environment (connection failed); no robots.txt read",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s032"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "WorldCat (search.worldcat.org)",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s033"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Europeana",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s034"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "HathiTrust catalog",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s035"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "combined-terms query for ['Spain'] in language en (not completed)",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s036"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "combined-terms query for ['España'] in language es (not completed)",
+      "language": "es",
+      "category": "archive",
+      "result": "blocked",
+      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s037"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "combined-terms query for ['Espanya'] in language ca (not completed)",
+      "language": "ca",
+      "category": "archive",
+      "result": "blocked",
+      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s038"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "combined-terms query for ['Espainia'] in language eu (not completed)",
+      "language": "eu",
+      "category": "archive",
+      "result": "blocked",
+      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s039"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "combined-terms query for ['España'] in language gl (not completed)",
+      "language": "gl",
+      "category": "archive",
+      "result": "blocked",
+      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s040"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (68 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Mapas de carreteras / road atlas of Spain (Spain); 1990s Michelin España/Portugal CD (Iberia); 1990s Callejero de Madrid (Madrid street guide) on CD (Madrid); 1990s Mapa Topográfico Nacional 1:25k/1:50k raster on CD (Spain). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
 }

@@ -1,10 +1,14 @@
 {
   "schema": 1,
   "entity": "x-IMN",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "w-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -14,44 +18,65 @@
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "s001",
+        "s002"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s007",
+        "s008"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s006"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s004",
+        "s005"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "autoroute-express-eur-2000"
+      ],
+      "searches": [
+        "s009",
+        "s010",
+        "s011",
+        "s012",
+        "s013"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s014"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s003"
+      ]
     }
   },
   "sources": [
     {
-      "extent": "national",
+      "extent": "partial",
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
@@ -71,7 +96,7 @@
           "basis": "content"
         }
       ],
-      "detail": "roads",
+      "detail": "none",
       "format": "VPF (shapefile conversion on gis-lab)",
       "datum": "WGS84",
       "availability": {
@@ -85,14 +110,19 @@
         {
           "url": "https://gis-lab.info/qa/vmap0-eng.html",
           "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/IMN_rds.zip",
+          "note": "DIVA-GIS roads for IMN: 0 features, 707 B"
         }
       ],
-      "verified": false,
-      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. DIVA-GIS IMN_rds.zip (VMap0 roads cut), read in full 2026-11-24: 707 B, 0 road features. The shapefile is empty: VMap0 has no road for this entity.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
-      }
+      },
+      "extentNote": "Very small territory: the VMap0 cut for it is a handful of 1:1M road segments (or none)."
     },
     {
       "extent": "national",
@@ -137,6 +167,56 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-express-eur-2000",
+      "globalId": "autoroute-express-eur-2000",
+      "name": "Microsoft AutoRoute Express Europe 2000",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "Microsoft .mad map container (0x0fa3, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/arx-7-eur",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: ARX7EUR.iso 543,920,128 B (item date 2000). Range-read of the ISO: /DATA/EUR_CD.MAD 132,333,594 B, tag EU.ZE.0C.1711; its stream directory has GeoObjGrid/GeoGemGrid/Terrain/Legend streams for Europe and no GeoStCountryData or street streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/arx-7-eur",
+          "note": "IA item, ISO image"
+        },
+        {
+          "url": "https://archive.org/download/arx-7-eur/ARX7EUR.iso",
+          "note": "byte-range read of the ISO and the EUR_CD.MAD stream directory: no per-country street streams"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Europe-wide; per-country coverage not established.",
+      "caveats": "Europe-wide road/place map with routing, no street streams: contrast the 2003 and 2005 AutoRoute discs. Which of this entity's roads it carries was not read (verified false for this entity)."
     }
   ],
   "searches": [
@@ -167,8 +247,207 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "date": "2026-11-24",
+      "where": "DIVA-GIS rds/IMN_rds.zip (geodata.ucdavis.edu)",
+      "query": "IMN_rds.zip: HEAD, then read in full",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "sources": [
+        "vmap0"
+      ],
+      "note": "707 B, 0 road features (empty shapefile)",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s001"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "GitHub API: orgs/globalmaps/repos (all 144 repositories)",
+      "query": "repositories gmim10 / gmim20 (ISCGM Global Map)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "note": "The org holds 144 repositories (gmcg10 … gmxk20); none for this entity.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s002"
+    },
+    {
+      "id": "s003",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Isle of Man\" AND (\"GIS data\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "1 records; top by relevance: Digital Archive from an Archaeological Evaluation at Bishops [2026]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s004",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Isle of Man\" AND \"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s005",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Isle of Man\" +\"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s006",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Isle of Man\" AND \"census\"",
+      "language": "en",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "1 records; top by relevance: 1881 Census for England and Wales, the Channel Islands and t [2000]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.gov.im, captures 2002-2004 (HTTP 200)",
+      "language": "en",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "capture exists (20020523194000): https://web.archive.org/web/20020523194000/http://www.gov.im:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
+      "id": "s007"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org/wiki/Isle_of_Man",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "en",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (111,095 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
+      "id": "s008"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "British Library catalogue (explore.bl.uk)",
+      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://explore.bl.uk/",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "robots: explore.bl.uk/robots.txt: Disallow /primaws, /discovery/search, /nde/search; not queried",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s009"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Jisc Library Hub Discover",
+      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://discover.libraryhub.jisc.ac.uk/search",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "other: HTTP 403 \"web page blocked\" to a generic User-Agent; not worked around",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s010"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "WorldCat (search.worldcat.org)",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s011"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Europeana",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s012"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "HathiTrust catalog",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s013"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "combined-terms query for ['\"Isle of Man\"'] in language en (not completed)",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s014"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (68 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
 }

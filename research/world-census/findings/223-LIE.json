@@ -1,10 +1,15 @@
 {
   "schema": 1,
   "entity": "223-LIE",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "in-progress",
+  "researchedBy": [
+    "w-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "de",
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -16,44 +21,76 @@
       "searches": [
         "egm-old",
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "s001",
+        "s002"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s017",
+        "s019"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s012",
+        "s016",
+        "s018"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s010",
+        "s011",
+        "s014",
+        "s015"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "falk-routenplaner-de-2000",
+        "autoroute-express-eur-2000"
+      ],
+      "searches": [
+        "s004",
+        "s005",
+        "s006",
+        "s007",
+        "s008",
+        "s009",
+        "s020",
+        "s021",
+        "s022"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s023",
+        "s024"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "s003",
+        "s013"
+      ]
     }
   },
   "sources": [
     {
-      "extent": "national",
+      "extent": "partial",
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
@@ -87,14 +124,19 @@
         {
           "url": "https://gis-lab.info/qa/vmap0-eng.html",
           "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/LIE_rds.zip",
+          "note": "DIVA-GIS roads for LIE: 5 features, 1,407 B"
         }
       ],
-      "verified": false,
-      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. DIVA-GIS LIE_rds.zip (VMap0 roads cut), read in full 2026-11-24: 1,407 B, 5 road features.",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
-      }
+      },
+      "extentNote": "Very small territory: the VMap0 cut for it is a handful of 1:1M road segments (or none)."
     },
     {
       "extent": "national",
@@ -183,6 +225,102 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 GISCO"
       }
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "de"
+      ],
+      "id": "falk-routenplaner-de-2000",
+      "globalId": "falk-routenplaner-de-2000",
+      "name": "Routenplaner Deutschland (Falk and RM Buch- und Medien-Vertrieb editions)",
+      "publisher": "Falk, Ostfildern; RM-Buch-und-Medien-Vertrieb",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "1 CD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "DNB catalogue records only (three 2000 editions, 1 CD-ROM each); no disc image found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=%28WOE%3D%22Routenplaner%22%29+and+%28WOE%3D%22Liechtenstein%22%29+and+WOE%3D%22CD-ROM%22&recordSchema=oai_dc&maximumRecords=5",
+          "note": "DNB SRU: three records dated 2000, format 1 CD-ROM, Liechtenstein named in the contents note"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Route planning for Germany, Austria, Switzerland, Liechtenstein, Alsace and northern Italy (146,000 destination places in the full edition).",
+      "caveats": "The only catalogued CD-ROM naming Liechtenstein. Destination count suggests place-level routing, not street maps."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-express-eur-2000",
+      "globalId": "autoroute-express-eur-2000",
+      "name": "Microsoft AutoRoute Express Europe 2000",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "Microsoft .mad map container (0x0fa3, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/arx-7-eur",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: ARX7EUR.iso 543,920,128 B (item date 2000). Range-read of the ISO: /DATA/EUR_CD.MAD 132,333,594 B, tag EU.ZE.0C.1711; its stream directory has GeoObjGrid/GeoGemGrid/Terrain/Legend streams for Europe and no GeoStCountryData or street streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/arx-7-eur",
+          "note": "IA item, ISO image"
+        },
+        {
+          "url": "https://archive.org/download/arx-7-eur/ARX7EUR.iso",
+          "note": "byte-range read of the ISO and the EUR_CD.MAD stream directory: no per-country street streams"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Europe-wide; per-country coverage not established.",
+      "caveats": "Europe-wide road/place map with routing, no street streams: contrast the 2003 and 2005 AutoRoute discs. Which of this entity's roads it carries was not read (verified false for this entity)."
     }
   ],
   "searches": [
@@ -227,8 +365,353 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "date": "2026-11-24",
+      "where": "DIVA-GIS rds/LIE_rds.zip (geodata.ucdavis.edu)",
+      "query": "LIE_rds.zip: HEAD, then read in full",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "sources": [
+        "vmap0"
+      ],
+      "note": "1,407 B, 5 road features",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s001"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "GitHub API: orgs/globalmaps/repos (all 144 repositories)",
+      "query": "repositories gmli10 / gmli20 (ISCGM Global Map)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "note": "The org holds 144 repositories (gmcg10 … gmxk20); none for this entity.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s002"
+    },
+    {
+      "id": "s003",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Liechtenstein\" AND (\"GIS-Daten\" OR \"digitale Karte\")",
+      "language": "de",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s004",
+      "date": "2026-11-24",
+      "where": "Deutsche Nationalbibliothek SRU",
+      "query": "(WOE=\"Routenplaner\") and (WOE=\"Liechtenstein\") and WOE=\"CD-ROM\"",
+      "language": "de",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "hit",
+      "sources": [
+        "falk-routenplaner-de-2000"
+      ],
+      "note": "3 records; top: Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000] | Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000] | Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000]"
+    },
+    {
+      "id": "s005",
+      "date": "2026-11-24",
+      "where": "Deutsche Nationalbibliothek SRU",
+      "query": "(WOE=\"Stadtplan\") and (WOE=\"Liechtenstein\") and WOE=\"CD-ROM\"",
+      "language": "de",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s006",
+      "date": "2026-11-24",
+      "where": "Deutsche Nationalbibliothek SRU",
+      "query": "(WOE=\"Straßenatlas\" or WOE=\"Autoatlas\") and (WOE=\"Liechtenstein\") and WOE=\"CD-ROM\"",
+      "language": "de",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s007",
+      "date": "2026-11-24",
+      "where": "Deutsche Nationalbibliothek SRU",
+      "query": "(WOE=\"Straßenkarte\" or WOE=\"Straßenverzeichnis\") and (WOE=\"Liechtenstein\") and WOE=\"CD-ROM\"",
+      "language": "de",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s008",
+      "date": "2026-11-24",
+      "where": "Deutsche Nationalbibliothek SRU",
+      "query": "(WOE=\"digitale Karte\" or WOE=\"digitaler Stadtplan\") and (WOE=\"Liechtenstein\") and WOE=\"CD-ROM\"",
+      "language": "de",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s009",
+      "date": "2026-11-24",
+      "where": "Deutsche Nationalbibliothek SRU",
+      "query": "WOE=\"CD-ROM\" and (WOE=\"Liechtenstein\") and (WOE=\"Karte\" or WOE=\"Stadtplan\" or WOE=\"Routenplaner\")",
+      "language": "de",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "hit",
+      "sources": [
+        "falk-routenplaner-de-2000"
+      ],
+      "note": "3 records; top: Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000] | Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000] | Routenplaner Deutschland : Inhalt: Routenplanung Deutschland [2000]"
+    },
+    {
+      "id": "s010",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Liechtenstein\" AND \"historisches GIS\"",
+      "language": "de",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s011",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Liechtenstein\" +\"historisches GIS\"",
+      "language": "de",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s012",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Liechtenstein\" AND \"Volkszählung\"",
+      "language": "de",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s013",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Liechtenstein\" AND (\"GIS data\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s014",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Liechtenstein\" AND \"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s015",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"Liechtenstein\" +\"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "blocked",
+      "note": "request failed: ERR Remote end closed connection without response"
+    },
+    {
+      "id": "s016",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"Liechtenstein\" AND \"census\"",
+      "language": "en",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.llv.li, captures 2002-2004 (HTTP 200)",
+      "language": "de",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "capture exists (20030221075017): https://web.archive.org/web/20030221075017/http://www.llv.li:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
+      "id": "s017"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.statistik.li, captures 2002-2004 (HTTP 200)",
+      "language": "de",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "no HTTP-200 capture in 2002-2004",
+      "id": "s018"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "de.wikipedia.org/wiki/Landesvermessung_Liechtenstein",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "de",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "no article at this title (ERR HTTP Error 404: Not Found)",
+      "id": "s019"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "WorldCat (search.worldcat.org)",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s020"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "Europeana",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s021"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "HathiTrust catalog",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s022"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "combined-terms query for ['Liechtenstein'] in language en (not completed)",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s023"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "combined-terms query for ['Liechtenstein'] in language de (not completed)",
+      "language": "de",
+      "category": "archive",
+      "result": "blocked",
+      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s024"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (68 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
 }

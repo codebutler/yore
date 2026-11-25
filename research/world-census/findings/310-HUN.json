@@ -623,5 +623,146 @@
         "2026-11-25T00:55Z opac.oszk.hu HTTP 000"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "hu"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Arany Oldalak (Golden Pages) business headings"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/arany_oldalak_2000",
+          "checked": "2026-11-25",
+          "method": "IA metadata: arany_oldalak_2000.iso, 442263024 B"
+        },
+        "decode": "not-decoded",
+        "id": "hu-arany-oldalak-cd",
+        "name": "Arany Oldalak / CD Telefonkönyv (Golden Pages and phone book on CD-ROM)",
+        "publisher": "Magyar Telefonkönyvkiadó Társaság (with MATÁV/T-Com/Magyar Telekom; software Adacta, TeleData)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 2000,
+            "to": 2008,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "2000 edition titled 'Magyarország' (national); the 2006–2008 discs are regional (Budapest, Budapest & Pest megye, Észak-Magyarország, Dél-Dunántúl, Nyugat-Dunántúl)",
+        "format": "disc images (time-limited software: each edition stops working after an expiry date)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/arany_oldalak_2000",
+            "note": "IA item: Arany Oldalak Magyarország 2000 (2000)"
+          },
+          {
+            "url": "https://archive.org/details/arany_oldalak_2006_budapest",
+            "note": "IA item: Arany Oldalak 2006 Budapest (2006)"
+          },
+          {
+            "url": "https://archive.org/details/telefonkonyv_2006-cd",
+            "note": "IA item: Telefonkönyv - Arany oldalak Észak-Magyarország 2006 (2006)"
+          },
+          {
+            "url": "https://archive.org/details/cd-telefonkonyv-2006",
+            "note": "IA item: CD Telefonkönyv / CD Arany Oldalak Dél-Dunántúl 2006 (Baranya, Somogy, Tolna), publishers T-Com and Magyar Telefonkönyvkiadó Társaság"
+          },
+          {
+            "url": "https://archive.org/details/arany_oldalak_2007_budapest",
+            "note": "IA item: Arany Oldalak 2007 Budapest (2006-12-18)"
+          },
+          {
+            "url": "https://archive.org/details/mtt2007",
+            "note": "IA item: Telekom CD Telefonkönyv 2007 Budapest, Pest megye (Magyar Telekom, Magyar Telefonkönyvkiadó Társaság, TeleData)"
+          },
+          {
+            "url": "https://archive.org/details/arany-oldalak-2008-NyugatDunantul",
+            "note": "IA item: Arany Oldalak 2008 Nyugat-Dunántúl (2008-08-08)"
+          }
+        ],
+        "caveats": "Some regional discs combine the residential CD Telefonkönyv with Arany Oldalak business listings; the 2008 Nyugat-Dunántúl description says its program holds the digitised Arany Oldalak but not the name list. Some IA copies are cracked to bypass the expiry."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Hungary\" OR \"Magyarország\") OR subject:(\"Hungary\" OR \"Magyarország\") OR description:(\"Hungary\" OR \"Magyarország\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonkönyv) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonkönyv)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "numFound 7",
+        "sources": [
+          "hu-arany-oldalak-cd"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "hu",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "hu-ia-telefonkonyv",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(telefonkönyv) OR subject:(telefonkönyv)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "hu-arany-oldalak-cd"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "hu",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "hu-ia-arany",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"arany oldalak\") OR subject:(\"arany oldalak\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "hu-arany-oldalak-cd"
+        ]
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "One series (Arany Oldalak / CD Telefonkönyv, 2000–2008) with seven IA items."
+  }
 }

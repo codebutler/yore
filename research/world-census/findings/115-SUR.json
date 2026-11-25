@@ -740,5 +740,95 @@
       "note": "Commercial vendor (East View Geospatial); purchase only. Profile read, data not fetched."
     }
   ],
-  "notes": "Retry pass 2026-11-24 (region latam). Searched: archive.org (advancedsearch and /metadata; one request at a time, at least 2.5 s apart, robots.txt re-read), Harvard Dataverse and DataCite APIs, es/pt/nl/fr Wikipedia article reads, WebSearch, and where reachable the BnF catalogue. National library catalogues were mostly not searchable: BN Argentina and Chile's catalogue disallow all crawlers, the FBN (Brazil) answers a Cloudflare challenge, and guessed catalogue hosts for several countries did not connect (see problems and the lib- searches); BNE's /discovery/search, WorldCat's /search and HathiTrust (challenge) were not used. Wikipedia reads are article pages only (the API is robots-disallowed), so titles were guessed from agency names; a 404 means the guess was wrong, not that no article exists. Zenodo's API was not queried (robots-disallowed). Most Dataverse/DataCite/archive.org hits are noise: the engines match the country name against unrelated records, so a 'none' means none relevant among the top results reviewed, not an exhaustive negative."
+  "notes": "Retry pass 2026-11-24 (region latam). Searched: archive.org (advancedsearch and /metadata; one request at a time, at least 2.5 s apart, robots.txt re-read), Harvard Dataverse and DataCite APIs, es/pt/nl/fr Wikipedia article reads, WebSearch, and where reachable the BnF catalogue. National library catalogues were mostly not searchable: BN Argentina and Chile's catalogue disallow all crawlers, the FBN (Brazil) answers a Cloudflare challenge, and guessed catalogue hosts for several countries did not connect (see problems and the lib- searches); BNE's /discovery/search, WorldCat's /search and HathiTrust (challenge) were not used. Wikipedia reads are article pages only (the API is robots-disallowed), so titles were guessed from agency names; a 404 means the guess was wrong, not that no article exists. Zenodo's API was not queried (robots-disallowed). Most Dataverse/DataCite/archive.org hits are noise: the engines match the country name against unrelated records, so a 'none' means none relevant among the top results reviewed, not an exhaustive negative.",
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Suriname\") OR subject:(\"Suriname\") OR description:(\"Suriname\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefoongids OR \"gouden gids\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefoongids OR \"gouden gids\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "0 items reviewed; none is a directory"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-pa",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"paginas amarillas\" OR \"páginas amarillas\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "10 items, all Argentine or Peruvian"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-guia",
+        "where": "archive.org advancedsearch",
+        "query": "(title:(\"guia telefonica\" OR \"guía telefónica\" OR \"guia telefónica\") OR subject:(\"guia telefonica\" OR \"guía telefónica\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "9 items, all Argentine or Uruguayan"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-bnf-sru",
+        "where": "BnF SRU (catalogue.bnf.fr/api/SRU)",
+        "query": "bib.title any \"amarillas amarelas\"; bib.title all \"guia telefonica\"; bib.title all \"lista telefonica\"; kompass + Latin American countries",
+        "result": "none",
+        "note": "no directory products"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-dnb-sru",
+        "where": "DNB SRU (services.dnb.de/sru/dnb)",
+        "query": "tit=kompass and Latin American countries; tit=\"paginas amarillas\"; directory/empresas CD-ROM queries",
+        "result": "none",
+        "note": "no directory products"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "nl",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-nl",
+        "where": "archive.org advancedsearch (global sweep, nl)",
+        "query": "(title:(telefoongids) OR subject:(telefoongids)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "Dutch Nationale Telefoongids discs only; none Surinamese"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "latam-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No digital phone or business directory for Suriname found on archive.org, Wikipedia or the BnF/DNB catalogues."
+  }
 }

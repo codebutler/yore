@@ -4,7 +4,15 @@
  * every enum against its list, every cross-reference resolved.
  */
 
-import { AVAILABILITY, CHECKLIST, type Entity, type Findings } from "./types.ts";
+import {
+  AVAILABILITY,
+  CHECKLIST,
+  DIRECTORY_DECODE,
+  DIRECTORY_LISTINGS,
+  DIRECTORY_MEDIUM,
+  type Entity,
+  type Findings,
+} from "./types.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -108,7 +116,7 @@ export function validateFindings(
       "searches",
       "manual",
     ],
-    ["notes", "problems"],
+    ["notes", "problems", "directories"],
   );
   if (!f) return c.errors;
   if (f.schema !== 1) c.fail("schema", "expected 1");
@@ -302,7 +310,7 @@ export function validateFindings(
       const p = `problems[${i}]`;
       const m = c.obj(raw, p, ["category", "host", "query", "error", "attempts"], ["language"]);
       if (!m) continue;
-      c.oneOf(m.category, `${p}.category`, CHECKLIST);
+      c.oneOf(m.category, `${p}.category`, [...CHECKLIST, "directories"] as const);
       if (m.language !== undefined) c.str(m.language, `${p}.language`, { re: LANG });
       c.str(m.host, `${p}.host`);
       c.str(m.query, `${p}.query`);
@@ -361,6 +369,9 @@ export function validateFindings(
     }
   }
 
+  if (f.directories !== undefined)
+    checkDirectories(c, f.directories, new Set(sourceIds.keys()), entities, entityId);
+
   if (status === "complete" && entity) {
     const searched = new Set(langs.filter((l): l is string => !!l));
     const used = new Set(
@@ -375,6 +386,275 @@ export function validateFindings(
     if (searchIds.size === 0) c.fail("searches", "a complete file records its searches");
   }
   return c.errors;
+}
+
+const AVAIL_CHECK = (c: Checker, raw: unknown, p: string): void => {
+  const av = c.obj(raw, p, ["state", "url", "checked", "method"]);
+  if (!av) return;
+  const state = c.oneOf(av.state, `${p}.state`, AVAILABILITY);
+  const url = c.url(av.url, `${p}.url`, true);
+  const checked = c.str(av.checked, `${p}.checked`, { re: DATE, nullable: true });
+  c.str(av.method, `${p}.method`);
+  if (
+    (state === "downloadable" || state === "manual" || state === "account") &&
+    (url === null || checked === null)
+  )
+    c.fail(p, `${state} needs url and checked`);
+};
+
+const ORIGIN_CHECK = (c: Checker, raw: unknown, p: string, dated: boolean): "seed" | "agent" | null => {
+  const o = c.obj(raw, p, ["kind"], ["ref", "region", "date"]);
+  if (!o) return null;
+  const kind = c.oneOf(o.kind, `${p}.kind`, ["seed", "agent"] as const);
+  if (kind === "seed") c.str(o.ref, `${p}.ref`);
+  if (kind === "agent") {
+    c.str(o.region, `${p}.region`);
+    if (dated) c.str(o.date, `${p}.date`, { re: DATE });
+  }
+  return kind;
+};
+
+const COUNT = (c: Checker, v: unknown, p: string): void => {
+  if (v === null) return;
+  c.int(v, p, 0, 2_000_000_000);
+};
+
+/**
+ * The phone/business-directory dimension. Its own state: `found` needs a
+ * product, `none-found` an agent search that ran and found nothing (or a
+ * `coveredBy` entity), and every search, manual item and product reference
+ * must resolve.
+ */
+function checkDirectories(
+  c: Checker,
+  raw: unknown,
+  mapSourceIds: Set<string>,
+  entities: Map<string, Entity>,
+  self: string | null,
+): void {
+  const d = c.obj(
+    raw,
+    "directories",
+    ["state", "products", "searches", "manual", "researchedBy", "updated"],
+    ["coveredBy", "note"],
+  );
+  if (!d) return;
+  const state = c.oneOf(d.state, "directories.state", [
+    "found",
+    "none-found",
+    "not-searched",
+  ] as const);
+  for (const [i, r] of c.arr(d.researchedBy, "directories.researchedBy").entries())
+    c.str(r, `directories.researchedBy[${i}]`);
+  c.str(d.updated, "directories.updated", { re: DATE });
+  if (d.note !== undefined) c.str(d.note, "directories.note");
+  const covered = d.coveredBy === undefined ? [] : c.arr(d.coveredBy, "directories.coveredBy");
+  for (const [i, e] of covered.entries()) {
+    const id = c.str(e, `directories.coveredBy[${i}]`);
+    if (id && !entities.has(id)) c.fail(`directories.coveredBy[${i}]`, `unknown entity ${id}`);
+    if (id && id === self) c.fail(`directories.coveredBy[${i}]`, "an entity cannot cover itself");
+  }
+
+  const ids = new Set<string>();
+  for (const [i, rawP] of c.arr(d.products, "directories.products").entries()) {
+    const p = `directories.products[${i}]`;
+    const s = c.obj(
+      rawP,
+      p,
+      [
+        "id",
+        "name",
+        "publisher",
+        "medium",
+        "listings",
+        "edition",
+        "years",
+        "extent",
+        "records",
+        "fields",
+        "format",
+        "decode",
+        "availability",
+        "licence",
+        "evidence",
+        "languages",
+        "verified",
+        "origin",
+      ],
+      [
+        "globalId",
+        "vintage",
+        "extentNote",
+        "decodeNote",
+        "atlasYears",
+        "geocoding",
+        "sameAs",
+        "caveats",
+      ],
+    );
+    if (!s) continue;
+    const id = c.str(s.id, `${p}.id`, { re: ID });
+    if (id) {
+      if (ids.has(id)) c.fail(`${p}.id`, `duplicate product id ${id}`);
+      if (mapSourceIds.has(id)) c.fail(`${p}.id`, `${id} is also a map source id in this file`);
+      ids.add(id);
+    }
+    c.str(s.name, `${p}.name`);
+    c.str(s.publisher, `${p}.publisher`);
+    if (s.globalId !== undefined) c.str(s.globalId, `${p}.globalId`, { re: ID });
+    c.oneOf(s.medium, `${p}.medium`, DIRECTORY_MEDIUM);
+    c.oneOf(s.listings, `${p}.listings`, DIRECTORY_LISTINGS);
+    if (s.edition !== null) c.int(s.edition, `${p}.edition`, 1970, 2030);
+    for (const [j, y] of c.arr(s.years, `${p}.years`, 1).entries()) {
+      const yo = c.obj(y, `${p}.years[${j}]`, ["from", "to", "basis"]);
+      if (!yo) continue;
+      const from = c.int(yo.from, `${p}.years[${j}].from`, 1900, 2030);
+      const to = c.int(yo.to, `${p}.years[${j}].to`, 1900, 2030);
+      if (from !== null && to !== null && from > to) c.fail(`${p}.years[${j}]`, "from > to");
+      c.oneOf(yo.basis, `${p}.years[${j}].basis`, [
+        "content",
+        "release",
+        "retro-filter",
+        "unknown",
+      ] as const);
+    }
+    if (s.vintage !== undefined) c.str(s.vintage, `${p}.vintage`);
+    const extent = c.oneOf(s.extent, `${p}.extent`, ["national", "partial"] as const);
+    if (s.extentNote !== undefined) c.str(s.extentNote, `${p}.extentNote`);
+    if (extent === "partial" && s.extentNote === undefined)
+      c.fail(`${p}.extentNote`, "a partial product must say what it covers");
+    const rec = c.obj(
+      s.records,
+      `${p}.records`,
+      ["total", "business", "residential", "basis"],
+      ["note"],
+    );
+    if (rec) {
+      COUNT(c, rec.total, `${p}.records.total`);
+      COUNT(c, rec.business, `${p}.records.business`);
+      COUNT(c, rec.residential, `${p}.records.residential`);
+      c.oneOf(rec.basis, `${p}.records.basis`, [
+        "measured",
+        "stated",
+        "estimated",
+        "unknown",
+      ] as const);
+      if (rec.note !== undefined) c.str(rec.note, `${p}.records.note`);
+    }
+    const fl = c.obj(
+      s.fields,
+      `${p}.fields`,
+      ["classification", "geocodes", "finePostcode", "houseNumbers", "fax"],
+      ["classificationNote"],
+    );
+    if (fl) {
+      for (const k of ["classification", "geocodes", "finePostcode", "houseNumbers", "fax"])
+        c.oneOf(fl[k], `${p}.fields.${k}`, TRI);
+      if (fl.classificationNote !== undefined)
+        c.str(fl.classificationNote, `${p}.fields.classificationNote`);
+    }
+    c.str(s.format, `${p}.format`);
+    c.oneOf(s.decode, `${p}.decode`, DIRECTORY_DECODE);
+    if (s.decodeNote !== undefined) c.str(s.decodeNote, `${p}.decodeNote`);
+    if (s.atlasYears !== undefined)
+      for (const [j, y] of c.arr(s.atlasYears, `${p}.atlasYears`, 1).entries())
+        c.int(y, `${p}.atlasYears[${j}]`, 1980, 2030);
+    if (s.geocoding !== undefined)
+      for (const [j, g] of c.arr(s.geocoding, `${p}.geocoding`, 1).entries()) {
+        const go = c.obj(g, `${p}.geocoding[${j}]`, [
+          "scope",
+          "listings",
+          "interpolated",
+          "street",
+          "finePostcode",
+          "postcode",
+          "unmatched",
+        ]);
+        if (!go) continue;
+        c.str(go.scope, `${p}.geocoding[${j}].scope`);
+        for (const k of ["listings", "interpolated", "street", "finePostcode", "postcode", "unmatched"])
+          c.int(go[k], `${p}.geocoding[${j}].${k}`, 0, 2_000_000_000);
+        const parts = ["interpolated", "street", "finePostcode", "postcode", "unmatched"].reduce(
+          (a, k) => a + (typeof go[k] === "number" ? (go[k] as number) : 0),
+          0,
+        );
+        if (typeof go.listings === "number" && parts !== go.listings)
+          c.fail(`${p}.geocoding[${j}]`, `parts sum to ${parts}, listings is ${go.listings}`);
+      }
+    AVAIL_CHECK(c, s.availability, `${p}.availability`);
+    c.str(s.licence, `${p}.licence`, { nullable: true });
+    for (const [j, e] of c.arr(s.evidence, `${p}.evidence`, 1).entries()) {
+      const eo = c.obj(e, `${p}.evidence[${j}]`, ["url", "note"]);
+      if (eo) {
+        c.url(eo.url, `${p}.evidence[${j}].url`);
+        c.str(eo.note, `${p}.evidence[${j}].note`);
+      }
+    }
+    for (const [j, l] of c.arr(s.languages, `${p}.languages`, 1).entries())
+      c.str(l, `${p}.languages[${j}]`, { re: LANG });
+    c.bool(s.verified, `${p}.verified`);
+    if (s.sameAs !== undefined) {
+      const sa = c.str(s.sameAs, `${p}.sameAs`);
+      if (sa && !mapSourceIds.has(sa)) c.fail(`${p}.sameAs`, `no map source ${sa} in this file`);
+    }
+    if (s.caveats !== undefined) c.str(s.caveats, `${p}.caveats`);
+    ORIGIN_CHECK(c, s.origin, `${p}.origin`, true);
+  }
+
+  const searches = new Map<string, { result: string; agent: boolean }>();
+  for (const [i, rawS] of c.arr(d.searches, "directories.searches").entries()) {
+    const p = `directories.searches[${i}]`;
+    const s = c.obj(
+      rawS,
+      p,
+      ["id", "date", "where", "query", "language", "result", "origin"],
+      ["sources", "note"],
+    );
+    if (!s) continue;
+    const id = c.str(s.id, `${p}.id`, { re: ID });
+    c.str(s.date, `${p}.date`, { re: DATE });
+    c.str(s.where, `${p}.where`);
+    c.str(s.query, `${p}.query`);
+    c.str(s.language, `${p}.language`, { re: LANG });
+    const result = c.oneOf(s.result, `${p}.result`, ["hit", "none", "blocked"] as const);
+    const kind = ORIGIN_CHECK(c, s.origin, `${p}.origin`, false);
+    if (s.sources !== undefined)
+      for (const [j, r] of c.arr(s.sources, `${p}.sources`).entries()) {
+        const rid = c.str(r, `${p}.sources[${j}]`);
+        if (rid && !ids.has(rid)) c.fail(`${p}.sources[${j}]`, `unknown product ${rid}`);
+      }
+    if (result === "hit" && (!Array.isArray(s.sources) || s.sources.length === 0))
+      c.fail(p, "a hit must name the product(s) it found");
+    if (s.note !== undefined) c.str(s.note, `${p}.note`);
+    if (id) {
+      if (searches.has(id)) c.fail(`${p}.id`, `duplicate search id ${id}`);
+      searches.set(id, { result: result ?? "", agent: kind === "agent" });
+    }
+  }
+
+  for (const [i, rawM] of c.arr(d.manual, "directories.manual").entries()) {
+    const p = `directories.manual[${i}]`;
+    const m = c.obj(rawM, p, ["source", "url", "reason", "note"]);
+    if (!m) continue;
+    const sid = c.str(m.source, `${p}.source`);
+    if (sid && !ids.has(sid)) c.fail(`${p}.source`, `unknown product ${sid}`);
+    c.url(m.url, `${p}.url`);
+    c.oneOf(m.reason, `${p}.reason`, ["robots", "bot-challenge", "account", "size", "other"] as const);
+    c.str(m.note, `${p}.note`);
+  }
+
+  const ran = [...searches.values()].some((q) => q.agent && q.result !== "blocked");
+  if (state === "found" && ids.size === 0) c.fail("directories", "found needs at least one product");
+  if (state === "none-found") {
+    if (ids.size) c.fail("directories", "none-found must not list products");
+    if (!ran && covered.length === 0)
+      c.fail(
+        "directories",
+        "none-found needs an agent search that ran (or a coveredBy entity whose directory covers this one)",
+      );
+  }
+  if (state === "found" && !ran && ![...searches.values()].length)
+    c.fail("directories", "found needs at least one recorded search");
 }
 
 /** An empty findings file for an entity: every category not searched yet. */

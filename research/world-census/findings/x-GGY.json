@@ -429,5 +429,43 @@
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
       "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Guernsey\" OR \"Guernesey\") OR subject:(\"Guernsey\" OR \"Guernesey\") OR description:(\"Guernsey\" OR \"Guernesey\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0. Run by this agent (the per-entity sweep had not reached it); the lead's query builder (perentity.py) reproduced."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "gg-dir-ia-1",
+        "where": "archive.org advancedsearch",
+        "query": "title:(jersey OR guernsey OR \"isle of man\" OR manx OR \"channel islands\") AND title:(directory OR telephone OR \"phone book\" OR phonebook OR \"yellow pages\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 1. Only a New Jersey alumni directory."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No Guernsey product found. The BT Phone Disc (200-GBR) covers 'the UK's telephone directories'; whether Guernsey's directory is included is not stated."
+  }
 }

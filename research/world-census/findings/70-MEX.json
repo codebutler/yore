@@ -1627,5 +1627,235 @@
       "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
       "attempts": ["2026-11-24 GET /robots.txt -> curl 000 (no connection)"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en",
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/cdrinc_Kompass_Mexico_1993_Mexican_Companies_Profiles",
+          "checked": "2026-11-25",
+          "method": "IA metadata: Kompass Mexico 1993 - Mexican Companies Profiles.iso, 41431040 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "mx-kompass-1993",
+        "name": "Kompass México 1993: Mexican Companies Profiles",
+        "publisher": "Kompass (distributed by Infotec)",
+        "globalId": "kompass-cd",
+        "listings": "business",
+        "edition": 1993,
+        "years": [
+          {
+            "from": 1993,
+            "to": 1993,
+            "basis": "release"
+          }
+        ],
+        "evidence": [
+          {
+            "url": "https://archive.org/details/cdrinc_Kompass_Mexico_1993_Mexican_Companies_Profiles",
+            "note": "IA item (CD-ROM Inc collection) with disc scan"
+          },
+          {
+            "url": "https://archive.org/details/cdrinc_Kompass_Mexico_1993_Mexican_Companies_Profiles_Infotec",
+            "note": "IA item: same title, 'Infotec', same ISO size 41,431,040 B"
+          }
+        ],
+        "caveats": "Two IA items with identical ISO sizes: recorded once."
+      },
+      {
+        "extent": "national",
+        "licence": "public information (Ley de Cámaras)",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 711243,
+          "business": 711243,
+          "residential": null,
+          "basis": "stated",
+          "note": "registered enterprises: 623,078 in 2004, 711,243 in 2007 (gestiopolis, citing SIEM figures)"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "mx-siem",
+        "name": "SIEM, Sistema de Información Empresarial Mexicano",
+        "publisher": "Secretaría de Economía (registration through the chambers of commerce)",
+        "medium": "register",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 1996,
+            "to": 2007,
+            "basis": "content"
+          }
+        ],
+        "format": "online register (www.siem.gob.mx)",
+        "evidence": [
+          {
+            "url": "https://www.gob.mx/cms/uploads/attachment/file/1072/2.5.3_SIEM.pdf",
+            "note": "Secretaría de Economía: SIEM captures characteristics and location of establishments; every merchant registers yearly; data public at www.siem.gob.mx"
+          },
+          {
+            "url": "https://www.gestiopolis.com/reflexiones-sistema-informacion-empresarial-mexicano-siem/",
+            "note": "created 1996; 623,078 enterprises registered 2004, 711,243 in 2007"
+          }
+        ],
+        "caveats": "Historical snapshots are not known to be released; today's register is searchable online only."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"México\" OR \"Mexico\") OR subject:(\"México\" OR \"Mexico\") OR description:(\"México\" OR \"Mexico\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "mx-kompass-1993"
+        ],
+        "note": "17 items reviewed (ids and titles); none other is a directory of this country"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "mx-dir-ia-seccion",
+        "where": "archive.org advancedsearch",
+        "query": "(title:(\"seccion amarilla\" OR \"sección amarilla\" OR telmex OR \"directorio telefonico\" OR \"directorio telefónico\" OR \"directorio comercial\") OR subject:(\"sección amarilla\" OR \"directorio telefónico\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "5 Pandilla Telmex games only"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "mx-dir-ia-kompass",
+        "where": "archive.org advancedsearch",
+        "query": "(title:(kompass) OR subject:(kompass)) AND (Latin American country names) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "mx-kompass-1993"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "mx-dir-wp-1",
+        "where": "es.wikipedia: Sección_Amarilla",
+        "query": "Sección Amarilla history, CD/online editions",
+        "result": "none",
+        "note": "article names the portal seccionamarilla.com with no launch date; no digital product recorded"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "mx-dir-wp-2",
+        "where": "es.wikipedia: Sistema_de_Información_Empresarial_Mexicano",
+        "query": "SIEM article",
+        "result": "none",
+        "note": "404"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "mx-dir-web-siem",
+        "where": "WebSearch (then gob.mx and gestiopolis pages fetched)",
+        "query": "Sistema de Información Empresarial Mexicano SIEM historia 1996 registro empresas Ley de Cámaras",
+        "result": "hit",
+        "sources": [
+          "mx-siem"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "mx-dir-web-cd",
+        "where": "WebSearch",
+        "query": "\"guía telefónica\" \"en CD-ROM\" Chile OR Colombia OR Venezuela OR México 1996–2000 páginas amarillas",
+        "result": "none",
+        "note": "UNAM thesis snippet mentions a national business directory on CD-ROM, unnamed; not recorded"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "latam-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Kompass México 1993 on archive.org; the SIEM business register (1996–) with stated counts. Sección Amarilla (Telmex) had a web portal but no dated digital product was confirmed."
+  }
 }

@@ -622,5 +622,108 @@
       "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
       "attempts": ["2026-11-25T01:12:31Z", "2026-11-25T01:13:02Z", "2026-11-25T01:13:33Z"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Maldives\" OR \"ދިވެހިރާއްޖެ\") OR subject:(\"Maldives\" OR \"ދިވެހިރާއްޖެ\") OR description:(\"Maldives\" OR \"ދިވެހިރާއްޖެ\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "0 items reviewed; none is a phone or business directory product (phone hardware, apps, firmware, 3D models)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "dv",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-dv",
+        "where": "archive.org advancedsearch via ia.py (software and data items)",
+        "query": "(title:(\"ފޯނު\" OR \"ޑިރެކްޓަރީ\") OR subject:(\"ފޯނު\" OR \"ޑިރެކްޓަރީ\") OR description:(\"ފޯނު\" OR \"ޑިރެކްޓަރީ\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "# numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-asia-en",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:(\"yellow pages\" OR \"phone book\" OR phonebook OR \"telephone directory\" OR \"business directory\") AND (title:(singapore OR \"hong kong\" OR malaysia OR india OR japan OR china OR korea OR thailand OR philippines OR indonesia OR taiwan OR asia OR vietnam OR pakistan) OR description:(…same countries…))) AND mediatype:(software OR data)",
+        "note": "multi-country English query for the whole region: 1 item (a 3D-printed phone stand)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-kompass",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:kompass OR description:kompass) AND mediatype:(software OR data)",
+        "note": "24 items; Kompass discs found are Mexico 1993 and an undated 'Kompass CD ROM' whose metadata names no country; none for this entity"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-matrade-country",
+        "where": "MATRADE Business Information Centre catalogue (seal.matrade.gov.my, VuFind; no robots.txt)",
+        "query": "Maldives",
+        "result": "none",
+        "note": "99 results, first page: reports and guides, no directory (result list read to row 20; each in-range directory title fetched for call number)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-wp-kompass",
+        "where": "en.wikipedia: Kompass; Kompass (company)",
+        "query": "Kompass",
+        "result": "none",
+        "note": "both titles 404"
+      },
+      {
+        "id": "dir-matrade-cd",
+        "date": "2026-11-25",
+        "where": "MATRADE Business Information Centre catalogue (seal.matrade.gov.my, VuFind; no robots.txt)",
+        "query": "call numbers 'CD 910', 'CD 338', 'CD 382', 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670', 'CD ROM'",
+        "language": "en",
+        "result": "none",
+        "note": "AV-collection CD-ROM call-number sweep: 'CD 910', 'CD 338' (pages 1-8 of 157), 'CD 382' (pages 1-3 of 58), 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670' read in full; 'CD 016' failed to parse. Older discs use a 'CD ROM …' call-number scheme (the 1999 D&B Thailand and 2000 NICE Korea discs) that the call-number index would not enumerate ('CD ROM' returned nothing), so pre-2001 discs may be under-counted. Nothing for this entity.",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        }
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "asia-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No digital phone or business directory product found for 1980-2007."
+  }
 }

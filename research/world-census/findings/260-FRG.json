@@ -534,6 +534,164 @@
         "2026-11-24 three tries HTTP 202 (first pass)",
         "2026-11-25T00:46Z HTTP 202 challenge"
       ]
+    },
+    {
+      "category": "directories",
+      "host": "de.wikipedia.org",
+      "query": "Bildschirmtext",
+      "error": "IncompleteRead (81920 bytes read)",
+      "attempts": [
+        "2026-11-25 IncompleteRead",
+        "2026-11-25 retry OK"
+      ],
+      "language": "de"
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "de-postreklame-cd-1990",
+        "name": "Bundesweites Telefonverzeichnis auf CD-ROM (first national phone directory on CD-ROM)",
+        "publisher": "Deutsche Postreklame",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1990,
+        "years": [
+          {
+            "from": 1990,
+            "to": 1990,
+            "basis": "release"
+          }
+        ],
+        "format": "unknown",
+        "decodeNote": "no copy located",
+        "evidence": [
+          {
+            "url": "https://de.wikipedia.org/wiki/D-Info",
+            "note": "de.wikipedia D-Info: 1990 the Deutsche Postreklame issued a nationwide telephone directory on CD-ROM, over DM 3,300, aimed at business buyers"
+          }
+        ],
+        "caveats": "Month of 1990 not stated, so whether it predates reunification (3 Oct 1990) is unknown. Placed in 260-FRG because the 1990 Bundespost directory data was West German; if released after 3 Oct 1990 it belongs to 260-DEU and 260-FRG becomes none-found. No IA item or DNB record found."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Bundesrepublik Deutschland\" OR \"Federal Republic of Germany\" OR \"West Germany\") OR subject:(\"Bundesrepublik Deutschland\" OR \"Federal Republic of Germany\" OR \"West Germany\") OR description:(\"Bundesrepublik Deutschland\" OR \"Federal Republic of Germany\" OR \"West Germany\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "frg-wp-dinfo",
+        "where": "de.wikipedia: D-Info",
+        "query": "D-Info (history: 1990 Postreklame CD-ROM)",
+        "result": "hit",
+        "sources": [
+          "de-postreklame-cd-1990"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "frg-dnb-btx",
+        "where": "DNB SRU",
+        "query": "tit=Bildschirmtext and tit=Telefonbuch; tit=Bildschirmtext and tit=Verzeichnis",
+        "result": "none",
+        "note": "Only printed works: 'Deutsches Bildschirmtext-Telefonbuch' (Dt. Postreklame; a printed list of Btx subscriber system numbers, d-nb.info/955359228) and 'ABC Bildschirmtext' (printed provider index, 1982–1989). Neither is a digital directory, so not recorded."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "frg-dnb-postreklame",
+        "where": "DNB SRU",
+        "query": "per=\"Deutsche Postreklame\" and jhr<1993 and tit=CD*",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "frg-wp-btx",
+        "where": "de.wikipedia: Bildschirmtext",
+        "query": "Bildschirmtext (grep Telefonbuch|Auskunft|Teilnehmerverzeichnis|1188)",
+        "result": "none",
+        "note": "Btx 1983–2001/2007 and its *12# Anbieterverzeichnis; no electronic telephone-directory service named. First grep fetch failed (IncompleteRead), retry succeeded with no match."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "frg-wp-elektel",
+        "where": "de.wikipedia: Elektronisches Telefonbuch",
+        "query": "Elektronisches Telefonbuch",
+        "result": "none",
+        "note": "HTTP 404"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "One product: the 1990 Deutsche Postreklame CD-ROM (known only from de.wikipedia). Bildschirmtext (1983–) had an electronic provider index; an online telephone-directory enquiry on Btx is an unconfirmed lead, not recorded."
+  }
 }

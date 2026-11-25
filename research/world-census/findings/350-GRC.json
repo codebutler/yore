@@ -775,5 +775,150 @@
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
       "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "unknown",
+        "languages": [
+          "el"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/ote-93",
+          "checked": "2026-11-25",
+          "method": "IA metadata: OTE93.zip, 113781177 B"
+        },
+        "decode": "not-decoded",
+        "id": "gr-ote-phonebook-1993",
+        "name": "OTE Greek phonebook 1993 (DOS)",
+        "publisher": "OTE (Hellenic Telecommunications Organisation)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1993,
+        "years": [
+          {
+            "from": 1993,
+            "to": 1993,
+            "basis": "release"
+          }
+        ],
+        "format": "DOS application and data files ripped from CD-ROM (ZIP)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/ote-93",
+            "note": "IA item: Greek phonebook for DOS, 1993, likely internal or pre-release OTE software; files ripped from a CD-ROM with optical rot"
+          },
+          {
+            "url": "https://archive.org/details/ote-1993",
+            "note": "IA item: OTE Phonebook 1993 application repackaged (ote93.zip, 143,033,055 B), based on ote-93"
+          }
+        ],
+        "caveats": "Possibly an internal or pre-release version (IA description); listing mix assumed national (business and residential). Not opened."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Ελλάδα\" OR \"Greece\") OR subject:(\"Ελλάδα\" OR \"Greece\") OR description:(\"Ελλάδα\" OR \"Greece\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"τηλεφωνικός κατάλογος\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"τηλεφωνικός κατάλογος\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "gr-ote-phonebook-1993"
+        ],
+        "note": "numFound 4. ote-93; the rest unrelated."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "el",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "gr-dir-web-1",
+        "where": "WebSearch",
+        "query": "Χρυσός Οδηγός CD-ROM 1997-2000 τηλεφωνικός κατάλογος ΟΤΕ CD-ROM",
+        "result": "none",
+        "note": "Only paper OTE directories and Χρυσός Οδηγός volumes (OTE Telecommunications Museum collection on searchculture.gr, 1997-2000); no disc edition."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "gr-dir-ia-1",
+        "where": "archive.org (lead's term sweep global.tsv, reviewed) + metadata",
+        "query": "en|phonebook, en|\"phone book\" → ote-1993, ote-93, athens-navigator",
+        "result": "hit",
+        "sources": [
+          "gr-ote-phonebook-1993"
+        ],
+        "note": "'Athens Navigator 3.3' (1999, Greek, subject 'phone book', Athens_Navigator.iso 606,408,704 B) has no description; not recorded as a directory without evidence of its contents."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "el",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "gr-dir-wp-1",
+        "where": "el.wikipedia: Χρυσός Οδηγός",
+        "query": "Χρυσός Οδηγός",
+        "result": "none",
+        "note": "No such article (404)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "el",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "gr-dir-ia-2",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"τηλεφωνικός κατάλογος\" OR \"τηλεφωνικός\" OR \"χρυσός οδηγός\" OR \"greek phone\" OR \"greek phonebook\" OR \"OTE phonebook\" OR \"χρυσος οδηγος\" OR \"xrysos odigos\")",
+        "result": "hit",
+        "note": "numFound 6. OTE 1993 items; a Vodafone list and a university staff directory otherwise.",
+        "sources": [
+          "gr-ote-phonebook-1993"
+        ]
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Unconfirmed lead: Athens Navigator 3.3 (1999, IA, subject 'phone book') — no description, not recorded."
+  }
 }

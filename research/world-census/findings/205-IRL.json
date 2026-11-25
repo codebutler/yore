@@ -795,5 +795,238 @@
       "error": "not run",
       "attempts": ["2026-11-25"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial (£19 + VAT)",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 775000,
+          "business": null,
+          "residential": null,
+          "basis": "stated",
+          "note": "'All 775,000 listed Irish telephone numbers' (Irish Times, 1 June 1996)"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "ie-telecom-eireann-cd-1996",
+        "name": "Telecom Éireann telephone directory on CD-ROM",
+        "publisher": "Telecom Éireann",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1996,
+        "vintage": "published by 1 June 1996",
+        "years": [
+          {
+            "from": 1996,
+            "to": 1996,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://www.irishtimes.com/news/phone-numbers-on-cd-rom-1.54527",
+            "note": "Irish Times 1 Jun 1996: all 775,000 listed Irish numbers on a CD, the equivalent of seven directories, £19 + VAT"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Golden Pages (Yellow Pages) headings"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "ie-golden-pages-cd-2000",
+        "name": "Golden Pages CD-ROM (trial edition)",
+        "publisher": "Golden Pages (Telecom Éireann/eircom subsidiary)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2000,
+        "vintage": "trial from July 2000; commercial release planned 2001 at about £49 a year",
+        "years": [
+          {
+            "from": 2000,
+            "to": 2001,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://www.irishtimes.com/business/cd-rom-golden-pages-trial-1.292187",
+            "note": "Irish Times 13 Jul 2000: trial CD-ROM of the Golden Pages directory, free until early 2001, then about £49 a year"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "online service; no historical data release"
+        },
+        "decode": "not-applicable",
+        "id": "ie-golden-pages-online-1999",
+        "name": "Golden Pages online directory (incl. Personal Finder)",
+        "publisher": "Golden Pages",
+        "medium": "online",
+        "listings": "mixed",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "web service",
+        "evidence": [
+          {
+            "url": "https://www.irishtimes.com/business/golden-pages-complete-directory-goes-online-1.199881",
+            "note": "Irish Times 25 Jun 1999: Ireland's first comprehensive online directory of business and residential listings; Personal Finder holds the entire phone book"
+          }
+        ],
+        "caveats": "2007 is the period cap."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Ireland\" OR \"Éire\") OR subject:(\"Ireland\" OR \"Éire\") OR description:(\"Ireland\" OR \"Éire\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR eolaí) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR eolaí)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 3; reviewed: no directory product (phone accessories, apps, firmware)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "ie-dir-web-1",
+        "where": "WebSearch + irishtimes.com articles",
+        "query": "Ireland telephone directory CD-ROM 1990s Telecom Éireann OR Eircom OR \"Golden Pages\" \"on CD-ROM\"",
+        "result": "hit",
+        "sources": [
+          "ie-telecom-eireann-cd-1996",
+          "ie-golden-pages-cd-2000",
+          "ie-golden-pages-online-1999"
+        ],
+        "note": "Results also cite eircom's 2003 universal-service obligation to issue yearly CD-ROM directories and a 2004 commercial CD (ComReg, 2005+ reports; not fetched)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ga",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "ie-dir-ia-1",
+        "where": "archive.org advancedsearch (all mediatypes)",
+        "query": "title:(\"golden pages\" OR eircom OR \"telecom eireann\" OR \"telecom éireann\" OR \"eolaí\" OR \"eolaire\")",
+        "result": "none",
+        "note": "45 items: eircom phone manuals, Internet-access CDs, an Irish-language writers' who's who; no directory disc."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "ie-dir-wp-1",
+        "where": "en.wikipedia: Eircom",
+        "query": "Eircom (directory, CD-ROM)",
+        "result": "none",
+        "note": "National Directory Database (NDD) and Universal White Pages under ComReg; no product edition named."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25"
+  }
 }

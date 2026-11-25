@@ -604,5 +604,366 @@
         "2026-11-24 curl robots.txt HTTP 000 after 20s"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "ru"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 2000,
+          "business": 2000,
+          "residential": null,
+          "basis": "stated",
+          "note": "'около 2000 записей'; plus an empty user section for personal contacts"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "yes",
+          "classificationNote": "the database's own sections and 'character of products and services'"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "su-fakt-zapisnaya-knizhka-1990",
+        "name": "\"Записная книжка\" business database for IBM PC (Moscow foreign-trade contacts)",
+        "publisher": "справочно-информационная служба «Факт», computer centre",
+        "medium": "data-file",
+        "listings": "business",
+        "edition": 1990,
+        "years": [
+          {
+            "from": 1990,
+            "to": 1990,
+            "basis": "release"
+          }
+        ],
+        "vintage": "announced 30 April 1990",
+        "extentNote": "Moscow: Soviet foreign-trade organisations, foreign firms' offices, joint ventures, Soviet and foreign banks, embassies and trade missions, airlines and travel firms, press bureaux, cooperative restaurants",
+        "format": "MS-DOS database for IBM PC XT/AT with hard disk",
+        "evidence": [
+          {
+            "url": "https://www.kommersant.ru/doc/266157",
+            "note": "Коммерсантъ Власть №16, 30 Apr 1990: name, address, telephone, telefax, telex, head, products/services; ~2000 records"
+          }
+        ],
+        "caveats": "Distribution medium (floppy) not stated; only the press notice survives."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Soviet Union\" OR \"Союз Советских Социалистических Республик\") OR subject:(\"Soviet Union\" OR \"Союз Советских Социалистических Республик\") OR description:(\"Soviet Union\" OR \"Союз Советских Социалистических Республик\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"телефонный справочник\" OR справочник) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"телефонный справочник\" OR справочник)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "1 items reviewed"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-ru-cities",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Вся Москва\") OR title:(\"Деловая Москва\") OR title:(\"Весь Петербург\") OR title:(\"Весь Санкт-Петербург\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "2 items; Весь Петербург 2009 out of period"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-yp-ru",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Желтые страницы\") OR title:(\"Жёлтые страницы\") OR title:(\"Золотые страницы\") OR title:(\"Жовті сторінки\") OR title:(\"Золоті сторінки\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "4 items; YP Russia 2009 out of period"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-spravochnik",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"телефонный справочник\") OR title:(\"справочник предприятий\") OR title:(\"справочник организаций\") OR title:(\"телефонний довідник\")) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-kompass-east",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(kompass) AND (title:(russia OR россия OR CIS OR СНГ OR ukraine OR romania OR bulgaria OR croatia OR slovenia OR yugoslavia OR baltic OR \"eastern europe\" OR \"central europe\"))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-yp-east-en",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(spyur) OR title:(\"yellow pages\") AND (title:(armenia OR georgia OR azerbaijan OR kazakhstan OR belarus OR moldova OR uzbekistan OR kyrgyzstan OR baltic OR russia OR ukraine OR romania OR bulgaria OR croatia OR serbia OR slovenia OR yugoslavia OR estonia OR latvia OR lithuania))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-registers-ru",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"реестр предприятий\") OR title:(ЕГРПО) OR title:(ЕГРЮЛ) OR title:(ЄДРПОУ) OR title:(\"бизнес-карта\") OR title:(\"бизнес карта\")) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-ves-gorod",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"visa lietuva\") OR subject:(\"visa lietuva\") OR creator:(eniro) OR title:(\"Весь Петербург\") OR title:(\"Вся Россия\") OR title:(\"Вся Украина\") OR title:(\"Весь Киев\")) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-spravochnik-city",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(справочник) AND (title:(москва OR москвы OR петербург OR киев OR минск OR алматы OR ташкент OR рига OR таллин OR вильнюс OR баку OR тбилиси OR ереван OR кишинев OR бишкек OR новосибирск OR екатеринбург))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-kompass-dnb-eu",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(kompass) OR title:(\"dun & bradstreet\") OR title:(\"dun and bradstreet\") OR title:(\"europages\") OR title:(infobel)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "Kompass Mexico, a Kompass CD with no stated country, Infobel 2011 (out of period); none names a region country"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-cis-firms",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(украина OR україна OR киев OR київ OR беларусь OR минск OR казахстан OR алматы OR узбекистан OR молдова) AND title:(справочник OR довідник OR каталог OR предприятия OR \"бизнес\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "three 2014 Kazakh product catalogues, not directories"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-ru-firms",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(россия OR москва OR \"санкт-петербург\" OR russia OR moscow) AND title:(предприятия OR организации OR \"бизнес\" OR \"business directory\" OR \"каталог фирм\" OR \"база данных\")) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-spravochnik-dated",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(subject:(справочник) AND date:[1980-01-01 TO 2007-12-31]) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "handbooks and encyclopedias; Euro Pages 2003 (European business directory, countries not stated)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-ussr",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(СССР OR советский) AND title:(справочник OR телефон OR предприятий)) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-yp-intl",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"yellow pages\" OR \"gelbe seiten\" OR \"pages jaunes\" OR \"zlaté stránky\") AND (title:(europe OR \"east\" OR \"ost\" OR international))) AND mediatype:(software OR data)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-postsoviet-coll",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "collection:(russian-post-soviet-cds) AND (title:(справочник OR страницы OR телефон OR каталог OR предприятий OR фирм OR бизнес OR pages OR directory OR \"who is who\") OR subject:(справочник OR бизнес OR телефон))",
+        "result": "none",
+        "note": "28 items: product catalogues, handbooks, Красные Страницы Internet 2000 (a website list), Euro Pages 2003"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ia-europages",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "title:(europages OR \"euro pages\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "Euro Pages 1994, 1995, 2003 exist; item metadata does not name the countries covered, so not attributed to this region"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-dnb-telefonbuch",
+        "where": "DNB SRU https://services.dnb.de/sru/dnb",
+        "query": "tit=Telefonbuch and (tit=Moskau or tit=Russland or tit=Osteuropa or tit=Baltikum)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-dnb-firmen",
+        "where": "DNB SRU https://services.dnb.de/sru/dnb",
+        "query": "tit=Firmenverzeichnis and (tit=Russland or tit=Osteuropa or tit=GUS or tit=Ukraine or tit=Rumänien or tit=Kroatien or tit=Slowenien)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-dnb-cdrom-gus",
+        "where": "DNB SRU https://services.dnb.de/sru/dnb",
+        "query": "tit=CD-ROM and (tit=Russland or tit=Osteuropa or tit=GUS) and (tit=Firmen or tit=Unternehmen or tit=Adressen)",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-ws-moscow",
+        "where": "WebSearch",
+        "query": "справочник \"Вся Москва\" OR \"Золотые страницы\" OR \"Адрес Москва\" CD-ROM 1996 OR 1997 OR 1998 OR 1999 электронная версия база предприятий",
+        "result": "hit",
+        "sources": [
+          "su-fakt-zapisnaya-knizhka-1990"
+        ],
+        "note": "led to Kommersant 1990 and 1992 notices; Вся Москва revived 1990 in print only"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-wp-egrpo",
+        "where": "Wikipedia article ru: ЕГРПО",
+        "query": "ЕГРПО",
+        "result": "none",
+        "note": "404"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ru",
+        "origin": {
+          "kind": "agent",
+          "region": "e-europe-dir"
+        },
+        "id": "ee-wp-vsya-moskva",
+        "where": "Wikipedia article ru: Вся Москва",
+        "query": "Вся Москва",
+        "result": "none",
+        "note": "print series 1872–1936; no digital edition"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "e-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Pre-26 Dec 1991: the 'Записная книжка' PC database of the Факт information service (Moscow, April 1990, ~2,000 business records, citation only). No Soviet directory disc found on archive.org."
+  }
 }

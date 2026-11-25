@@ -2,13 +2,24 @@
   "schema": 1,
   "entity": "840-PHL",
   "status": "complete",
-  "researchedBy": ["asia"],
+  "researchedBy": [
+    "asia"
+  ],
   "updated": "2026-11-25",
-  "languagesSearched": ["en", "tl"],
+  "languagesSearched": [
+    "en",
+    "tl"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads", "globalmap-ph-10"],
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "diva-gis-roads",
+        "globalmap-ph-10"
+      ],
       "searches": [
         "dcw-original",
         "natural-earth",
@@ -22,19 +33,29 @@
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": ["a003-nma-en", "a011-nma-en", "a021-nma-tl"],
+      "searches": [
+        "a003-nma-en",
+        "a011-nma-en",
+        "a021-nma-tl"
+      ],
       "note": "searched in en, tl: nothing found"
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["a012-statistics-en", "a022-statistics-tl"],
+      "searches": [
+        "a012-statistics-en",
+        "a022-statistics-tl"
+      ],
       "note": "searched in en, tl: nothing found"
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": ["a013-historical-gis-en", "a023-historical-gis-tl"],
+      "searches": [
+        "a013-historical-gis-en",
+        "a023-historical-gis-tl"
+      ],
       "note": "searched in en, tl: nothing found"
     },
     "commercial": {
@@ -58,13 +79,20 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["a005-archive-en", "a015-archive-en", "a025-archive-tl"],
+      "searches": [
+        "a005-archive-en",
+        "a015-archive-en",
+        "a025-archive-tl"
+      ],
       "note": "searched in en, tl: nothing found"
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["a014-academic-en", "a024-academic-tl"],
+      "searches": [
+        "a014-academic-en",
+        "a024-academic-tl"
+      ],
       "note": "searched in en, tl: nothing found"
     }
   },
@@ -74,7 +102,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -116,7 +146,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -158,7 +190,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -228,7 +262,9 @@
           "note": "per-country road shapefile exists (HEAD only, not opened)"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -271,7 +307,9 @@
           "note": "ISCGM Global Map repository for this country (vector layers incl. roadl/railrdl at 1:1M in the repos read)"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -323,7 +361,9 @@
         "kind": "agent",
         "region": "asia"
       },
-      "sources": ["diva-gis-roads"],
+      "sources": [
+        "diva-gis-roads"
+      ],
       "note": "HEAD 200, 453163 bytes"
     },
     {
@@ -338,7 +378,9 @@
         "kind": "agent",
         "region": "asia"
       },
-      "sources": ["globalmap-ph-10"],
+      "sources": [
+        "globalmap-ph-10"
+      ],
       "note": "repository exists"
     },
     {
@@ -715,7 +757,230 @@
       "host": "dataverse.harvard.edu",
       "query": "(\"Philippines\") AND \"GIS data\"",
       "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
-      "attempts": ["2026-11-25T01:12:31Z", "2026-11-25T01:13:02Z", "2026-11-25T01:13:33Z"]
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    },
+    {
+      "category": "directories",
+      "host": "webarchive.library.unt.edu",
+      "query": "robots.txt before fetching LoC 'Asian Regional Business Resources' / 'Selected Asian Business Information Sources' (EOT 2008 copies)",
+      "error": "curl (60) SSL certificate problem: unable to get local issuer certificate on robots.txt; host not fetched",
+      "attempts": [
+        "2026-11-25 curl exit 60"
+      ],
+      "language": "en"
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Kompass classification"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008032",
+          "checked": "2026-11-25",
+          "method": "catalogue record (MARC): call no. CD-ROM 141 KOM, accession B000011465"
+        },
+        "decode": "not-decoded",
+        "id": "ph-kompass-asia-pacific-1999",
+        "name": "Kompass Asia Pacific (CD-ROM)",
+        "publisher": "Kompass Australia (Victoria)",
+        "globalId": "kompass-asia-pacific-1999",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 1999,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008032",
+            "note": "MATRADE record: Kompass Asia Pacific, Victoria: Kompass Australia, 1999, CD-ROM; geographic subjects listed"
+          }
+        ]
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Philippines\" OR \"Pilipinas\") OR subject:(\"Philippines\" OR \"Pilipinas\") OR description:(\"Philippines\" OR \"Pilipinas\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "2 items reviewed; none is a phone or business directory product (phone hardware, apps, firmware, 3D models)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "tl",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-tl",
+        "where": "archive.org advancedsearch via ia.py (software and data items)",
+        "query": "(title:(\"direktoryo ng telepono\" OR \"direktoryo\") OR subject:(\"direktoryo ng telepono\" OR \"direktoryo\") OR description:(\"direktoryo ng telepono\" OR \"direktoryo\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "# numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-asia-en",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:(\"yellow pages\" OR \"phone book\" OR phonebook OR \"telephone directory\" OR \"business directory\") AND (title:(singapore OR \"hong kong\" OR malaysia OR india OR japan OR china OR korea OR thailand OR philippines OR indonesia OR taiwan OR asia OR vietnam OR pakistan) OR description:(…same countries…))) AND mediatype:(software OR data)",
+        "note": "multi-country English query for the whole region: 1 item (a 3D-printed phone stand)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-kompass",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:kompass OR description:kompass) AND mediatype:(software OR data)",
+        "note": "24 items; Kompass discs found are Mexico 1993 and an undated 'Kompass CD ROM' whose metadata names no country; none for this entity"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-matrade-country",
+        "where": "MATRADE Business Information Centre catalogue (seal.matrade.gov.my, VuFind; no robots.txt)",
+        "query": "Philippines directory",
+        "result": "none",
+        "note": "42 results; Metro Manila telephone directories are 2010+ print; Philippine export directory 1982 is print (Reference, Book) (result list read to row 20; each in-range directory title fetched for call number)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "sea-dir-web-1",
+        "where": "WebSearch",
+        "query": "Indonesia OR Philippines OR Thailand \"yellow pages\" CD-ROM directory 1990s 2000s disc Telkom PLDT \"Directories Philippines\"",
+        "result": "none",
+        "note": "no Telkom or PLDT disc; the UNT web-archive copy of LoC 'Asian business information sources' was not fetched (robots.txt TLS error)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "tl",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "tl-dir-wp-1",
+        "where": "tl.wikipedia: Direktoryo ng telepono",
+        "query": "Direktoryo ng telepono",
+        "result": "none",
+        "note": "404 or general article; no national product named"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-wp-kompass",
+        "where": "en.wikipedia: Kompass; Kompass (company)",
+        "query": "Kompass",
+        "result": "none",
+        "note": "both titles 404"
+      },
+      {
+        "id": "dir-matrade-cd",
+        "date": "2026-11-25",
+        "where": "MATRADE Business Information Centre catalogue (seal.matrade.gov.my, VuFind; no robots.txt)",
+        "query": "call numbers 'CD 910', 'CD 338', 'CD 382', 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670', 'CD ROM'",
+        "language": "en",
+        "result": "none",
+        "note": "AV-collection CD-ROM call-number sweep: 'CD 910', 'CD 338' (pages 1-8 of 157), 'CD 382' (pages 1-3 of 58), 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670' read in full; 'CD 016' failed to parse. Older discs use a 'CD ROM …' call-number scheme (the 1999 D&B Thailand and 2000 NICE Korea discs) that the call-number index would not enumerate ('CD ROM' returned nothing), so pre-2001 discs may be under-counted. Nothing for this entity.",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        }
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "directories"
+        },
+        "id": "dir-matrade-kompass-ap",
+        "where": "MATRADE library catalogue record 0000008032",
+        "query": "Kompass Asia Pacific (CD-ROM, 1999): subject countries",
+        "result": "hit",
+        "sources": [
+          "ph-kompass-asia-pacific-1999"
+        ],
+        "note": "Subject headings name Thailand, Philippines, Singapore, Malaysia, Taiwan, India and Australia."
+      }
+    ],
+    "manual": [
+      {
+        "source": "ph-kompass-asia-pacific-1999",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008032",
+        "reason": "other",
+        "note": "library copy, on-site: MATRADE Business Information Centre, Kuala Lumpur."
+      }
+    ],
+    "researchedBy": [
+      "asia-dir",
+      "directories"
+    ],
+    "updated": "2026-11-25",
+    "note": "No digital phone or business directory product found for 1980-2007."
+  }
 }

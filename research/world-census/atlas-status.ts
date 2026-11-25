@@ -173,6 +173,7 @@ function censusIndex(): Map<string, { entities: string[]; name: string }> {
 const EDITION_SOURCE: Record<EditionSpec["kind"], string> = {
   "tiger-rt": "tiger-line",
   "tiger-shp": "tiger-line",
+  "tiger-ghp": "tiger-line",
   dime: "dime-1980",
   nhpn: "nhpn",
   expedia: "automap-streets",
@@ -301,7 +302,8 @@ for (const e of ALL_EDITIONS) {
   const reg = registry.get(e.id);
   if (!reg) throw new Error(`${e.id}: in the catalogue but not in the package registry`);
   const notes = [e.note, e.released].filter((n): n is string => !!n);
-  if (base.published && base.staged) notes.push(`A newer disc is staged (${base.staged.tag}).`);
+  if (base.published && base.staged && base.staged.sha256 !== base.published.sha256)
+    notes.push(`A newer disc is staged (${base.staged.tag}).`);
   records.push({
     id: e.id,
     title: reg.title,
@@ -403,7 +405,7 @@ const overlays: {
       draw: na("overlay"),
       names: na("overlay"),
       addresses: partial(
-        "listings are placed at the discs' own address points; 565,528 entries unplaced",
+        `listings are placed by address where the street maps allow (else street, ZIP+4 or ZIP centre); ${Number(businessesStaged?.meta["unplacedEntries"]).toLocaleString("en-US")} entries unplaced`,
       ),
       routing: na("overlay"),
       pois: partial(`listings for ${[...businessYears].sort().join(", ")} only, 51 states`),
@@ -461,7 +463,11 @@ for (const o of overlays) {
   const reg = registry.get(o.id);
   if (!reg) throw new Error(`${o.id}: not in the package registry`);
   const notes = [...o.notes];
-  if (base.published && base.staged)
+  if (base.published && base.staged && base.staged.sha256 === base.published.sha256)
+    notes.push(
+      `Channel version ${String(base.published.version)} is the staged build${base.staged.version ? ` v${base.staged.version}` : ""} (${base.staged.tag}, same sha256): the build count and the channel's version number differ.`,
+    );
+  else if (base.published && base.staged)
     notes.push(
       `Published v${String(base.published.version)}; a newer disc is staged (${base.staged.tag}${base.staged.version ? `, v${base.staged.version}` : ""}, ${(base.staged.bytes / 1e6).toFixed(0)} MB).`,
     );

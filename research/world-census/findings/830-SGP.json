@@ -2,13 +2,25 @@
   "schema": 1,
   "entity": "830-SGP",
   "status": "complete",
-  "researchedBy": ["asia"],
+  "researchedBy": [
+    "asia"
+  ],
   "updated": "2026-11-25",
-  "languagesSearched": ["en", "zh", "ms"],
+  "languagesSearched": [
+    "en",
+    "zh",
+    "ms"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads", "globalmap-sg-10"],
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "diva-gis-roads",
+        "globalmap-sg-10"
+      ],
       "searches": [
         "dcw-original",
         "natural-earth",
@@ -22,24 +34,42 @@
     },
     "nma": {
       "state": "found",
-      "sources": ["sla-street-directory-digital"],
-      "searches": ["a003-nma-en", "a011-nma-en", "a021-nma-zh", "a031-nma-ms"]
+      "sources": [
+        "sla-street-directory-digital"
+      ],
+      "searches": [
+        "a003-nma-en",
+        "a011-nma-en",
+        "a021-nma-zh",
+        "a031-nma-ms"
+      ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["a012-statistics-en", "a022-statistics-zh", "a032-statistics-ms"],
+      "searches": [
+        "a012-statistics-en",
+        "a022-statistics-zh",
+        "a032-statistics-ms"
+      ],
       "note": "searched in en, ms, zh: nothing found"
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": ["a013-historical-gis-en", "a023-historical-gis-zh", "a033-historical-gis-ms"],
+      "searches": [
+        "a013-historical-gis-en",
+        "a023-historical-gis-zh",
+        "a033-historical-gis-ms"
+      ],
       "note": "searched in en, ms, zh: nothing found"
     },
     "commercial": {
       "state": "found",
-      "sources": ["imap-singapore-2000", "sg-street-directory-cd-2004"],
+      "sources": [
+        "imap-singapore-2000",
+        "sg-street-directory-cd-2004"
+      ],
       "searches": [
         "a004-commercial-en",
         "a006-commercial-en",
@@ -62,13 +92,22 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["a005-archive-en", "a015-archive-en", "a025-archive-zh", "a035-archive-ms"],
+      "searches": [
+        "a005-archive-en",
+        "a015-archive-en",
+        "a025-archive-zh",
+        "a035-archive-ms"
+      ],
       "note": "searched in en, ms, zh: nothing found"
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["a014-academic-en", "a024-academic-zh", "a034-academic-ms"],
+      "searches": [
+        "a014-academic-en",
+        "a024-academic-zh",
+        "a034-academic-ms"
+      ],
       "note": "searched in en, ms, zh: nothing found"
     }
   },
@@ -78,7 +117,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -120,7 +161,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -162,7 +205,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -232,7 +277,9 @@
           "note": "per-country road shapefile exists (HEAD only, not opened)"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -275,7 +322,9 @@
           "note": "ISCGM Global Map repository for this country (vector layers incl. roadl/railrdl at 1:1M in the repos read)"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -326,7 +375,9 @@
           "note": "Streetdirectory.com licensed SLA data under a non-exclusive agreement until July 2004"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -368,7 +419,9 @@
           "note": "archive.org item record"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "Title says 2000; the item was uploaded 2021-05-31. Disc contents not examined, so detail and coverage are unknown.",
       "origin": {
@@ -410,7 +463,9 @@
           "note": "archive.org item record"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "Item date 2004-10-19, uploaded 2022-01-17. Contents not examined; may be a digital street directory.",
       "origin": {
@@ -461,7 +516,9 @@
         "kind": "agent",
         "region": "asia"
       },
-      "sources": ["diva-gis-roads"],
+      "sources": [
+        "diva-gis-roads"
+      ],
       "note": "HEAD 200, 3137 bytes"
     },
     {
@@ -476,7 +533,9 @@
         "kind": "agent",
         "region": "asia"
       },
-      "sources": ["globalmap-sg-10"],
+      "sources": [
+        "globalmap-sg-10"
+      ],
       "note": "repository exists"
     },
     {
@@ -491,7 +550,9 @@
         "kind": "agent",
         "region": "asia"
       },
-      "sources": ["sla-street-directory-digital"],
+      "sources": [
+        "sla-street-directory-digital"
+      ],
       "note": "No CD-ROM confirmed"
     },
     {
@@ -535,7 +596,10 @@
         "region": "asia"
       },
       "note": "retried 2026-11-25: 3 result(s), none relevant (e.g. i-Map of Singapore; Singapore Street Directory); found: i-Map of Singapore (CD-ROM, \"Online Street Digital Directory\"); found: Singapore Street Directory (disc, 2004)",
-      "sources": ["imap-singapore-2000", "sg-street-directory-cd-2004"]
+      "sources": [
+        "imap-singapore-2000",
+        "sg-street-directory-cd-2004"
+      ]
     },
     {
       "id": "a007-commercial-en",
@@ -592,7 +656,9 @@
         "region": "asia"
       },
       "note": "retried 2026-11-25: 67 result(s), none relevant (e.g. Spanish 2.0 : the interactive language course for the 21st c; i-Map of Singapore); found: i-Map of Singapore (CD-ROM, \"Online Street Digital Directory\")",
-      "sources": ["imap-singapore-2000"]
+      "sources": [
+        "imap-singapore-2000"
+      ]
     },
     {
       "id": "a011-nma-en",
@@ -663,7 +729,9 @@
         "region": "asia"
       },
       "note": "retried 2026-11-25: 35 result(s), none relevant (e.g. i-Map of Singapore; The Singapore Plant Health Guide); found: i-Map of Singapore (CD-ROM, \"Online Street Digital Directory\")",
-      "sources": ["imap-singapore-2000"]
+      "sources": [
+        "imap-singapore-2000"
+      ]
     },
     {
       "id": "a016-commercial-zh",
@@ -1011,7 +1079,425 @@
       "host": "dataverse.harvard.edu",
       "query": "(\"Singapore\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
       "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
-      "attempts": ["2026-11-25T01:12:31Z", "2026-11-25T01:13:02Z", "2026-11-25T01:13:33Z"]
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    },
+    {
+      "category": "directories",
+      "host": "www.imda.gov.sg",
+      "query": "IDA press release 2013 'regulations for directory services to undergo changes' (phone book CD-ROM)",
+      "error": "script-rendered page; fetch returned only site navigation",
+      "attempts": [
+        "2026-11-25 WebFetch: navigation only"
+      ],
+      "language": "en"
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 2000,
+          "business": 2000,
+          "residential": null,
+          "basis": "stated",
+          "note": "'about 2000 top traders' (catalogue title)"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000016056",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "sg-ie-top-traders-2003",
+        "name": "Top Singapore importers & exporters directory 2003/04 (CD-ROM)",
+        "publisher": "International Enterprise Singapore",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2003,
+        "years": [
+          {
+            "from": 2003,
+            "to": 2004,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000016056",
+            "note": "MATRADE library record: 2003, CD 338 73025 INC, CD-ROM; title: 'a listing about 2000 top traders in Singapore'"
+          }
+        ],
+        "extentNote": "about 2,000 top traders"
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000018441",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "sg-yellow-pages-cd-2005",
+        "name": "Singapore yellow pages: commercial/industrial guide 2005/2006 (CD-ROM)",
+        "publisher": "Yellow Pages (Singapore)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2005,
+        "years": [
+          {
+            "from": 2005,
+            "to": 2006,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000018441",
+            "note": "MATRADE library record: 2005, CD 910 255957 SIN SING, CD-ROM; subjects business directories, telephone directories, Singapore"
+          },
+          {
+            "url": "https://en.wikipedia.org/wiki/Yellow_Pages_Singapore",
+            "note": "en.wikipedia Global Yellow Pages: Singapore directory publisher (founded 1967), online directories and database services"
+          }
+        ]
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000016209",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "sg-exporter-2003",
+        "name": "Singapore exporter 2003/2004: eBizAsiaLink, 20th ed.",
+        "publisher": "Singapore Information Services",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2003,
+        "years": [
+          {
+            "from": 2003,
+            "to": 2004,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000016209",
+            "note": "MATRADE library record: [2003], 20th ed., call no. CD 382 6025 SIN SING, AV Collection"
+          }
+        ],
+        "extentNote": "exporters only",
+        "caveats": "Call number in the AV (CD) collection, but the holding's format field reads 'Directories', not CD-ROM."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Kompass classification"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008032",
+          "checked": "2026-11-25",
+          "method": "catalogue record (MARC): call no. CD-ROM 141 KOM, accession B000011465"
+        },
+        "decode": "not-decoded",
+        "id": "sg-kompass-asia-pacific-1999",
+        "name": "Kompass Asia Pacific (CD-ROM)",
+        "publisher": "Kompass Australia (Victoria)",
+        "globalId": "kompass-asia-pacific-1999",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 1999,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008032",
+            "note": "MATRADE record: Kompass Asia Pacific, Victoria: Kompass Australia, 1999, CD-ROM; geographic subjects listed"
+          }
+        ]
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Singapore\" OR \"சிங்கப்பூர்\" OR \"新加坡\" OR \"Singapura\") OR subject:(\"Singapore\" OR \"சிங்கப்பூர்\" OR \"新加坡\" OR \"Singapura\") OR description:(\"Singapore\" OR \"சிங்கப்பூர்\" OR \"新加坡\" OR \"Singapura\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR 电话 OR 黄页 OR 電話 OR \"buku telefon\" OR \"halaman kuning\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR 电话 OR 黄页 OR 電話 OR \"buku telefon\" OR \"halaman kuning\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "7 items: phones/firmware/apps plus the Singapore Street Directory disc (my-disc_202201) and i-Map of Singapore, which are street maps already in the map census, not phone or business directories"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "zh",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-zh",
+        "where": "archive.org advancedsearch via ia.py (software and data items)",
+        "query": "(title:(新加坡) OR subject:(新加坡) OR description:(新加坡)) AND (title:(电话簿 OR 電話簿 OR 黄页 OR 黃頁 OR 电话号码簿 OR 電話號碼簿 OR \"工商名录\" OR \"工商名錄\") OR subject:(电话簿 OR 電話簿 OR 黄页 OR 黃頁 OR 电话号码簿 OR 電話號碼簿 OR \"工商名录\" OR \"工商名錄\") OR description:(电话簿 OR 電話簿 OR 黄页 OR 黃頁 OR 电话号码簿 OR 電話號碼簿 OR \"工商名录\" OR \"工商名錄\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "# numFound 8; reviewed, none a directory product (apps, GitHub mirrors, unrelated items)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ms",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-ms",
+        "where": "archive.org advancedsearch via ia.py (software and data items)",
+        "query": "(title:(Singapura OR Singapore) OR subject:(Singapura OR Singapore) OR description:(Singapura OR Singapore)) AND (title:(\"direktori telefon\" OR \"halaman kuning\" OR \"buku telefon\" OR \"direktori perniagaan\") OR subject:(\"direktori telefon\" OR \"halaman kuning\" OR \"buku telefon\" OR \"direktori perniagaan\") OR description:(\"direktori telefon\" OR \"halaman kuning\" OR \"buku telefon\" OR \"direktori perniagaan\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "# numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-asia-en",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:(\"yellow pages\" OR \"phone book\" OR phonebook OR \"telephone directory\" OR \"business directory\") AND (title:(singapore OR \"hong kong\" OR malaysia OR india OR japan OR china OR korea OR thailand OR philippines OR indonesia OR taiwan OR asia OR vietnam OR pakistan) OR description:(…same countries…))) AND mediatype:(software OR data)",
+        "note": "multi-country English query for the whole region: 1 item (a 3D-printed phone stand)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-kompass",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:kompass OR description:kompass) AND mediatype:(software OR data)",
+        "note": "24 items; Kompass discs found are Mexico 1993 and an undated 'Kompass CD ROM' whose metadata names no country; none for this entity"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-matrade-cd",
+        "where": "MATRADE Business Information Centre catalogue (seal.matrade.gov.my, VuFind; no robots.txt)",
+        "query": "call numbers 'CD 910', 'CD 338' (8 pages), 'CD 382' (3 pages), 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670'",
+        "result": "hit",
+        "sources": [
+          "sg-ie-top-traders-2003",
+          "sg-yellow-pages-cd-2005",
+          "sg-exporter-2003"
+        ],
+        "note": "AV-collection CD-ROM call-number sweep: 'CD 910', 'CD 338' (pages 1-8 of 157), 'CD 382' (pages 1-3 of 58), 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670' read in full; 'CD 016' failed to parse. Older discs use a 'CD ROM …' call-number scheme (the 1999 D&B Thailand and 2000 NICE Korea discs) that the call-number index would not enumerate ('CD ROM' returned nothing), so pre-2001 discs may be under-counted."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "sg-dir-web-1",
+        "where": "WebSearch",
+        "query": "\"Singapore Phone Book\" OR \"Singapore Yellow Pages\" CD-ROM 1997..2000",
+        "result": "hit",
+        "sources": [
+          "sg-yellow-pages-cd-2005"
+        ],
+        "note": "snippets say IMDA rules allow the phone book as CD-ROM; the IMDA press release page is script-rendered and gave no text"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "sg-dir-wp-1",
+        "where": "en.wikipedia: Yellow Pages Singapore; Accounting and Corporate Regulatory Authority",
+        "query": "Yellow Pages Singapore; ACRA",
+        "result": "hit",
+        "sources": [
+          "sg-yellow-pages-cd-2005"
+        ],
+        "note": "ACRA (2004) article names no data release in range"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-wp-kompass",
+        "where": "en.wikipedia: Kompass; Kompass (company)",
+        "query": "Kompass",
+        "result": "none",
+        "note": "both titles 404"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "directories"
+        },
+        "id": "dir-matrade-kompass-ap",
+        "where": "MATRADE library catalogue record 0000008032",
+        "query": "Kompass Asia Pacific (CD-ROM, 1999): subject countries",
+        "result": "hit",
+        "sources": [
+          "sg-kompass-asia-pacific-1999"
+        ],
+        "note": "Subject headings name Thailand, Philippines, Singapore, Malaysia, Taiwan, India and Australia."
+      }
+    ],
+    "manual": [
+      {
+        "source": "sg-ie-top-traders-2003",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000016056",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      },
+      {
+        "source": "sg-yellow-pages-cd-2005",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000018441",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      },
+      {
+        "source": "sg-exporter-2003",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000016209",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      },
+      {
+        "source": "sg-kompass-asia-pacific-1999",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008032",
+        "reason": "other",
+        "note": "library copy, on-site: MATRADE Business Information Centre, Kuala Lumpur."
+      }
+    ],
+    "researchedBy": [
+      "asia-dir",
+      "directories"
+    ],
+    "updated": "2026-11-25"
+  }
 }

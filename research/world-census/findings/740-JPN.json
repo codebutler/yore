@@ -1410,5 +1410,827 @@
       "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
       "attempts": ["2026-11-25T01:12:31Z", "2026-11-25T01:13:02Z", "2026-11-25T01:13:33Z"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "ja"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://ndlsearch.ndl.go.jp/books/R100000002-I000008576684",
+          "checked": "2026-11-25",
+          "method": "NDL catalogue record: call number YH21-132, library copy"
+        },
+        "decode": "not-decoded",
+        "id": "jp-kurofune-denwa-bango-jiten-1994",
+        "name": "黒船CD-ROM電話番号事典 全国版 (Kurofune CD-ROM telephone number encyclopedia, national edition)",
+        "publisher": "エンデバーズ (Endeavors), Tokyo",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1994,
+        "years": [
+          {
+            "from": 1994,
+            "to": 1994,
+            "basis": "release"
+          }
+        ],
+        "vintage": "published November 1994",
+        "format": "6 CD-ROMs (首都圏版1, 2, 中部日本版, 近畿版, 東日本版, 西日本版); DOS, UNIX, Windows",
+        "evidence": [
+          {
+            "url": "https://ndlsearch.ndl.go.jp/books/R100000002-I000008576684",
+            "note": "NDL record 000008576684: 1994.11, CD-ROM 6枚, regional discs, system requirements"
+          },
+          {
+            "url": "https://ja.wikipedia.org/wiki/%E3%83%8F%E3%83%AD%E3%83%BC%E3%83%9A%E3%83%BC%E3%82%B8",
+            "note": "ja.wikipedia ハローページ: NTT's 50-on directory is held uncopyrightable and several makers sell it as CD-ROM databases"
+          }
+        ],
+        "caveats": "The NDL record does not say whether the discs hold business, residential or both listings; recorded as mixed (the conservative value for a national 電話番号 product). Not opened."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "ja"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown",
+          "note": "The later CD・Eyes 50 series is titled for 500,000 companies (NDL record 023357353, 2011); no count is stated for the 1994-1998 issues."
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://ndlsearch.ndl.go.jp/books/R100000002-I000004279469",
+          "checked": "2026-11-25",
+          "method": "NDL catalogue record: serial YH31-57, 1994.11-1998.5 held"
+        },
+        "decode": "not-decoded",
+        "id": "jp-tsr-cd-eyes",
+        "name": "CD・Eyes: Corporate data eyes / TSR企業情報ファイル (CD-ROM serial)",
+        "publisher": "東京商工リサーチ (Tokyo Shoko Research)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1994,
+        "years": [
+          {
+            "from": 1994,
+            "to": 1998,
+            "basis": "release"
+          }
+        ],
+        "vintage": "NDL holds November 1994 to May 1998 issues",
+        "format": "CD-ROM, Windows 3.1+, semi-annual issues",
+        "evidence": [
+          {
+            "url": "https://ndlsearch.ndl.go.jp/books/R100000002-I000004279469",
+            "note": "NDL record 000004279469: TSR, 1994-, CD-ROM, データ, issues 1994.11-1998.5"
+          },
+          {
+            "url": "https://ndlsearch.ndl.go.jp/books/R100000002-I023357353",
+            "note": "NDL record 023357353: CD・Eyes 50 TSR企業情報ファイル, 500000 corporate data eyes, 2011 (successor, out of range)"
+          }
+        ],
+        "caveats": "Company credit-information file (corporate profiles with addresses and phone numbers expected but not confirmed by the record)."
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "ja"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://ndlsearch.ndl.go.jp/books/R100000002-I000007551890",
+          "checked": "2026-11-25",
+          "method": "NDL catalogue record: YH247-288, 2003-2004 editions held"
+        },
+        "decode": "not-decoded",
+        "id": "jp-nikkei-ryutsu-kaisha-nenkan-cd",
+        "name": "流通会社年鑑 CD-ROM版 (Nikkei almanac of the distribution industry)",
+        "publisher": "日本経済新聞社 (Nikkei)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 2004,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "distribution/retail companies only",
+        "format": "CD-ROM, annual, Windows 95+",
+        "evidence": [
+          {
+            "url": "https://ndlsearch.ndl.go.jp/books/R100000002-I000007551890",
+            "note": "NDL record 000007551890: [1999年版]-2004年版, CD-ROM, データ"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "ja"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown",
+          "note": "ja.wikipedia states about 5 million listings as of March 2023 (out of range)."
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "TownPage 業種 (business category) headings"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "jp-internet-townpage",
+        "name": "インターネットタウンページ / iタウンページ (Internet TownPage)",
+        "publisher": "NTT (from 1999 NTT番号情報, now NTTタウンページ)",
+        "medium": "online",
+        "listings": "business",
+        "edition": 1996,
+        "years": [
+          {
+            "from": 1996,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "vintage": "service opened December 1996; i-mode 22 Feb 1999; au EZweb 7 June 2001",
+        "format": "web service",
+        "evidence": [
+          {
+            "url": "https://ja.wikipedia.org/wiki/I%E3%82%BF%E3%82%A6%E3%83%B3%E3%83%9A%E3%83%BC%E3%82%B8",
+            "note": "ja.wikipedia iタウンページ: history, first named インターネットタウンページ, started 1996-12"
+          },
+          {
+            "url": "https://ja.wikipedia.org/wiki/NTT%E3%82%BF%E3%82%A6%E3%83%B3%E3%83%9A%E3%83%BC%E3%82%B8",
+            "note": "ja.wikipedia NTTタウンページ: company history; also sells タウンページデータベース (no in-range date found)"
+          }
+        ],
+        "caveats": "The live service continues; its 1996-2007 listings are not available as data."
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000015717",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "jp-weis-japan-trade-directory",
+        "name": "Japan trade directory 2005-2007 (CD-ROM)",
+        "publisher": "World Economic Information Service (WEIS), Tokyo",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2005,
+        "years": [
+          {
+            "from": 2005,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000015717",
+            "note": "MATRADE library record: 2005, CD 338 7025 JAP JAPN, CD-ROM"
+          },
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000017882",
+            "note": "MATRADE library record: 2006, CD-ROM"
+          },
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000019911",
+            "note": "MATRADE library record: 2007, CD-ROM"
+          }
+        ],
+        "extentNote": "trading firms"
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Japan\") OR subject:(\"Japan\") OR description:(\"Japan\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR 電話帳 OR タウンページ) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR 電話帳 OR タウンページ)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "33 items reviewed; none is a phone or business directory product (phone hardware, apps, firmware, 3D models)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-ja",
+        "where": "archive.org advancedsearch via ia.py (software and data items)",
+        "query": "(title:(電話帳 OR タウンページ OR ハローページ OR \"電話番号簿\" OR \"企業情報\") OR subject:(電話帳 OR タウンページ OR ハローページ OR \"電話番号簿\" OR \"企業情報\") OR description:(電話帳 OR タウンページ OR ハローページ OR \"電話番号簿\" OR \"企業情報\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "# numFound 9; reviewed, none a directory product (apps, GitHub mirrors, unrelated items)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-asia-en",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:(\"yellow pages\" OR \"phone book\" OR phonebook OR \"telephone directory\" OR \"business directory\") AND (title:(singapore OR \"hong kong\" OR malaysia OR india OR japan OR china OR korea OR thailand OR philippines OR indonesia OR taiwan OR asia OR vietnam OR pakistan) OR description:(…same countries…))) AND mediatype:(software OR data)",
+        "note": "multi-country English query for the whole region: 1 item (a 3D-printed phone stand)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-kompass",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:kompass OR description:kompass) AND mediatype:(software OR data)",
+        "note": "24 items; Kompass discs found are Mexico 1993 and an undated 'Kompass CD ROM' whose metadata names no country; none for this entity"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-1",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "電話帳",
+        "result": "hit",
+        "sources": [
+          "jp-kurofune-denwa-bango-jiten-1994"
+        ],
+        "note": "7 results: 法人電話帳データ (2020, out of range), braille DAISY 点字電話帳, PDF ハロータイランド; the 黒船 disc surfaced under 電話番号"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-2",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "タウンページ",
+        "result": "none",
+        "note": "4: a court record, a Zenrin map disc, braille directories"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-3",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "ハローページ",
+        "result": "none",
+        "note": "0 results"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-4",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "電話番号 CD-ROM",
+        "result": "hit",
+        "sources": [
+          "jp-kurofune-denwa-bango-jiten-1994"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-5",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "法人電話帳",
+        "result": "none",
+        "note": "1: 法人電話帳データ 2020 (out of range)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-6",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "職業別電話帳",
+        "result": "none",
+        "note": "0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-7",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "企業データ CD-ROM",
+        "result": "none",
+        "note": "0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-8",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "電話帳 データ",
+        "result": "none",
+        "note": "2, neither in range"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-9",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "電話番号",
+        "result": "hit",
+        "sources": [
+          "jp-kurofune-denwa-bango-jiten-1994"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-10",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "電話帳ソフト",
+        "result": "none",
+        "note": "1: Super Mapple digital (map)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-11",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "会社名鑑",
+        "result": "none",
+        "note": "0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-12",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "企業情報 CD-ROM",
+        "result": "hit",
+        "sources": [
+          "jp-tsr-cd-eyes"
+        ],
+        "note": "13: TSR CD・Eyes, セフティー food-industry company disc (2008+, out of range)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-13",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "帝国データバンク",
+        "result": "none",
+        "note": "144; first 20 reviewed: reports and TDB業界動向 (industry trends), no company-directory disc among them"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-14",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "東京商工リサーチ",
+        "result": "hit",
+        "sources": [
+          "jp-tsr-cd-eyes"
+        ],
+        "note": "167; first 20 reviewed: CD・eyes 50 issues (2011+) and reports"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-15",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "事業所 データ",
+        "result": "none",
+        "note": "67: statistical tabulations (事業所・企業統計調査), no establishment list with addresses"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-16",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "会社年鑑",
+        "result": "hit",
+        "sources": [
+          "jp-nikkei-ryutsu-kaisha-nenkan-cd"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-17",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "COSMOS",
+        "result": "none",
+        "note": "19, no Teikoku COSMOS disc"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-18",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "企業名鑑",
+        "result": "none",
+        "note": "0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-19",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "日本の会社",
+        "result": "none",
+        "note": "1"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-20",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "全国 企業 CD-ROM",
+        "result": "none",
+        "note": "27: proceedings and statistics; INDB 事業所・企業統計調査 is census tabulation"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-21",
+        "where": "NDL Search (ndlsearch.ndl.go.jp), material type 電子資料 (f-mt=ddoc)",
+        "query": "事業所 名簿",
+        "result": "none",
+        "note": "3, none a national business directory in range"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-wp-1",
+        "where": "ja.wikipedia: タウンページ",
+        "query": "タウンページ",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-wp-2",
+        "where": "ja.wikipedia: ハローページ",
+        "query": "ハローページ",
+        "result": "none",
+        "note": "states makers sold the Hello Page data on CD-ROM, names none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-wp-3",
+        "where": "ja.wikipedia: 電話帳",
+        "query": "電話帳",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-wp-4",
+        "where": "ja.wikipedia: iタウンページ",
+        "query": "iタウンページ",
+        "result": "hit",
+        "sources": [
+          "jp-internet-townpage"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-wp-5",
+        "where": "ja.wikipedia: NTT番号情報",
+        "query": "NTT番号情報",
+        "result": "none",
+        "note": "redirects to NTTタウンページ"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-wp-6",
+        "where": "ja.wikipedia: NTTタウンページ",
+        "query": "NTTタウンページ",
+        "result": "hit",
+        "sources": [
+          "jp-internet-townpage"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-wp-en-1",
+        "where": "en.wikipedia: Teikoku Databank / Tokyo Shoko Research",
+        "query": "Teikoku Databank; Tokyo Shoko Research",
+        "result": "none",
+        "note": "both titles 404"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ia-cjk",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:(電話帳 OR 電話簿 OR 电话簿 OR 黄页 OR 黃頁 OR 전화번호부 OR 업종별 OR タウンページ OR ハローページ OR 番号簿) OR description:(…)) AND mediatype:(software OR data)",
+        "note": "145 items, first 60 reviewed: GitHub mirrors, phone apps, PC-98 collections; no directory product"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-matrade-cd",
+        "where": "MATRADE Business Information Centre catalogue (seal.matrade.gov.my, VuFind; no robots.txt)",
+        "query": "call numbers 'CD 910', 'CD 338' (8 pages), 'CD 382' (3 pages), 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670'",
+        "result": "hit",
+        "sources": [
+          "jp-weis-japan-trade-directory"
+        ],
+        "note": "AV-collection CD-ROM call-number sweep: 'CD 910', 'CD 338' (pages 1-8 of 157), 'CD 382' (pages 1-3 of 58), 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670' read in full; 'CD 016' failed to parse. Older discs use a 'CD ROM …' call-number scheme (the 1999 D&B Thailand and 2000 NICE Korea discs) that the call-number index would not enumerate ('CD ROM' returned nothing), so pre-2001 discs may be under-counted."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-wp-kompass",
+        "where": "en.wikipedia: Kompass; Kompass (company)",
+        "query": "Kompass",
+        "result": "none",
+        "note": "both titles 404"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ja",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "jp-dir-ndl-0",
+        "where": "NDL Search, all material types",
+        "query": "電話帳 CD-ROM",
+        "result": "none",
+        "note": "first page: periodicals and books (BBS電話帳 1996 is a printed BBS list); no disc"
+      }
+    ],
+    "manual": [
+      {
+        "source": "jp-kurofune-denwa-bango-jiten-1994",
+        "url": "https://ndlsearch.ndl.go.jp/books/R100000002-I000008576684",
+        "reason": "other",
+        "note": "library copy, on-site (National Diet Library, YH21-132)"
+      },
+      {
+        "source": "jp-tsr-cd-eyes",
+        "url": "https://ndlsearch.ndl.go.jp/books/R100000002-I000004279469",
+        "reason": "other",
+        "note": "library copy, on-site (National Diet Library, YH31-57)"
+      },
+      {
+        "source": "jp-nikkei-ryutsu-kaisha-nenkan-cd",
+        "url": "https://ndlsearch.ndl.go.jp/books/R100000002-I000007551890",
+        "reason": "other",
+        "note": "library copy, on-site (National Diet Library, YH247-288)"
+      },
+      {
+        "source": "jp-weis-japan-trade-directory",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000015717",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      }
+    ],
+    "researchedBy": [
+      "asia-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Japanese phone-directory products found only as National Diet Library catalogue records (on-site copies) and the Internet TownPage service; nothing on archive.org. NTT's タウンページデータベース (sold data) is a lead with no in-range date confirmed."
+  }
 }

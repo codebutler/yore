@@ -785,5 +785,95 @@
       "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
       "attempts": ["2026-11-24 GET /robots.txt -> curl 000 (no connection)"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Honduras\") OR subject:(\"Honduras\") OR description:(\"Honduras\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "0 items reviewed; none is a directory"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-pa",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"paginas amarillas\" OR \"páginas amarillas\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "10 items, all Argentine or Peruvian"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-guia",
+        "where": "archive.org advancedsearch",
+        "query": "(title:(\"guia telefonica\" OR \"guía telefónica\" OR \"guia telefónica\") OR subject:(\"guia telefonica\" OR \"guía telefónica\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "9 items, all Argentine or Uruguayan"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-bnf-sru",
+        "where": "BnF SRU (catalogue.bnf.fr/api/SRU)",
+        "query": "bib.title any \"amarillas amarelas\"; bib.title all \"guia telefonica\"; bib.title all \"lista telefonica\"; kompass + Latin American countries",
+        "result": "none",
+        "note": "no directory products"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-dnb-sru",
+        "where": "DNB SRU (services.dnb.de/sru/dnb)",
+        "query": "tit=kompass and Latin American countries; tit=\"paginas amarillas\"; directory/empresas CD-ROM queries",
+        "result": "none",
+        "note": "no directory products"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-telcos",
+        "where": "archive.org advancedsearch",
+        "query": "title:(cantv OR \"ctc chile\" OR \"guia ctc\" OR publiguias OR publicar OR etb OR \"listin telefonico\" OR \"listín telefónico\" OR andinatel OR pacifictel OR entel OR copaco OR hondutel OR \"telecom argentina\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "48 items: CANTV/ETB/Entel install CDs and unrelated, no directories"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "latam-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No digital phone or business directory for Honduras found on archive.org, Wikipedia or the BnF/DNB catalogues."
+  }
 }

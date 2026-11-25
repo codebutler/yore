@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "680-YMD",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "mena"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "ar",
+    "en",
+    "ru"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -15,39 +21,67 @@
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
+        "natural-earth",
+        "g1-global",
+        "g2-global"
       ],
-      "note": "seeded sources"
+      "note": "see searches; sources as listed"
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "eastview-ye-city-plans"
+      ],
+      "searches": [
+        "w21-nma"
+      ],
+      "note": "see searches; sources as listed"
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "h1-statistics"
+      ],
+      "note": "nothing found in the searches listed"
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a4-historical-gis"
+      ],
+      "note": "nothing found in the searches listed"
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "w21-commercial",
+        "ws-ymd-ru"
+      ],
+      "note": "nothing found in the searches listed"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-en-archive",
+        "ia-ar-archive",
+        "ia-ru-archive"
+      ],
+      "note": "nothing found in the searches listed"
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a4-academic",
+        "a6-academic",
+        "dv-academic",
+        "datacite-academic"
+      ],
+      "note": "nothing found in the searches listed"
     }
   },
   "sources": [
@@ -182,6 +216,51 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "eastview-ye-city-plans",
+      "name": "Sana'a and Aden 1:10,000-1:25,000 city plans, 1975-1978 (East View listing)",
+      "publisher": "Aden city mapping (South Yemen era); sold by East View Geospatial",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1978,
+          "basis": "content"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "print, digital raster and digital vector GIS (per East View)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geospatial.com/country_profiles/yemen/",
+        "checked": "2026-11-24",
+        "method": "East View Geospatial country profile; read as a search-result summary, page not fetched"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/yemen/",
+          "note": "East View country profile listing the series and its dates"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-24"
+      },
+      "extentNote": "City plans and sheet series only; not a national street network",
+      "caveats": "The listing covers Aden and Sana'a together; the Aden sheets are the ones relevant to the PDRY. Not verified which agency made them."
     }
   ],
   "searches": [
@@ -212,8 +291,228 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "w21-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Yemen digital map 1990s Sanaa Aden street map CD-ROM Yemen Survey Authority GIS, Arabic",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "eastview-ye-city-plans"
+      ],
+      "note": "Found only East View city-plan listing and print city maps"
+    },
+    {
+      "id": "w21-commercial",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Yemen digital map 1990s Sanaa Aden street map CD-ROM Yemen Survey Authority GIS, Arabic",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Found only East View city-plan listing and print city maps"
+    },
+    {
+      "id": "a4-academic",
+      "date": "2026-11-24",
+      "where": "Web search (general engine) limited to dataverse.harvard.edu, zenodo.org, figshare.com, pangaea.de, datadryad.org",
+      "query": "Iraq Syria Lebanon Jordan Yemen Gulf historical GIS administrative boundaries roads dataset 1980s 1990s",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Nothing for the region (a 19th-century Cyprus dataset and unrelated cities appeared); \"Gulf\" was not itemised by state, so for the six Gulf states this is a weak negative"
+    },
+    {
+      "id": "a4-historical-gis",
+      "date": "2026-11-24",
+      "where": "Web search (general engine) limited to dataverse.harvard.edu, zenodo.org, figshare.com, pangaea.de, datadryad.org",
+      "query": "Iraq Syria Lebanon Jordan Yemen Gulf historical GIS administrative boundaries roads dataset 1980s 1990s",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Nothing for the region (a 19th-century Cyprus dataset and unrelated cities appeared); \"Gulf\" was not itemised by state, so for the six Gulf states this is a weak negative"
+    },
+    {
+      "id": "a6-academic",
+      "date": "2026-11-24",
+      "where": "Web search (general engine) limited to dataverse.harvard.edu, zenodo.org, figshare.com, pangaea.de, datadryad.org",
+      "query": "Yemen Palestine West Bank Gaza Western Sahara Sudan Libya road network boundaries GIS dataset 1990s repository",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Only recent global road datasets and a restricted commercial African road network"
+    },
+    {
+      "id": "g1-global",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "ISCGM Global Map release list countries Turkey Israel Jordan Iran Saudi Arabia Egypt Oman Cyprus Global Map version 1",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "No per-country release list reached; 179 countries took part by 2008 (ISPRS paper). Coverage of each entity NOT confirmed"
+    },
+    {
+      "id": "g2-global",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "gROADS global roads open access data set v1 1980-2010 Middle East North Africa coverage CIESIN",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "groads"
+      ],
+      "note": "gROADSv1 dated 1980s-2010 by country, mostly unconfirmed; the per-country source table was not read"
+    },
+    {
+      "id": "h1-statistics",
+      "date": "2026-11-24",
+      "where": "IPUMS International year-specific boundary listings (fetched 2026-11-24)",
+      "query": "first-level and second-level year-specific boundary lists, read for every country in the region",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Egypt 1986/1996/2006, Iran 2006/2011, Iraq 1997, Israel 1972/1983/1995/2008, Jordan 2004, Morocco 1982/1994/2004/2014, Palestine 1997/2007/2017 (first level only), Sudan 2008. Not listed: Algeria, Tunisia, Libya, Syria, Lebanon, Yemen, Saudi Arabia, Kuwait, Bahrain, Qatar, UAE, Oman, Turkey, Cyprus"
+    },
+    {
+      "id": "dv-academic",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "robots.txt before any query",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "robots.txt came back behind an AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge); the challenge was not evaded. One search-API request had been sent before the challenge was seen; none of its output was used. Dataverse is otherwise unqueried."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "title:(Yemen OR Aden) AND title:(map OR maps OR atlas OR gis OR \"cd-rom\" OR streets OR route OR navigator) AND NOT mediatype:movies",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 20. Nothing that is digital map data for this entity. Top hits: dr_south-west-asia-inset-ankara-inset-dimachq-damascus-inset-bagh-d-0737162 = South-West Asia. (inset) Ankara. (inset) Dimachq (Damascus). (inset) Bagh dad. (inset) Tehran. (inset) Karachi. (inset) Al Adan (Aden). Pergamon World Atlas. Pergamon Press, Ltd. & P.W.N. Poland 1967. Sluzba Topograficzna W.P.; yemen--maps = yemen--maps; osf-registrations-8ntqy-v1 = Health Research in Conflict-Affected Yemen (2015–2026): A Scoping Review and Evidence Map; historicalatlaso0000roma_a8o6 = A historical atlas of Yemen."
+    },
+    {
+      "id": "ia-ar-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "title:(اليمن OR عدن) AND title:(خريطة OR خرائط OR أطلس) AND NOT mediatype:movies",
+      "language": "ar",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 0. Nothing that is digital map data for this entity. Top hits: (none)."
+    },
+    {
+      "id": "ia-ru-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "title:(Йемен OR Аден) AND title:(карта OR атлас) AND NOT mediatype:movies",
+      "language": "ru",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 1. Nothing that is digital map data for this entity. Top hits: yemen-map-rus-1994 = Йемен. Общегеографическая карта (1994)."
+    },
+    {
+      "id": "datacite-academic",
+      "date": "2026-11-25",
+      "where": "DataCite REST API api.datacite.org/dois (robots.txt: 404, no restrictions), resource type dataset",
+      "query": "(Yemen OR Sudan OR \"Western Sahara\") AND (GIS OR …) AND publicationYear:[1980 TO 2008]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25. group query for Yemen/Sudan/Western Sahara: 0 hits (Northern Cyprus covered by the Cyprus query, no separate run). Run as the substitute for Harvard Dataverse, which stayed behind its WAF challenge."
+    },
+    {
+      "id": "ws-ymd-ru",
+      "date": "2026-11-25",
+      "where": "Web search (general engine)",
+      "query": "Южный Йемен Аден цифровая карта ГИС топографическая карта НДРЙ советские карты города Аден электронная карта",
+      "language": "ru",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Russian-language pass. The only hit is the Soviet 1:25,000 city plans of Aden and Sana'a (1975–78), sold by East View in print, raster and vector; the Russian-language query returned English pages. Indiana, Berkeley, UGA and Stanford hold Soviet topographic sheets (not confirmed for Yemen).",
+      "sources": [
+        "eastview-ye-city-plans"
+      ]
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Aden was the PDRY capital until 1990-05-21; the East View city-plan listing is shared with 678-YAR and 678-YEM. Retry pass 2026-11-25: archive.org searches re-run (all answered HTTP 200), Harvard Dataverse still behind a WAF challenge (recorded under problems), DataCite searched in its place, IPUMS login question answered (none for boundaries), and previously unsearched categories and languages searched.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "robots.txt before any query",
+      "error": "AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge) on robots.txt; not evaded. Without a readable robots.txt Dataverse stays unqueried.",
+      "attempts": [
+        "2026-11-24 HTTP 202 challenge",
+        "2026-11-25T01:21Z HTTP 202 challenge",
+        "2026-11-25T01:24Z HTTP 202 challenge (after 30 s)",
+        "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
+      ]
+    }
+  ]
 }

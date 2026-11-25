@@ -1,53 +1,97 @@
 {
   "schema": 1,
   "entity": "439-BFA",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "africa-wc"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "fr"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "usgs-ds62b",
+        "globalmap-bfa"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "wc-glob-1",
+        "wc-glob-2",
+        "wc-glob-3",
+        "wc-glob-4",
+        "wc-glob-5",
+        "wc-glob-6",
+        "wc-glob-7"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wc-nma-1",
+        "wc-nma-2"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wc-stat-1",
+        "wc-stat-2"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "michelin-africa-1980s",
+        "michelin-africa-1990s"
+      ],
+      "searches": [
+        "wc-hist-1",
+        "wc-hist-2"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wc-comm-1",
+        "wc-comm-2",
+        "wc-comm-3"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wc-arch-1",
+        "wc-arch-2",
+        "wc-arch-3",
+        "wc-arch-4",
+        "wc-arch-5"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wc-acad-1",
+        "wc-acad-2",
+        "wc-acad-3"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     }
   },
   "sources": [
@@ -182,6 +226,186 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "usgs-ds62b",
+      "globalId": "usgs-ds62b",
+      "name": "Global GIS database: Digital atlas of Africa (USGS Data Series 62-B)",
+      "publisher": "US Geological Survey",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "CD-ROM / GIS database",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "catalogue records seen in web-search results only; pubs.usgs.gov returned 403 to a page fetch"
+      },
+      "licence": "US government work (assumed public domain)",
+      "evidence": [
+        {
+          "url": "https://pubs.usgs.gov/publication/ds62B",
+          "note": "USGS publication record, DOI 10.3133/ds62B; catalogue records give scale 1:1,000,000 and the year 2001"
+        }
+      ],
+      "caveats": "CD-ROM digital atlas of Africa at a nominal 1:1,000,000, compiled from USGS and other data. Whether it holds a road layer, and for which countries, was not confirmed. Its separate Global GIS roads layer is documented as drawn from NIMA ONC sheets (the VMap0 family), so do not double-count."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "michelin-africa-1980s",
+      "globalId": "michelin-africa-1980s",
+      "name": "Africa road network, 1980s (Michelin 1:4,000,000 maps, digitised)",
+      "publisher": "Princeton University Library",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1985,
+          "to": 1986,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "manual",
+        "url": "https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75",
+        "checked": "2026-11-24",
+        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://geodiscovery.uwm.edu/catalog/princeton-kk91fw09g/metadata",
+          "note": "UWM GeoDiscovery mirror of the Princeton record: dates, sheets used, scale, licence"
+        }
+      ],
+      "caveats": "Continental layer traced from three Michelin sheets (Africa North and West 1985, North-East 1985, Central and South/Madagascar 1986), scale 1:4,000,000; attributes road category, surface, obstacles; georeferenced against 2015 GADM; tracks and railways included. Digitised 2015, published 2021. Coverage of this entity not checked (Cape Verde, Sao Tome and Saint Helena may fall off the sheets)."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "michelin-africa-1990s",
+      "globalId": "michelin-africa-1990s",
+      "name": "Africa road network, 1990s (Michelin 1:4,000,000 maps, digitised)",
+      "publisher": "Princeton University Library",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1993,
+          "to": 1995,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "manual",
+        "url": "https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6",
+        "checked": "2026-11-24",
+        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://geodiscovery.uwm.edu/catalog/princeton-ft849114b/metadata",
+          "note": "UWM GeoDiscovery mirror of the Princeton record: dates, sheets used, scale, licence"
+        }
+      ],
+      "caveats": "Continental layer traced from three Michelin sheets (Africa North and West 1993, North-East 1995, Central and South/Madagascar 1995), scale 1:4,000,000; attributes road category, surface, obstacles; georeferenced against 2015 GADM; tracks and railways included. Digitised 2015, published 2021. Coverage of this entity not checked (Cape Verde, Sao Tome and Saint Helena may fall off the sheets)."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "globalmap-bfa",
+      "globalId": "globalmap",
+      "name": "Global Map Burkina Faso (ISCGM national version, 1:1,000,000)",
+      "publisher": "ISCGM / national geographic institute",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "vector (Global Map)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "listed in the CODATA Roads Data Catalog (seen in a search result); the release year and the file were not located"
+      },
+      "licence": "non-commercial use only (per the catalogue entry)",
+      "evidence": [
+        {
+          "url": "https://wiki.osm.org/w/images/5/55/CODATA_Roads_Data_Catalog_v1.pdf",
+          "note": "catalogue listing an ISCGM Global Map Burkina Faso roads dataset, non-commercial licence (a catalogue of datasets, not OSM data)"
+        }
+      ],
+      "caveats": "Release year unknown; ISCGM 1:1M transportation layer is national-agency made. Not verified against the globalmaps.github.io release list (its metadata.csv was not reachable)."
     }
   ],
   "searches": [
@@ -212,8 +436,367 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "wc-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia",
+      "query": "Burkina Faso survey department mapping agency",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Burkina Faso; List of national mapping agencies; Islam by country"
+    },
+    {
+      "id": "wc-stat-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia",
+      "query": "Burkina Faso census enumeration area mapping",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Demographics of the United States; List of administrative divisions by country; Russia"
+    },
+    {
+      "id": "wc-nma-2",
+      "date": "2026-11-24",
+      "where": "fr.wikipedia",
+      "query": "institut géographique Burkina Faso",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Burkina Faso; Balé (Burkina Faso); Langues au Burkina Faso"
+    },
+    {
+      "id": "wc-stat-2",
+      "date": "2026-11-24",
+      "where": "fr.wikipedia",
+      "query": "recensement Burkina Faso cartographie",
+      "language": "fr",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Liste des lacs au Burkina Faso; Peuls; Mali"
+    },
+    {
+      "id": "wc-glob-1",
+      "date": "2026-11-24",
+      "where": "HDX",
+      "query": "roads Burkina Faso",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results (first: burkina-faso-roads; hotosm_bfa_roads; burkina-faso-road-surface-data); pre-2008 road datasets: none. Package-level lookups below recorded the roads datasets."
+    },
+    {
+      "id": "wc-glob-2",
+      "date": "2026-11-24",
+      "where": "HDX",
+      "query": "Burkina Faso topographic map vector",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results (first: hotosm_bfa_roads; hotosm_bfa_cultural_places; hotosm_bfa_airports); pre-2008 road datasets: none. Package-level lookups below recorded the roads datasets."
+    },
+    {
+      "id": "wc-hist-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Burkina Faso historical GIS map",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "8 results, none a map product: SIIL Burkina Faso baseline survey ; BURKINA FASO (2010):ETUDE MAP SUR L' EVALUATION DE LA DISPON; Japan Tokugawa GIS"
+    },
+    {
+      "id": "wc-acad-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Burkina Faso road network GIS",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: SIIL Burkina Faso baseline survey ; Ikeja Roads and Boundaries; BURKINA FASO (2010):ETUDE MAP SUR L' EVALUATION DE LA DISPON"
+    },
+    {
+      "id": "wc-comm-1",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Burkina Faso\" AND (\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "3 full-text matches, none a map, atlas or map CD (first: VOA [Voice of America] Africa : April 21, 2019 02:00PM-03:00; VOA [Voice of America] Africa : May 01, 2017 01:00AM-02:00AM; VOA [Voice of America] Africa : September 26, 2019 11:00PM-1)"
+    },
+    {
+      "id": "wc-arch-1",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Burkina Faso\" AND (\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "3 full-text matches, none a map, atlas or map CD (first: Enciclopédia Digital MARKVISION (1995) [CDRM1-OEM]; Global development finance 2012 : external debt of developin; Mobiclic 106)"
+    },
+    {
+      "id": "wc-arch-2",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Burkina Faso\" AND (\"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-comm-2",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Burkina Faso\" AND (\"plan des rues\" OR \"répertoire des rues\" OR \"plan de ville\" OR \"plan de la ville\" OR \"atlas routier\" OR \"carte routière\" OR \"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-arch-3",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Burkina Faso\" AND (\"CD-ROM\" OR \"cédérom\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "3 full-text matches, none a map, atlas or map CD (first: Enciclopédia Digital MARKVISION (1995) [CDRM1-OEM]; Global development finance 2012 : external debt of developin; Mobiclic 106)"
+    },
+    {
+      "id": "wc-arch-4",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Burkina Faso\" AND (\"carte numérique\" OR \"cartographie numérique\" OR \"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-arch-5",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Burkina Faso\" AND (africover OR \"digital chart of the world\" OR vmap)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-acad-2",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Burkina Faso GIS roads shapefile",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "6 results, none a map product: SIIL Burkina Faso baseline survey ; BURKINA FASO (2010):ETUDE MAP SUR L' EVALUATION DE LA DISPON; BURKINA FASO 2013 : ENQUETE TRaC VIH POUR LE SUIVI DE L'UTIL"
+    },
+    {
+      "id": "wc-acad-3",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Burkina Faso données SIG",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "6 results, none a map product: SIIL Burkina Faso baseline survey ; BURKINA FASO (2010):ETUDE MAP SUR L' EVALUATION DE LA DISPON; BURKINA FASO 2013 : ENQUETE TRaC VIH POUR LE SUIVI DE L'UTIL"
+    },
+    {
+      "id": "wc-glob-3",
+      "date": "2026-11-24",
+      "where": "HDX package_show (data.humdata.org API)",
+      "query": "burkina-faso-roads",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "found but not recorded: dataset_date [2022-10-31T], source OpenStreetMap contributors and other partners  (post-2007 / OpenStreetMap-derived / not map data for the range)"
+    },
+    {
+      "id": "wc-glob-4",
+      "date": "2026-11-24",
+      "where": "HDX package_show (data.humdata.org API)",
+      "query": "burkina-faso-road-network",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no such dataset"
+    },
+    {
+      "id": "wc-glob-5",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "USGS Global GIS database Digital atlas of Africa Data Series 62B",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "USGS DS-62B CD-ROM (2001, 1:1M) found; roads layer unconfirmed.",
+      "sources": [
+        "usgs-ds62b"
+      ]
+    },
+    {
+      "id": "wc-comm-3",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "Michelin Afrique CD-ROM OR Michelin Route Planner Africa digital 1990s OR Microsoft Encarta Atlas Africa street map CD",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "No Michelin or Encarta Africa street-map CD found; Michelin's Africa maps exist on paper and later digitised (Princeton)."
+    },
+    {
+      "id": "wc-hist-2",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "Princeton Africa road network 1980s 1990s Michelin 1:4,000,000 shapefile",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "Princeton's Michelin-derived continental road layers for the 1960s to 1990s found.",
+      "sources": [
+        "michelin-africa-1980s",
+        "michelin-africa-1990s"
+      ]
+    },
+    {
+      "id": "wc-glob-6",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "OCHA ROWCA West and Central Africa roads dataset 2006 Benin Burkina Faso Mali",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "ROWCA road datasets on HDX/ReliefWeb are DCW-based, dated 2009-2012 releases; no 2006 dataset beyond what HDX package lookups show."
+    },
+    {
+      "id": "wc-glob-7",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "ISCGM Global Map data release list countries Africa Ghana Nigeria Cameroon Senegal Burkina Faso",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "A CODATA catalogue lists ISCGM Global Map Burkina Faso (non-commercial); no country list reached for the others (globalmaps.github.io/datasets.html has no per-country table).",
+      "sources": [
+        "globalmap-bfa"
+      ]
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "michelin-africa-1980s",
+      "url": "https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75",
+      "reason": "other",
+      "note": "Princeton figgy download did not respond from this network; the library site maps.princeton.edu shows a bot-check page. Fetch by hand."
+    },
+    {
+      "source": "michelin-africa-1990s",
+      "url": "https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6",
+      "reason": "other",
+      "note": "same as the 1980s layer"
+    }
+  ],
+  "notes": "africa-wc, 2026-11-24. Sources recorded: continental Michelin-derived road layers (Princeton), USGS DS-62B, OCHA/HDX country road layers where the dataset date or lineage is pre-2008 or DCW-class. Searches were run through APIs (archive.org advancedsearch full text, Harvard Dataverse, HDX, Wikipedia full-text search in each language) and a handful of web searches; a national-library catalogue (KVK/WorldCat/BnF/Biblioteca Nacional), the agencies' own sites and a Wayback sweep were NOT reached, so the negatives for nma, statistics and commercial are real but shallow. archive.org found only noise (no map CD or atlas)."
 }

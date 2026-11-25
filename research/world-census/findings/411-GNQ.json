@@ -1,53 +1,101 @@
 {
   "schema": 1,
   "entity": "411-GNQ",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "africa-wc"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "es",
+    "fr"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "usgs-ds62b"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "wc-glob-1",
+        "wc-glob-2",
+        "wc-glob-3",
+        "wc-glob-4",
+        "wc-glob-5"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wc-nma-1",
+        "wc-nma-2",
+        "wc-nma-3"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wc-stat-1",
+        "wc-stat-2",
+        "wc-stat-3"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "michelin-africa-1980s",
+        "michelin-africa-1990s"
+      ],
+      "searches": [
+        "wc-hist-1",
+        "wc-hist-2"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wc-comm-1",
+        "wc-comm-2",
+        "wc-comm-3",
+        "wc-comm-4"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wc-arch-1",
+        "wc-arch-2",
+        "wc-arch-3",
+        "wc-arch-4",
+        "wc-arch-5",
+        "wc-arch-6",
+        "wc-arch-7"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wc-acad-1",
+        "wc-acad-2",
+        "wc-acad-3",
+        "wc-acad-4"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     }
   },
   "sources": [
@@ -182,6 +230,141 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "usgs-ds62b",
+      "globalId": "usgs-ds62b",
+      "name": "Global GIS database: Digital atlas of Africa (USGS Data Series 62-B)",
+      "publisher": "US Geological Survey",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "CD-ROM / GIS database",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "catalogue records seen in web-search results only; pubs.usgs.gov returned 403 to a page fetch"
+      },
+      "licence": "US government work (assumed public domain)",
+      "evidence": [
+        {
+          "url": "https://pubs.usgs.gov/publication/ds62B",
+          "note": "USGS publication record, DOI 10.3133/ds62B; catalogue records give scale 1:1,000,000 and the year 2001"
+        }
+      ],
+      "caveats": "CD-ROM digital atlas of Africa at a nominal 1:1,000,000, compiled from USGS and other data. Whether it holds a road layer, and for which countries, was not confirmed. Its separate Global GIS roads layer is documented as drawn from NIMA ONC sheets (the VMap0 family), so do not double-count."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "michelin-africa-1980s",
+      "globalId": "michelin-africa-1980s",
+      "name": "Africa road network, 1980s (Michelin 1:4,000,000 maps, digitised)",
+      "publisher": "Princeton University Library",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1985,
+          "to": 1986,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "manual",
+        "url": "https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75",
+        "checked": "2026-11-24",
+        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://geodiscovery.uwm.edu/catalog/princeton-kk91fw09g/metadata",
+          "note": "UWM GeoDiscovery mirror of the Princeton record: dates, sheets used, scale, licence"
+        }
+      ],
+      "caveats": "Continental layer traced from three Michelin sheets (Africa North and West 1985, North-East 1985, Central and South/Madagascar 1986), scale 1:4,000,000; attributes road category, surface, obstacles; georeferenced against 2015 GADM; tracks and railways included. Digitised 2015, published 2021. Coverage of this entity not checked (Cape Verde, Sao Tome and Saint Helena may fall off the sheets)."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "michelin-africa-1990s",
+      "globalId": "michelin-africa-1990s",
+      "name": "Africa road network, 1990s (Michelin 1:4,000,000 maps, digitised)",
+      "publisher": "Princeton University Library",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1993,
+          "to": 1995,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "manual",
+        "url": "https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6",
+        "checked": "2026-11-24",
+        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://geodiscovery.uwm.edu/catalog/princeton-ft849114b/metadata",
+          "note": "UWM GeoDiscovery mirror of the Princeton record: dates, sheets used, scale, licence"
+        }
+      ],
+      "caveats": "Continental layer traced from three Michelin sheets (Africa North and West 1993, North-East 1995, Central and South/Madagascar 1995), scale 1:4,000,000; attributes road category, surface, obstacles; georeferenced against 2015 GADM; tracks and railways included. Digitised 2015, published 2021. Coverage of this entity not checked (Cape Verde, Sao Tome and Saint Helena may fall off the sheets)."
     }
   ],
   "searches": [
@@ -212,8 +395,420 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "wc-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia",
+      "query": "Equatorial Guinea survey department mapping agency",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Islam by country; Prostitution in Africa; List of countries by number of islands"
+    },
+    {
+      "id": "wc-stat-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia",
+      "query": "Equatorial Guinea census enumeration area mapping",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Race and ethnicity in censuses; Demographics of the United States; Statelessness"
+    },
+    {
+      "id": "wc-nma-2",
+      "date": "2026-11-24",
+      "where": "es.wikipedia",
+      "query": "instituto geográfico Guinea Ecuatorial",
+      "language": "es",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Idiomas de Guinea Ecuatorial; Guinea Ecuatorial; Golfo de Guinea"
+    },
+    {
+      "id": "wc-stat-2",
+      "date": "2026-11-24",
+      "where": "es.wikipedia",
+      "query": "censo Guinea Ecuatorial cartografía",
+      "language": "es",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Papúa Nueva Guinea; Inmigración en Argentina; Surinam"
+    },
+    {
+      "id": "wc-nma-3",
+      "date": "2026-11-24",
+      "where": "fr.wikipedia",
+      "query": "institut géographique Guinée équatoriale",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Guinée équatoriale; Papouasie-Nouvelle-Guinée; Fang (peuple)"
+    },
+    {
+      "id": "wc-stat-3",
+      "date": "2026-11-24",
+      "where": "fr.wikipedia",
+      "query": "recensement Guinée équatoriale cartographie",
+      "language": "fr",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Puncak Jaya; Gabon; Empire colonial"
+    },
+    {
+      "id": "wc-glob-1",
+      "date": "2026-11-24",
+      "where": "HDX",
+      "query": "roads Equatorial Guinea",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results (first: hotosm_gnq_roads; equatorial-guinea-road-surface-data; world-bank-infrastructure-indicators-for-equatorial-guinea); pre-2008 road datasets: none. Package-level lookups below recorded the roads datasets."
+    },
+    {
+      "id": "wc-glob-2",
+      "date": "2026-11-24",
+      "where": "HDX",
+      "query": "Equatorial Guinea topographic map vector",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "10 results (first: hotosm_gnq_buildings; hotosm_gnq_roads; hotosm_gnq_waterways); pre-2008 road datasets: none. Package-level lookups below recorded the roads datasets."
+    },
+    {
+      "id": "wc-hist-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Equatorial Guinea historical GIS map",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Japan Tokugawa GIS; Developing Historical Geographic Information Systems for Jap; Savoy Historical Geographic Information System"
+    },
+    {
+      "id": "wc-acad-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Equatorial Guinea road network GIS",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Ikeja Roads and Boundaries; GUINEE (2013) : Pre-Test du spot Prudence Plus : l'ameliorat; Guinee (2010): Evaluation de l'utilisation  du condom chez l"
+    },
+    {
+      "id": "wc-comm-1",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Equatorial Guinea\" AND (\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 full-text matches, none a map, atlas or map CD (first: VOA [Voice of America] Africa : May 27, 2018 02:00PM-03:00PM; VOA [Voice of America] Global English : December 27, 2018 11; VOA [Voice of America] Global English : December 27, 2018 01)"
+    },
+    {
+      "id": "wc-arch-1",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Equatorial Guinea\" AND (\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-arch-2",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Equatorial Guinea\" AND (\"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-comm-2",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Guinea Ecuatorial\" AND (\"callejero\" OR \"plano de calles\" OR \"plano de la ciudad\" OR \"plano urbano\" OR \"atlas de carreteras\" OR \"mapa de carreteras\" OR \"planificador de rutas\" OR \"calculador de rutas\")",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "2 full-text matches, none a map, atlas or map CD (first: Imagen 20251004 055623 716; MOCHILA 245)"
+    },
+    {
+      "id": "wc-arch-3",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Guinea Ecuatorial\" AND (\"CD-ROM\")",
+      "language": "es",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-arch-4",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Guinea Ecuatorial\" AND (\"mapa digital\" OR \"cartografía digital\" OR \"datos SIG\" OR \"cartografía vectorial\" OR \"red vial SIG\")",
+      "language": "es",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-comm-3",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Guinée équatoriale\" AND (\"plan des rues\" OR \"répertoire des rues\" OR \"plan de ville\" OR \"plan de la ville\" OR \"atlas routier\" OR \"carte routière\" OR \"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-arch-5",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Guinée équatoriale\" AND (\"CD-ROM\" OR \"cédérom\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-arch-6",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Guinée équatoriale\" AND (\"carte numérique\" OR \"cartographie numérique\" OR \"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-arch-7",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Equatorial Guinea\" AND (africover OR \"digital chart of the world\" OR vmap)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-acad-2",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Equatorial Guinea GIS roads shapefile",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "6 results, none a map product: Ikeja Roads and Boundaries; Palestine administrative boundaries 1843; Palestine administrative boundaries 1896"
+    },
+    {
+      "id": "wc-acad-3",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Guinea Ecuatorial datos SIG",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "6 results, none a map product: Coronavírus (Covid-19) nos municípios do Rio Grande do Sul; Coronavírus (Covid-19) nos municípios do Brasil.; Recorte da base cartográfica do Rio Grande do Sul BCRS25v1 p"
+    },
+    {
+      "id": "wc-acad-4",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Guinée équatoriale données SIG",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "6 results, none a map product: SMIC historique France 2001-2026 : brut horaire et mensuel (; Barème kilométrique fiscal France 2022-2026 : coefficients c; Coronavírus (Covid-19) nos municípios do Rio Grande do Sul"
+    },
+    {
+      "id": "wc-glob-3",
+      "date": "2026-11-24",
+      "where": "HDX package_show (data.humdata.org API)",
+      "query": "equatorial-guinea-roads",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no such dataset"
+    },
+    {
+      "id": "wc-glob-4",
+      "date": "2026-11-24",
+      "where": "HDX package_show (data.humdata.org API)",
+      "query": "equatorial-guinea-road-network",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no such dataset"
+    },
+    {
+      "id": "wc-glob-5",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "USGS Global GIS database Digital atlas of Africa Data Series 62B",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "USGS DS-62B CD-ROM (2001, 1:1M) found; roads layer unconfirmed.",
+      "sources": [
+        "usgs-ds62b"
+      ]
+    },
+    {
+      "id": "wc-comm-4",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "Michelin Afrique CD-ROM OR Michelin Route Planner Africa digital 1990s OR Microsoft Encarta Atlas Africa street map CD",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "No Michelin or Encarta Africa street-map CD found; Michelin's Africa maps exist on paper and later digitised (Princeton)."
+    },
+    {
+      "id": "wc-hist-2",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "Princeton Africa road network 1980s 1990s Michelin 1:4,000,000 shapefile",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "Princeton's Michelin-derived continental road layers for the 1960s to 1990s found.",
+      "sources": [
+        "michelin-africa-1980s",
+        "michelin-africa-1990s"
+      ]
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "michelin-africa-1980s",
+      "url": "https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75",
+      "reason": "other",
+      "note": "Princeton figgy download did not respond from this network; the library site maps.princeton.edu shows a bot-check page. Fetch by hand."
+    },
+    {
+      "source": "michelin-africa-1990s",
+      "url": "https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6",
+      "reason": "other",
+      "note": "same as the 1980s layer"
+    }
+  ],
+  "notes": "africa-wc, 2026-11-24. Sources recorded: continental Michelin-derived road layers (Princeton), USGS DS-62B, OCHA/HDX country road layers where the dataset date or lineage is pre-2008 or DCW-class. Searches were run through APIs (archive.org advancedsearch full text, Harvard Dataverse, HDX, Wikipedia full-text search in each language) and a handful of web searches; a national-library catalogue (KVK/WorldCat/BnF/Biblioteca Nacional), the agencies' own sites and a Wayback sweep were NOT reached, so the negatives for nma, statistics and commercial are real but shallow. archive.org found only noise (no map CD or atlas)."
 }

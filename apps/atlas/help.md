@@ -30,7 +30,13 @@ The status bar shows the point under the pointer, the nearest road and town
 
 ## Moving around the map
 
-- Drag to pan; scroll, the toolbar or the **+** and **−** keys zoom.
+- Drag to pan. The toolbar or the **+** and **−** keys zoom.
+- On a trackpad, scroll with two fingers to pan; the map follows your
+  fingers and keeps gliding when you let go. Pinch to zoom in and out around
+  the pointer.
+- A mouse wheel zooms in and out around the pointer.
+- On a touch screen, drag with one finger to pan and pinch with two to zoom.
+- The map stays north-up: it does not rotate.
 - Click the map, then use the **arrow keys** to pan. **Tab** moves on to the
   panels.
 - The **Overview** panel shows the whole country with the view as a

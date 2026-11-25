@@ -1606,6 +1606,15 @@ export type WidgetEvent =
       readonly bounds: Rect;
       /** The modifier keys held. */
       readonly modifiers: EventModifiers;
+      /**
+       * True when the host knows this is a pinch (Safari's trackpad gesture):
+       * `deltaY` is then −100 × ln(the step's scale), so spreading the fingers
+       * gives a negative `deltaY`, as a wheel turned up does. Absent where the
+       * host cannot tell: a Chromium or Firefox pinch arrives as a wheel with
+       * `modifiers.ctrl` in pixels, in the same units, and cannot be told from
+       * Ctrl held over a smooth-scrolling mouse.
+       */
+      readonly pinch?: boolean;
     }
   | {
       /** The kind of event. */

@@ -17,7 +17,7 @@ import { nextFrame } from "../../sdk/gui/environment.ts";
 // Canvas capability, never a named DOM type. The dataset shapes from
 // data-source.js (checkJs:false) are typed structurally at the seam below.
 
-import { Box, Canvas, type Window } from "../../sdk/gui/toolkit.ts";
+import { Box, Canvas, type PointerSample, type Window } from "../../sdk/gui/toolkit.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
 import { formatCoords, worldX, worldY, type AtlasState } from "./store.ts";
@@ -73,6 +73,8 @@ import type { Hit } from "./search-index.ts";
 import { createPerfRecorder, type DrawTrigger } from "./perf.ts";
 import { createDrawQueue, planDraw, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
+import { now } from "../../sdk/std/time.ts";
+import { WheelClassifier, pinchStep, zoomAround, type FingerPair } from "./map-gestures.ts";
 import type { PlanResult } from "./route-plan.ts";
 import { hitStep, routeLine, stepBoxes, type StepBox } from "./route-hit.ts";
 import {
@@ -1412,16 +1414,11 @@ export function mountAtlasEngine(
   }
 
   function zoomAt(sx: number, sy: number, factor: number): void {
-    const [lon, lat] = unproject(sx, sy);
-    view.scale *= factor;
-    // Cap generous enough for street-level detail on the tiled/detailed discs —
-    // the tiled source clamps its tile zoom to maxZoom and just draws the
-    // finest tiles larger past that, so overzooming stays cheap.
-    view.scale = Math.max(2, Math.min(60000, view.scale));
-    // keep the point under the cursor fixed
-    const [nsx, nsy] = project(lon, lat);
-    view.cx += (nsx - sx) / view.scale;
-    view.cy += (nsy - sy) / view.scale;
+    // The point under the cursor stays put. Cap generous enough for
+    // street-level detail on the tiled/detailed discs — the tiled source
+    // clamps its tile zoom to maxZoom and just draws the finest tiles larger
+    // past that, so overzooming stays cheap.
+    Object.assign(view, zoomAround(view, size, sx, sy, factor, 2, 60000));
     draw("zoom");
   }
 
@@ -1796,8 +1793,20 @@ export function mountAtlasEngine(
       | { kind: "flag"; marker: number }
       /** A highlighter stroke being drawn (the armed tool's points grow). */
       | { kind: "highlight"; x: number; y: number }
-      | { kind: "route-press" | "route"; step: number; startX: number; startY: number };
+      | { kind: "route-press" | "route"; step: number; startX: number; startY: number }
+      /** Two fingers on a touch screen: zoom around their midpoint and pan
+       *  with it. */
+      | { kind: "pinch" };
     let gesture: Gesture = { kind: "none" };
+    // localStorage["yore.atlas.gestureDebug"]="1" logs each wheel sample and
+    // touch pinch step (`[atlas-gesture]`).
+    const gestureDebug = storage.getBool("yore.atlas.gestureDebug");
+    // The fingers down on a touch screen, by pointer id (client pixels).
+    const touches = new Map<number, [number, number]>();
+    const fingerPair = (): FingerPair | null => {
+      const [a, b] = [...touches.values()];
+      return a && b ? [a, b] : null;
+    };
     // A trip turning read-only mid-drag drops the drag: nothing is reported.
     cancelEditDrag = () => {
       if (gesture.kind === "highlight") {
@@ -1847,7 +1856,72 @@ export function mountAtlasEngine(
       return next ? [...out, project(next.lon, next.lat)] : out;
     };
 
+    // A touch screen's second finger turns the press into a pinch: whatever
+    // the first finger was doing (a pan, a flag or route drag, a highlighter
+    // stroke) is dropped uncommitted. Lifting one of two fingers goes back to
+    // a one-finger pan. True when the sample was the pinch's.
+    const touchPointer = (p: PointerSample): boolean => {
+      if (p.phase === "down") {
+        if (touches.size >= 2) return true; // a third finger does nothing
+        touches.set(p.pointerId, [p.clientX, p.clientY]);
+        if (touches.size < 2) return false;
+        canvasEl.capturePointer(p.pointerId);
+        const g = gesture;
+        gesture = { kind: "pinch" };
+        canvasEl.cursor("grab");
+        if (g.kind === "highlight") annotateCancel();
+        if (g.kind === "flag" || g.kind === "route") {
+          preview([]);
+          toolPreview();
+        }
+        return true;
+      }
+      const at = touches.get(p.pointerId);
+      if (!at) return false;
+      if (p.phase === "move") {
+        if (gesture.kind !== "pinch") {
+          touches.set(p.pointerId, [p.clientX, p.clientY]);
+          return false;
+        }
+        const prev = fingerPair();
+        touches.set(p.pointerId, [p.clientX, p.clientY]);
+        const next = fingerPair();
+        if (!prev || !next) return true;
+        const step = pinchStep(prev, next);
+        const [x, y] = local(step.cx, step.cy);
+        const before = gestureDebug ? unproject(x, y) : null;
+        if (step.factor !== 1) zoomAt(x, y, step.factor);
+        if (step.dx || step.dy) panBy(step.dx, step.dy);
+        // The map point that was under the fingers' midpoint is under the
+        // new midpoint.
+        if (before)
+          console.debug(
+            "[atlas-gesture]",
+            JSON.stringify({
+              touch: "pinch",
+              step,
+              scale: view.scale,
+              before,
+              after: unproject(x + step.dx, y + step.dy),
+            }),
+          );
+        return true;
+      }
+      if (p.phase !== "up" && p.phase !== "cancel") return false;
+      touches.delete(p.pointerId);
+      if (gesture.kind !== "pinch") return false;
+      const rest = [...touches.values()][0];
+      if (rest) {
+        // The finger still down pans from where it is; no click follows.
+        gesture = { kind: "pan", moved: true };
+        lastX = rest[0];
+        lastY = rest[1];
+      } else gesture = { kind: "none" };
+      return true;
+    };
+
     canvasEl.onPointer((p) => {
+      if (p.pointerType === "touch" && touchPointer(p)) return;
       if (p.phase === "down") {
         // Only the primary button presses the map; a right-click is the menu.
         if (p.button !== 0) return;
@@ -2029,9 +2103,46 @@ export function mountAtlasEngine(
       return { type: "consume" };
     });
 
+    // Apple Maps on a Mac: two fingers on the trackpad pan (momentum too),
+    // a pinch zooms around the cursor, a mouse wheel zooms around the
+    // cursor. map-gestures.ts tells them apart. Consuming every sample keeps
+    // the browser from zooming the page on a pinch over the map.
+    const wheel = new WheelClassifier();
     canvasEl.onWheel((s) => {
       const r = canvasEl.measure();
-      zoomAt(s.clientX - r.left, s.clientY - r.top, s.deltaY < 0 ? 1.15 : 1 / 1.15);
+      const action = wheel.classify(
+        {
+          deltaX: s.deltaX,
+          deltaY: s.deltaY,
+          unit: s.unit,
+          ctrl: s.modifiers.ctrl,
+          shift: s.modifiers.shift,
+          pinch: s.pinch === true,
+        },
+        now(),
+      );
+      const [x, y] = [s.clientX - r.left, s.clientY - r.top];
+      const before = gestureDebug ? unproject(x, y) : null;
+      if (action.kind === "pan") panBy(action.dx, action.dy);
+      else if (action.factor !== 1) zoomAt(x, y, action.factor);
+      // Each sample, its class, and the map point under the cursor before and
+      // after (a zoom keeps it; a pan moves it by the deltas).
+      if (before)
+        console.debug(
+          "[atlas-gesture]",
+          JSON.stringify({
+            unit: s.unit,
+            dx: s.deltaX,
+            dy: s.deltaY,
+            ctrl: s.modifiers.ctrl,
+            pinch: s.pinch === true,
+            device: wheel.device,
+            action,
+            scale: view.scale,
+            before,
+            after: unproject(x, y),
+          }),
+        );
       return { type: "consume" };
     });
   }

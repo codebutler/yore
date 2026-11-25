@@ -1211,6 +1211,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
               clientY: p0.clientY,
               bounds: p0.bounds,
               modifiers: p0.modifiers,
+              pinch: nul(p0.pinch),
             },
           });
         });

@@ -1,77 +1,92 @@
 {
   "schema": 1,
   "entity": "x-SPM",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "nam-car"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
-    "en"
+    "en",
+    "fr"
   ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
-        "groads"
+        "groads",
+        "diva-rds"
       ],
       "searches": [
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "diva-head",
+        "gm-github"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "ign-bd-dom"
+      ],
       "searches": [
         "wb-cdx-gov",
-        "web-budget"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "web-budget",
+        "bnf-12",
+        "bnf-13",
+        "bnf-14",
+        "ws-spm-ign"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "wb-cdx-stats"
+      "state": "found",
+      "sources": [
+        "insee-iris"
       ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+      "searches": [
+        "wb-cdx-stats",
+        "ws-fr-insee"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "crossref-h"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "crossref-h",
+        "ipums-i",
+        "ws-fr-hist"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-com"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-com",
+        "ia-com-fr",
+        "bnf-7",
+        "bnf-8",
+        "bnf-9",
+        "bnf-10",
+        "bnf-11"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-arc"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-arc",
+        "ia-arc-fr"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
         "crossref-a",
         "dv-blocked",
-        "zenodo-robots"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "zenodo-robots",
+        "dc-fr",
+        "dv-fr"
+      ]
     }
   },
   "sources": [
@@ -162,6 +177,139 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "diva-rds",
+      "name": "DIVA-GIS country roads (VMap0 cut): Saint Pierre and Miquelon",
+      "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/SPM_rds.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 1,622 B"
+      },
+      "licence": "free for non-commercial use; see diva-gis.org",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/SPM_rds.zip",
+          "note": "HEAD 200, 1,622 B (a few kB means a few road segments)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A per-country cut of VMap0: the same data as the vmap0 source, not a second dataset. Do not count twice.",
+      "globalId": "diva-gis"
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "fr"
+      ],
+      "id": "ign-bd-dom",
+      "name": "IGN BD TOPO / BD ORTHO / BD PARCELLAIRE, département 975 (Saint-Pierre-et-Miquelon); earliest edition in BnF \"révisé décembre 2009\"",
+      "publisher": "IGN",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2009,
+          "to": 2013,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "unknown",
+      "datum": "RGSPM06 (current)",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "BnF SRU catalogue records only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.anywhere%20all%20%22BD%20Topo%22%20and%20bib.anywhere%20all%20%22Saint-Pierre-et-Miquelon%22&recordSchema=dublincore",
+          "note": "BnF records: BD Topo 975 (révisé déc. 2009; éd. mai 2013), BD Ortho, BD Parcellaire"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Catalogued discs are 2009–2013, AFTER the 1980–2007 range. No BD CARTO or earlier edition for this territory found in the BnF catalogue."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "fr"
+      ],
+      "id": "insee-iris",
+      "name": "INSEE IRIS / îlot census geography (IRIS defined for the 1999 census; îlots before)",
+      "publisher": "INSEE",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "INSEE documentation seen in search results only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.insee.fr/en/information/2529018",
+          "note": "INSEE: documentation on municipal and sub-municipal geography; IRIS limits defined for the 1999 census"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "DOM coverage of the 1999 IRIS and of 1990 îlots not confirmed; Saint-Pierre-et-Miquelon is not an INSEE département."
     }
   ],
   "searches": [
@@ -318,8 +466,269 @@
         "kind": "agent",
         "region": "nam-car"
       }
+    },
+    {
+      "id": "diva-head",
+      "date": "2026-11-25",
+      "where": "DIVA-GIS (geodata.ucdavis.edu)",
+      "query": "diva/rds/SPM_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "diva-rds"
+      ],
+      "note": "HEAD 200, 1,622 B"
+    },
+    {
+      "id": "gm-github",
+      "date": "2026-11-25",
+      "where": "GitHub globalmaps org (raw.githubusercontent.com)",
+      "query": "globalmaps/gmpm{10,20,21,22}/README.md",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Global Map repository (v1.0, 2.0, 2.1, 2.2) for this ISO code"
+    },
+    {
+      "id": "ipums-i",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS boundary page",
+      "query": "year-specific first-level geography, country list",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Page read 2026-11-25 lists no year-specific shapefile for this entity."
+    },
+    {
+      "id": "ia-com-fr",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Saint-Pierre-et-Miquelon\" AND (cédérom OR \"plan des rues\" OR \"atlas routier\" OR \"carte numérique\" OR \"CD-ROM\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 item(s). Top: no results. None is a map product for this entity."
+    },
+    {
+      "id": "ia-arc-fr",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Saint-Pierre-et-Miquelon\" AND (carte OR atlas OR plan OR cartographie)",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "1 item(s). Top: dr_carte-des-les-saint-pierre-et-miquelon-12059090 (Carte des les Saint Pierre et Miquelon., 1763). None is a map product for this entity."
+    },
+    {
+      "id": "dc-fr",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (api.datacite.org)",
+      "query": "\"Saint-Pierre-et-Miquelon\" AND (carte OR SIG OR routes OR limites OR cartographie)",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "7 record(s). Top: SPMPLAC cruise,Le Suroît R/V (2011); Plan du port de Saint Pierre (Saint Pierre et Miqu (2026); Le plateau continental français et son extension l (2025) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dv-fr",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Saint-Pierre-et-Miquelon\" AND (carte OR SIG OR routes OR limites OR cartographie)",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 record(s). Top:  None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "bnf-7",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU (catalogue.bnf.fr/api/SRU, Crawl-delay 5 respected: 6.5 s)",
+      "query": "bib.anywhere all \"Saint-Pierre-et-Miquelon\" and bib.anywhere all \"carte\"",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "111 record(s). Top: Carte des isles de Saint Pierre et Miquelon levée en 1763; Carte particulière des îles de St Pierre et de Miquelon; Plan de la ville et du port de Sainte-Pierre Miquelon, colon; Carte de l'isle de Saint Pierre."
+    },
+    {
+      "id": "bnf-8",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU (catalogue.bnf.fr/api/SRU, Crawl-delay 5 respected: 6.5 s)",
+      "query": "bib.anywhere all \"Saint-Pierre et Miquelon\" and bib.anywhere all \"cédérom\"",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "2 record(s). Top: Regard sur Saint-Pierre-et-Miquelon / C. et L. Marciniak; Victimes des guerres 1914-1918, 1939-1945 : Martinique, Guad."
+    },
+    {
+      "id": "bnf-9",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU (catalogue.bnf.fr/api/SRU, Crawl-delay 5 respected: 6.5 s)",
+      "query": "bib.anywhere all \"Antilles\" and bib.anywhere all \"BD CARTO\"",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 record(s). Top: no records."
+    },
+    {
+      "id": "bnf-10",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU (catalogue.bnf.fr/api/SRU, Crawl-delay 5 respected: 6.5 s)",
+      "query": "bib.anywhere all \"BD CARTO\" and bib.anywhere all \"Guadeloupe Martinique Guyane Réunion\"",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 record(s). Top: no records."
+    },
+    {
+      "id": "bnf-11",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU (catalogue.bnf.fr/api/SRU, Crawl-delay 5 respected: 6.5 s)",
+      "query": "bib.anywhere all \"Antilles Guyane\" and bib.anywhere all \"cédérom\" and bib.anywhere all \"plan\"",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 record(s). Top: no records."
+    },
+    {
+      "id": "bnf-12",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU (catalogue.bnf.fr/api/SRU, Crawl-delay 5 respected: 6.5 s)",
+      "query": "bib.title all \"BD Carto\" and bib.anywhere all \"Antilles\"",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 record(s). Top: no records."
+    },
+    {
+      "id": "bnf-13",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU (catalogue.bnf.fr/api/SRU, Crawl-delay 5 respected: 6.5 s)",
+      "query": "bib.title all \"Géoroute\" and bib.anywhere all \"Guadeloupe Martinique\"",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 record(s). Top: no records."
+    },
+    {
+      "id": "bnf-14",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU (catalogue.bnf.fr/api/SRU, Crawl-delay 5 respected: 6.5 s)",
+      "query": "bib.anywhere all \"Saint-Pierre-et-Miquelon\" and bib.anywhere all \"base de données\"",
+      "language": "fr",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ign-bd-dom"
+      ],
+      "note": "4 record(s). Top: BD Ortho. 975, Saint-Pierre-et-Miquelon; BD Topo. 975, Saint-Pierre-et-Miquelon ([Éd.] octobre 2011) ; BD Topo. [975], [Saint-Pierre-et-Miquelon] ([Éd.] révisé[e e; BD Topo. 975, [Saint-Pierre-et-Miquelon] ([Éd. mai 2013]) . Earliest BD TOPO/BD ORTHO edition in the catalogue is 'révisé décembre 2009', after the 1980–2007 range."
+    },
+    {
+      "id": "ws-spm-ign",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Saint-Pierre-et-Miquelon IGN carte numérique BD TOPO base de données cadastre 1990s",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "BD TOPO for the archipelago exists in current data.gouv.fr extracts (2023–2026); no 1990s data found."
+    },
+    {
+      "id": "ws-fr-insee",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "INSEE IRIS contours Guadeloupe Martinique recensement 1999 fonds de carte numérique îlots 1990 cartographie des recensements DOM",
+      "language": "fr",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "insee-iris"
+      ],
+      "note": "IRIS limits were defined for the 1999 census; contours downloadable from INSEE. DOM coverage of the 1999 IRIS not confirmed."
+    },
+    {
+      "id": "ws-fr-hist",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "SIG historique Guadeloupe Martinique limites communales historiques jeu de données évolution des communes cartographie historique Antilles françaises",
+      "language": "fr",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Metropolitan-only projects (COMMUNE-HisDBD, INED SIG-historique); IGN BD TOPO Historique archive covers overseas departments but how far back was not confirmed."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-24: PARTIAL pass. Only Wayback CDX, Crossref and blocked-venue attempts were possible; no local-language or national-library searches were made. Leads: IGN BD CARTO / BD TOPO; INSEE. Not searched."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false."
 }

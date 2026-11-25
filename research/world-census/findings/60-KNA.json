@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "60-KNA",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "nam-car"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en"
   ],
@@ -14,64 +14,73 @@
       "state": "found",
       "sources": [
         "vmap0",
-        "groads"
+        "groads",
+        "diva-rds"
       ],
       "searches": [
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "diva-head",
+        "gm-github",
+        "ws-gm"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "atg-kna-oas-dem"
+      ],
       "searches": [
         "wb-cdx-gov",
-        "web-budget"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "web-budget",
+        "ws-leeward",
+        "ws-cdmp"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "wb-cdx-stats"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "wb-cdx-stats",
+        "ws-caricom"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "crossref-h"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "crossref-h",
+        "ipums-i",
+        "ws-hgis"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-com"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-com",
+        "ia-com-en"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-arc"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-arc",
+        "ia-arc-en"
+      ]
     },
     "academic": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "ciat-lac-pop"
+      ],
       "searches": [
         "crossref-a",
         "dv-blocked",
-        "zenodo-robots"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "zenodo-robots",
+        "dv-ciat",
+        "dc-en",
+        "dv-en"
+      ]
     }
   },
   "sources": [
@@ -162,6 +171,141 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "diva-rds",
+      "name": "DIVA-GIS country roads (VMap0 cut): Saint Kitts and Nevis",
+      "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/KNA_rds.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 1,701 B"
+      },
+      "licence": "free for non-commercial use; see diva-gis.org",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/KNA_rds.zip",
+          "note": "HEAD 200, 1,701 B (a few kB means a few road segments)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A per-country cut of VMap0: the same data as the vmap0 source, not a second dataset. Do not count twice.",
+      "globalId": "diva-gis"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "ciat-lac-pop",
+      "name": "Latin American and Caribbean population database (administrative divisions with census counts)",
+      "publisher": "CIAT / Univ. of Georgia (Dataverse)",
+      "type": "open",
+      "category": "academic",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "vector and raster",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://doi.org/10.7910/DVN/AF4KGI",
+        "checked": "2026-11-25",
+        "method": "Dataverse record listed in search (16 files); files not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://doi.org/10.7910/DVN/AF4KGI",
+          "note": "Harvard Dataverse DOI 10.7910/DVN/AF4KGI: \"over 18,300 administrative districts\", census totals 1950–2000"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A CIAT report says its boundaries were mostly digitised in the 1990s from 1980s–90s paper maps at 1:50,000–1:1,125,000. It surfaced for this entity name in the Dataverse search; country coverage not confirmed.",
+      "globalId": "ciat-lac-pop"
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "atg-kna-oas-dem",
+      "name": "DEMs from topographic maps of Antigua, Barbuda and St Kitts & Nevis (OAS Post-Georges), with road and drainage shapefiles",
+      "publisher": "OAS Caribbean Disaster Mitigation Project / Physical Planning",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1998,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://oas.org/pgdm/data/dem_rept.htm",
+        "checked": "2026-11-25",
+        "method": "report page seen in search results only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://oas.org/pgdm/data/dem_rept.htm",
+          "note": "OAS report: DEMs and file listing including road and drainage shapefiles"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "extentNote": "Digitised for hazard modelling",
+      "caveats": "Undated; \"Post-Georges\" implies after hurricane Georges (1998)."
     }
   ],
   "searches": [
@@ -318,8 +462,202 @@
         "kind": "agent",
         "region": "nam-car"
       }
+    },
+    {
+      "id": "diva-head",
+      "date": "2026-11-25",
+      "where": "DIVA-GIS (geodata.ucdavis.edu)",
+      "query": "diva/rds/KNA_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "diva-rds"
+      ],
+      "note": "HEAD 200, 1,701 B"
+    },
+    {
+      "id": "gm-github",
+      "date": "2026-11-25",
+      "where": "GitHub globalmaps org (raw.githubusercontent.com)",
+      "query": "globalmaps/gmkn{10,20,21,22}/README.md",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Global Map repository (v1.0, 2.0, 2.1, 2.2) for this ISO code"
+    },
+    {
+      "id": "dv-ciat",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Latin American and Caribbean population database\" (surfaced by the name query)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ciat-lac-pop"
+      ],
+      "note": "surfaced in the name+GIS query; see dv-en"
+    },
+    {
+      "id": "ipums-i",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS boundary page",
+      "query": "year-specific first-level geography, country list",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Page read 2026-11-25 lists no year-specific shapefile for this entity."
+    },
+    {
+      "id": "ia-com-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Saint Kitts and Nevis\" AND (\"CD-ROM\" OR \"street map\" OR \"road atlas\" OR \"route planner\" OR \"digital map\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 item(s). Top: no results. None is a map product for this entity."
+    },
+    {
+      "id": "ia-arc-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Saint Kitts and Nevis\" AND (map OR atlas OR GIS OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 item(s). Top: no results. None is a map product for this entity."
+    },
+    {
+      "id": "dc-en",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (api.datacite.org)",
+      "query": "\"Saint Kitts and Nevis\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "7 record(s). Top: Infrastructure Climate Resilience Assessment Data  (2025); Infrastructure Climate Resilience Assessment Data  (2025); Infrastructure Climate Resilience Assessment Data  (2024) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dv-en",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Saint Kitts and Nevis\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ciat-lac-pop"
+      ],
+      "note": "1 record(s). Top: Latin American and Caribbean population database (2020)"
+    },
+    {
+      "id": "ws-leeward",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Antigua and Barbuda Surveys Division digital map GIS 1990s; St Kitts Nevis Physical Planning digital map; Grenada Lands and Surveys digital map 1990s",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "atg-kna-oas-dem"
+      ],
+      "note": "OAS Post-Georges report: DEMs from topographic maps for Antigua, Barbuda, St Kitts and Nevis (undated); Grenada 1:50,000 DOS 442 (1992) is print."
+    },
+    {
+      "id": "ws-cdmp",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Saint Lucia Antigua Grenada St Vincent St Kitts GIS digital topographic map 1990s OAS Caribbean Disaster Mitigation Project digital base maps",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "OAS CDMP (1993–99) produced hazard maps and storm-surge atlases; no national digital base-map set confirmed."
+    },
+    {
+      "id": "ws-caricom",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "CARICOM 2000 round population and housing census GIS enumeration district digital boundary maps Caribbean statistical offices cartography",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "CARICOM publishes an ED map template (SVG/MXD); no 2000-round ED boundary files. CIAT regional database holds administrative boundaries only."
+    },
+    {
+      "id": "ws-hgis",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "historical GIS Caribbean islands digitized parish boundaries dataset Jamaica Barbados Trinidad Cuba historical administrative boundaries GIS project",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Caribbean historical-GIS project found; Barbados 2000 parish layer is modern, Harvard georeferenced maps are raster."
+    },
+    {
+      "id": "ws-gm",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Global Map ISCGM participating countries Caribbean Jamaica Cuba Dominican Republic Trinidad Bahamas Barbados Global Map data released",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Search returned only UN-GGIM CARIGEO material; the Global Map repositories were checked directly instead (gm-github)."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-24: PARTIAL pass. Only Wayback CDX, Crossref and blocked-venue attempts were possible; no local-language or national-library searches were made. No leads recorded beyond seeded sources."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false."
 }

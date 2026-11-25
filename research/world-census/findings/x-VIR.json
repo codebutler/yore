@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "x-VIR",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "nam-car"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en"
   ],
@@ -14,64 +14,76 @@
       "state": "found",
       "sources": [
         "vmap0",
-        "groads"
+        "groads",
+        "diva-rds"
       ],
       "searches": [
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "diva-head",
+        "gm-github"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "vir-usgs-24k"
+      ],
       "searches": [
         "wb-cdx-gov",
-        "web-budget"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "web-budget",
+        "ws-vir-dlg"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "wb-cdx-stats"
+      "state": "found",
+      "sources": [
+        "tiger-vi",
+        "census-cb-1990-pr-vi"
       ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+      "searches": [
+        "wb-cdx-stats",
+        "tiger-listing"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "crossref-h"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "crossref-h",
+        "ipums-i",
+        "ws-nhgis"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-com"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-com",
+        "ia-com-en"
+      ]
     },
     "archive": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "ia-search-arc"
+      "state": "found",
+      "sources": [
+        "usvi-map-2004"
       ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+      "searches": [
+        "ia-search-arc",
+        "ia-arc-en"
+      ]
     },
     "academic": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "gpw3"
+      ],
       "searches": [
         "crossref-a",
         "dv-blocked",
-        "zenodo-robots"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "zenodo-robots",
+        "dv-gpw3",
+        "dc-en",
+        "dv-en"
+      ]
     }
   },
   "sources": [
@@ -162,6 +174,324 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "diva-rds",
+      "name": "DIVA-GIS country roads (VMap0 cut): US Virgin Islands",
+      "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/VIR_rds.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 4,997 B"
+      },
+      "licence": "free for non-commercial use; see diva-gis.org",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/VIR_rds.zip",
+          "note": "HEAD 200, 4,997 B (a few kB means a few road segments)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A per-country cut of VMap0: the same data as the vmap0 source, not a second dataset. Do not count twice.",
+      "globalId": "diva-gis"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "gpw3",
+      "name": "Gridded Population of the World v3 / GRUMP v1 (administrative boundaries with population)",
+      "publisher": "CIESIN, Columbia University",
+      "type": "open",
+      "category": "academic",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2000,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile and grids",
+      "datum": null,
+      "availability": {
+        "state": "account",
+        "url": "https://dataverse.harvard.edu/",
+        "checked": "2026-11-25",
+        "method": "Harvard Dataverse search returned the GPWv3 / GRUMP records for this name; files not opened"
+      },
+      "licence": "CC BY (CIESIN)",
+      "evidence": [
+        {
+          "url": "https://dataverse.harvard.edu/api/search?q=%22Gridded+Population+of+the+World%2C+Version+3%22&type=dataset",
+          "note": "Dataverse search record (2026 re-publication)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Appeared in the Dataverse search for this entity name; per-country coverage and boundary level not checked. Administrative boundaries only.",
+      "globalId": "gpw3"
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "yes",
+      "languages": [
+        "en"
+      ],
+      "id": "tiger-vi",
+      "name": "TIGER/Line, US Virgin Islands (state 78)",
+      "publisher": "US Census Bureau",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1992,
+          "to": 1992,
+          "basis": "release"
+        },
+        {
+          "from": 1999,
+          "to": 2000,
+          "basis": "release"
+        },
+        {
+          "from": 2002,
+          "to": 2003,
+          "basis": "release"
+        },
+        {
+          "from": 2005,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "TIGER/Line record files (shapefiles from 2007)",
+      "datum": "NAD83",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www2.census.gov/geo/tiger/TIGER1992/78/",
+        "checked": "2026-11-25",
+        "method": "directory listings read 2026-11-25; state folder present in 8 editions"
+      },
+      "licence": "US public domain",
+      "evidence": [
+        {
+          "url": "https://www2.census.gov/geo/tiger/",
+          "note": "Directory listing 2026-11-25: TIGER1992, TIGER1999, tiger2k, TIGER2002, TIGER2003, tiger2005se, tiger2006se, TIGER2007FE"
+        },
+        {
+          "url": "https://www2.census.gov/geo/tiger/TIGER1992/78/",
+          "note": "78 folder"
+        },
+        {
+          "url": "https://www2.census.gov/geo/tiger/TIGER1999/VI/",
+          "note": "78 folder"
+        },
+        {
+          "url": "https://www2.census.gov/geo/tiger/tiger2k/vi/",
+          "note": "78 folder"
+        },
+        {
+          "url": "https://www2.census.gov/geo/tiger/TIGER2002/78_vi/",
+          "note": "78 folder"
+        },
+        {
+          "url": "https://www2.census.gov/geo/tiger/TIGER2003/78_VI/",
+          "note": "78 folder"
+        },
+        {
+          "url": "https://www2.census.gov/geo/tiger/tiger2005se/78_VI/",
+          "note": "78 folder"
+        },
+        {
+          "url": "https://www2.census.gov/geo/tiger/tiger2006se/VI/",
+          "note": "78 folder"
+        },
+        {
+          "url": "https://www2.census.gov/geo/tiger/TIGER2007FE/78_VIRGIN_ISLANDS_OF_THE_UNITED_STATES/",
+          "note": "78 folder"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Folders seen: TIGER1992/78/; TIGER1999/VI/; tiger2k/vi/; TIGER2002/78_vi/; TIGER2003/78_VI/; tiger2005se/78_VI/; tiger2006se/VI/; TIGER2007FE/78_VIRGIN_ISLANDS_OF_THE_UNITED_STATES/. Street names and address ranges are on the line records. Edition years are release years (1992 content is 1990 census base; 1999–2000 content of the 2000 census update)."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "census-cb-1990-pr-vi",
+      "name": "Census cartographic boundary files, 1990 and 2000 census tracts (Puerto Rico, Virgin Islands)",
+      "publisher": "US Census Bureau",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1990,
+          "to": 1990,
+          "basis": "content"
+        },
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "archived Census listing seen in search results only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://webarchive.library.unt.edu/eot2008/20090506171354/http://www.census.gov/geo/www/cob/tr_metadata.html",
+          "note": "Archived Census page listing tract boundary shapefiles for PR and VI"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Boundaries only; the TIGER/Line files carry the same geography with streets."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "vir-usgs-24k",
+      "name": "USGS 1:24,000 topographic mapping of the US Virgin Islands (digital vector via East View)",
+      "publisher": "USGS / East View Geospatial",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "East View country profile seen in search results only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/virgin-islands-united-states/?pdf=true",
+          "note": "Profile: islands mapped by USGS at 1:24,000; print, raster and digital vector formats sold by East View"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Edition years not stated."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "usvi-map-2004",
+      "name": "Map of the US Virgin Islands 2004 (Internet Archive item)",
+      "publisher": "unknown (tourist map)",
+      "type": "open",
+      "category": "archive",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/usvi2004islandmap",
+        "checked": "2026-11-25",
+        "method": "advancedsearch listing: item usvi2004islandmap, year 2004"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/usvi2004islandmap",
+          "note": "archive.org item \"Map Of The US Virgin Islands 2004\""
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Item contents not opened; likely a scanned tourist map, so image only."
     }
   ],
   "searches": [
@@ -318,8 +648,177 @@
         "kind": "agent",
         "region": "nam-car"
       }
+    },
+    {
+      "id": "diva-head",
+      "date": "2026-11-25",
+      "where": "DIVA-GIS (geodata.ucdavis.edu)",
+      "query": "diva/rds/VIR_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "diva-rds"
+      ],
+      "note": "HEAD 200, 4,997 B"
+    },
+    {
+      "id": "gm-github",
+      "date": "2026-11-25",
+      "where": "GitHub globalmaps org (raw.githubusercontent.com)",
+      "query": "globalmaps/gmvi{10,20,21,22}/README.md",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Global Map repository (v1.0, 2.0, 2.1, 2.2) for this ISO code"
+    },
+    {
+      "id": "dv-gpw3",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Gridded Population of the World, Version 3\" (surfaced by the name query)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "gpw3"
+      ],
+      "note": "surfaced in the name+GIS query; see dv-en"
+    },
+    {
+      "id": "ipums-i",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS boundary page",
+      "query": "year-specific first-level geography, country list",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Page read 2026-11-25 lists no year-specific shapefile for this entity."
+    },
+    {
+      "id": "ia-com-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"US Virgin Islands\" AND (\"CD-ROM\" OR \"street map\" OR \"road atlas\" OR \"route planner\" OR \"digital map\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 item(s). Top: no results. None is a map product for this entity."
+    },
+    {
+      "id": "ia-arc-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"US Virgin Islands\" AND (map OR atlas OR GIS OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "usvi-map-2004"
+      ],
+      "note": "2 item(s). Top: thingiverse-747146 (St. Thomas - US Virgin Islands (747146), 2015); usvi2004islandmap (Map Of The US Virgin Islands 2004, 2004)."
+    },
+    {
+      "id": "dc-en",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (api.datacite.org)",
+      "query": "\"US Virgin Islands\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "15 record(s). Top: HIFLD OPEN US Virgin Islands Estates (2025); HIFLD OPEN US Virgin Islands Estates (2025); HIFLD OPEN North America Political Divisions Polyg (2025) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dv-en",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"US Virgin Islands\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "36 record(s). Top: Gridded Population of the World, Version 3 (GPWv3) (2026); Global Rural-Urban Mapping Project, Version 1 (GRU (2026); Global Rural-Urban Mapping Project, Version 1 (GRU (2026) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "ws-nhgis",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "NHGIS Puerto Rico boundary files census tracts 1990 2000 Island Areas historical GIS Minnesota Population Center Puerto Rico Virgin Islands",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "NHGIS does not offer 1990 or 2000 tracts for Puerto Rico and has no Island Areas data (per NHGIS staff in an IPUMS forum thread); Census cartographic boundary files cover them instead."
+    },
+    {
+      "id": "ws-vir-dlg",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "US Virgin Islands GIS digital data USGS DLG 1:24,000 St. Thomas St. Croix Virgin Islands digital line graph roads",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "vir-usgs-24k"
+      ],
+      "note": "USGS mapped the islands at 1:24,000; East View sells digital vector versions. No USGS DLG download found."
+    },
+    {
+      "id": "tiger-listing",
+      "date": "2026-11-25",
+      "where": "www2.census.gov directory listings (robots.txt has no rule for *)",
+      "query": "census.gov/geo/tiger directory listings: TIGER1992, TIGER1999, tiger2k, TIGER2002, TIGER2003, tiger2005se, tiger2006se, TIGER2007FE → state 78",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "tiger-vi"
+      ],
+      "note": "Virgin Islands (FIPS 78) is present in 1992, 1999, 2000, 2002, 2003, 2005SE, 2006SE and 2007FE."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-24: PARTIAL pass. Only Wayback CDX, Crossref and blocked-venue attempts were possible; no local-language or national-library searches were made. TIGER/Line covers the US Virgin Islands (Census) - not verified here."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false."
 }

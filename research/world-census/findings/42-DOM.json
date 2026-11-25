@@ -1,13 +1,14 @@
 {
   "schema": 1,
   "entity": "42-DOM",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "nam-car"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
-    "en"
+    "en",
+    "es"
   ],
   "checklist": {
     "global": {
@@ -15,64 +16,74 @@
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-rds"
       ],
       "searches": [
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "diva-head",
+        "gm-github",
+        "ws-gm"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "dom-icm-digitization"
+      ],
       "searches": [
         "wb-cdx-gov",
-        "web-budget"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "web-budget",
+        "ws-dr-ht",
+        "ws-dom-icm"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "wb-cdx-stats"
+      "state": "found",
+      "sources": [
+        "dom-one-cartography"
       ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+      "searches": [
+        "wb-cdx-stats",
+        "ws-dom-one"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "crossref-h"
+      "state": "found",
+      "sources": [
+        "ipums-i-geo1"
       ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+      "searches": [
+        "crossref-h",
+        "ipums-i",
+        "ws-hgis"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-com"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-com",
+        "ia-com-es"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-arc"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-arc",
+        "ia-arc-es"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
         "crossref-a",
         "dv-blocked",
-        "zenodo-robots"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "zenodo-robots",
+        "dc-es",
+        "dv-es"
+      ]
     }
   },
   "sources": [
@@ -207,6 +218,189 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "diva-rds",
+      "name": "DIVA-GIS country roads (VMap0 cut): Dominican Republic",
+      "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/DOM_rds.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 72,573 B"
+      },
+      "licence": "free for non-commercial use; see diva-gis.org",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/DOM_rds.zip",
+          "note": "HEAD 200, 72,573 B (a few kB means a few road segments)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A per-country cut of VMap0: the same data as the vmap0 source, not a second dataset. Do not count twice.",
+      "globalId": "diva-gis"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "ipums-i-geo1",
+      "name": "IPUMS International year-specific first-level boundaries (GIS shapefiles, one per census sample)",
+      "publisher": "IPUMS / Minnesota Population Center",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1981,
+          "to": 1981,
+          "basis": "content"
+        },
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile (zip)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo1_do2002.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 2,570,670 B (geo1_do2002.zip); page lists the samples"
+      },
+      "licence": "IPUMS terms (free; registration is for microdata, not for these zips)",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
+          "note": "Page read 2026-11-25: sample years with a shapefile for this country: 1960, 1970, 1981, 2002, 2010"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "First-level units only (provinces, parishes, states): no roads or streets. Zips served without a login in a HEAD request; terms of use not read.",
+      "globalId": "ipums-i"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "es"
+      ],
+      "id": "dom-icm-digitization",
+      "name": "Instituto Cartográfico Militar: digitisation of the national base cartography (1:50,000 and smaller)",
+      "publisher": "Instituto Cartográfico Militar (Ministry of Defence)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "CEPAL presentation seen in search results only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://cepal.org/sites/default/files/presentations/republica-dominicana-infraestructura-datos-geoespaciales.pdf",
+          "note": "CEPAL presentation listing ICM digitisation as a project"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Date not given; may postdate 2007."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "es"
+      ],
+      "id": "dom-one-cartography",
+      "name": "ONE digitised census cartography (CD and web), political-administrative map",
+      "publisher": "Oficina Nacional de Estadística",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2009,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "news item seen in search results only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://memorias.minpre.gob.do/api/documents/4105/download/",
+          "note": "Memoria: ONE developing digitised census maps since 2005; 2009 map available on CD"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Mostly 2005–2010 census preparation, so only the first years fall in range; nothing found for the 2002 census."
     }
   ],
   "searches": [
@@ -363,8 +557,188 @@
         "kind": "agent",
         "region": "nam-car"
       }
+    },
+    {
+      "id": "diva-head",
+      "date": "2026-11-25",
+      "where": "DIVA-GIS (geodata.ucdavis.edu)",
+      "query": "diva/rds/DOM_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "diva-rds"
+      ],
+      "note": "HEAD 200, 72,573 B"
+    },
+    {
+      "id": "gm-github",
+      "date": "2026-11-25",
+      "where": "GitHub globalmaps org (raw.githubusercontent.com)",
+      "query": "globalmaps/gmdo{10,20,21,22}/README.md",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Global Map repository (v1.0, 2.0, 2.1, 2.2) for this ISO code"
+    },
+    {
+      "id": "ipums-i",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS boundary page",
+      "query": "year-specific first-level geography, country list",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ipums-i-geo1"
+      ],
+      "note": "samples with shapefile: 1960, 1970, 1981, 2002, 2010"
+    },
+    {
+      "id": "ia-com-es",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"República Dominicana\" AND (\"CD-ROM\" OR callejero OR \"mapa digital\" OR \"atlas de carreteras\" OR cartografía)",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "6 item(s). Top: Noticias_locales_del_20_de_octubre_de_2006 (Noticias_locales_del_20_de_octubre_de_20, None); anatomia-de-fupsion-teoria-de-la-interferencia-adaptativa-2.1-reg (ANATOMIA DE FUPSION, TEORIA DE LA INTERF, 2026); enciclopedia-01 (Enciclopédia Digital MARKVISION (1995) [, 1995). None is a map product for this entity."
+    },
+    {
+      "id": "ia-arc-es",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"República Dominicana\" AND (mapa OR atlas OR cartografía OR callejero)",
+      "language": "es",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "4 item(s). Top: thingiverse-808630 (Mapa de la Republica dominicana,Map Of D, 2015); un-analisis-profundo-sobre-la-comercializacion-de-mujeres-haitianas-en-los-campo (Un análisis profundo sobre la comerciali, 2026); thingiverse-852270 (mapa de la Republica Dominicana en medal, 2015). None is a map product for this entity."
+    },
+    {
+      "id": "dc-es",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (api.datacite.org)",
+      "query": "\"República Dominicana\" AND (mapa OR SIG OR carreteras OR límites OR cartografía)",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "91 record(s). Top: Un análisis profundo sobre la comercialización de  (2026); Un análisis profundo sobre la comercialización de  (2026); Un análisis profundo sobre la comercialización de  (2026) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dv-es",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"República Dominicana\" AND (mapa OR SIG OR carreteras OR límites OR cartografía)",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 record(s). Top:  None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "ws-dr-ht",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Dominican Republic Haiti digital map CNIGS USAID GIS data 1990s roads digital database",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "CNIGS Haiti road network is a 2015 citation; USAID GIS work found was for Dominica (1996). No 1990s digital road database for either country."
+    },
+    {
+      "id": "ws-dom-icm",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "República Dominicana cartografía digital Instituto Cartográfico Militar base de datos SIG años 1990 mapa digital Oficina Nacional de Estadística cartografía censal 2002",
+      "language": "es",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "dom-icm-digitization"
+      ],
+      "note": "CEPAL presentation lists ICM digitisation of the 1:50,000 base cartography as a project; date not given."
+    },
+    {
+      "id": "ws-dom-one",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Oficina Nacional de Estadística República Dominicana censo 2002 cartografía censal digital límites provinciales municipales shapefile ONE",
+      "language": "es",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "dom-one-cartography"
+      ],
+      "note": "ONE has digitised census maps since 2005 (CD and web by 2009); nothing found for 2002."
+    },
+    {
+      "id": "ws-hgis",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "historical GIS Caribbean islands digitized parish boundaries dataset Jamaica Barbados Trinidad Cuba historical administrative boundaries GIS project",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Caribbean historical-GIS project found; Barbados 2000 parish layer is modern, Harvard georeferenced maps are raster."
+    },
+    {
+      "id": "ws-gm",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Global Map ISCGM participating countries Caribbean Jamaica Cuba Dominican Republic Trinidad Bahamas Barbados Global Map data released",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Search returned only UN-GGIM CARIGEO material; the Global Map repositories were checked directly instead (gm-github)."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-24: PARTIAL pass. Only Wayback CDX, Crossref and blocked-venue attempts were possible; no local-language or national-library searches were made. No leads recorded beyond seeded sources."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false."
 }

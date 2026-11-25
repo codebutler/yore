@@ -1,13 +1,15 @@
 {
   "schema": 1,
   "entity": "41-HTI",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "nam-car"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
-    "en"
+    "en",
+    "fr",
+    "ht"
   ],
   "checklist": {
     "global": {
@@ -15,64 +17,76 @@
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-rds"
       ],
       "searches": [
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "diva-head",
+        "gm-github",
+        "ws-gm"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
         "wb-cdx-gov",
-        "web-budget"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "web-budget",
+        "ws-dr-ht",
+        "ws-hti-fr"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "wb-cdx-stats"
+      "state": "found",
+      "sources": [
+        "hti-census-2003-wb"
       ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+      "searches": [
+        "wb-cdx-stats",
+        "ws-hti-ihsi"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "crossref-h"
+      "state": "found",
+      "sources": [
+        "ipums-i-geo1"
       ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+      "searches": [
+        "crossref-h",
+        "ipums-i",
+        "ws-hgis"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-com"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-com",
+        "ia-com-fr",
+        "ia-com-ht"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-arc"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-arc",
+        "ia-arc-fr",
+        "ia-arc-ht"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
         "crossref-a",
         "dv-blocked",
-        "zenodo-robots"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "zenodo-robots",
+        "dc-fr",
+        "dv-fr",
+        "dc-ht",
+        "dv-ht"
+      ]
     }
   },
   "sources": [
@@ -207,6 +221,145 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "diva-rds",
+      "name": "DIVA-GIS country roads (VMap0 cut): Haiti",
+      "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/HTI_rds.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 51,666 B"
+      },
+      "licence": "free for non-commercial use; see diva-gis.org",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/HTI_rds.zip",
+          "note": "HEAD 200, 51,666 B (a few kB means a few road segments)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A per-country cut of VMap0: the same data as the vmap0 source, not a second dataset. Do not count twice.",
+      "globalId": "diva-gis"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "ipums-i-geo1",
+      "name": "IPUMS International year-specific first-level boundaries (GIS shapefiles, one per census sample)",
+      "publisher": "IPUMS / Minnesota Population Center",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1982,
+          "to": 1982,
+          "basis": "content"
+        },
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile (zip)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo1_ht2003.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 357,686 B (geo1_ht2003.zip); page lists the samples"
+      },
+      "licence": "IPUMS terms (free; registration is for microdata, not for these zips)",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
+          "note": "Page read 2026-11-25: sample years with a shapefile for this country: 1971, 1982, 2003"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "First-level units only (provinces, parishes, states): no roads or streets. Zips served without a login in a HEAD request; terms of use not read.",
+      "globalId": "ipums-i"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "fr"
+      ],
+      "id": "hti-census-2003-wb",
+      "name": "Haiti census 2003 shapefile at communal-section level",
+      "publisher": "World Bank Data Catalog (from IHSI census data)",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://datacatalog.worldbank.org/search/dataset/0042348/haiti-census-departments-in-2003",
+        "checked": "2026-11-25",
+        "method": "listing seen in search results only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://datacatalog.worldbank.org/search/dataset/0042348/haiti-census-departments-in-2003",
+          "note": "Data catalog page, updated July 2017"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Producer of the boundaries not stated."
     }
   ],
   "searches": [
@@ -363,8 +516,241 @@
         "kind": "agent",
         "region": "nam-car"
       }
+    },
+    {
+      "id": "diva-head",
+      "date": "2026-11-25",
+      "where": "DIVA-GIS (geodata.ucdavis.edu)",
+      "query": "diva/rds/HTI_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "diva-rds"
+      ],
+      "note": "HEAD 200, 51,666 B"
+    },
+    {
+      "id": "gm-github",
+      "date": "2026-11-25",
+      "where": "GitHub globalmaps org (raw.githubusercontent.com)",
+      "query": "globalmaps/gmht{10,20,21,22}/README.md",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Global Map repository (v1.0, 2.0, 2.1, 2.2) for this ISO code"
+    },
+    {
+      "id": "ipums-i",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS boundary page",
+      "query": "year-specific first-level geography, country list",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ipums-i-geo1"
+      ],
+      "note": "samples with shapefile: 1971, 1982, 2003"
+    },
+    {
+      "id": "ia-com-fr",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Haïti\" AND (cédérom OR \"plan des rues\" OR \"atlas routier\" OR \"carte numérique\" OR \"CD-ROM\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "5 item(s). Top: bc-1994-09-19 (Broadcasting & Cable (September 19, 1994, 1994); enciclopedia-01 (Enciclopédia Digital MARKVISION (1995) [, 1995); globaldevelopmen0000unse_l7x3 (Global development finance 2012 : extern, 2012). None is a map product for this entity."
+    },
+    {
+      "id": "ia-arc-fr",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Haïti\" AND (carte OR atlas OR plan OR cartographie)",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "76 item(s). Top: youtube-7igzK77ZEWg (USAID & Gov of Haiti launch RANFOSE, foo, 2017); linktv_wycd20070929 (Maternal Mortality in Haiti, 2007); crs-r42559.30 (Haiti Under President Martelly: Current , 2015). None is a map product for this entity."
+    },
+    {
+      "id": "ia-com-ht",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Ayiti\" AND (kat OR \"CD-ROM\" OR kat jeyografik)",
+      "language": "ht",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "1 item(s). Top: RL10059-RR-0461_01 (Masak Labadi, 1988). None is a map product for this entity."
+    },
+    {
+      "id": "ia-arc-ht",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Ayiti\" AND (kat OR atlas)",
+      "language": "ht",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 item(s). Top: no results. None is a map product for this entity."
+    },
+    {
+      "id": "dc-fr",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (api.datacite.org)",
+      "query": "\"Haïti\" AND (carte OR SIG OR routes OR limites OR cartographie)",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "62 record(s). Top: HAITI-TWIST (2024); Haiti-TWiST cruise,Pourquoi pas ? R/V (2024); Port-au-Prince and Vicinity (2026) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dv-fr",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Haïti\" AND (carte OR SIG OR routes OR limites OR cartographie)",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "2 record(s). Top: Nippes - Haïti - 2020, Land Cover Map at very high (2025); Nippes - Haïti - 2020, Land Cover Map at high spat (2025) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dc-ht",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (api.datacite.org)",
+      "query": "\"Ayiti\" AND (kat OR GIS OR wout)",
+      "language": "ht",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "2 record(s). Top: Interprétations et mises en exposition de phénomèn (2025); L’aventure d’une miniature en Haïti : poétique de  (2019) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dv-ht",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Ayiti\" AND (kat OR GIS OR wout)",
+      "language": "ht",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 record(s). Top:  None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "ws-dr-ht",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Dominican Republic Haiti digital map CNIGS USAID GIS data 1990s roads digital database",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "CNIGS Haiti road network is a 2015 citation; USAID GIS work found was for Dominica (1996). No 1990s digital road database for either country."
+    },
+    {
+      "id": "ws-hti-fr",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Haïti cartographie numérique base de données SIG CNIGS Centre national de l'information géo-spatiale cartes numériques années 1990 IHSI",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "CNIGS was created in 2005 (decree); nothing on Haitian digital cartography in the 1990s."
+    },
+    {
+      "id": "ws-hti-ihsi",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Institut Haïtien de Statistique et d'Informatique IHSI recensement 2003 cartographie censale sections communales cartes numériques SIG",
+      "language": "fr",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "hti-census-2003-wb"
+      ],
+      "note": "World Bank Data Catalog lists a shapefile of 2003 census data at communal-section level; producer of the boundaries not stated."
+    },
+    {
+      "id": "ws-hgis",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "historical GIS Caribbean islands digitized parish boundaries dataset Jamaica Barbados Trinidad Cuba historical administrative boundaries GIS project",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Caribbean historical-GIS project found; Barbados 2000 parish layer is modern, Harvard georeferenced maps are raster."
+    },
+    {
+      "id": "ws-gm",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Global Map ISCGM participating countries Caribbean Jamaica Cuba Dominican Republic Trinidad Bahamas Barbados Global Map data released",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Search returned only UN-GGIM CARIGEO material; the Global Map repositories were checked directly instead (gm-github)."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-24: PARTIAL pass. Only Wayback CDX, Crossref and blocked-venue attempts were possible; no local-language or national-library searches were made. No leads recorded beyond seeded sources."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false."
 }

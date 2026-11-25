@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "31-BHS",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "nam-car"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en"
   ],
@@ -15,64 +15,74 @@
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-rds"
       ],
       "searches": [
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "diva-head",
+        "gm-github",
+        "ws-gm"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "bhs-bngis"
+      ],
       "searches": [
         "wb-cdx-gov",
-        "web-budget"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "web-budget",
+        "ws-bhs"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "wb-cdx-stats"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "wb-cdx-stats",
+        "ws-caricom"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "crossref-h"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "crossref-h",
+        "ipums-i",
+        "ws-hgis"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-com"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-com",
+        "ia-com-en"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-arc"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-arc",
+        "ia-arc-en"
+      ]
     },
     "academic": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "gpw3",
+        "ciat-lac-pop"
+      ],
       "searches": [
         "crossref-a",
         "dv-blocked",
-        "zenodo-robots"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "zenodo-robots",
+        "dv-gpw3",
+        "dv-ciat",
+        "dc-en",
+        "dv-en"
+      ]
     }
   },
   "sources": [
@@ -207,6 +217,185 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "diva-rds",
+      "name": "DIVA-GIS country roads (VMap0 cut): Bahamas",
+      "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/BHS_rds.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 28,789 B"
+      },
+      "licence": "free for non-commercial use; see diva-gis.org",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/BHS_rds.zip",
+          "note": "HEAD 200, 28,789 B (a few kB means a few road segments)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A per-country cut of VMap0: the same data as the vmap0 source, not a second dataset. Do not count twice.",
+      "globalId": "diva-gis"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "gpw3",
+      "name": "Gridded Population of the World v3 / GRUMP v1 (administrative boundaries with population)",
+      "publisher": "CIESIN, Columbia University",
+      "type": "open",
+      "category": "academic",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2000,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile and grids",
+      "datum": null,
+      "availability": {
+        "state": "account",
+        "url": "https://dataverse.harvard.edu/",
+        "checked": "2026-11-25",
+        "method": "Harvard Dataverse search returned the GPWv3 / GRUMP records for this name; files not opened"
+      },
+      "licence": "CC BY (CIESIN)",
+      "evidence": [
+        {
+          "url": "https://dataverse.harvard.edu/api/search?q=%22Gridded+Population+of+the+World%2C+Version+3%22&type=dataset",
+          "note": "Dataverse search record (2026 re-publication)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Appeared in the Dataverse search for this entity name; per-country coverage and boundary level not checked. Administrative boundaries only.",
+      "globalId": "gpw3"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "ciat-lac-pop",
+      "name": "Latin American and Caribbean population database (administrative divisions with census counts)",
+      "publisher": "CIAT / Univ. of Georgia (Dataverse)",
+      "type": "open",
+      "category": "academic",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "vector and raster",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://doi.org/10.7910/DVN/AF4KGI",
+        "checked": "2026-11-25",
+        "method": "Dataverse record listed in search (16 files); files not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://doi.org/10.7910/DVN/AF4KGI",
+          "note": "Harvard Dataverse DOI 10.7910/DVN/AF4KGI: \"over 18,300 administrative districts\", census totals 1950–2000"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A CIAT report says its boundaries were mostly digitised in the 1990s from 1980s–90s paper maps at 1:50,000–1:1,125,000. It surfaced for this entity name in the Dataverse search; country coverage not confirmed.",
+      "globalId": "ciat-lac-pop"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "bhs-bngis",
+      "name": "Bahamas National Geographic Information System (BNGIS) project",
+      "publisher": "Government of The Bahamas (Department of Lands and Surveys)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "2003 government paper seen in search results only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.bahamas.gov.bs/wps/portal/public/",
+          "note": "BNGIS Centre site (history page not read)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Start year unknown; 1:25,000 sheets (151, 1963–1975) and a 1988 1:1M map are print."
     }
   ],
   "searches": [
@@ -363,8 +552,205 @@
         "kind": "agent",
         "region": "nam-car"
       }
+    },
+    {
+      "id": "diva-head",
+      "date": "2026-11-25",
+      "where": "DIVA-GIS (geodata.ucdavis.edu)",
+      "query": "diva/rds/BHS_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "diva-rds"
+      ],
+      "note": "HEAD 200, 28,789 B"
+    },
+    {
+      "id": "gm-github",
+      "date": "2026-11-25",
+      "where": "GitHub globalmaps org (raw.githubusercontent.com)",
+      "query": "globalmaps/gmbs{10,20,21,22}/README.md",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Global Map repository (v1.0, 2.0, 2.1, 2.2) for this ISO code"
+    },
+    {
+      "id": "dv-gpw3",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Gridded Population of the World, Version 3\" (surfaced by the name query)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "gpw3"
+      ],
+      "note": "surfaced in the name+GIS query; see dv-en"
+    },
+    {
+      "id": "dv-ciat",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Latin American and Caribbean population database\" (surfaced by the name query)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ciat-lac-pop"
+      ],
+      "note": "surfaced in the name+GIS query; see dv-en"
+    },
+    {
+      "id": "ipums-i",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS boundary page",
+      "query": "year-specific first-level geography, country list",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Page read 2026-11-25 lists no year-specific shapefile for this entity."
+    },
+    {
+      "id": "ia-com-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Bahamas\" AND (\"CD-ROM\" OR \"street map\" OR \"road atlas\" OR \"route planner\" OR \"digital map\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "9 item(s). Top: enciclopedia-01 (Enciclopédia Digital MARKVISION (1995) [, 1995); fly-to-hawaii-c-flightsoft-fs-2002 (FLY TO HAWAII FLIGHTSOFT MICROSOFT FLIGH, 2001); github.com-TASEmulators-pcem_-_2025-05-27_17-19-19 (github.com-TASEmulators-pcem_-_2025-05-2, 2025). None is a map product for this entity."
+    },
+    {
+      "id": "ia-arc-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Bahamas\" AND (map OR atlas OR GIS OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "27 item(s). Top: crs-if10666.9 (The Bahamas: An Overview (IF10666, v9, A, 2023); nassauislandofne00newy (Nassau, island of New Providence, Bahama, 1877); dr_physiographic-diagram-of-bahama-banks-bahamas-6353115 (Physiographic Diagram of Bahama Banks, B, 1971). None is a map product for this entity."
+    },
+    {
+      "id": "dc-en",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (api.datacite.org)",
+      "query": "\"Bahamas\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "86 record(s). Top: A First Look at Starlink Maritime on Cruise Ships (2026); Data for benthic habitat changes in the Joulters c (2026); Proceedings of the Ocean Drilling Program Volume 1 (1997) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dv-en",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Bahamas\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ciat-lac-pop"
+      ],
+      "note": "30 record(s). Top: Latin American and Caribbean population database (2020); Gridded Population of the World, Version 3 (GPWv3) (2026); Global Rural-Urban Mapping Project, Version 1 (GRU (2026)"
+    },
+    {
+      "id": "ws-bhs",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Bahamas Department of Lands and Surveys digital map GIS Bahamas National Geographic Information System 1990s",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "bhs-bngis"
+      ],
+      "note": "BNGIS project described in a 2003 government paper; 1:25,000 sheets 1963–1975 (151) are print."
+    },
+    {
+      "id": "ws-caricom",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "CARICOM 2000 round population and housing census GIS enumeration district digital boundary maps Caribbean statistical offices cartography",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "CARICOM publishes an ED map template (SVG/MXD); no 2000-round ED boundary files. CIAT regional database holds administrative boundaries only."
+    },
+    {
+      "id": "ws-hgis",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "historical GIS Caribbean islands digitized parish boundaries dataset Jamaica Barbados Trinidad Cuba historical administrative boundaries GIS project",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Caribbean historical-GIS project found; Barbados 2000 parish layer is modern, Harvard georeferenced maps are raster."
+    },
+    {
+      "id": "ws-gm",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Global Map ISCGM participating countries Caribbean Jamaica Cuba Dominican Republic Trinidad Bahamas Barbados Global Map data released",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Search returned only UN-GGIM CARIGEO material; the Global Map repositories were checked directly instead (gm-github)."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-24: PARTIAL pass. Only Wayback CDX, Crossref and blocked-venue attempts were possible; no local-language or national-library searches were made. No leads recorded beyond seeded sources."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false."
 }

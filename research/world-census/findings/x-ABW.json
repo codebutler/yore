@@ -1,77 +1,92 @@
 {
   "schema": 1,
   "entity": "x-ABW",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "nam-car"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
-    "en"
+    "en",
+    "nl",
+    "pap"
   ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
-        "groads"
+        "groads",
+        "diva-rds"
       ],
       "searches": [
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "diva-head",
+        "gm-github"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "aruba-topo-25k-1995"
+      ],
       "searches": [
         "wb-cdx-gov",
-        "web-budget"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "web-budget",
+        "ws-ant-kad",
+        "berkeley-aruba"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "wb-cdx-stats"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "wb-cdx-stats",
+        "ws-abw-cbs"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "crossref-h"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "crossref-h",
+        "ipums-i"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-com"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-com",
+        "ia-com-nl",
+        "ia-com-pap"
+      ]
     },
     "archive": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "ia-search-arc"
+      "state": "found",
+      "sources": [
+        "aruba-ia-maps"
       ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+      "searches": [
+        "ia-search-arc",
+        "ia-arc-nl",
+        "ia-arc-pap"
+      ]
     },
     "academic": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "gpw3"
+      ],
       "searches": [
         "crossref-a",
         "dv-blocked",
-        "zenodo-robots"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "zenodo-robots",
+        "dv-gpw3",
+        "dc-nl",
+        "dv-nl",
+        "dc-pap",
+        "dv-pap"
+      ]
     }
   },
   "sources": [
@@ -162,6 +177,190 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "diva-rds",
+      "name": "DIVA-GIS country roads (VMap0 cut): Aruba",
+      "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/ABW_rds.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 2,347 B"
+      },
+      "licence": "free for non-commercial use; see diva-gis.org",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/ABW_rds.zip",
+          "note": "HEAD 200, 2,347 B (a few kB means a few road segments)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A per-country cut of VMap0: the same data as the vmap0 source, not a second dataset. Do not count twice.",
+      "globalId": "diva-gis"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "gpw3",
+      "name": "Gridded Population of the World v3 / GRUMP v1 (administrative boundaries with population)",
+      "publisher": "CIESIN, Columbia University",
+      "type": "open",
+      "category": "academic",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2000,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile and grids",
+      "datum": null,
+      "availability": {
+        "state": "account",
+        "url": "https://dataverse.harvard.edu/",
+        "checked": "2026-11-25",
+        "method": "Harvard Dataverse search returned the GPWv3 / GRUMP records for this name; files not opened"
+      },
+      "licence": "CC BY (CIESIN)",
+      "evidence": [
+        {
+          "url": "https://dataverse.harvard.edu/api/search?q=%22Gridded+Population+of+the+World%2C+Version+3%22&type=dataset",
+          "note": "Dataverse search record (2026 re-publication)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Appeared in the Dataverse search for this entity name; per-country coverage and boundary level not checked. Administrative boundaries only.",
+      "globalId": "gpw3"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "nl",
+        "en"
+      ],
+      "id": "aruba-topo-25k-1995",
+      "name": "Topographic maps of Aruba 1:25,000 (1995 series), scanned and georeferenced by Land Info",
+      "publisher": "Dienst van het Kadaster (Nederlandse Antillen) / KLM Aerocarto; digitised by Land Info, Inc.",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1995,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "georeferenced raster; index as shapefile",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geodata.lib.berkeley.edu/catalog/berkeley-s7st5r",
+        "checked": "2026-11-25",
+        "method": "Berkeley GeoData index page: Anubis bot challenge; listing seen in search results only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geodata.lib.berkeley.edu/catalog/berkeley-s7st5r",
+          "note": "Index to Aruba 1:25,000 topographic maps, 1995 (UC Berkeley GeoData)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Raster scans of printed sheets (10 m contours), copyright Land Info; some catalogue items restricted."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "nl",
+        "pap"
+      ],
+      "id": "aruba-ia-maps",
+      "name": "Aruba historical map scans on archive.org (Topografische Kaart 1912, Kaart 1941, Luchtkartering 1957, Domeinkaarten 1954)",
+      "publisher": "Bibliotheek / Nationaal Archief Aruba items (BNA-DIG, DLV-DIG)",
+      "type": "historical",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1912,
+          "to": 1957,
+          "basis": "content"
+        }
+      ],
+      "detail": "unknown",
+      "format": "image scans",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/BNA-DIG-WERBATA-001",
+        "checked": "2026-11-25",
+        "method": "advancedsearch listing: BNA-DIG-WERBATA-001 etc., DLV-DIG-LUCHTF57 series"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/BNA-DIG-WERBATA-001",
+          "note": "Topographische Kaart van Aruba (1912) - Blad I"
+        },
+        {
+          "url": "https://archive.org/details/BNA-DIG-MAPA-1941",
+          "note": "Kaart van Aruba (1941)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Raster scans of paper maps and aerial photographs from before 1980; not vector data. About 600 aerial-photo items in the Papiamento query."
     }
   ],
   "searches": [
@@ -318,8 +517,254 @@
         "kind": "agent",
         "region": "nam-car"
       }
+    },
+    {
+      "id": "diva-head",
+      "date": "2026-11-25",
+      "where": "DIVA-GIS (geodata.ucdavis.edu)",
+      "query": "diva/rds/ABW_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "diva-rds"
+      ],
+      "note": "HEAD 200, 2,347 B"
+    },
+    {
+      "id": "gm-github",
+      "date": "2026-11-25",
+      "where": "GitHub globalmaps org (raw.githubusercontent.com)",
+      "query": "globalmaps/gmaw{10,20,21,22}/README.md",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Global Map repository (v1.0, 2.0, 2.1, 2.2) for this ISO code"
+    },
+    {
+      "id": "dv-gpw3",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Gridded Population of the World, Version 3\" (surfaced by the name query)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "gpw3"
+      ],
+      "note": "surfaced in the name+GIS query; see dv-en"
+    },
+    {
+      "id": "ipums-i",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS boundary page",
+      "query": "year-specific first-level geography, country list",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Page read 2026-11-25 lists no year-specific shapefile for this entity."
+    },
+    {
+      "id": "ia-com-nl",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Aruba\" AND (cd-rom OR plattegrond OR \"digitale kaart\" OR wegenatlas)",
+      "language": "nl",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "13 item(s). Top: ANA-DIG-HAGE-MAPA-03 (Impresion artistico di Eagle Oil Refiner, 1927); fly-to-hawaii-c-flightsoft-fs-2002 (FLY TO HAWAII FLIGHTSOFT MICROSOFT FLIGH, 2001); nieuw-strafvordering-disc-1-philips-cd-i-netherlands (Nieuw Strafvordering (Disc 1) - Philips , 1996). None is a map product for this entity."
+    },
+    {
+      "id": "ia-arc-nl",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Aruba\" AND (kaart OR atlas OR plattegrond)",
+      "language": "nl",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "aruba-ia-maps"
+      ],
+      "note": "31 item(s). Top: BNA-DIG-WERBATA-001 (Topographische Kaart van Aruba (1912) - , 1912); BNA-DIG-WERBATA-005 (Topographische Kaart van Aruba (1912) - , 1912); BNA-DIG-DEWINDT-001-019 (\"Esso Service Station/Atlas Tires\". Carn, 1955)."
+    },
+    {
+      "id": "ia-com-pap",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Aruba\" AND (mapa OR kaart OR \"CD-ROM\")",
+      "language": "pap",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "648 item(s). Top: DLV-DIG-LUCHTF57-12-6381 (Luchtkartering Aruba: 12, 6381, 1957); DLV-DIG-LUCHTF57-12-6364 (Luchtkartering Aruba: 12, 6364, 1957); DLV-DIG-LUCHTF57-14-6447 (Luchtkartering Aruba: 14, 6447, 1957). None is a map product for this entity."
+    },
+    {
+      "id": "ia-arc-pap",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Aruba\" AND (mapa OR kaart OR atlas)",
+      "language": "pap",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "aruba-ia-maps"
+      ],
+      "note": "397 item(s). Top: DLV-DIG-LUCHTF57-8-6302 (Luchtkartering Aruba: 8, 6302, 1957); DLV-DIG-LUCHTF57-10-6331 (Luchtkartering Aruba: 10, 6331, 1957); DLV-DIG-LUCHTF57-8-6290 (Luchtkartering Aruba: 8, 6290, 1957)."
+    },
+    {
+      "id": "dc-nl",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (api.datacite.org)",
+      "query": "\"Aruba\" AND (kaart OR GIS OR wegen OR grenzen)",
+      "language": "nl",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "8 record(s). Top: Curaçaose cijferreeksen 1828 - 1955 (2012); Survey Integratie Minderheden 2020 - SIM2020 (2022); Modern shallow reef orthomosaic dataset from the A (2025) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dv-nl",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Aruba\" AND (kaart OR GIS OR wegen OR grenzen)",
+      "language": "nl",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "8 record(s). Top: National Aggregates of Geospatial Data Collection: (2026); Gridded Population of the World, Version 3 (GPWv3) (2026); Gridded Population of the World, Version 3 (GPWv3) (2026) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dc-pap",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (api.datacite.org)",
+      "query": "\"Aruba\" AND (mapa OR kaart OR GIS)",
+      "language": "pap",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "7 record(s). Top: Survey Integratie Minderheden 2020 - SIM2020 (2022); Modern shallow reef orthomosaic dataset from the A (2025); Modern shallow reef orthomosaic dataset from the A (2025) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dv-pap",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Aruba\" AND (mapa OR kaart OR GIS)",
+      "language": "pap",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "8 record(s). Top: National Aggregates of Geospatial Data Collection: (2026); Gridded Population of the World, Version 3 (GPWv3) (2026); Gridded Population of the World, Version 3 (GPWv3) (2026) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "ws-ant-kad",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Kadaster Curaçao Aruba digital map topographic GIS Netherlands Antilles 1990s digitale kaart",
+      "language": "nl",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "aruba-topo-25k-1995"
+      ],
+      "note": "1996 Kartografisch Tijdschrift article: KLM Aerocarto revised the Curaçao 1:25,000 map (1978) with a digital database on the 1989 GBKC large-scale vector base (1:500–1:5,000); Aruba 1:25,000 series (1995) scanned by Land Info."
+    },
+    {
+      "id": "ws-abw-cbs",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Aruba Centraal Bureau voor de Statistiek digitale kaart GIS Aruba Dienst Kadaster digitale topografische kaart 1:25.000 1995",
+      "language": "nl",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Only the 1995 1:25,000 topographic series (Berkeley/UWM scans by Land Info); nothing from Aruba CBS."
+    },
+    {
+      "id": "berkeley-aruba",
+      "date": "2026-11-25",
+      "where": "UC Berkeley GeoData (geodata.lib.berkeley.edu)",
+      "query": "Aruba 1:25,000 topographic maps 1995 index record",
+      "language": "nl",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Anubis browser check; recorded in manual and problems."
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-24: PARTIAL pass. Only Wayback CDX, Crossref and blocked-venue attempts were possible; no local-language or national-library searches were made. Leads: Dutch Kadaster/Aruba DOW; Aruba CBS census maps. Not searched."
+  "manual": [
+    {
+      "source": "aruba-topo-25k-1995",
+      "url": "https://geodata.lib.berkeley.edu/catalog/berkeley-s7st5r",
+      "reason": "bot-challenge",
+      "note": "Anubis browser-check redirect (HTTP 307 to browser-check.lib.berkeley.edu) on 2 attempts; not evaded."
+    }
+  ],
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false.",
+  "problems": [
+    {
+      "category": "nma",
+      "host": "geodata.lib.berkeley.edu",
+      "query": "catalog/berkeley-s7st5r (Aruba 1:25,000 index)",
+      "error": "Anubis bot challenge (307 to browser-check.lib.berkeley.edu)",
+      "attempts": [
+        "2026-11-25T01:55Z HTTP 307",
+        "2026-11-25T01:55Z HTTP 307 (retry after 30 s)",
+        "WebFetch HTTP 403"
+      ],
+      "language": "nl"
+    }
+  ]
 }

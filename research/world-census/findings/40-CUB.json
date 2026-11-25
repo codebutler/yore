@@ -1,13 +1,14 @@
 {
   "schema": 1,
   "entity": "40-CUB",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "nam-car"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
-    "en"
+    "en",
+    "es"
   ],
   "checklist": {
     "global": {
@@ -15,64 +16,75 @@
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-rds",
+        "globalmap-cu"
       ],
       "searches": [
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "diva-head",
+        "gm-github",
+        "ws-gm"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "cub-geocuba-250k"
+      ],
       "searches": [
         "wb-cdx-gov",
-        "web-budget"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "web-budget",
+        "ws-cub-nma"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "wb-cdx-stats"
+      "state": "found",
+      "sources": [
+        "cub-census-2002-eastview"
       ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+      "searches": [
+        "wb-cdx-stats",
+        "ws-cub-stat"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "crossref-h"
+      "state": "found",
+      "sources": [
+        "ipums-i-geo1"
       ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+      "searches": [
+        "crossref-h",
+        "ipums-i",
+        "ws-hgis"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-com"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-com",
+        "ia-com-es",
+        "ws-cub-cd"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-arc"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-arc",
+        "ia-arc-es"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
         "crossref-a",
         "dv-blocked",
-        "zenodo-robots"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "zenodo-robots",
+        "dc-es",
+        "dv-es"
+      ]
     }
   },
   "sources": [
@@ -207,6 +219,231 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "diva-rds",
+      "name": "DIVA-GIS country roads (VMap0 cut): Cuba",
+      "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/CUB_rds.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 162,214 B"
+      },
+      "licence": "free for non-commercial use; see diva-gis.org",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/CUB_rds.zip",
+          "note": "HEAD 200, 162,214 B (a few kB means a few road segments)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A per-country cut of VMap0: the same data as the vmap0 source, not a second dataset. Do not count twice.",
+      "globalId": "diva-gis"
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "globalmap-cu",
+      "name": "Global Map Cuba v1.0 / v2.0 (roads, rail, places, boundaries)",
+      "publisher": "ISCGM / ONHG (Oficina Nacional de Hidrografía y Geodesía)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2008,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile (VMap-style attributes: f_code, rtt, rst …)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmcu10",
+        "checked": "2026-11-25",
+        "method": "README read and file listing by GitHub contents API; roadl.shp 875,148 B (v1.0) and roadl_cub.shp (v2.0): Stanford/ISCGM catalogue says Global Map Cuba derives from a 1:250,000 digital topographic map supplied by GEOCUBA"
+      },
+      "licence": "free for non-commercial use with credit; commercial use by inquiry",
+      "evidence": [
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/gmcu10/master/README.md",
+          "note": "README credits ONHG (Oficina Nacional de Hidrografía y Geodesía)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Class-coded road lines (no street names); names on built-up areas. Repository commit dates (2016–2017) are uploads, not release dates; release year not established, so the basis is \"unknown\" unless the file itself is dated.",
+      "globalId": "globalmap"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "ipums-i-geo1",
+      "name": "IPUMS International year-specific first-level boundaries (GIS shapefiles, one per census sample)",
+      "publisher": "IPUMS / Minnesota Population Center",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile (zip)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo1_cu2002.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 1,056,804 B (geo1_cu2002.zip); page lists the samples"
+      },
+      "licence": "IPUMS terms (free; registration is for microdata, not for these zips)",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
+          "note": "Page read 2026-11-25: sample years with a shapefile for this country: 2002, 2012"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "First-level units only (provinces, parishes, states): no roads or streets. Zips served without a login in a HEAD request; terms of use not read.",
+      "globalId": "ipums-i"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "es",
+        "en"
+      ],
+      "id": "cub-geocuba-250k",
+      "name": "GEOCUBA 1:250,000 Digital Topographical Map (source of Global Map Cuba)",
+      "publisher": "GEOCUBA / ONHG",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2008,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "ISCGM/Stanford record seen in search results only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geo.btaa.org/catalog/stanford-xp571my4733",
+          "note": "ISCGM record: Global Map Cuba derived from a 1:250,000 digital topographic map supplied by GEOCUBA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Only its Global Map derivative (globalmap-cu) is available; the national set itself is not published."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "es",
+        "en"
+      ],
+      "id": "cub-census-2002-eastview",
+      "name": "Cuba census 2002 geospatial dataset (geodatabase, shapefiles)",
+      "publisher": "East View Geospatial",
+      "type": "commercial",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "listing seen in search results only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/cuba/?pdf=true",
+          "note": "East View Cuba profile (distributes Cuban topographic products as digital vector GIS)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Third-party commercial product; not from ONEI."
     }
   ],
   "searches": [
@@ -363,8 +600,191 @@
         "kind": "agent",
         "region": "nam-car"
       }
+    },
+    {
+      "id": "diva-head",
+      "date": "2026-11-25",
+      "where": "DIVA-GIS (geodata.ucdavis.edu)",
+      "query": "diva/rds/CUB_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "diva-rds"
+      ],
+      "note": "HEAD 200, 162,214 B"
+    },
+    {
+      "id": "gm-github",
+      "date": "2026-11-25",
+      "where": "GitHub globalmaps org (raw.githubusercontent.com)",
+      "query": "globalmaps/gmcu{10,20,21,22}/README.md",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "globalmap-cu"
+      ],
+      "note": "README found for version(s) 10, 20"
+    },
+    {
+      "id": "ipums-i",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS boundary page",
+      "query": "year-specific first-level geography, country list",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ipums-i-geo1"
+      ],
+      "note": "samples with shapefile: 2002, 2012"
+    },
+    {
+      "id": "ia-com-es",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Cuba\" AND (\"CD-ROM\" OR callejero OR \"mapa digital\" OR \"atlas de carreteras\" OR cartografía)",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "45 item(s). Top: dr_title-page-to-altas-de-cuba-por-gerardo-canet-profesor-de-geografa-en-e-14350003 ((Title Page to) Altas de Cuba por Gerard, 1949); dr_plano-del-puerto-de-veracruz-en-la-costa-ocidental-del-seno-mexicano-por-d-10488000 (Plano del Puerto de Veracruz en la Costa, 1798); tg-expkit (Top Games Expansion-Kit (CDV), 1997). None is a map product for this entity."
+    },
+    {
+      "id": "ia-arc-es",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Cuba\" AND (mapa OR atlas OR cartografía OR callejero)",
+      "language": "es",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "242 item(s). Top: dr_isla-de-cuba-el-panadero-y-el-malojero-to-accompany-album-pintoresco-de-11398015 (Isla de Cuba. El Panadero y El Malojero., 1855); dr_isla-de-cuba-habana-1a-vista-tomada-desde-casa-blanca-to-accompany-alb-11398006 (Isla de Cuba. Habana: 1a Vista tomada de, 1855); dr_coltons-cuba-jamaica-and-porto-rico-2441126 (Colton's Cuba, Jamaica and Porto Rico., 1855). None is a map product for this entity."
+    },
+    {
+      "id": "dc-es",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (api.datacite.org)",
+      "query": "\"Cuba\" AND (mapa OR SIG OR carreteras OR límites OR cartografía)",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "255 record(s). Top: Modelación espacial de la peligrosidad por vientos (2026); Modelación espacial de la peligrosidad por vientos (2026); Herramienta de diagnóstico del desempeño de los SI (2026) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dv-es",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Cuba\" AND (mapa OR SIG OR carreteras OR límites OR cartografía)",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "1 record(s). Top: Documentos relativos al establecimiento de intende (2026) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "ws-cub-nma",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "GEOCUBA cartografía digital Cuba mapa digital CD-ROM mapa vial",
+      "language": "es",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "cub-geocuba-250k"
+      ],
+      "note": "ISCGM record: Global Map Cuba from a GEOCUBA 1:250,000 digital topographic map. No road-map CD-ROM found."
+    },
+    {
+      "id": "ws-cub-cd",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Cuba mapas digitales CD-ROM años 90 Cuba atlas digital interactivo GEOCUBA Instituto de Geografía",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Only the Atlas Etnográfico de Cuba multimedia CDs (not a street or road map) and print national atlas editions (1970, 1979, 1989)."
+    },
+    {
+      "id": "ws-cub-stat",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Oficina Nacional de Estadísticas Cuba cartografía censal censo 2002 mapas digitales división político administrativa SIG",
+      "language": "es",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "cub-census-2002-eastview"
+      ],
+      "note": "East View sells a Cuba census 2002 geodatabase/shapefile set (third party). ONEI 2002 report has a Cartografía censal section."
+    },
+    {
+      "id": "ws-hgis",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "historical GIS Caribbean islands digitized parish boundaries dataset Jamaica Barbados Trinidad Cuba historical administrative boundaries GIS project",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Caribbean historical-GIS project found; Barbados 2000 parish layer is modern, Harvard georeferenced maps are raster."
+    },
+    {
+      "id": "ws-gm",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Global Map ISCGM participating countries Caribbean Jamaica Cuba Dominican Republic Trinidad Bahamas Barbados Global Map data released",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Search returned only UN-GGIM CARIGEO material; the Global Map repositories were checked directly instead (gm-github)."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-24: PARTIAL pass. Only Wayback CDX, Crossref and blocked-venue attempts were possible; no local-language or national-library searches were made. No leads recorded beyond seeded sources."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false."
 }

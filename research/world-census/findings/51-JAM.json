@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "51-JAM",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "nam-car"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en"
   ],
@@ -15,64 +15,77 @@
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-rds"
       ],
       "searches": [
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "diva-head",
+        "gm-github",
+        "ws-gm"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "jam-dos-50k-digital"
+      ],
       "searches": [
         "wb-cdx-gov",
-        "web-budget"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "web-budget",
+        "ws-jam-nla"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "wb-cdx-stats"
+      "state": "found",
+      "sources": [
+        "jam-statin-ed"
       ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+      "searches": [
+        "wb-cdx-stats",
+        "ws-jam-stat",
+        "ws-caricom"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "crossref-h"
+      "state": "found",
+      "sources": [
+        "ipums-i-geo1"
       ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+      "searches": [
+        "crossref-h",
+        "ipums-i",
+        "ws-hgis"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-com"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-com",
+        "ia-com-en"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
       "searches": [
-        "ia-search-arc"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "ia-search-arc",
+        "ia-arc-en"
+      ]
     },
     "academic": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "ciat-lac-pop"
+      ],
       "searches": [
         "crossref-a",
         "dv-blocked",
-        "zenodo-robots"
-      ],
-      "note": "partial: see searches; not enough to call none-found (venues blocked or not reached)"
+        "zenodo-robots",
+        "dv-ciat",
+        "dc-en",
+        "dv-en"
+      ]
     }
   },
   "sources": [
@@ -207,6 +220,244 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "diva-rds",
+      "name": "DIVA-GIS country roads (VMap0 cut): Jamaica",
+      "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/JAM_rds.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 26,482 B"
+      },
+      "licence": "free for non-commercial use; see diva-gis.org",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/JAM_rds.zip",
+          "note": "HEAD 200, 26,482 B (a few kB means a few road segments)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A per-country cut of VMap0: the same data as the vmap0 source, not a second dataset. Do not count twice.",
+      "globalId": "diva-gis"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "ciat-lac-pop",
+      "name": "Latin American and Caribbean population database (administrative divisions with census counts)",
+      "publisher": "CIAT / Univ. of Georgia (Dataverse)",
+      "type": "open",
+      "category": "academic",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "vector and raster",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://doi.org/10.7910/DVN/AF4KGI",
+        "checked": "2026-11-25",
+        "method": "Dataverse record listed in search (16 files); files not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://doi.org/10.7910/DVN/AF4KGI",
+          "note": "Harvard Dataverse DOI 10.7910/DVN/AF4KGI: \"over 18,300 administrative districts\", census totals 1950–2000"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A CIAT report says its boundaries were mostly digitised in the 1990s from 1980s–90s paper maps at 1:50,000–1:1,125,000. It surfaced for this entity name in the Dataverse search; country coverage not confirmed.",
+      "globalId": "ciat-lac-pop"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "ipums-i-geo1",
+      "name": "IPUMS International year-specific first-level boundaries (GIS shapefiles, one per census sample)",
+      "publisher": "IPUMS / Minnesota Population Center",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1982,
+          "to": 1982,
+          "basis": "content"
+        },
+        {
+          "from": 1991,
+          "to": 1991,
+          "basis": "content"
+        },
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile (zip)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo1_jm2001.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 145,235 B (geo1_jm2001.zip); page lists the samples"
+      },
+      "licence": "IPUMS terms (free; registration is for microdata, not for these zips)",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
+          "note": "Page read 2026-11-25: sample years with a shapefile for this country: 1982, 1991, 2001"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "First-level units only (provinces, parishes, states): no roads or streets. Zips served without a login in a HEAD request; terms of use not read.",
+      "globalId": "ipums-i"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "jam-dos-50k-digital",
+      "name": "Jamaica 1:50,000 topographic series (235 sheets) converted to ARC/INFO digital map data",
+      "publisher": "Survey Department / National Land Agency (originally DOS)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "East View profile seen in search results only"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/jamaica/?pdf=true",
+          "note": "East View profile: sheets converted to ARC/INFO and metric; digital specification being prepared"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Conversion date unclear. NLA price list lists All-Island shapefiles at 1:50,000 (20 sheets, 2010 metric edition): out of range. nla.gov.jm price page returned 404 on retry."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "jam-statin-ed",
+      "name": "STATIN enumeration-district, special-area and parish shapefiles (1991, 2001, 2011)",
+      "publisher": "Statistical Institute of Jamaica, Geographic Services Unit",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1991,
+          "to": 1991,
+          "basis": "content"
+        },
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://statinja.gov.jm/maps.aspx",
+        "checked": "2026-11-25",
+        "method": "page seen in search results only; no download link found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://statinja.gov.jm/maps.aspx",
+          "note": "STATIN Geographic Services Unit: ED shapefiles for 1991, 2001, 2011"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Download not confirmed."
     }
   ],
   "searches": [
@@ -363,8 +614,222 @@
         "kind": "agent",
         "region": "nam-car"
       }
+    },
+    {
+      "id": "diva-head",
+      "date": "2026-11-25",
+      "where": "DIVA-GIS (geodata.ucdavis.edu)",
+      "query": "diva/rds/JAM_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "diva-rds"
+      ],
+      "note": "HEAD 200, 26,482 B"
+    },
+    {
+      "id": "gm-github",
+      "date": "2026-11-25",
+      "where": "GitHub globalmaps org (raw.githubusercontent.com)",
+      "query": "globalmaps/gmjm{10,20,21,22}/README.md",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Global Map repository (v1.0, 2.0, 2.1, 2.2) for this ISO code"
+    },
+    {
+      "id": "dv-ciat",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Latin American and Caribbean population database\" (surfaced by the name query)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ciat-lac-pop"
+      ],
+      "note": "surfaced in the name+GIS query; see dv-en"
+    },
+    {
+      "id": "ipums-i",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS boundary page",
+      "query": "year-specific first-level geography, country list",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ipums-i-geo1"
+      ],
+      "note": "samples with shapefile: 1982, 1991, 2001"
+    },
+    {
+      "id": "ia-com-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Jamaica\" AND (\"CD-ROM\" OR \"street map\" OR \"road atlas\" OR \"route planner\" OR \"digital map\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "18 item(s). Top: b30338244 (Three physico-theological discourses, co, 1693); b30333489 (A discourse of the state of health in th, 1679); b30328731 (Catalogus plantarum quæ in insula Jamaic, 1696). None is a map product for this entity."
+    },
+    {
+      "id": "ia-arc-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Jamaica\" AND (map OR atlas OR GIS OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "168 item(s). Top: brattvvt-Jamaica_Selectboard_Mtg_4_27_26 (Jamaica Selectboard Mtg 4/27/26, 2026); dr_jamaica-the-illustrations-by-h-winkles--engraved-by-w-lacey-the-map-dr-10095083 (Jamaica. The Illustrations by H. Winkles, 1851); dr_the-west-india-islands-and-central-america-inset-jamaica-1589078 (The West India Islands and Central Ameri, 1882). None is a map product for this entity."
+    },
+    {
+      "id": "dc-en",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (api.datacite.org)",
+      "query": "\"Jamaica\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "133 record(s). Top: Multivariate relationships and spatial distributio (2002); A Street Corner for a Dime: Don Rosa's Glasgow and (2026); A Street Corner for a Dime: Don Rosa's Glasgow and (2026) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dv-en",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Jamaica\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ciat-lac-pop"
+      ],
+      "note": "40 record(s). Top: CODATA Catalog of Roads Data Sets, Version 1 (2026); The \"Law to Use the Mark the DelPaís,\" Act 195-201 (2022); Latin American and Caribbean population database (2020)"
+    },
+    {
+      "id": "ws-jam-nla",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Jamaica National Land Agency NSDMD digital map data 1990s GIS topographic 1:50,000",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "jam-dos-50k-digital"
+      ],
+      "note": "1:50,000 series (235 sheets) converted to ARC/INFO per East View profile; date unclear. NSDMD itself not found by that name."
+    },
+    {
+      "id": "ws-jam-stat",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "STATIN Jamaica census 2001 enumeration districts digital boundaries GIS Statistical Institute of Jamaica census maps shapefile",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "jam-statin-ed"
+      ],
+      "note": "STATIN Geographic Services Unit lists ED shapefiles for 1991, 2001, 2011; download link not found."
+    },
+    {
+      "id": "ws-caricom",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "CARICOM 2000 round population and housing census GIS enumeration district digital boundary maps Caribbean statistical offices cartography",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "CARICOM publishes an ED map template (SVG/MXD); no 2000-round ED boundary files. CIAT regional database holds administrative boundaries only."
+    },
+    {
+      "id": "ws-hgis",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "historical GIS Caribbean islands digitized parish boundaries dataset Jamaica Barbados Trinidad Cuba historical administrative boundaries GIS project",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Caribbean historical-GIS project found; Barbados 2000 parish layer is modern, Harvard georeferenced maps are raster."
+    },
+    {
+      "id": "ws-gm",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Global Map ISCGM participating countries Caribbean Jamaica Cuba Dominican Republic Trinidad Bahamas Barbados Global Map data released",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Search returned only UN-GGIM CARIGEO material; the Global Map repositories were checked directly instead (gm-github)."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-24: PARTIAL pass. Only Wayback CDX, Crossref and blocked-venue attempts were possible; no local-language or national-library searches were made. No leads recorded beyond seeded sources."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false.",
+  "problems": [
+    {
+      "category": "nma",
+      "host": "nla.gov.jm",
+      "query": "content/nla-price-list-maps-digital-maps-and-services",
+      "error": "HTTP 404 (page named in a search result)",
+      "attempts": [
+        "2026-11-25T01:59Z HTTP 404",
+        "2026-11-25T01:59Z HTTP 404 (retry after 30 s)",
+        "WebFetch HTTP 404"
+      ],
+      "language": "en"
+    }
+  ]
 }

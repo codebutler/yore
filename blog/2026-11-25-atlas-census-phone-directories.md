@@ -2,6 +2,7 @@
 title: "The world's phone books, 1980–2007: a census of what was on disc"
 date: 2026-11-25T17:40:45Z
 session: "Paseo workspace 25nhaapq, rich-turkey"
+pr: 2500
 tags: [atlas, research, world-census, phone-directories, privacy, archive-org]
 summary: >
   The world map-data census gains a second dimension: phone-directory and

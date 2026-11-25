@@ -1,0 +1,824 @@
+{
+  "schema": 1,
+  "entity": "581-COM",
+  "status": "complete",
+  "researchedBy": [
+    "africa-es"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "ar",
+    "en",
+    "fr"
+  ],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "a001"
+      ]
+    },
+    "nma": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a002",
+        "r005",
+        "r007",
+        "r008",
+        "r009"
+      ]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a003",
+        "a029",
+        "r003"
+      ]
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a026",
+        "a027",
+        "a028",
+        "r006"
+      ]
+    },
+    "commercial": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a004",
+        "a006",
+        "a008",
+        "r004"
+      ]
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a005",
+        "a007",
+        "a009",
+        "a010",
+        "a011"
+      ]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a012",
+        "a013",
+        "a014",
+        "a015",
+        "a016",
+        "a017",
+        "a018",
+        "a019",
+        "a020",
+        "a021",
+        "a022",
+        "a023",
+        "a024",
+        "a025",
+        "r001",
+        "r002"
+      ]
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "a001",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps organisation repository list + metadata.csv (GitHub API)",
+      "query": "Global Map repository for Comoros (gm<cc>10/11/20)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "No Global Map road layer repository found for this entity among the 144 repositories listed."
+    },
+    {
+      "id": "a002",
+      "date": "2026-11-24",
+      "where": "direct page / API read",
+      "query": "WebFetch: geospatial.com/country_profiles/comoros/",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "Direction de l'Urbanisme et de l'Habitat keeps 1:2,500 photomaps of settlements; IGN 1:50,000 (1995, 3 sheets) is paper; only Soviet sheets are described as vector via East View."
+    },
+    {
+      "id": "a003",
+      "date": "2026-11-25",
+      "where": "direct page / API read",
+      "query": "WebFetch: https://www.inseed.km",
+      "language": "fr",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "self-signed certificate; not read. | RETRY 2026-11-25: https://inseed.km 200, 55 KB, TLS certificate verification relaxed (curl -k) to read public pages; www.inseed.km serves a DreamHost 'Site not found' page; no map/GIS links on the apex page."
+    },
+    {
+      "id": "a004",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Comores\" OR \"جزر القمر\" OR \"Comoros\") OR subject:(\"Comores\" OR \"جزر القمر\" OR \"Comoros\")) AND (title:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR subject:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR description:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\"))",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a005",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Comores\" OR \"جزر القمر\" OR \"Comoros\") OR subject:(\"Comores\" OR \"جزر القمر\" OR \"Comoros\")) AND (title:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR subject:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR description:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\"))",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a006",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Comores\" OR \"جزر القمر\" OR \"Comoros\") OR subject:(\"Comores\" OR \"جزر القمر\" OR \"Comoros\")) AND (title:(\"plan des rues\" OR \"répertoire des rues\" OR \"plan de ville\" OR \"plan de la ville\" OR \"atlas routier\" OR \"carte routière\" OR \"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\") OR subject:(\"plan des rues\" OR \"répertoire des rues\" OR \"plan de ville\" OR \"plan de la ville\" OR \"atlas routier\" OR \"carte routière\" OR \"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\") OR description:(\"plan des rues\" OR \"répertoire des rues\" OR \"plan de ville\" OR \"plan de la ville\" OR \"atlas routier\" OR \"carte routière\" OR \"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\"))",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a007",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Comores\" OR \"جزر القمر\" OR \"Comoros\") OR subject:(\"Comores\" OR \"جزر القمر\" OR \"Comoros\")) AND (title:(\"CD-ROM\" OR \"cédérom\" OR \"carte numérique\" OR \"cartographie numérique\" OR \"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\") OR subject:(\"CD-ROM\" OR \"cédérom\" OR \"carte numérique\" OR \"cartographie numérique\" OR \"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\") OR description:(\"CD-ROM\" OR \"cédérom\" OR \"carte numérique\" OR \"cartographie numérique\" OR \"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\"))",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a008",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Comores\" OR \"جزر القمر\" OR \"Comoros\") OR subject:(\"Comores\" OR \"جزر القمر\" OR \"Comoros\")) AND (title:(\"خريطة الشوارع\" OR \"دليل الشوارع\" OR \"مخطط المدينة\" OR \"خريطة المدينة\" OR \"أطلس الطرق\" OR \"خريطة الطرق\" OR \"مخطط المسار\") OR subject:(\"خريطة الشوارع\" OR \"دليل الشوارع\" OR \"مخطط المدينة\" OR \"خريطة المدينة\" OR \"أطلس الطرق\" OR \"خريطة الطرق\" OR \"مخطط المسار\") OR description:(\"خريطة الشوارع\" OR \"دليل الشوارع\" OR \"مخطط المدينة\" OR \"خريطة المدينة\" OR \"أطلس الطرق\" OR \"خريطة الطرق\" OR \"مخطط المسار\"))",
+      "language": "ar",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a009",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Comores\" OR \"جزر القمر\" OR \"Comoros\") OR subject:(\"Comores\" OR \"جزر القمر\" OR \"Comoros\")) AND (title:(\"قرص مدمج\" OR \"سي دي روم\" OR \"خريطة رقمية\" OR \"بيانات نظم المعلومات الجغرافية\" OR \"نظم المعلومات الجغرافية\") OR subject:(\"قرص مدمج\" OR \"سي دي روم\" OR \"خريطة رقمية\" OR \"بيانات نظم المعلومات الجغرافية\" OR \"نظم المعلومات الجغرافية\") OR description:(\"قرص مدمج\" OR \"سي دي روم\" OR \"خريطة رقمية\" OR \"بيانات نظم المعلومات الجغرافية\" OR \"نظم المعلومات الجغرافية\"))",
+      "language": "ar",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a010",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"جزر القمر\" OR \"Comores\" OR \"Comoros\") AND mediatype:(software) AND (map OR maps OR atlas OR street OR streets OR GIS OR navigator OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a011",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"جزر القمر\" OR \"Comores\" OR \"Comoros\") AND (map OR maps OR atlas OR GIS OR gazetteer) AND (cd OR cdrom OR cd-rom OR digital OR data OR shapefile)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a012",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Comoros GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a013",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Comoros GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "3 records, none a road/map dataset for this entity (e.g. Data_Sheet_1_Spatial Multicriteria Evaluation for ; Data_Sheet_1_Spatial Multicriteria Evaluation for ; Data_Sheet_1_Spatial Multicriteria Evaluation for )"
+    },
+    {
+      "id": "a014",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Comoros digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a015",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Comoros digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a016",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Comores données SIG",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a017",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Comores données SIG",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a018",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Comores carte numérique",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a019",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Comores carte numérique",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a020",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "جزر القمر بيانات نظم المعلومات الجغرافية",
+      "language": "ar",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a021",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "جزر القمر بيانات نظم المعلومات الجغرافية",
+      "language": "ar",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a022",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "جزر القمر خريطة رقمية",
+      "language": "ar",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a023",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "جزر القمر خريطة رقمية",
+      "language": "ar",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a024",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse (dataverse.harvard.edu)",
+      "query": "search for Comoros map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
+    },
+    {
+      "id": "a025",
+      "date": "2026-11-25",
+      "where": "Zenodo (zenodo.org)",
+      "query": "search for Comoros map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
+    },
+    {
+      "id": "a026",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Comoros historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a027",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Comores données SIG",
+      "language": "fr",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a028",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "جزر القمر بيانات نظم المعلومات الجغرافية",
+      "language": "ar",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a029",
+      "date": "2026-11-25",
+      "where": "https://www.inseed.km",
+      "query": "statistics office home page scan",
+      "language": "fr",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "could not read: robots=none/err <urlopen error [SSL: CERTIFICATE_VERIFY_, fetch=err <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate  | RETRY 2026-11-25: same retry: apex https://inseed.km readable, no map/GIS links; www.inseed.km is an unconfigured DreamHost page."
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:(Comoros OR Comores) AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 DOI record(s) matched, relevance-ranked; first: . No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:(Comoros OR Comores) AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "34 DOI record(s) matched, relevance-ranked; first: Infrastructure Climate Resilience Assessment Data Starter Ki (2026); Infrastructure Climate Resilience Assessment Data Starter Ki (2026); Seasonal trends and population status of the highly threaten (2024). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd)",
+      "query": "Comoros year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "not listed in the first-, second- or third-level year-specific tables"
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Comores cédérom carte\"",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 0 record(s) for all words"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Comores carte numérique\"",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 5 record(s) for all words; first: Comores : tranches de vues, 2010-2013 / photographies d (2018); Archipel des Comores - Île de Mayotte - Baie de Longoni (2025); Archipel des Comores, Île de Mayotte - partie est (Éd.  (2025). Records are not map data for this entity (games, textbooks, nautical charts, paper maps)"
+    },
+    {
+      "id": "r006",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Comores système d'information géographique\"",
+      "language": "fr",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 0 record(s) for all words"
+    },
+    {
+      "id": "r007",
+      "date": "2026-11-25",
+      "where": "fr.wikipedia.org (article read, no /w/api.php)",
+      "query": "Comores_(pays) scanned for map/GIS/mapping-agency terms",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (43 term match(es) in 74,061 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r008",
+      "date": "2026-11-25",
+      "where": "ar.wikipedia.org (article read, no /w/api.php)",
+      "query": "%D8%AC%D8%B2%D8%B1_%D8%A7%D9%84%D9%82%D9%85%D8%B1 scanned for map/GIS/mapping-agency terms",
+      "language": "ar",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (26 term match(es) in 57,253 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r009",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "Comores carte numérique SIG base de données géographique cartographie Comores années 1990 2000 projet",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "Nothing for 1990-2007; oldest map found is a 1955 1:50,000 Anjouan sheet (RMCA geocatalogue); digital work is 2010s (UNDP risk database, AFD planning tools, drone imagery)."
+    }
+  ],
+  "manual": [],
+  "notes": "africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Comoros map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Comoros map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    }
+  ]
+}

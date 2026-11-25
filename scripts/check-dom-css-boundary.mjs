@@ -106,7 +106,9 @@ export function productionFiles(root) {
       if (entry.isDirectory()) {
         if (
           entry.name.startsWith(".") ||
-          ["node_modules", "vendor", "docs", "blog"].includes(entry.name)
+          // research/ holds standalone investigation tooling and its static
+          // reports (world-census); like docs/ and blog/ it never loads in the desktop.
+          ["node_modules", "vendor", "docs", "blog", "research"].includes(entry.name)
         )
           continue;
         if (path === "sdk/wren/generated") continue;

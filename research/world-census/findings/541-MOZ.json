@@ -1,0 +1,954 @@
+{
+  "schema": 1,
+  "entity": "541-MOZ",
+  "status": "complete",
+  "researchedBy": [
+    "africa-es"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "pt"
+  ],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gm-mz10",
+        "gm-mz20"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "a001"
+      ]
+    },
+    "nma": {
+      "state": "found",
+      "sources": [
+        "cenacarta-shapefiles"
+      ],
+      "searches": [
+        "a002",
+        "r004",
+        "r005",
+        "r006"
+      ]
+    },
+    "statistics": {
+      "state": "found",
+      "sources": [
+        "ipums-bnd"
+      ],
+      "searches": [
+        "a003",
+        "a022",
+        "r003"
+      ]
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a020",
+        "a021"
+      ]
+    },
+    "commercial": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a004",
+        "a006"
+      ]
+    },
+    "archive": {
+      "state": "found",
+      "sources": [
+        "ia-mozambique-map-scans"
+      ],
+      "searches": [
+        "a005",
+        "a007",
+        "a008",
+        "a009"
+      ]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a010",
+        "a011",
+        "a012",
+        "a013",
+        "a014",
+        "a015",
+        "a016",
+        "a017",
+        "a018",
+        "a019",
+        "r001",
+        "r002"
+      ]
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "id": "gm-mz10",
+      "name": "Global Map gmmz10 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1999,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmmz10",
+        "checked": "2026-11-24",
+        "method": "GitHub repo page 200; contents API lists roadl shapefile"
+      },
+      "licence": "ISCGM Global Map terms (free for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmmz10",
+          "note": "repository holding the shapefiles"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "release date and source remark"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "ISCGM Global Map gmmz10, released 2008 (metadata.csv of github.com/globalmaps/metadata). Built from CENACARTA shapefiles of the 1:250,000 and 1:50,000 maps developed 1996-1999 plus airport data. 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
+      "globalId": "iscgm-global-map",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "gm-mz20",
+      "name": "Global Map gmmz20 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1999,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmmz20",
+        "checked": "2026-11-24",
+        "method": "GitHub repo page 200; contents API lists roadl shapefile"
+      },
+      "licence": "ISCGM Global Map terms (free for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmmz20",
+          "note": "repository holding the shapefiles"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "release date and source remark"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "ISCGM Global Map gmmz20, released 2013 (metadata.csv of github.com/globalmaps/metadata). Version 2 updates version 1. 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
+      "globalId": "iscgm-global-map",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "cenacarta-shapefiles",
+      "name": "CENACARTA 1:250,000 and 1:50,000 map shapefiles (1996-1999)",
+      "publisher": "Centro Nacional de Cartografia e Teledetecção (CENACARTA), Mozambique",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1999,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "known only as the source of Global Map Mozambique; no separate catalogue page found"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://geodata.lib.berkeley.edu/catalog/stanford-yd636wh5546",
+          "note": "Stanford/Berkeley record quoting the source description"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "gmmz10 remark: shapefiles Map 1:250.000 & 1:50.000 developed 1996-1999"
+        }
+      ],
+      "languages": [
+        "en",
+        "pt"
+      ],
+      "verified": false,
+      "caveats": "Not found as a standalone release; the full-resolution data may exist at CENACARTA (metadata lists a contact).",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "ia-mozambique-map-scans",
+      "name": "archive.org scanned topographic charts: Mozambique (ONC/TPC/JOG/AMS/GS series)",
+      "publisher": "scans of US/UK military topographic charts uploaded to the Internet Archive",
+      "type": "historical",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1980,
+          "to": 1996,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "scanned raster maps (JPEG/PDF), one item per chart",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "items seen in advancedsearch results (identifiers mozambique--<series>--<scale>--_<years>_); item pages not fetched, archive.org then returned 502"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/mozambique--maps",
+          "note": "collection item named in search results"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Raster scans of paper charts (gs 1980; onc 1981-1983; tpc 1991-1996), not vector digital data; useful as a georeferencing base, not as road or street data. Years are the years in the identifiers.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "ipums-bnd",
+      "name": "IPUMS-International year-specific administrative boundary files",
+      "publisher": "Minnesota Population Center, IPUMS International",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "content"
+        },
+        {
+          "from": 2007,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "Shapefile (zip), one per census year and geography level",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo3_mz2007.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200 on every zip in window: geo1_mz1997.zip 1,995,917 B; geo1_mz2007.zip 1,995,917 B; geo2_mz1997.zip 6,623,278 B; geo2_mz2007.zip 6,639,752 B; geo3_mz1997.zip 7,634,260 B; geo3_mz2007.zip 7,710,590 B"
+      },
+      "licence": "IPUMS-International terms of use (free, cite IPUMS); the boundary zips download without a login",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
+          "note": "year-specific first-level boundary table (read 2026-11-25)"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_2nd.shtml",
+          "note": "second-level table"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_3rd.shtml",
+          "note": "third-level table"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-25"
+      },
+      "caveats": "Census-year polygons only (levels first level, second level, third level), years 1997, 2007 within 1980-2007; no streets, no roads. Level and year come from IPUMS's listing; geometry quality not inspected."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "a001",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps organisation repository list + metadata.csv (GitHub API)",
+      "query": "Global Map repository for Mozambique (gm<cc>10/11/20)",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "gm-mz10",
+        "gm-mz20"
+      ]
+    },
+    {
+      "id": "a002",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Mozambique CENACARTA digital map 1:250.000 1:50.000 shapefiles 1996-1999 cartografia digital",
+      "language": "pt",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "cenacarta-shapefiles"
+      ],
+      "note": "The 1996-1999 national shapefiles found only as the source of Global Map; no CENACARTA page."
+    },
+    {
+      "id": "a003",
+      "date": "2026-11-25",
+      "where": "direct page / API read",
+      "query": "WebFetch: https://www.ine.gov.mz",
+      "language": "pt",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "unable to verify the site certificate; not read. | RETRY 2026-11-25: robots.txt 200 (Disallow empty); https://www.ine.gov.mz 200, 219 KB, TLS certificate verification relaxed (curl -k) to read public pages; home links are the Censo 2017 document library and Censo 2027/pilot pages; no 1997/2007 cartography or boundary files seen on the home page."
+    },
+    {
+      "id": "a004",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Mozambique\" OR \"Moçambique\") OR subject:(\"Mozambique\" OR \"Moçambique\")) AND (title:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR subject:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR description:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\"))",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 match: Touring atlas South Africa and Botswana, Mozambique ... (2008), a paper atlas."
+    },
+    {
+      "id": "a005",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Mozambique\" OR \"Moçambique\") OR subject:(\"Mozambique\" OR \"Moçambique\")) AND (title:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR subject:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR description:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\"))",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a006",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Mozambique\" OR \"Moçambique\") OR subject:(\"Mozambique\" OR \"Moçambique\")) AND (title:(\"mapa de ruas\" OR \"guia de ruas\" OR \"planta da cidade\" OR \"mapa da cidade\" OR \"atlas rodoviário\" OR \"mapa rodoviário\" OR \"planejador de rotas\" OR \"planeador de rotas\") OR subject:(\"mapa de ruas\" OR \"guia de ruas\" OR \"planta da cidade\" OR \"mapa da cidade\" OR \"atlas rodoviário\" OR \"mapa rodoviário\" OR \"planejador de rotas\" OR \"planeador de rotas\") OR description:(\"mapa de ruas\" OR \"guia de ruas\" OR \"planta da cidade\" OR \"mapa da cidade\" OR \"atlas rodoviário\" OR \"mapa rodoviário\" OR \"planejador de rotas\" OR \"planeador de rotas\"))",
+      "language": "pt",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a007",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Mozambique\" OR \"Moçambique\") OR subject:(\"Mozambique\" OR \"Moçambique\")) AND (title:(\"CD-ROM\" OR \"mapa digital\" OR \"cartografia digital\" OR \"dados SIG\" OR \"dados geográficos\" OR \"malha viária\") OR subject:(\"CD-ROM\" OR \"mapa digital\" OR \"cartografia digital\" OR \"dados SIG\" OR \"dados geográficos\" OR \"malha viária\") OR description:(\"CD-ROM\" OR \"mapa digital\" OR \"cartografia digital\" OR \"dados SIG\" OR \"dados geográficos\" OR \"malha viária\"))",
+      "language": "pt",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a008",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Moçambique\" OR \"Mozambique\") AND mediatype:(software) AND (map OR maps OR atlas OR street OR streets OR GIS OR navigator OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a009",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Moçambique\" OR \"Mozambique\") AND (map OR maps OR atlas OR GIS OR gazetteer) AND (cd OR cdrom OR cd-rom OR digital OR data OR shapefile)",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "ia-mozambique-map-scans"
+      ],
+      "note": "Country map-scan items found; raster paper charts."
+    },
+    {
+      "id": "a010",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Mozambique GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a011",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Mozambique GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "5 records, none a road/map dataset for this entity (e.g. Maps of St Sebastian Fortress heritage site; Geospatial data of St Sebastian Fortress heritage ; The expansion of the SRL network in the WHO/AFR (u)"
+    },
+    {
+      "id": "a012",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Mozambique digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a013",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Mozambique digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "5 records, none a road/map dataset for this entity (e.g. Maps of St Sebastian Fortress heritage site; Geospatial data of St Sebastian Fortress heritage ; Smart City Surveillance in Africa: Mapping Chinese)"
+    },
+    {
+      "id": "a014",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Moçambique dados SIG",
+      "language": "pt",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a015",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Moçambique dados SIG",
+      "language": "pt",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a016",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Moçambique mapa digital",
+      "language": "pt",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a017",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Moçambique mapa digital",
+      "language": "pt",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a018",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse (dataverse.harvard.edu)",
+      "query": "search for Mozambique map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
+    },
+    {
+      "id": "a019",
+      "date": "2026-11-25",
+      "where": "Zenodo (zenodo.org)",
+      "query": "search for Mozambique map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
+    },
+    {
+      "id": "a020",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Mozambique historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a021",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Moçambique dados SIG",
+      "language": "pt",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a022",
+      "date": "2026-11-25",
+      "where": "https://www.ine.gov.mz",
+      "query": "statistics office home page scan",
+      "language": "pt",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "could not read: robots=none/err <urlopen error [SSL: CERTIFICATE_VERIFY_, fetch=err <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate  | RETRY 2026-11-25: same host retried: home page read; no map/GIS section found. The 1997/2007 document-library folders were not enumerated."
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Mozambique AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "7 DOI record(s) matched, relevance-ranked; first: A distribution model for Glossina brevipalpis and Glossina a (2021); Data on Costs of Advisory Services in Mozambique and Tanzani (2019); Mozambique (2005): MAP Study Evaluating Coverage and Quality (2011). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Mozambique AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "268 DOI record(s) matched, relevance-ranked; first: 30m Cropland Distribution Maps for Mozambique (2001, 2014, 2 (2026); 30m Cropland Distribution Maps for Mozambique (2001, 2014, 2 (2026); The Ethnic Border as an Economic Asset, dynamising Small-Sca (2026). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd) + HEAD of each zip",
+      "query": "Mozambique year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "ipums-bnd"
+      ],
+      "note": "years [1997, 2007]; levels [1, 2, 3]; robots.txt has only a commented-out rule"
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "Porbase (Biblioteca Nacional de Portugal)",
+      "query": "Mozambique mapa digital CD-ROM",
+      "language": "pt",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "porbase.bnportugal.gov.pt/robots.txt answers HTTP 403 'Request forbidden by administrative rules'; not attempted further"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "pt.wikipedia.org (article read, no /w/api.php)",
+      "query": "Mo%C3%A7ambique scanned for map/GIS/mapping-agency terms",
+      "language": "pt",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (4 term match(es) in 92,174 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r006",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "CENACARTA Moçambique cartografia digital 1:250 000 base de dados vectorial estradas anos 1990 2000",
+      "language": "pt",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "cenacarta-shapefiles"
+      ],
+      "note": "Global Map Mozambique 1.0 was built from CENACARTA 1:250,000 and 1:50,000 shapefiles of 1996-1999 (already recorded); a 1997 provincial/district/administrative-post division set is the same data IPUMS carries (ipums-bnd)."
+    }
+  ],
+  "manual": [],
+  "notes": "National mapping agency also called DINAGECA (1:50,000 series 1958-2002 per a vendor profile). africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Mozambique map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Mozambique map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "nma",
+      "host": "porbase.bnportugal.gov.pt",
+      "query": "Mozambique mapa digital CD-ROM (national library of the former colonial power)",
+      "error": "HTTP 403 forbidden by administrative rules",
+      "attempts": [
+        "2026-11-25T01:36Z robots.txt HTTP 403"
+      ],
+      "language": "pt"
+    }
+  ]
+}

@@ -1,0 +1,587 @@
+{
+  "schema": 1,
+  "entity": "698-OMN",
+  "status": "complete",
+  "researchedBy": [
+    "mena"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "ar",
+    "en"
+  ],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "g1-global",
+        "g2-global"
+      ],
+      "note": "see searches; sources as listed"
+    },
+    "nma": {
+      "state": "found",
+      "sources": [
+        "oman-nsa-digital"
+      ],
+      "searches": [
+        "w6b-nma",
+        "w32-nma"
+      ],
+      "note": "see searches; sources as listed"
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "w34-statistics",
+        "h1-statistics"
+      ],
+      "note": "nothing found in the searches listed"
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a4-historical-gis"
+      ],
+      "note": "nothing found in the searches listed"
+    },
+    "commercial": {
+      "state": "found",
+      "sources": [
+        "navteq-gulf"
+      ],
+      "searches": [
+        "w6-commercial",
+        "w11-commercial"
+      ],
+      "note": "see searches; sources as listed"
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "ia-en-archive",
+        "ia-ar-archive",
+        "ia-en-title"
+      ],
+      "note": "nothing found in the searches listed"
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a4-academic",
+        "dv-academic",
+        "datacite-academic"
+      ],
+      "note": "nothing found in the searches listed"
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "id": "navteq-gulf",
+      "name": "NAVTEQ map data for the Gulf states (Bahrain, Kuwait, Oman, Qatar, UAE, Saudi Arabia)",
+      "publisher": "NAVTEQ",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "proprietary (navigation databases)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geospatialworld.net/news/updated-navteq-maps-of-middle-east-now-available",
+          "note": "updated maps of Bahrain, Kuwait, Oman, Qatar, UAE released Q4 2004; Saudi Arabia Q1 2005 (from search-result summary)"
+        },
+        {
+          "url": "https://www.zawya.com/en/press-release/navteq-furthers-its-commitment-to-middle-east-digital-mapping-ak7rh776",
+          "note": "Sept 2007: 100% detailed coverage of Bahrain, Kuwait, Qatar, UAE; extensive in Saudi Arabia and Oman (search-result summary)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-24"
+      },
+      "caveats": "Seen only through search-result summaries of press releases; these are UPDATE releases, so first coverage is earlier and not established. Licensed to navigation vendors, not sold as a downloadable file. Per-country detail differs: the 2007 release says full detail for Bahrain, Kuwait, Qatar, UAE and \"extensive\" for Saudi Arabia and Oman."
+    },
+    {
+      "id": "oman-nsa-digital",
+      "name": "Oman National Survey Authority digital mapping programme (1:2,000, 1:5,000, 1:10,000) and Muscat city maps",
+      "publisher": "National Survey Authority (Oman)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1991,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "AutoCAD planimetric data (per 1997 Esri paper)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://proceedings.esri.com/library/userconf/proc97/proc97/to650/pap645/p645.htm",
+          "note": "1997 Esri user conference: Ministry of Housing GIS basemap built from NSA AutoCAD planimetric data"
+        },
+        {
+          "url": "https://geospatial.com/country_profiles/oman/",
+          "note": "profile: long-term large-scale digital mapping for civilian ministries; 1991 four-sheet Muscat 1:20,000 city map (print)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-24"
+      },
+      "caveats": "Government-internal. The 1991 Muscat plan is paper."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "w6-commercial",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Gulf states digital city maps 1990s Kuwait Dubai Abu Dhabi street map database CD-ROM Doha Manama Muscat",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "No Gulf CD-ROM city map found except Garmin MapSource City Navigator Middle East (undated)"
+    },
+    {
+      "id": "w6b-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Gulf states digital city maps 1990s Kuwait Dubai Abu Dhabi Doha Muscat GIS history",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "oman-nsa-digital"
+      ],
+      "note": "Found Qatar CGIS (1990) and Oman NSA digital mapping; nothing for Kuwait, Dubai, Abu Dhabi"
+    },
+    {
+      "id": "w11-commercial",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Navigation Technologies Navteq Tele Atlas coverage Middle East 2000s UAE Saudi Arabia Israel Turkey Egypt first coverage year",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "navteq-gulf"
+      ],
+      "note": "No Navteq or Tele Atlas Israel coverage found; Navteq Egypt first map is 2009 (out of range)"
+    },
+    {
+      "id": "w32-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Bahrain Survey and Land Registration Bureau digital map 1990s; UAE Dubai Municipality GIS; Abu Dhabi digital map; Oman National Survey Authority digital mapping",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "oman-nsa-digital"
+      ]
+    },
+    {
+      "id": "w34-statistics",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Saudi Arabia Kuwait Bahrain Qatar UAE Oman census 1992 2004 digital boundary maps statistical GIS history statistics office geography",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "The engine returned only US Gulf of Mexico material; nothing relevant, so this is a weak negative"
+    },
+    {
+      "id": "a4-academic",
+      "date": "2026-11-24",
+      "where": "Web search (general engine) limited to dataverse.harvard.edu, zenodo.org, figshare.com, pangaea.de, datadryad.org",
+      "query": "Iraq Syria Lebanon Jordan Yemen Gulf historical GIS administrative boundaries roads dataset 1980s 1990s",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Nothing for the region (a 19th-century Cyprus dataset and unrelated cities appeared); \"Gulf\" was not itemised by state, so for the six Gulf states this is a weak negative"
+    },
+    {
+      "id": "a4-historical-gis",
+      "date": "2026-11-24",
+      "where": "Web search (general engine) limited to dataverse.harvard.edu, zenodo.org, figshare.com, pangaea.de, datadryad.org",
+      "query": "Iraq Syria Lebanon Jordan Yemen Gulf historical GIS administrative boundaries roads dataset 1980s 1990s",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Nothing for the region (a 19th-century Cyprus dataset and unrelated cities appeared); \"Gulf\" was not itemised by state, so for the six Gulf states this is a weak negative"
+    },
+    {
+      "id": "g1-global",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "ISCGM Global Map release list countries Turkey Israel Jordan Iran Saudi Arabia Egypt Oman Cyprus Global Map version 1",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "No per-country release list reached; 179 countries took part by 2008 (ISPRS paper). Coverage of each entity NOT confirmed"
+    },
+    {
+      "id": "g2-global",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "gROADS global roads open access data set v1 1980-2010 Middle East North Africa coverage CIESIN",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "groads"
+      ],
+      "note": "gROADSv1 dated 1980s-2010 by country, mostly unconfirmed; the per-country source table was not read"
+    },
+    {
+      "id": "h1-statistics",
+      "date": "2026-11-24",
+      "where": "IPUMS International year-specific boundary listings (fetched 2026-11-24)",
+      "query": "first-level and second-level year-specific boundary lists, read for every country in the region",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Egypt 1986/1996/2006, Iran 2006/2011, Iraq 1997, Israel 1972/1983/1995/2008, Jordan 2004, Morocco 1982/1994/2004/2014, Palestine 1997/2007/2017 (first level only), Sudan 2008. Not listed: Algeria, Tunisia, Libya, Syria, Lebanon, Yemen, Saudi Arabia, Kuwait, Bahrain, Qatar, UAE, Oman, Turkey, Cyprus"
+    },
+    {
+      "id": "dv-academic",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "robots.txt before any query",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "robots.txt came back behind an AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge); the challenge was not evaded. One search-API request had been sent before the challenge was seen; none of its output was used. Dataverse is otherwise unqueried."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "(Oman) AND (map OR atlas OR gis OR \"CD-ROM\") AND mediatype:(software OR data OR texts)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 268. Nothing that is digital map data for this entity. Top hits: osf-registrations-uy9pv-v1 = Mental Health Care Planning in the Gulf Cooperation Council (GCC): A Scoping Review; crs-in11006.4 = Yemen: Peace Talks and Current Congressional Action (IN11006, v4, December 10, 2018); osf-registrations-uw9kt-v1 = Barriers to Adult Cochlear Implant Access in the Gulf Cooperation Council Region: A Scoping Review of Health Systems, Financing, and Sociocultural Determinants; myadventuresduri00obririch = My adventures during the late war; a narrative of shipwreck, captivity, escapes from French prisons, and sea service in 1804-14."
+    },
+    {
+      "id": "ia-ar-archive",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "(عمان) AND (خريطة OR أطلس OR \"قرص مدمج\")",
+      "language": "ar",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 9. Nothing that is digital map data for this entity. Top hits: alex0058 = alex0058; 20200523_20200523_0923 = ما هي حقيقة العلاقات الأمريكية الإيرانية ؟ د منذر الزملكاني - #يوم_القدس_العالمي #يوم_القدس; 20221207_20221207_1000 = كتب حصرية; 20220219_20220219_1937 = المعارضه السعوديه تدعو الى حقوق 🏳️‍🌈 الشواذ."
+    },
+    {
+      "id": "ia-en-title",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "title:(Oman OR Muscat) AND title:(map OR maps OR atlas OR gis OR \"cd-rom\" OR streets OR route OR navigator) AND NOT mediatype:movies",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Title-restricted second query, 2026-11-25. numFound 11. Top: baden-oman-map-by-_gboom. = Baden-Oman Map; oman--maps = oman--maps; map-of-oman-hd = Oman Map; SouthernYemenAndOmanMaps = Southern Yemen and Oman maps; biostor-281326 = On the Route between Sohár and Cl-Berrymi in 'Omán, with a Note on the Zatt, or Gipsics in Arabia. Items named \"<country>--maps\" are bare IA data records with no description; not opened."
+    },
+    {
+      "id": "datacite-academic",
+      "date": "2026-11-25",
+      "where": "DataCite REST API api.datacite.org/dois (robots.txt: 404, no restrictions), resource type dataset",
+      "query": "(Kuwait OR Bahrain OR Qatar OR Oman OR \"United Arab Emirates\") AND (GIS OR …) AND publicationYear:[1980 TO 2008]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25. group query for Gulf states: 0 hits. Run as the substitute for Harvard Dataverse, which stayed behind its WAF challenge."
+    }
+  ],
+  "manual": [],
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Retry pass 2026-11-25: archive.org searches re-run (all answered HTTP 200), Harvard Dataverse still behind a WAF challenge (recorded under problems), DataCite searched in its place, IPUMS login question answered (none for boundaries), and previously unsearched categories and languages searched.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "robots.txt before any query",
+      "error": "AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge) on robots.txt; not evaded. Without a readable robots.txt Dataverse stays unqueried.",
+      "attempts": [
+        "2026-11-24 HTTP 202 challenge",
+        "2026-11-25T01:21Z HTTP 202 challenge",
+        "2026-11-25T01:24Z HTTP 202 challenge (after 30 s)",
+        "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
+      ]
+    }
+  ]
+}

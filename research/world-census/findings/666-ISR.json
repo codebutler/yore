@@ -1,0 +1,841 @@
+{
+  "schema": 1,
+  "entity": "666-ISR",
+  "status": "complete",
+  "researchedBy": [
+    "mena"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "ar",
+    "en",
+    "he"
+  ],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "g1-global",
+        "g2-global"
+      ],
+      "note": "see searches; sources as listed"
+    },
+    "nma": {
+      "state": "found",
+      "sources": [
+        "mapi-natgis"
+      ],
+      "searches": [
+        "w1-nma",
+        "w26-nma"
+      ],
+      "note": "see searches; sources as listed"
+    },
+    "statistics": {
+      "state": "found",
+      "sources": [
+        "cbs-census-1995-geo",
+        "ipums-gis"
+      ],
+      "searches": [
+        "w27-statistics",
+        "w30-statistics",
+        "h1-statistics",
+        "ipums-login"
+      ],
+      "note": "see searches; sources as listed"
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "w37-historical-gis",
+        "a1-historical-gis"
+      ],
+      "note": "nothing found in the searches listed"
+    },
+    "commercial": {
+      "state": "found",
+      "sources": [
+        "mapa-gisrael",
+        "carta-cd-mapping"
+      ],
+      "searches": [
+        "w3-commercial",
+        "w11-commercial",
+        "ws-isr-he-cd",
+        "ws-isr-en-cd"
+      ],
+      "note": "see searches; sources as listed"
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "ia-en-archive",
+        "ia-he-archive",
+        "ia-ar-archive",
+        "ia-he-cd"
+      ],
+      "note": "nothing found in the searches listed"
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a1-academic",
+        "dv-academic",
+        "datacite-academic"
+      ],
+      "note": "nothing found in the searches listed"
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "id": "mapi-natgis",
+      "name": "Survey of Israel (MAPI) National GIS / National Digital Mapping Database",
+      "publisher": "Survey of Israel (MAPI)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1992,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "vector GIS (formats not stated in sources)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://fig.net/com_3_athens/pdf/S11.%20Yerach%20Doytscher.pdf",
+          "note": "Doytscher paper: project launched January 1992 to remap the country into a National Digital Mapping DataBase (the National GIS), from 1:40,000 photogrammetry; also a digitised 1:50,000 map (Doytscher & Hall 1997)"
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Survey_of_Israel",
+          "note": "Wikipedia: 1:25,000 series based on the National GIS digital files"
+        }
+      ],
+      "languages": [
+        "en",
+        "he"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-24"
+      },
+      "caveats": "Existence and 1992 start are documented; product catalogue, release dates and any download route for the 1990s digital files were not found (the current gov.il pages describe custom-map ordering and licensing only). Which layers (roads, streets) shipped to the public in 1992-2007 is unknown."
+    },
+    {
+      "id": "mapa-gisrael",
+      "name": "Mapa Group GISrael geographic database (Israeli street data)",
+      "publisher": "Mapa - Mapping and Publishing Ltd.",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "proprietary GIS database",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "company history only; no product catalogue or disc found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://en.globes.co.il/en/article-1000205392",
+          "note": "Globes: Mapa Group is the largest provider of GIS data in Israel; bought by Ituran 2007"
+        },
+        {
+          "url": "https://www.hamichlol.org.il/%D7%97%D7%91%D7%A8%D7%AA_%D7%9E%D7%A4%D7%94",
+          "note": "Hebrew encyclopedia entry for Mapa: GISrael underlies most Israeli GPS navigation maps"
+        },
+        {
+          "url": "https://en.globes.co.il/en/article-578491",
+          "note": "Telmap (founded 1999) used Mapa data in Israel"
+        }
+      ],
+      "languages": [
+        "en",
+        "he"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-24"
+      },
+      "caveats": "Wikipedia (Ituran) says Mapa entered cartography in 1994 and led the public-sector market in 1995; other sources give 1985 or 1993 for founding, so the years are a floor, not content dates. Street-level and routing detail are inferred from its role as the map source for navigation software, not from a product listing."
+    },
+    {
+      "id": "cbs-census-1995-geo",
+      "name": "Israel Central Bureau of Statistics 1995 census: enumeration areas and GIS address files",
+      "publisher": "Israel Central Bureau of Statistics",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1995,
+          "basis": "content"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "not stated",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://proceedings.esri.com/library/userconf/proc01/professional/papers/pap876/p876.htm",
+          "note": "CBS GIS team paper: GIS used for the 1995 census; enumeration areas re-districted; printed maps and address files"
+        }
+      ],
+      "languages": [
+        "en",
+        "he"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-24"
+      },
+      "caveats": "The paper documents that the census used GIS, enumeration-area maps and address files. No downloadable enumeration-area or street file was found."
+    },
+    {
+      "id": "ipums-gis",
+      "name": "IPUMS International GIS boundary files (year-specific census geography)",
+      "publisher": "IPUMS International, University of Minnesota",
+      "type": "historical",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1983,
+          "to": 1983,
+          "basis": "content"
+        },
+        {
+          "from": 1995,
+          "to": 1995,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (IPUMS boundary files)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo1_il1983.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, no login (boundary zips are plain links on the listing pages; only microdata extracts need an account)"
+      },
+      "licence": "IPUMS terms (free; citation required)",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
+          "note": "Israel: District 1972, 1983, 1995, 2008 (first level); Subdistrict 1972, 1983, 1995, 2008 (second level)"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_2nd.shtml",
+          "note": "second-level (district) listing, read in full on 2026-11-24"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-24"
+      },
+      "caveats": "Years read from IPUMS International's own year-specific listing pages (fetched 2026-11-24, robots.txt has no active Disallow). Census-unit boundaries only (governorates/districts), no roads. Retry 2026-11-25: boundary zips are direct links, HEAD 200 with no login."
+    },
+    {
+      "type": "commercial",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "datum": null,
+      "licence": null,
+      "languages": [
+        "he",
+        "en"
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-25"
+      },
+      "id": "carta-cd-mapping",
+      "name": "Carta CD-based electronic mapping / digital road and touring map of Israel and Jordan 1:500,000",
+      "publisher": "Carta, Jerusalem",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none"
+      },
+      "evidence": [
+        {
+          "url": "https://geospatial.com/?p=2741",
+          "note": "East View/geospatial.com profile (summary only): Carta prepared a digital road and touring map of Israel and Jordan at 1:500,000 and a range of CD-based electronic mapping; no date given"
+        }
+      ],
+      "verified": false,
+      "caveats": "No product title, year or disc found. The bracket is a guess and basis unknown. Mapa (subsidiary of Tel Aviv Books, 1992) is already listed as mapa-gisrael; its 1996 'Jerusalem, the new street atlas' is print.",
+      "format": "CD-ROM"
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "w1-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Survey of Israel MAPI digital map products 1:50,000 vector GIS data history 1990s",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "mapi-natgis"
+      ]
+    },
+    {
+      "id": "w3-commercial",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Israel CD-ROM street map 1990s Hebrew (mapa, tokliton, mapot Israel)",
+      "language": "he",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Hebrew terms used; results were library catalogue records for printed maps and unrelated CD-ROMs"
+    },
+    {
+      "id": "w11-commercial",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Navigation Technologies Navteq Tele Atlas coverage Middle East 2000s UAE Saudi Arabia Israel Turkey Egypt first coverage year",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "No Navteq or Tele Atlas Israel coverage found; Navteq Egypt first map is 2009 (out of range)"
+    },
+    {
+      "id": "w26-nma",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Hebrew: Survey of Israel (Mapi) digital products GIS files 1:50,000 road layers catalogue CD",
+      "language": "he",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "No catalogue of 1990s digital products; a 1998-2008 printed 1:50,000 series seen in a US library catalogue"
+    },
+    {
+      "id": "w27-statistics",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Hebrew: Central Bureau of Statistics 1995 census statistical areas digital boundaries GIS enumeration areas",
+      "language": "he",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "cbs-census-1995-geo",
+        "ipums-gis"
+      ],
+      "note": "Found the CBS GIS paper (Esri UC 2001) and IPUMS first/second-level boundaries"
+    },
+    {
+      "id": "w30-statistics",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "Israel Central Bureau of Statistics census 1995 census enumeration area digital boundaries statistical areas GIS 1983 census",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "ipums-gis",
+        "cbs-census-1995-geo"
+      ]
+    },
+    {
+      "id": "w37-historical-gis",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "historical GIS Middle East North Africa project dated administrative boundaries 1980-2007 Turkey Iran Israel Egypt provinces districts changes database",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Leads only: FEWS NET historical boundaries, a MESA abstract on a MENA border-change dataset, ESRI World Administrative Units (first level, c.1996-2007), Euratlas. None confirmed to cover these entities for 1980-2007"
+    },
+    {
+      "id": "a1-academic",
+      "date": "2026-11-24",
+      "where": "Web search (general engine) limited to dataverse.harvard.edu, zenodo.org, figshare.com, pangaea.de, datadryad.org",
+      "query": "Israel road network shapefile 1990s historical GIS dataset boundaries",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "No 1990s Israeli road layer; a 1969 soil map layer and ancient-route sets only"
+    },
+    {
+      "id": "a1-historical-gis",
+      "date": "2026-11-24",
+      "where": "Web search (general engine) limited to dataverse.harvard.edu, zenodo.org, figshare.com, pangaea.de, datadryad.org",
+      "query": "Israel road network shapefile 1990s historical GIS dataset boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "No 1990s Israeli road layer; a 1969 soil map layer and ancient-route sets only"
+    },
+    {
+      "id": "g1-global",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "ISCGM Global Map release list countries Turkey Israel Jordan Iran Saudi Arabia Egypt Oman Cyprus Global Map version 1",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "No per-country release list reached; 179 countries took part by 2008 (ISPRS paper). Coverage of each entity NOT confirmed"
+    },
+    {
+      "id": "g2-global",
+      "date": "2026-11-24",
+      "where": "Web search (general engine)",
+      "query": "gROADS global roads open access data set v1 1980-2010 Middle East North Africa coverage CIESIN",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "groads"
+      ],
+      "note": "gROADSv1 dated 1980s-2010 by country, mostly unconfirmed; the per-country source table was not read"
+    },
+    {
+      "id": "h1-statistics",
+      "date": "2026-11-24",
+      "where": "IPUMS International year-specific boundary listings (fetched 2026-11-24)",
+      "query": "first-level and second-level year-specific boundary lists, read for every country in the region",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "ipums-gis"
+      ],
+      "note": "Egypt 1986/1996/2006, Iran 2006/2011, Iraq 1997, Israel 1972/1983/1995/2008, Jordan 2004, Morocco 1982/1994/2004/2014, Palestine 1997/2007/2017 (first level only), Sudan 2008. Not listed: Algeria, Tunisia, Libya, Syria, Lebanon, Yemen, Saudi Arabia, Kuwait, Bahrain, Qatar, UAE, Oman, Turkey, Cyprus"
+    },
+    {
+      "id": "dv-academic",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse (robots.txt request)",
+      "query": "robots.txt before any query",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "robots.txt came back behind an AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge); the challenge was not evaded. One search-API request had been sent before the challenge was seen; none of its output was used. Dataverse is otherwise unqueried."
+    },
+    {
+      "id": "ia-en-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "Israel map CD-ROM",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "16 full-text hits, none a map product (top: archaeologyofear0000magn, VOA_Africa_20180809_060000, communitiesaroun0000unse)"
+    },
+    {
+      "id": "ia-he-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "ישראל מפה תקליטור",
+      "language": "he",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "0 hits"
+    },
+    {
+      "id": "ia-ar-archive",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "إسرائيل خريطة قرص مدمج",
+      "language": "ar",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "0 hits"
+    },
+    {
+      "id": "datacite-academic",
+      "date": "2026-11-25",
+      "where": "DataCite REST API api.datacite.org/dois (robots.txt: 404, no restrictions), resource type dataset",
+      "query": "Israel AND (GIS OR …) AND publicationYear:[1980 TO 2008]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25. 0 hits. Run as the substitute for Harvard Dataverse, which stayed behind its WAF challenge."
+    },
+    {
+      "id": "ipums-login",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS pages and boundary zip URLs (robots.txt: nothing disallowed)",
+      "query": "does the GIS boundary download need a login?",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "ipums-gis"
+      ],
+      "note": "Answer: no. The listing pages link each shapefile zip directly and a HEAD on them returns 200 and application/zip with no cookie or redirect; the Register / Download-my-data links are for microdata extracts."
+    },
+    {
+      "id": "ws-isr-he-cd",
+      "date": "2026-11-25",
+      "where": "Web search (general engine)",
+      "query": "מפה תקליטור CD-ROM מפות ישראל 1996 מפה הוצאה לאור מפת ישראל דיגיטלית תקליטור רחובות",
+      "language": "he",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Hebrew pass for Israeli 1990s map CDs. No titled Mapa or Carta CD-ROM surfaced; the only lead is Carta's undated 'CD-based electronic mapping'.",
+      "sources": [
+        "carta-cd-mapping"
+      ]
+    },
+    {
+      "id": "ws-isr-en-cd",
+      "date": "2026-11-25",
+      "where": "Web search (general engine)",
+      "query": "Israel digital street map CD-ROM 1990s Mapa Mapping and Publishing CD-ROM Tel Aviv Jerusalem street guide software",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "No titled disc. Mapa (Tel Aviv Books, 1992) was building a digital route-finding package; Survey of Israel began re-mapping the country into a National Digital Mapping DataBase in January 1992. Both already in the file or noted there."
+    },
+    {
+      "id": "ia-he-cd",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "(ישראל OR תל אביב OR ירושלים) AND (מפה OR מפות OR תקליטור OR אטלס) AND title restricted",
+      "language": "he",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25: title-restricted Hebrew query, 0 hits. English title query returned 189 hits, the digital ones none ('Israel: the new road atlas' 1994 is a book)."
+    }
+  ],
+  "manual": [],
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Israel: MAPI product catalogue of the 1990s not found; Mapa's GISrael is the likely commercial base of Israeli navigation maps. No Israeli CD-ROM map titles were found by search. Retry pass 2026-11-25: archive.org searches re-run (all answered HTTP 200), Harvard Dataverse still behind a WAF challenge (recorded under problems), DataCite searched in its place, IPUMS login question answered (none for boundaries), and previously unsearched categories and languages searched.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "robots.txt before any query",
+      "error": "AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge) on robots.txt; not evaded. Without a readable robots.txt Dataverse stays unqueried.",
+      "attempts": [
+        "2026-11-24 HTTP 202 challenge",
+        "2026-11-25T01:21Z HTTP 202 challenge",
+        "2026-11-25T01:24Z HTTP 202 challenge (after 30 s)",
+        "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
+      ]
+    }
+  ]
+}

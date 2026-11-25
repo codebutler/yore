@@ -1,0 +1,880 @@
+{
+  "schema": 1,
+  "entity": "710-CHN",
+  "status": "complete",
+  "researchedBy": [
+    "asia"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "zh"
+  ],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "diva-gis-roads"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "a001-global-en",
+        "a002-global-en",
+        "a028-global-en",
+        "a029-global-en",
+        "a030-global-zh"
+      ]
+    },
+    "nma": {
+      "state": "found",
+      "sources": [
+        "ngcc-1m-1994"
+      ],
+      "searches": [
+        "a003-nma-zh",
+        "a013-nma-en",
+        "a023-nma-zh"
+      ]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a014-statistics-en",
+        "a024-statistics-zh"
+      ],
+      "note": "searched in en, zh: nothing found"
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "chgis",
+        "a015-historical-gis-en",
+        "a025-historical-gis-zh"
+      ],
+      "note": "searched in en, zh: nothing found"
+    },
+    "commercial": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a004-commercial-zh",
+        "a008-commercial-en",
+        "a009-commercial-en",
+        "a010-commercial-en",
+        "a011-commercial-en",
+        "a012-commercial-en",
+        "a018-commercial-zh",
+        "a019-commercial-zh",
+        "a020-commercial-zh",
+        "a021-commercial-zh",
+        "a022-commercial-zh"
+      ],
+      "note": "searched in en, zh: nothing found"
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a005-archive-en",
+        "a006-archive-en",
+        "a007-archive-en",
+        "a017-archive-en",
+        "a027-archive-zh"
+      ],
+      "note": "searched in en, zh: nothing found"
+    },
+    "academic": {
+      "state": "found",
+      "sources": [
+        "dcw-china"
+      ],
+      "searches": [
+        "a016-academic-en",
+        "a026-academic-zh"
+      ]
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "dcw-china",
+      "name": "DCW Datasets for China",
+      "publisher": "Harvard Dataverse (doi:10.7910/DVN/25413)",
+      "type": "open",
+      "category": "academic",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://doi.org/10.7910/DVN/25413",
+        "checked": null,
+        "method": "none: named in WS, not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://doi.org/10.7910/DVN/25413",
+          "note": "Digital Chart of the World layers cut for China"
+        }
+      ],
+      "verified": false,
+      "caveats": "Probably the same content as VMap0 for China.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 CHGIS"
+      }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS country roads (CHN_rds)",
+      "publisher": "DIVA-GIS (UC Davis), a VMap0 cut",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/CHN_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 5,057,784 B"
+      },
+      "licence": "free for academic and non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/CHN_rds.zip",
+          "note": "per-country road shapefile exists (HEAD only, not opened)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country, so the same content as the vmap0 source: do not double-count. Small file sizes mean a handful of features.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "ngcc-1m-1994",
+      "name": "National 1:1,000,000 digital cartographic database (国家基础地理信息中心)",
+      "publisher": "National Geomatics Center of China / State Bureau of Surveying and Mapping",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2002,
+          "basis": "release",
+          "from": 1994
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "format": "unknown",
+      "datum": "Beijing 54 / Xi'an 80",
+      "availability": {
+        "state": "manual",
+        "url": "https://isprs-archives.copernicus.org/articles/XLI-B2/245/2016/",
+        "checked": "2026-11-24",
+        "method": "paper page HEAD 200; data are not openly distributed"
+      },
+      "licence": "restricted",
+      "evidence": [
+        {
+          "url": "https://isprs-archives.copernicus.org/articles/XLI-B2/245/2016/",
+          "note": "ISPRS paper: the national 1:1,000,000 database was first built in 1994 and updated in 2002, then 2014"
+        }
+      ],
+      "languages": [
+        "zh",
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "Built 1994, updated 2002 (second edition). Layers include roads and settlements; distribution is restricted (China controls release of topographic data). 1:250,000 digitisation date not found."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "chgis",
+      "where": "Harvard Dataverse CHGIS V6",
+      "query": "CHGIS time series",
+      "category": "historical-gis",
+      "result": "none",
+      "note": "CHGIS V6 covers 222 BCE–1911 only: nothing in 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "a001-global-en",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS (HEAD)",
+      "query": "diva/rds/CHN_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 5057784 bytes"
+    },
+    {
+      "id": "a002-global-en",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (HEAD)",
+      "query": "gmcn10, gmcn20",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "no Global Map repository for this entity (HEAD 404 on both)"
+    },
+    {
+      "id": "a003-nma-zh",
+      "date": "2026-11-24",
+      "where": "web search tool",
+      "query": "全国地理信息资源目录 国家基础地理信息中心 1:400万 1:100万 数据库 1990年代 国家测绘局 1:25万 数字化 1994",
+      "language": "zh",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "ngcc-1m-1994"
+      ],
+      "note": "ISPRS paper dates the 1:1M database to 1994/2002; 1:4M and 1:250k not confirmed"
+    },
+    {
+      "id": "a004-commercial-zh",
+      "date": "2026-11-25",
+      "where": "web search tool",
+      "query": "中国 城市地图 光盘 电子地图 1990年代 北京 电子地图 光盘 1996 1998 中国第一 电子地图 光盘 出版",
+      "language": "zh",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "Web search (standard mode), Chinese: no 1990s mainland commercial city-map CD-ROM found; only Princeton print-map records and a 1996 journal note on the electronic edition of the National Economic Atlas (full text not seen)"
+    },
+    {
+      "id": "a005-archive-en",
+      "date": "2026-11-25",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.nsdi.gov.cn/*",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 137 captures from 2000; pages not examined"
+    },
+    {
+      "id": "a006-archive-en",
+      "date": "2026-11-25",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=ngcc.sbsm.gov.cn/*",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 400 captures from 2002; pages not examined"
+    },
+    {
+      "id": "a007-archive-en",
+      "date": "2026-11-25",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.sbsm.gov.cn/*",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 400 captures from 2000; pages not examined"
+    },
+    {
+      "id": "a008-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"China\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 17 result(s), none relevant (e.g. (Sheet 1) 工代会地图出版社革命委员会地图战报编辑组 [Beijing after Cultural Revol; 1924 Shanghai Street Directory)"
+    },
+    {
+      "id": "a009-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"China\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 100 result(s), none relevant (e.g. Hong Kong Telegraph 1939-05-20; Sustainable urbanism : urban design with nature)"
+    },
+    {
+      "id": "a010-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"road atlas\" OR \"road map\") AND (\"China\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 132 result(s), none relevant (e.g. Importance of being lazy : in praise of play, leisure, and v; Mother Nature is trying to kill you : a lively tour through )"
+    },
+    {
+      "id": "a011-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"route planner\" OR \"trip planner\") AND (\"China\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 3 result(s), none relevant (e.g. Central Italy : trip planner & guide : Florence, Tuscany, Um; Wanderlust September 2014 UK)"
+    },
+    {
+      "id": "a012-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"China\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 863 result(s), none relevant (e.g. China Netcom ADSL Internet Assistant CD (2006) (Chinese); Braunwald's heart disease : a textbook of cardiovascular med)"
+    },
+    {
+      "id": "a013-nma-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"China\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. Using Stochastic Gradient Boosting to Infer Stopover Habitat)"
+    },
+    {
+      "id": "a014-statistics-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"China\") AND (census OR \"enumeration\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 2 result(s), none relevant (e.g. Data.world Archive - Agent: nasa; Community Alcohol Sales and Related Problems: Filling the Cr)"
+    },
+    {
+      "id": "a015-historical-gis-en",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search",
+      "query": "(\"China\") AND (\"digital map\" OR \"digital road map\" OR \"vector map\") AND historical",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
+    },
+    {
+      "id": "a016-academic-en",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search",
+      "query": "(\"China\") AND \"GIS data\"",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
+    },
+    {
+      "id": "a017-archive-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"China\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 254 result(s), none relevant (e.g. 传奇2005经典合集 CD-ROM; Journey to the Source: An Expedition along the Yangtze River)"
+    },
+    {
+      "id": "a018-commercial-zh",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"街道图\" OR \"街道圖\") AND (\"中国\" OR \"中國\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 25380 result(s), none relevant (e.g. github.com-Snailclimb-JavaGuide_-_2022-02-16_05-19-34; github.com-Snailclimb-JavaGuide_-_2022-02-08_14-19-37)"
+    },
+    {
+      "id": "a019-commercial-zh",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"城市地图\" OR \"市区地图\" OR \"城市地圖\") AND (\"中国\" OR \"中國\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 27084 result(s), none relevant (e.g. 中國樓價愈遏愈升 內地住建部約談廣東惠州、福建泉州等5城市　武漢要憑房票買樓｜湖北派「掃黃打非辦」整治校外培訓機構 ｜南; 我是驴友-长岛旅游攻略)"
+    },
+    {
+      "id": "a020-commercial-zh",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"公路地图集\" OR \"交通地图册\" OR \"道路地圖\") AND (\"中国\" OR \"中國\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 29292 result(s), none relevant (e.g. github.com-Snailclimb-JavaGuide_-_2022-02-16_05-19-34; github.com-youngyangyang04-leetcode-master_-_2021-12-31_14-1)"
+    },
+    {
+      "id": "a021-commercial-zh",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"路线规划\" OR \"路線規劃\") AND (\"中国\" OR \"中國\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 9334 result(s), none relevant (e.g. github.com-metersphere-metersphere_-_2022-05-06_13-01-07; github.com-xiaoyang111222-cn-math-taxonomy_-_2026-11-03_13-1)"
+    },
+    {
+      "id": "a022-commercial-zh",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"光盘\" OR \"光碟\") AND (\"中国\" OR \"中國\")",
+      "language": "zh",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 1816 result(s), none relevant (e.g. 觀察 1948.01.31 第三卷 第廿三期; github.com-ruanyf-weekly_-_2023-07-28_00-35-45)"
+    },
+    {
+      "id": "a023-nma-zh",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"电子地图\" OR \"数字地图\" OR \"電子地圖\") AND (\"中国\" OR \"中國\")",
+      "language": "zh",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 37229 result(s), none relevant (e.g. github.com-Snailclimb-JavaGuide_-_2022-02-16_05-19-34; github.com-Snailclimb-JavaGuide_-_2022-02-08_14-19-37)"
+    },
+    {
+      "id": "a024-statistics-zh",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS数据\" OR \"地理信息系统 数据\" OR \"矢量地图\") AND (\"中国\" OR \"中國\")",
+      "language": "zh",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 133 result(s), none relevant (e.g. github.com-jaywcjlove-linux-command_-_2022-10-21_07-53-08; github.com-KeKe-Li-tutorial_-_2017-12-30_16-15-20)"
+    },
+    {
+      "id": "a025-historical-gis-zh",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"中国\") AND (\"电子地图\" OR \"数字地图\" OR \"電子地圖\")",
+      "language": "zh",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a026-academic-zh",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"中国\") AND \"GIS数据\"",
+      "language": "zh",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a027-archive-zh",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"光盘\" OR \"光碟\") AND (\"中国\" OR \"中國\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "zh",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 146 result(s), none relevant (e.g. github.com-extreme-assistant-CVPR2021-Paper-Code-Interpretat; 中国邮票电子年集2011)"
+    },
+    {
+      "id": "a028-global-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"China\")",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 11 result(s), none relevant (e.g. V 2 Infographic Post The Ozempic Effect; Chaparrals)"
+    },
+    {
+      "id": "a029-global-en",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search",
+      "query": "(\"China\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "language": "en",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
+    },
+    {
+      "id": "a030-global-zh",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"中国\" OR \"中國\")",
+      "language": "zh",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. github.com-Kaiyiwing-qwerty-learner_-_2021-02-10_10-20-01)"
+    }
+  ],
+  "manual": [],
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads. | asia retry 2026-11-25: blocked searches re-run (archive.org one request at a time, >=2 s apart; web.archive.org CDX likewise); the three web-search ones re-run through the search tool; Harvard Dataverse searches not re-run because its robots.txt only returns a bot challenge (see problems).",
+  "problems": [
+    {
+      "category": "historical-gis",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"China\") AND (\"digital map\" OR \"digital road map\" OR \"vector map\") AND historical",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"China\") AND \"GIS data\"",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    },
+    {
+      "category": "global",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"China\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    }
+  ]
+}

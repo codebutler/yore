@@ -1,0 +1,3316 @@
+{
+  "schema": 1,
+  "entity": "220-FRA",
+  "status": "complete",
+  "researchedBy": [
+    "w-europe"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "fr"
+  ],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gisco"
+      ],
+      "searches": [
+        "egm-old",
+        "dcw-original",
+        "natural-earth",
+        "s001",
+        "s002",
+        "s006"
+      ]
+    },
+    "nma": {
+      "state": "found",
+      "sources": [
+        "bdtopo-histo",
+        "route500",
+        "geofla"
+      ],
+      "searches": [
+        "bdcarto-old",
+        "s020",
+        "s026",
+        "s028"
+      ]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "s009",
+        "s021",
+        "s027",
+        "s029"
+      ]
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "s007",
+        "s008",
+        "s018",
+        "s019"
+      ]
+    },
+    "commercial": {
+      "state": "found",
+      "sources": [
+        "mappoint-eu-2006",
+        "autoroute-2003-eur",
+        "autoroute-2005-eur",
+        "mappoint-2001-eur",
+        "visual-map-europa-1997",
+        "viamichelin-navigation-mapsonic",
+        "autoroute-express-eur-2000",
+        "ptv-map-travel-europe-2006",
+        "cat-1991-cd-atlas-de-france-v1-00-of-14-08-91",
+        "cat-1995-autoroute-express-france",
+        "cat-1990-guide-rouge-red-guide-on-cd",
+        "cat-199-cartes-ign-sur-cd-rom-top25-top-25-by-d-part",
+        "cat-2002-ign-rando-alpes-du-nord",
+        "cat-2003-carto-exploreur-3-bretagne-r-gion-compl-te",
+        "cat-2003-carto-exploreur-3-morbihan-56-partie-est",
+        "cat-1990-mappy-city-map-cd",
+        "cat-2002-atlas-routier-et-plans-de-villes-road-atlas",
+        "cat-2001-le-cd-atlas-de-france",
+        "cat-2004-clarion-navigation-france-2004-cd-3-sud",
+        "cat-1991-regional-to-town-plan-maps-of-ign-origin-on",
+        "cat-1995-itin-raires-de-france-routes-of-france",
+        "cat-1996-mappy-route-service-on-cd-rom",
+        "cat-1996-guides-iti-france-1997-guides-iti-europe-19",
+        "cat-1997-cd-routes-france-cd-routes-europe",
+        "cat-1997-les-rues-du-val-d-oise-the-streets-of-the-v",
+        "cat-1998-paris-interactif-recherche-d-itin-raires-et",
+        "cat-1998-tele-atlas-navigation-france-1998-1-navigat",
+        "cat-1998-itin-raires-de-france-et-d-europe-1999",
+        "cat-2000-atlas-routier-france-et-europe-route-66-rou",
+        "cat-2000-france-itin-raires-routiers-de-porte-porte-",
+        "cat-2000-paris-itin-raires-urbains-en-le-de-france-d",
+        "cat-2000-ign-top25-by-d-partement-half-d-partements-",
+        "cat-2000-carte-g-om-trique-de-la-france-dite-carte-d",
+        "cat-2001-atlas-routier-france-2001-atlas-routier-eur",
+        "cat-2001-calcul-d-itin-raires-france-pour-palm-os-et",
+        "cat-2001-itin-raires-guide-de-voyage-france-et-europ",
+        "cat-2001-cartonav-cartonav-sl-2001-cartonav-plus-200",
+        "cat-2002-atlas-routier-michelin-france-europe-2002-2",
+        "cat-2002-atlas-routier-et-plans-de-villes-editions-2",
+        "cat-2002-way-home-2002-2004",
+        "cat-2002-cartocom-france-2002-03-benelux-2003-espagn",
+        "cat-2003-atlas-routier-michelin-france-europe-2003-2",
+        "cat-2003-navigation-alpes-2004",
+        "cat-2003-route-direct",
+        "cat-2003-grand-atlas-routier-et-touristique-de-franc",
+        "cat-2003-way-pro-2004-france",
+        "cat-2004-roadmap",
+        "cat-2005-cartographie-d-cisions-2006",
+        "cat-2007-guide-routier-france-et-plans-de-ville",
+        "bnf-mapguide-planificateur-2007"
+      ],
+      "searches": [
+        "s005",
+        "s012",
+        "s013",
+        "s014",
+        "s015",
+        "s016",
+        "s017",
+        "s022",
+        "s031"
+      ]
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "michelin-cd",
+        "s004",
+        "s011",
+        "s023",
+        "s024",
+        "s025"
+      ]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "s003",
+        "s010"
+      ]
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/FRA_rds.zip",
+          "note": "DIVA-GIS roads for FRA: 5506 features, 905,539 B"
+        }
+      ],
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. DIVA-GIS FRA_rds.zip (VMap0 roads cut), read in full 2026-11-24: 905,539 B, 5506 road features.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none: Wayback CDX lists regional groads-v1-*-shp.zip files captured 2014-05-10, but which file covers this entity was not confirmed (the live SEDAC site needs an Earthdata login)"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "Mixed vintages: DCW gap-filled with national data, about 1980–2010, so it has no single date. Which national source covers this entity is unknown.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "en"
+      ],
+      "id": "gisco",
+      "globalId": "gisco",
+      "name": "Eurostat GISCO administrative units (communes, NUTS)",
+      "publisher": "Eurostat / EuroGeographics",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2006,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile / GeoJSON",
+      "datum": "ETRS89",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gisco-services.ec.europa.eu/distribution/v2/communes/datasets.json",
+        "checked": "2026-11-24",
+        "method": "datasets.json read (communes 2001, 2004, 2006; NUTS 2003, 2006)"
+      },
+      "licence": "Eurostat: free with attribution (EuroGeographics for administrative units)",
+      "evidence": [
+        {
+          "url": "https://gisco-services.ec.europa.eu/distribution/v2/nuts/datasets.json",
+          "note": "NUTS releases 2003 and 2006"
+        }
+      ],
+      "verified": false,
+      "caveats": "Communes 2001, 2004, 2006; NUTS 2003, 2006. Whether this entity's communes are in each release was not checked.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 GISCO"
+      }
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "fr",
+        "en"
+      ],
+      "id": "bdtopo-histo",
+      "name": "BD TOPO Histo",
+      "publisher": "IGN",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1993,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "extentNote": "per département by production year: FXX files 1993–96 and each year 1994–2002, then 102 départements in 2002–2009 batches; probably only the départements completed each year",
+      "format": "shapefile in 7z",
+      "datum": "Lambert-93",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://data.geopf.fr/telechargement/resource/BDTOPOHisto",
+        "checked": "2026-11-24",
+        "method": "catalogue (264 resources) + HEAD 200, 888 MB (1993–96 FXX)"
+      },
+      "licence": "Etalab Licence Ouverte 2.0",
+      "evidence": [
+        {
+          "url": "https://data.geopf.fr/telechargement/resource/BDTOPOHisto",
+          "note": "264 resources over 27 catalogue pages"
+        }
+      ],
+      "verified": true,
+      "caveats": "1:10,000-class; street names and address bounds per side by IGN's v2 spec, not sampled. Coverage per year must be mapped before relying on it.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §2 BD TOPO Histo"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": [
+        "fr",
+        "en"
+      ],
+      "id": "route500",
+      "name": "ROUTE 500",
+      "publisher": "IGN",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1999,
+          "to": 2001,
+          "basis": "release"
+        },
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        },
+        {
+          "from": 2006,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile in 7z",
+      "datum": "Lambert-93",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://data.geopf.fr/telechargement/resource/ROUTE500",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 73,024,166 B (1999)"
+      },
+      "licence": "Etalab Licence Ouverte 2.0",
+      "evidence": [
+        {
+          "url": "https://data.geopf.fr/telechargement/resource/ROUTE500",
+          "note": "editions 1999, 2000, 2001, 2003, 2006, 2007 in range"
+        }
+      ],
+      "verified": true,
+      "caveats": "About 500,000 km of classified roads (autoroutes to departmental) as a routable node–edge network with road numbers, plus rail and communes.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §5 ROUTE 500"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "fr",
+        "en"
+      ],
+      "id": "geofla",
+      "name": "GEOFLA communes",
+      "publisher": "IGN",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1997,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile in 7z",
+      "datum": "Lambert-93",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://data.geopf.fr/telechargement/resource/GEOFLA",
+        "checked": "2026-11-24",
+        "method": "catalogue listing"
+      },
+      "licence": "Etalab Licence Ouverte 2.0",
+      "evidence": [
+        {
+          "url": "https://data.geopf.fr/telechargement/resource/GEOFLA",
+          "note": "every year 1997–2015"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §5 GEOFLA"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "mappoint-eu-2006",
+      "name": "Microsoft MapPoint 2006 Europe",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "content"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (decoded by scripts/atlas/mappoint)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "held on the owner's NAS; no public copy confirmed"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/search?query=mappoint+europe",
+          "note": "supplier: NAVTEQ 2005; Ordnance Survey for GB"
+        }
+      ],
+      "verified": true,
+      "caveats": "Streets in 16 countries, named by GeoStCountryData streams; data tag EU.ZE.CD.0905. Owner's NAS copy; the Archive's microsoft-map-point-2006 item does not state its coverage. Undecoded .mad format (Microsoft map engine). Correction (w-europe): the Archive item microsoft-map-point-2006 is the North America edition (CD2 holds USA_CD.MAD 578,329,479 B, tag NA.US.CD.1102, GeoStCountryData 0x0027, 0x00ca, 0x00f4), so it is not a public copy of this Europe disc. Decoded: scripts/atlas/mappoint/mad.ts reads every geometry block, named object and street label of EUR_CD.mad (363 M vertices; names match NWB at 81–96%) — PR #2487 (atlas-commercial-atlases, 639f27339) docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md §5.",
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1 (NAS)"
+      }
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-2003-eur",
+      "globalId": "autoroute-2003-eur",
+      "name": "Microsoft AutoRoute 2003 (Europe edition)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (MOBB-family, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/microsoft-auto-route-2003",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: Disc 2 (Europe Run).iso 660,031,488 B. Range-read of the ISO: /AUTORTE/MSMAP/PFILES/MSMAP/DATA/EUR_CD.MAD 612,747,476 B, header tag EU.ZE.0C.0609, 15 GeoStCountryData streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/microsoft-auto-route-2003",
+          "note": "IA item: disc 1 and disc 2 (Europe Run) ISO images"
+        },
+        {
+          "url": "https://archive.org/download/microsoft-auto-route-2003/(Appz)%20%5BMicrosoft%5D%20AutoRoute%202003%20Disc%202%20(Europe%20Run).iso",
+          "note": "byte-range read of the ISO directory and the EUR_CD.MAD stream directory (GeoStCountryData0x000e, 0015, 003d, 004d, 0054, 005e, 0076, 0093, 00b0, 00b1, 00c1, 00d9, 00dd, 00df, 00f2)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "15 countries with street streams: Austria, Belgium, Denmark, Finland, France, Germany, Italy, Luxembourg, Netherlands, Norway, Portugal, Spain, Sweden, Switzerland, United Kingdom (not Greece).",
+      "caveats": "Release year from the product name (AutoRoute 2003, an autumn-2002 edition); the disc dates were not read. Per-country coverage is the set of GeoStCountryData stream names in the MAD directory; the geometry is undecoded, so street-level detail is inferred from those streams, as in the commercial-atlases survey of the 2006 disc. GeoIDs: 0x0e AT, 0x15 BE, 0x3d DK, 0x4d FI, 0x54 FR, 0x5e DE, 0x76 IT, 0x93 LU, 0xb0 NL, 0xb1 NO, 0xc1 PT, 0xd9 ES, 0xdd SE, 0xdf CH, 0xf2 GB."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-2005-eur",
+      "globalId": "autoroute-2005-eur",
+      "name": "Microsoft AutoRoute 2005 (Europe)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (0x2711, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/MicrosoftAutoRoute2005ENG2004",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: CD1 548,792,320 B + CD2 644,657,152 B ISO images, item date 2004-07-19. Range-read of CD2: EUR_CD.MAD header tag EU.ZE.CD.2205, 16 GeoStCountryData streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/MicrosoftAutoRoute2005ENG2004",
+          "note": "IA item: two ISO images, English, 2004-07-19"
+        },
+        {
+          "url": "https://archive.org/download/MicrosoftAutoRoute2005ENG2004/Microsoft%20AutoRoute%202005%20CD2.iso",
+          "note": "byte-range read of EUR_CD.MAD stream directory (GeoIDs 0e 15 3d 4d 54 5e 62 76 93 b0 b1 c1 d9 dd df f2)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "16 countries with street streams: the 2003 fifteen plus Greece.",
+      "caveats": "Same container family and the same 16-country list the survey read from the NAS MapPoint 2006 Europe disc (data tag EU.ZE.CD.0905); the data tag of this disc is EU.ZE.CD.2205. Streets inferred from stream names; geometry undecoded."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "mappoint-2001-eur",
+      "globalId": "mappoint-2001-eur",
+      "name": "Microsoft MapPoint 2001 Europe (GEO8EU)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "Microsoft .mad map container (0x1f46, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/microsoft-mappoint-2001-english-europe-select",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: GEO8EU.iso 663,828,480 B (English, SELECT media); sibling items X05-77751/53/55 (de/it/en, 2000-07). Range-read of the ISO: EUR_CD.MAD 362,516,632 B, tag EU.ZE.0C.2403"
+      },
+      "licence": "commercial (Microsoft SELECT media); no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/microsoft-mappoint-2001-english-europe-select",
+          "note": "IA item, ISO image, July 2000 release"
+        },
+        {
+          "url": "https://archive.org/download/microsoft-mappoint-2001-english-europe-select/GEO8EU.iso",
+          "note": "byte-range read: ISO9660 tree, EUR_CD.MAD directory lists GeoStCountryData0054, 005e, 00f2 only"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Street streams (GeoStCountryData) for only three countries: France (0x54), Germany (0x5e) and the United Kingdom (0xf2). No street streams for any other country; the disc also holds EURROUTE route data whose per-country coverage was not read.",
+      "caveats": "The earliest street-level Microsoft Europe disc in the Archive: three countries only. Release date 2000-07 is from the Archive item record; content date unknown."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "de"
+      ],
+      "id": "visual-map-europa-1997",
+      "globalId": "visual-map-europa-1997",
+      "name": "Visual map Europa (route planner with digital travel information system)",
+      "publisher": "bhv (Kaarst); programme Visual GIS Engineering",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "1 CD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "DNB catalogue record only (format 1 CD-ROM); no disc image found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=WOE%3D%22Visual+map+Europa%22&recordSchema=oai_dc&maximumRecords=5",
+          "note": "DNB SRU record: title with the country list, 1997, bhv Kaarst, 1 CD-ROM"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Title lists Spain, Portugal, Denmark, Great Britain, Finland, France, Ireland, Iceland, Norway, Sweden, Hungary, Russia, Lithuania, Poland, Germany, Netherlands, Belgium, Luxembourg, Switzerland, Italy, Ukraine, Austria, Greece, Albania, Turkey, Bulgaria, Romania, Bosnia-Herzegovina, Malta, Czech Republic, Slovakia and more.",
+      "caveats": "Route planner for ~35 countries; the catalogue gives no map detail level. Presumably roads, not streets. Only a citation survives unless a disc image turns up."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "fr"
+      ],
+      "id": "viamichelin-navigation-mapsonic",
+      "globalId": "viamichelin-navigation-mapsonic",
+      "name": "ViaMichelin Navigation mapsonic CD-ROMs (France-Luxembourg-Belgium-Switzerland; Belgium-Netherlands-Luxembourg; Spain-Portugal; Italy-Switzerland)",
+      "publisher": "ViaMichelin, Boulogne-Billancourt",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        },
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "1 CD-ROM per region",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "BnF catalogue records only (ark:/12148/cb391623815, cb39162527x, cb39162412m, cb39162355m, cb40066812c); no disc image found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb391623815",
+          "note": "BnF record: Navigation mapsonic. France - Luxembourg - Belgium - Switzerland, 2003, 1 CD-ROM"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb40066812c",
+          "note": "BnF record: Navigation. France - Luxembourg - Belgium - Switzerland / cartography, ViaMichelin; digital data, Tele Atlas, 2005"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb39162527x",
+          "note": "BnF record: Belgium - Netherlands - Luxembourg, 2003"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb39162412m",
+          "note": "BnF record: Spain - Portugal, 2003"
+        },
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb39162355m",
+          "note": "BnF record: Italy - Switzerland, 2003"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Per disc: FR-LU-BE-CH (2003, and the 2005 \"Navigation\" edition with Tele Atlas digital data); BE-NL-LU, ES-PT and IT-CH (2003).",
+      "caveats": "Michelin did ship navigation CD-ROMs, contrary to the seeded \"no Michelin route-planner CD found\" archive.org search. Detail level not stated."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "autoroute-express-eur-2000",
+      "globalId": "autoroute-express-eur-2000",
+      "name": "Microsoft AutoRoute Express Europe 2000",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "Microsoft .mad map container (0x0fa3, undecoded)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/arx-7-eur",
+        "checked": "2026-11-24",
+        "method": "IA /metadata: ARX7EUR.iso 543,920,128 B (item date 2000). Range-read of the ISO: /DATA/EUR_CD.MAD 132,333,594 B, tag EU.ZE.0C.1711; its stream directory has GeoObjGrid/GeoGemGrid/Terrain/Legend streams for Europe and no GeoStCountryData or street streams"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/arx-7-eur",
+          "note": "IA item, ISO image"
+        },
+        {
+          "url": "https://archive.org/download/arx-7-eur/ARX7EUR.iso",
+          "note": "byte-range read of the ISO and the EUR_CD.MAD stream directory: no per-country street streams"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Europe-wide; per-country coverage not established.",
+      "caveats": "Europe-wide road/place map with routing, no street streams: contrast the 2003 and 2005 AutoRoute discs. Which of this entity's roads it carries was not read (verified false for this entity)."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "de"
+      ],
+      "id": "ptv-map-travel-europe-2006",
+      "globalId": "ptv-map-travel-europe-2006",
+      "name": "Map & Travel: Travel Planner Europe 2006 - Premium Edition (per-country editions)",
+      "publisher": "PTV Planung Transport Verkehr, Karlsruhe",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "not stated in the records",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "DNB catalogue records only (2005); no disc image found"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=WOE%3D%22Map+%26+Travel%22+and+WOE%3D%22Travel+Planner+Europe+2006%22&recordSchema=oai_dc&maximumRecords=5",
+          "note": "DNB SRU: Premium Edition France / Great Britain / Italy, PTV, 2005"
+        },
+        {
+          "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=%28WOE%3D%22Routenplaner%22%29+and+%28WOE%3D%22%C3%96sterreich%22%29+and+WOE%3D%22CD-ROM%22&recordSchema=oai_dc&maximumRecords=5",
+          "note": "DNB SRU: Premium Edition Österreich, Schweiz, 2005"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "One catalogue record per country edition: France, Great Britain, Italy, and \"Österreich, Schweiz\".",
+      "caveats": "PTV's Map&Guide/Map&Travel line. Map detail and carrier not stated in the catalogue records."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1991-cd-atlas-de-france-v1-00-of-14-08-91",
+      "globalId": "cat-1991-cd-atlas-de-france-v1-00-of-14-08-91",
+      "name": "CD-atlas de France (v1.00 of 14/08/91) (Bibliopolis)",
+      "publisher": "Bibliopolis",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1991,
+          "to": 1991,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat (BnF))"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat (BnF)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France, thematic",
+      "caveats": "Catalogue row, first reading (detail codes 'M', data: not stated); provenance Cat (BnF). Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1995-autoroute-express-france",
+      "globalId": "cat-1995-autoroute-express-france",
+      "name": "AutoRoute Express France (Microsoft)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1995,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/autoroute-40",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`autoroute-40`](https://archive.org/details/autoroute-40) ✓ 60 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/autoroute-40",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France",
+      "caveats": "Catalogue row, first reading (detail codes 'M R P', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1990-guide-rouge-red-guide-on-cd",
+      "globalId": "cat-1990-guide-rouge-red-guide-on-cd",
+      "name": "Guide Rouge (Red Guide) on CD (Michelin)",
+      "publisher": "Michelin",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1990,
+          "to": 1990,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (IA?)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance IA?"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France / Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'P', data: not stated); provenance IA?. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-199-cartes-ign-sur-cd-rom-top25-top-25-by-d-part",
+      "globalId": "cat-199-cartes-ign-sur-cd-rom-top25-top-25-by-d-part",
+      "name": "Cartes IGN sur CD-ROM: TOP25 / TOP 25 by département, with Carto Exploreur (IGN / Bayo)",
+      "publisher": "IGN / Bayo",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat (second pass))"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat (second pass)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: per département",
+      "caveats": "Catalogue row, first reading (detail codes 'T', data: IGN SCAN25); provenance Cat (second pass). Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2002-ign-rando-alpes-du-nord",
+      "globalId": "cat-2002-ign-rando-alpes-du-nord",
+      "name": "IGN Rando – Alpes du Nord (IGN)",
+      "publisher": "IGN",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/ignrando-alpes-nord",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`ignrando-alpes-nord`](https://archive.org/details/ignrando-alpes-nord) ✓ 440 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/ignrando-alpes-nord",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: Northern Alps",
+      "caveats": "Catalogue row, first reading (detail codes 'T', data: IGN 1:25k); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2003-carto-exploreur-3-bretagne-r-gion-compl-te",
+      "globalId": "cat-2003-carto-exploreur-3-bretagne-r-gion-compl-te",
+      "name": "Carto Exploreur 3 – Bretagne Région Complète (IGN / Bayo)",
+      "publisher": "IGN / Bayo",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/bretagne_202402",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`bretagne_202402`](https://archive.org/details/bretagne_202402) ✓ 845 MB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/bretagne_202402",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: Brittany",
+      "caveats": "Catalogue row, first reading (detail codes 'T', data: IGN); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2003-carto-exploreur-3-morbihan-56-partie-est",
+      "globalId": "cat-2003-carto-exploreur-3-morbihan-56-partie-est",
+      "name": "Carto Exploreur 3 – Morbihan (56) partie Est (IGN / Bayo)",
+      "publisher": "IGN / Bayo",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/56-est",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`56-est`](https://archive.org/details/56-est) ✓ 1.0 GB"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/56-est",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: Morbihan",
+      "caveats": "Catalogue row, first reading (detail codes 'T', data: IGN); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1990-mappy-city-map-cd",
+      "globalId": "cat-1990-mappy-city-map-cd",
+      "name": "Mappy city-map CD (Visiodis / Mappy)",
+      "publisher": "Visiodis / Mappy",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1990,
+          "to": 1990,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Src (second pass: CD-ROM 1996))"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Src (second pass: CD-ROM 1996)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: Paris, French cities",
+      "caveats": "Catalogue row, first reading (detail codes 'S', data: not stated); provenance Src (second pass: CD-ROM 1996). Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2002-atlas-routier-et-plans-de-villes-road-atlas",
+      "globalId": "cat-2002-atlas-routier-et-plans-de-villes-road-atlas",
+      "name": "Atlas routier et plans de villes (road atlas and town plans) (Micro Application / Loxane)",
+      "publisher": "Micro Application / Loxane",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat (BnF))"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat (BnF)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France",
+      "caveats": "Catalogue row, first reading (detail codes 'S R', data: Loxane); provenance Cat (BnF). Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2001-le-cd-atlas-de-france",
+      "globalId": "cat-2001-le-cd-atlas-de-france",
+      "name": "Le CD atlas de France (RECLUS / La Documentation française)",
+      "publisher": "RECLUS / La Documentation française",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat (BnF))"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat (BnF)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France, thematic",
+      "caveats": "Catalogue row, first reading (detail codes 'M', data: not stated); provenance Cat (BnF). Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2004-clarion-navigation-france-2004-cd-3-sud",
+      "globalId": "cat-2004-clarion-navigation-france-2004-cd-3-sud",
+      "name": "Clarion navigation, France 2004, CD 3 Sud (Tele Atlas / Clarion)",
+      "publisher": "Tele Atlas / Clarion",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/teleatlasclarionnavigpsfrance2004cd3sudimagealcohol120testedok",
+        "checked": "2026-11-24",
+        "method": "catalogue branch read archive.org/metadata (not re-checked here): IA [`teleatlasclarionnavigpsfrance2004cd3sudimagealcohol120testedok`](https://archive.org/details/te"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/teleatlasclarionnavigpsfrance2004cd3sudimagealcohol120testedok",
+          "note": "row source: IA"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: southern France",
+      "caveats": "Catalogue row, first reading (detail codes 'S A R', data: Tele Atlas); provenance IA. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1991-regional-to-town-plan-maps-of-ign-origin-on",
+      "globalId": "cat-1991-regional-to-town-plan-maps-of-ign-origin-on",
+      "name": "regional to town-plan maps of IGN origin on CD-ROM (Micro-Systèmes, March 1991) ((IGN-source cartography))",
+      "publisher": "(IGN-source cartography)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1991,
+          "to": 1991,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Src (IA full text `micro-systemes-117-ma)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Src (IA full text `micro-systemes-117-mars-1991_202407`)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France",
+      "caveats": "Catalogue row, first reading (detail codes '', data: IGN); provenance Src (IA full text `micro-systemes-117-mars-1991_202407`). Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1995-itin-raires-de-france-routes-of-france",
+      "globalId": "cat-1995-itin-raires-de-france-routes-of-france",
+      "name": "Itinéraires de France (routes of France) (Visual Gis Engineering / SoftKey)",
+      "publisher": "Visual Gis Engineering / SoftKey",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1995,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1996-mappy-route-service-on-cd-rom",
+      "globalId": "cat-1996-mappy-route-service-on-cd-rom",
+      "name": "Mappy route service on CD-ROM (Mappy)",
+      "publisher": "Mappy",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1996,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Src ([fr.wikipedia](https://fr.wikipedia)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://fr.wikipedia.org/wiki/Mappy",
+          "note": "row source: Src ([fr.wikipedia](https://fr.wikipedia.org/wiki/Mappy))"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance Src ([fr.wikipedia](https://fr.wikipedia.org/wiki/Mappy)). Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1996-guides-iti-france-1997-guides-iti-europe-19",
+      "globalId": "cat-1996-guides-iti-france-1997-guides-iti-europe-19",
+      "name": "Guides ITI France 1997; Guides ITI Europe 1997 (La Prévention routière / VTCOM)",
+      "publisher": "La Prévention routière / VTCOM",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1996,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France; Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1997-cd-routes-france-cd-routes-europe",
+      "globalId": "cat-1997-cd-routes-france-cd-routes-europe",
+      "name": "CD routes France; CD routes Europe (Sybex)",
+      "publisher": "Sybex",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France; Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1997-les-rues-du-val-d-oise-the-streets-of-the-v",
+      "globalId": "cat-1997-les-rues-du-val-d-oise-the-streets-of-the-v",
+      "name": "Les rues du Val-d'Oise (the streets of the Val-d'Oise) (Casteilla)",
+      "publisher": "Casteilla",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: Val-d'Oise",
+      "caveats": "Catalogue row, first reading (detail codes 'S', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1998-paris-interactif-recherche-d-itin-raires-et",
+      "globalId": "cat-1998-paris-interactif-recherche-d-itin-raires-et",
+      "name": "Paris interactif: recherche d'itinéraires et d'adresses (routes and addresses by car, on foot, by transit) (Éd. L'indispensable)",
+      "publisher": "Éd. L'indispensable",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: Paris",
+      "caveats": "Catalogue row, first reading (detail codes 'S A R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1998-tele-atlas-navigation-france-1998-1-navigat",
+      "globalId": "cat-1998-tele-atlas-navigation-france-1998-1-navigat",
+      "name": "Tele Atlas navigation: France (1998-1) (navigation disc) (Tele Atlas (Cachan))",
+      "publisher": "Tele Atlas (Cachan)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France",
+      "caveats": "Catalogue row, first reading (detail codes 'S A R', data: Tele Atlas); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-1998-itin-raires-de-france-et-d-europe-1999",
+      "globalId": "cat-1998-itin-raires-de-france-et-d-europe-1999",
+      "name": "Itinéraires de France et d'Europe 1999 (Visual Gis Engineering / TLC-Edusoft)",
+      "publisher": "Visual Gis Engineering / TLC-Edusoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France, Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2000-atlas-routier-france-et-europe-route-66-rou",
+      "globalId": "cat-2000-atlas-routier-france-et-europe-route-66-rou",
+      "name": "Atlas routier: France et Europe; Route 66: route France 2000; route Europe 2000; Route Europe 2001-2002 (Route 66 Geographic Systems / TLC-Edusoft, Mattel)",
+      "publisher": "Route 66 Geographic Systems / TLC-Edusoft, Mattel",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France, Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'S R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2000-france-itin-raires-routiers-de-porte-porte-",
+      "globalId": "cat-2000-france-itin-raires-routiers-de-porte-porte-",
+      "name": "France: itinéraires routiers de porte à porte (door-to-door routes; éd. 2000 and 2001) (Loxane / Emme)",
+      "publisher": "Loxane / Emme",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France",
+      "caveats": "Catalogue row, first reading (detail codes 'S A R', data: Navtech); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2000-paris-itin-raires-urbains-en-le-de-france-d",
+      "globalId": "cat-2000-paris-itin-raires-urbains-en-le-de-france-d",
+      "name": "Paris: itinéraires urbains en Île-de-France (éd. 2000 and 2001) (Loxane / Emme)",
+      "publisher": "Loxane / Emme",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: Île-de-France",
+      "caveats": "Catalogue row, first reading (detail codes 'S A R', data: Tele Atlas); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2000-ign-top25-by-d-partement-half-d-partements-",
+      "globalId": "cat-2000-ign-top25-by-d-partement-half-d-partements-",
+      "name": "IGN TOP25 by département, half-départements (\"Ain (01), partie est\" …), about 540 catalogue records 2000–2003; Paris et ses environs (IGN / Bayo import)",
+      "publisher": "IGN / Bayo import",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: every département",
+      "caveats": "Catalogue row, first reading (detail codes 'T', data: IGN SCAN25); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2000-carte-g-om-trique-de-la-france-dite-carte-d",
+      "globalId": "cat-2000-carte-g-om-trique-de-la-france-dite-carte-d",
+      "name": "Carte géométrique de la France dite \"Carte de Cassini\" (France nord / sud) (CDIP)",
+      "publisher": "CDIP",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France, 18th century",
+      "caveats": "Catalogue row, first reading (detail codes 'T', data: Cassini); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2001-atlas-routier-france-2001-atlas-routier-eur",
+      "globalId": "cat-2001-atlas-routier-france-2001-atlas-routier-eur",
+      "name": "Atlas routier France (2001); Atlas routier Europe (2001) (Michelin / Loxane)",
+      "publisher": "Michelin / Loxane",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France; Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: Michelin); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2001-calcul-d-itin-raires-france-pour-palm-os-et",
+      "globalId": "cat-2001-calcul-d-itin-raires-france-pour-palm-os-et",
+      "name": "Calcul d'itinéraires France pour Palm OS et Windows CE, 2002 (Map&Guide)",
+      "publisher": "Map&Guide",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France",
+      "caveats": "Catalogue row, first reading (detail codes 'S R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2001-itin-raires-guide-de-voyage-france-et-europ",
+      "globalId": "cat-2001-itin-raires-guide-de-voyage-france-et-europ",
+      "name": "Itinéraires & guide de voyage, France et Europe v4.0.0 (Visual Gis Engineering)",
+      "publisher": "Visual Gis Engineering",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France, Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2001-cartonav-cartonav-sl-2001-cartonav-plus-200",
+      "globalId": "cat-2001-cartonav-cartonav-sl-2001-cartonav-plus-200",
+      "name": "CartoNav, CartoNav-SL (2001), CartoNav plus (2002) (IGN / Bayo)",
+      "publisher": "IGN / Bayo",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France",
+      "caveats": "Catalogue row, first reading (detail codes 'T', data: IGN); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2002-atlas-routier-michelin-france-europe-2002-2",
+      "globalId": "cat-2002-atlas-routier-michelin-france-europe-2002-2",
+      "name": "Atlas routier Michelin France / Europe (2002-2003) (Michelin / Loxane)",
+      "publisher": "Michelin / Loxane",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France; Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: Michelin); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2002-atlas-routier-et-plans-de-villes-editions-2",
+      "globalId": "cat-2002-atlas-routier-et-plans-de-villes-editions-2",
+      "name": "Atlas routier et plans de villes (editions 2002, 2003, 2005, 2006, 2007, 2008, 2009) (Loxane / Micro Application)",
+      "publisher": "Loxane / Micro Application",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France (+ Europe)",
+      "caveats": "Catalogue row, first reading (detail codes 'S A R', data: Tele Atlas (2003); Navteq (2006–)); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2002-way-home-2002-2004",
+      "globalId": "cat-2002-way-home-2002-2004",
+      "name": "Way home (2002; 2004) (Loxane / Emme)",
+      "publisher": "Loxane / Emme",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France / Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'S R', data: AND Data Ireland); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2002-cartocom-france-2002-03-benelux-2003-espagn",
+      "globalId": "cat-2002-cartocom-france-2002-03-benelux-2003-espagn",
+      "name": "CartoCom (France 2002–03; Benelux 2003; Espagne-Portugal 2003) (Bayo / Navlogic)",
+      "publisher": "Bayo / Navlogic",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France, Benelux, Iberia",
+      "caveats": "Catalogue row, first reading (detail codes 'S R', data: IGN); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2003-atlas-routier-michelin-france-europe-2003-2",
+      "globalId": "cat-2003-atlas-routier-michelin-france-europe-2003-2",
+      "name": "Atlas routier Michelin France / Europe (2003-2004; 2004-2005) (ViaMichelin / Ubi Soft)",
+      "publisher": "ViaMichelin / Ubi Soft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France; Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'M R', data: Michelin); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2003-navigation-alpes-2004",
+      "globalId": "cat-2003-navigation-alpes-2004",
+      "name": "Navigation Alpes 2004 (ViaMichelin)",
+      "publisher": "ViaMichelin",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: Alps",
+      "caveats": "Catalogue row, first reading (detail codes 'S A R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2003-route-direct",
+      "globalId": "cat-2003-route-direct",
+      "name": "Route direct' (Map&Guide / Emme, M6)",
+      "publisher": "Map&Guide / Emme, M6",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France, Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'S R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2003-grand-atlas-routier-et-touristique-de-franc",
+      "globalId": "cat-2003-grand-atlas-routier-et-touristique-de-franc",
+      "name": "Grand atlas routier et touristique de France (2003-2004); Atlas routier France (2004-2005) (Map&Guide / Hachette multimédia)",
+      "publisher": "Map&Guide / Hachette multimédia",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France",
+      "caveats": "Catalogue row, first reading (detail codes 'S R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2003-way-pro-2004-france",
+      "globalId": "cat-2003-way-pro-2004-france",
+      "name": "Way pro 2004 France (Loxane)",
+      "publisher": "Loxane",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France",
+      "caveats": "Catalogue row, first reading (detail codes 'S A R', data: Tele Atlas); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "partial",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2004-roadmap",
+      "globalId": "cat-2004-roadmap",
+      "name": "Roadmap (Mindscape)",
+      "publisher": "Mindscape",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France / Europe",
+      "caveats": "Catalogue row, first reading (detail codes 'S R', data: Navigation Technologies); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2005-cartographie-d-cisions-2006",
+      "globalId": "cat-2005-cartographie-d-cisions-2006",
+      "name": "Cartographie & décisions 2006 (EBP informatique)",
+      "publisher": "EBP informatique",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France",
+      "caveats": "Catalogue row, first reading (detail codes 'S', data: Navteq); provenance Cat. Not checked this session."
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "cat-2007-guide-routier-france-et-plans-de-ville",
+      "globalId": "cat-2007-guide-routier-france-et-plans-de-ville",
+      "name": "Guide routier France et plans de ville (Anuman interactive)",
+      "publisher": "Anuman interactive",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2007,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "disc / floppy (catalogue row)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue: no Internet Archive item found; citation only (Cat)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "note": "catalogue row, provenance Cat"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-cdrom-catalogue branch (5d41d0ebf) docs/superpowers/specs/atlas-cdrom-catalogue/france.md"
+      },
+      "extentNote": "Catalogue coverage cell: France",
+      "caveats": "Catalogue row, first reading (detail codes 'S R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "id": "bnf-mapguide-planificateur-2007",
+      "globalId": "bnf-mapguide-planificateur-2007",
+      "name": "Map&guide planificateur de voyages 2007-2008 (Moto journal; Camping-car magazine), with Navteq data",
+      "publisher": "Map&guide (PTV)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2007,
+          "to": 2008,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (application and cartographic data)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "BnF catalogue records only (catalogue.bnf.fr SRU); no Internet Archive item looked up this pass"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "http://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.anywhere%20all%20%22planificateur%20de%20voyages%22&recordSchema=dublincore",
+          "note": "BnF records 'Moto journal : planificateur de voyages 2007-2008 / Map&guide' and 'Camping-car magazine : planificateur de voyages 2007-2008', type 'Logiciel d'application et données cartographiques', 'contient des données Navte[q]'"
+        }
+      ],
+      "languages": [
+        "fr"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-25"
+      },
+      "caveats": "Catalogue records only; the title text is cut at 'Navte…' in the Dublin Core listing. 'National' follows the France editions of the 2003-2005 Map&guide atlases; the 2007-2008 disc's own country list was not read."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "egm-old",
+      "where": "data.geopf.fr resource EGM; mapsforeurope.org",
+      "query": "EuroGlobalMap releases before 2008",
+      "category": "global",
+      "result": "none",
+      "note": "geopf.fr holds only the 2022-01-31 release; mapsforeurope.org is a JavaScript shell (not verified). (WS, 'Looked for, not found')",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "bdcarto-old",
+      "where": "data.geopf.fr",
+      "query": "BD CARTO, ROUTE 120 archives",
+      "category": "nma",
+      "result": "none",
+      "note": "BD CARTO goes back only to 2021; ROUTE 120 returned 404 (WS §5).",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "michelin-cd",
+      "where": "archive.org advancedsearch",
+      "query": "Michelin route planner CD-ROM",
+      "category": "archive",
+      "result": "none",
+      "note": "No Michelin route-planner CD found.",
+      "origin": {
+        "kind": "seed",
+        "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700)"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "where": "DIVA-GIS rds/FRA_rds.zip (geodata.ucdavis.edu)",
+      "query": "FRA_rds.zip: HEAD, then read in full",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "sources": [
+        "vmap0"
+      ],
+      "note": "905,539 B, 5506 road features",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s001"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "GitHub API: orgs/globalmaps/repos (all 144 repositories)",
+      "query": "repositories gmfr10 / gmfr20 (ISCGM Global Map)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "note": "The org holds 144 repositories (gmcg10 … gmxk20); none for this entity.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s002"
+    },
+    {
+      "id": "s003",
+      "date": "2026-11-25",
+      "where": "DataCite REST",
+      "query": "titles.title:\"France\" AND (\"GIS data\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(15692 bytes read)). 16 records; top: Supporting dataset for PCB and hydrocarbon stock quantification in inf [2026] | Supporting dataset for PCB and hydrocarbon stock quantification in inf [2026] | Supporting dataset for 3D mapping of organic carbon stocks in the Lega [2026]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
+    },
+    {
+      "id": "s004",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\" OR CD-ROM OR DVD-ROM OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR shapefile OR \"road network data\") AND (France)",
+      "language": "en",
+      "category": "archive",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "1228 records; top by relevance: Apple Computer France - Nouveaux Produits 01/93 [1993] | Redline Racer - PC - Europe [1998] | Quel est donc cet oiseau ? Europe - Philips CD-i - France [1994]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s005",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(AutoRoute OR MapPoint OR \"Tele Atlas\" OR Falk OR Michelin OR Navteq OR \"ROUTE 66\" OR \"Street Atlas\" OR Stadtplan OR callejero) AND (France)",
+      "language": "en",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "581 records; top by relevance: github.com-Solido-awesome-flutter_-_2026-09-03_04-34-54 [2026] | A Messieurs les représentans de la commune de Paris : mémo [1789] | Burgundy Jura [2006]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s006",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"VMap0\" OR \"Vector Map Level 0\" OR \"Digital Chart of the World\" OR \"EuroGlobalMap\" OR \"EuroRegionalMap\" OR \"Global Map\" ISCGM OR \"Digital Chart of the World\" OR DCW) AND (France)",
+      "language": "en",
+      "category": "global",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "12 records; top by relevance: CIA Reading Room cia-rdp84-00581r000401310053-1: EAST EUROPE [1972] | CIA Reading Room cia-rdp91-00929r000100220032-2: FR:ANGELONI [1983] | CIA Reading Room cia-rdp91-00929r000200690048-3: FR:WOJCIECH [1983]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s007",
+      "date": "2026-11-24",
+      "where": "DataCite REST",
+      "query": "titles.title:\"France\" AND \"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "9 records; top by relevance: The Shape of the Tour: Every Stage of the Tour de France, 19 [2026] | The Shape of the Tour: Every Stage of the Tour de France, 19 [2026] | The Shape of the Tour: Every Stage of the Tour de France, 19 [2026]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s008",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search",
+      "query": "+\"France\" +\"historical GIS\"",
+      "language": "en",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 7 records; top: Department Boundaries in France, c. 1794 [2020] | Department Boundaries in France, c. 1790 [2020] | Contrée Boundaries in France, c. 1790 [2020]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
+    },
+    {
+      "id": "s009",
+      "date": "2026-11-25",
+      "where": "DataCite REST",
+      "query": "titles.title:\"France\" AND \"census\"",
+      "language": "en",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(7596 bytes read)). 97 records; top: The Castle Records Dataset: Sourced Records of 141 Castles, Palaces an [2026] | The Castle Records Dataset: Sourced Records of 141 Castles, Palaces an [2026] | AI Buildout Frontier · Administrative boundaries: world ADM0; ADM1 for [2026]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
+    },
+    {
+      "id": "s010",
+      "date": "2026-11-25",
+      "where": "DataCite REST",
+      "query": "titles.title:\"France\" AND (\"données SIG\" OR \"carte numérique\")",
+      "language": "fr",
+      "category": "academic",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(3548 bytes read)). 2 records; top: Big Data in Archaeology, l'équipe Archéologie des Milieux et des Resso [2018] | Big Data in Archaeology, l'équipe Archéologie des Milieux et des Resso [2018]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
+    },
+    {
+      "id": "s011",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"plan des rues\" OR \"répertoire des rues\" OR \"plan de ville\" OR \"plan de la ville\" OR \"atlas routier\" OR \"carte routière\" OR \"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\" OR CD-ROM OR cédérom OR \"carte numérique\" OR \"cartographie numérique\" OR \"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\") AND (France)",
+      "language": "fr",
+      "category": "archive",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "1161 records; top by relevance: IBM OS/2 2.11 SMP [Multilingual] [1994] | CIA Reading Room cia-rdp99-01448r000301310023-6: MACARTHUR A [1987] | Treiber Genie 2003 DVD Version [2003]. The top results were checked by title: none was a map or route product for this entity."
+    },
+    {
+      "id": "s012",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU",
+      "query": "bib.anywhere all \"CD-ROM France\" or bib.anywhere all \"cédérom France\"",
+      "language": "fr",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 51500 records; top: Lamy assurances Édition 2004 : contrat d'assurance, assurances de dom… | Physique chimie : Tle S enseignement de spécialité / Pascal Bellanca-… [2002] | Libération (Cédérom) [2000-2007] | RTD civ. (Cédérom) [2002-2009]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
+    },
+    {
+      "id": "s013",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU",
+      "query": "bib.anywhere all \"atlas routier France\" or bib.anywhere all \"carte routière France\"",
+      "language": "fr",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "hit",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 5476 records; top: Réussir son code de la route (Éd. 03-2003) réalisation Puissance mult… [2003] | Atlas routier & plans de ville 2006 (Éd. juillet 2005) auteur, Loxane [2005] | La France routière et touristique. Carte Blondel au 1 : 320 000 Carte… [1948] | France atlas routier / [réalisé et publ. par] Blay-Foldex [2001]. Disc records in the first 12: 'Atlas routier & plans de ville 2006 (Éd. juillet 2005)' (Loxane), already recorded.",
+      "sources": [
+        "cat-2002-atlas-routier-et-plans-de-villes-editions-2"
+      ]
+    },
+    {
+      "id": "s014",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU",
+      "query": "bib.anywhere all \"calculateur d'itinéraire France\" or bib.anywhere all \"planificateur d'itinéraire France\"",
+      "language": "fr",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "hit",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 7 records; top: Moto journal : planificateur de voyages : 2007-2008 / Map&guide [2008] | Grand atlas routier et touristique de France (2003 - 2004) Map&guide [2003] | Atlas routier France (2004 - 2005) Map&guide [2004] | La condition artificielle : roman / Paul Monterey [2025]. 7 disc records: Map&guide 'Grand atlas routier et touristique de France (2003-2004)' and 'Atlas routier France (2004-2005)' (already recorded) and the 2007-2008 'planificateur de voyages' discs (Moto journal, Camping-car magazine; 'contient des données Navte[q]'), new.",
+      "sources": [
+        "bnf-mapguide-planificateur-2007",
+        "cat-2003-grand-atlas-routier-et-touristique-de-franc"
+      ]
+    },
+    {
+      "id": "s015",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU",
+      "query": "bib.anywhere all \"carte numérique France\" or bib.anywhere all \"cartographie numérique France\"",
+      "language": "fr",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "hit",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 21129 records; top: La représentation des données : configuration de la carte et sémiolog… [2019] | Cassini - localisation : complément aux cédéroms de la \"Carte de Cass… [2001] | Bretagne sud : de Morgat au Croisic. Chart Kit Atl-01 / [réalisé et p… [2008] | Cerbère - La Ciotat : Chart Kit Med-04 / [réalisé et publ. par les] É… [2008]. Disc records among the first 12: 'Cartographie & décisions 2006 / cartographie numérique, Navteq' and 'Cassini - localisation: complément aux cédéroms de la Carte de Cassini', both already recorded; the Grafocarte 'Chart Kit' sailing charts are not road data.",
+      "sources": [
+        "cat-2005-cartographie-d-cisions-2006",
+        "cat-2000-carte-g-om-trique-de-la-france-dite-carte-d"
+      ]
+    },
+    {
+      "id": "s016",
+      "date": "2026-11-24",
+      "where": "BnF catalogue général SRU",
+      "query": "bib.anywhere all \"plan de ville France\" or bib.anywhere all \"plan de la ville France\"",
+      "language": "fr",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "31448 records; top: [Plans historiques de la ville de Paris] [1724] | L'autorité comme prestation : la justice et la police dans l [1993] | Réponses à l'appel d'offres du Plan urbain Université et vil [1991]. Disc records in range that look like map or route products but were not attached as sources (Europe-wide, or not specific to this entity): none."
+    },
+    {
+      "id": "s017",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU",
+      "query": "bib.anywhere all \"plan des rues France\" or bib.anywhere all \"répertoire des rues France\"",
+      "language": "fr",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 15239 records; top: Plan-guide de Paris. Répertoire des rues. Métropolitain | Rennes : plan touristique : avec répertoire des rues du centre / Offi… [20..] | Plan guide, répertoire des rues [19..-1999] | Montauban : plan & répertoire des rues, plan des zones industrielles … [1987]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
+    },
+    {
+      "id": "s018",
+      "date": "2026-11-25",
+      "where": "DataCite REST",
+      "query": "titles.title:\"France\" AND \"SIG historique\"",
+      "language": "fr",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(0 bytes read)). 2 records; top: Postal horse relays and roads in France, from the 17th to the 19th cen [2024] | Postal horse relays and roads in France, from the 17th to the 19th cen [2024]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
+    },
+    {
+      "id": "s019",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "+\"France\" +\"SIG historique\"",
+      "language": "fr",
+      "category": "historical-gis",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s020",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"IGN BD CARTO\")",
+      "language": "fr",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records"
+    },
+    {
+      "id": "s021",
+      "date": "2026-11-25",
+      "where": "DataCite REST",
+      "query": "titles.title:\"France\" AND \"recensement\"",
+      "language": "fr",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(0 bytes read)). 81 records; top: RPG-CP; France Métropolitaine (2021) [2026] | Employment by region, sector and occupation in France, 2023: Monte Car [2026] | Employment by region, sector and occupation in France, 2023: Monte Car [2026]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
+    },
+    {
+      "date": "2026-11-24",
+      "where": "BnF catalogue général SRU",
+      "query": "bib.anywhere all \"Navigation mapsonic\"",
+      "language": "fr",
+      "category": "commercial",
+      "result": "hit",
+      "sources": [
+        "viamichelin-navigation-mapsonic"
+      ],
+      "note": "ViaMichelin CD-ROM series: FR-LU-BE-CH (1997, 2003), BE-NL-LU, ES-PT, IT-CH (2003); 2005 \"Navigation\" edition with Tele Atlas data.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s022"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org /metadata and /download byte-range reads",
+      "query": "autoroute-2003-eur: item metadata + ISO range read",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "sources": [
+        "autoroute-2003-eur"
+      ],
+      "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s023"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org /metadata and /download byte-range reads",
+      "query": "autoroute-2005-eur: item metadata + ISO range read",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "sources": [
+        "autoroute-2005-eur"
+      ],
+      "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s024"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "archive.org /metadata and /download byte-range reads",
+      "query": "mappoint-2001-eur: item metadata + ISO range read",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "sources": [
+        "mappoint-2001-eur"
+      ],
+      "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s025"
+    },
+    {
+      "date": "2026-11-25",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.ign.fr, captures 2002-2004 (HTTP 200)",
+      "language": "fr",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020124162750): https://web.archive.org/web/20020124162750/http://www.ign.fr:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
+      "id": "s026"
+    },
+    {
+      "date": "2026-11-25",
+      "where": "Wayback CDX (web.archive.org/cdx)",
+      "query": "www.insee.fr, captures 2002-2004 (HTTP 200)",
+      "language": "fr",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020125085052): https://web.archive.org/web/20020125085052/http://www.insee.fr:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
+      "id": "s027"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "fr.wikipedia.org/wiki/Institut_national_de_l'information_géographique_et_forestière",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "fr",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (58,066 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
+      "id": "s028"
+    },
+    {
+      "date": "2026-11-24",
+      "where": "fr.wikipedia.org/wiki/Institut_national_de_la_statistique_et_des_études_économiques",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "fr",
+      "category": "statistics",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (43,116 characters of text); it named no 1980-2007 digital map release with a download (the first keyword hits were reviewed: current digital products, census dates or unrelated senses of 'digital').",
+      "id": "s029"
+    },
+    {
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"France\" AND \"CD-ROM\" AND (map OR route OR atlas)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 0 records. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "id": "s031"
+    }
+  ],
+  "manual": [],
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Itinéraires Michelin / Michelin Route Planner Europe CD (France, Europe); 1990s–2000s Carte de France / France entière road maps on CD (France); 1990s Route 500 / BD Carto / BD Topo / Géoroute (data products) (France); 1990s Route 66 Géo (France) (France); 1990s Annuaire / PagesJaunes on CD (France). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 14 searches now stand with a real answer from that pass; 2 still fail and are listed in `problems` (hosts: catalog.hathitrust.org, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    }
+  ]
+}

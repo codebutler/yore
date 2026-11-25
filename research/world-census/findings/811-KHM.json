@@ -835,5 +835,172 @@
         "2026-11-25T01:13:33Z"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en",
+          "km"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000017436",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "kh-yellow-pages-2005",
+        "name": "Cambodia yellow pages 2005-2006 (CD-ROM)",
+        "publisher": "Interquess",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2005,
+        "years": [
+          {
+            "from": 2005,
+            "to": 2006,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000017436",
+            "note": "MATRADE library record: 2005, CD 910 25596 CAM CAMB, CD-ROM"
+          }
+        ]
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"People's Republic of Kampuchea\" OR \"កម្ពុជា\" OR \"Cambodia\" OR \"State of Cambodia\" OR \"Kingdom of Cambodia\") OR subject:(\"People's Republic of Kampuchea\" OR \"កម្ពុជា\" OR \"Cambodia\" OR \"State of Cambodia\" OR \"Kingdom of Cambodia\") OR description:(\"People's Republic of Kampuchea\" OR \"កម្ពុជា\" OR \"Cambodia\" OR \"State of Cambodia\" OR \"Kingdom of Cambodia\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR annuaire OR \"pages jaunes\" OR minitel) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR annuaire OR \"pages jaunes\" OR minitel)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "0 items reviewed; none is a phone or business directory product (phone hardware, apps, firmware, 3D models)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "km",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-km",
+        "where": "archive.org advancedsearch via ia.py (software and data items)",
+        "query": "(title:(\"សៀវភៅទូរស័ព្ទ\" OR \"ទូរស័ព្ទ\") OR subject:(\"សៀវភៅទូរស័ព្ទ\" OR \"ទូរស័ព្ទ\") OR description:(\"សៀវភៅទូរស័ព្ទ\" OR \"ទូរស័ព្ទ\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "# numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-fr",
+        "where": "archive.org advancedsearch via ia.py (software and data items)",
+        "query": "(title:(Cambodge OR Kampuchéa) OR subject:(Cambodge OR Kampuchéa) OR description:(Cambodge OR Kampuchéa)) AND (title:(annuaire OR \"pages jaunes\" OR \"annuaire téléphonique\") OR subject:(annuaire OR \"pages jaunes\" OR \"annuaire téléphonique\") OR description:(annuaire OR \"pages jaunes\" OR \"annuaire téléphonique\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "# numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-asia-en",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:(\"yellow pages\" OR \"phone book\" OR phonebook OR \"telephone directory\" OR \"business directory\") AND (title:(singapore OR \"hong kong\" OR malaysia OR india OR japan OR china OR korea OR thailand OR philippines OR indonesia OR taiwan OR asia OR vietnam OR pakistan) OR description:(…same countries…))) AND mediatype:(software OR data)",
+        "note": "multi-country English query for the whole region: 1 item (a 3D-printed phone stand)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-kompass",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:kompass OR description:kompass) AND mediatype:(software OR data)",
+        "note": "24 items; Kompass discs found are Mexico 1993 and an undated 'Kompass CD ROM' whose metadata names no country; none for this entity"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-matrade-cd",
+        "where": "MATRADE Business Information Centre catalogue (seal.matrade.gov.my, VuFind; no robots.txt)",
+        "query": "call numbers 'CD 910', 'CD 338' (8 pages), 'CD 382' (3 pages), 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670'",
+        "result": "hit",
+        "sources": [
+          "kh-yellow-pages-2005"
+        ],
+        "note": "AV-collection CD-ROM call-number sweep: 'CD 910', 'CD 338' (pages 1-8 of 157), 'CD 382' (pages 1-3 of 58), 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670' read in full; 'CD 016' failed to parse. Older discs use a 'CD ROM …' call-number scheme (the 1999 D&B Thailand and 2000 NICE Korea discs) that the call-number index would not enumerate ('CD ROM' returned nothing), so pre-2001 discs may be under-counted."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-wp-kompass",
+        "where": "en.wikipedia: Kompass; Kompass (company)",
+        "query": "Kompass",
+        "result": "none",
+        "note": "both titles 404"
+      }
+    ],
+    "manual": [
+      {
+        "source": "kh-yellow-pages-2005",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000017436",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      }
+    ],
+    "researchedBy": [
+      "asia-dir"
+    ],
+    "updated": "2026-11-25"
+  }
 }

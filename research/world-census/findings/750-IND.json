@@ -939,6 +939,341 @@
         "2026-11-25T01:13:02Z",
         "2026-11-25T01:13:33Z"
       ]
+    },
+    {
+      "category": "directories",
+      "host": "www.ciol.com",
+      "query": "MTNL company review (claimed CD-ROM directory)",
+      "error": "page fetched; no CD-ROM mention, so the search snippet's claim is unconfirmed",
+      "attempts": [
+        "2026-11-25 WebFetch OK"
+      ],
+      "language": "en"
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown",
+          "note": "54.7 million business listings as of 31 March 2026 (out of range)."
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "business categories"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "in-justdial",
+        "name": "Justdial local-business search (telephone enquiry service from 1996; Justdial.com web and mobile from 2007)",
+        "publisher": "Just Dial (Mumbai)",
+        "medium": "online",
+        "listings": "business",
+        "edition": 2007,
+        "years": [
+          {
+            "from": 2007,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "vintage": "phone service founded 1996; web/app version launched 2007",
+        "format": "telephone enquiry service, then web service",
+        "evidence": [
+          {
+            "url": "https://en.wikipedia.org/wiki/Justdial",
+            "note": "en.wikipedia Justdial: founded 1996 as a phone database of local business listings; Justdial.com launched 2007"
+          }
+        ],
+        "caveats": "The 1996-2006 service was voice enquiry only (not a data product)."
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000014555",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "in-cii-directory-1999",
+        "name": "Confederation of Indian Industry: directory (CD-ROM)",
+        "publisher": "Confederation of Indian Industry, New Delhi",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 1999,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000014555",
+            "note": "MATRADE library record: 1999, CD 338 CON INDA, CD-ROM"
+          }
+        ],
+        "extentNote": "CII member companies"
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000020766",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "in-tradeindia-2007",
+        "name": "Trade India.com, 2007 ed. (CD-ROM)",
+        "publisher": "Trade India",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2007,
+        "years": [
+          {
+            "from": 2007,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000020766",
+            "note": "MATRADE library record: 2007 ed., CD 338 7025 TRA INDA, CD-ROM"
+          }
+        ]
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"India\" OR \"भारत\") OR subject:(\"India\" OR \"भारत\") OR description:(\"India\" OR \"भारत\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR निर्देशिका) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR निर्देशिका)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "19 items: phone apps, surveys; warc-ranchiyellowpages_in and warc-goidirectory_nic_in are undated web crawls of later sites, not 1980-2007 directory products"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "hi",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-hi",
+        "where": "archive.org advancedsearch via ia.py (software and data items)",
+        "query": "(title:(\"टेलीफोन निर्देशिका\" OR \"येलो पेजेस\" OR \"दूरभाष निर्देशिका\") OR subject:(\"टेलीफोन निर्देशिका\" OR \"येलो पेजेस\" OR \"दूरभाष निर्देशिका\") OR description:(\"टेलीफोन निर्देशिका\" OR \"येलो पेजेस\" OR \"दूरभाष निर्देशिका\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "# numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-asia-en",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:(\"yellow pages\" OR \"phone book\" OR phonebook OR \"telephone directory\" OR \"business directory\") AND (title:(singapore OR \"hong kong\" OR malaysia OR india OR japan OR china OR korea OR thailand OR philippines OR indonesia OR taiwan OR asia OR vietnam OR pakistan) OR description:(…same countries…))) AND mediatype:(software OR data)",
+        "note": "multi-country English query for the whole region: 1 item (a 3D-printed phone stand)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-kompass",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:kompass OR description:kompass) AND mediatype:(software OR data)",
+        "note": "24 items; Kompass discs found are Mexico 1993 and an undated 'Kompass CD ROM' whose metadata names no country; none for this entity"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "in-dir-wp-1",
+        "where": "en.wikipedia: Justdial",
+        "query": "Justdial",
+        "result": "hit",
+        "sources": [
+          "in-justdial"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "in-dir-web-1",
+        "where": "WebSearch",
+        "query": "MTNL telephone directory CD-ROM Delhi Mumbai 1990s electronic directory",
+        "result": "none",
+        "note": "A search snippet mentioned an MTNL CD-ROM directory; the cited ciol.com 1999 review was fetched and does not mention one. Unconfirmed lead."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-matrade-cd",
+        "where": "MATRADE Business Information Centre catalogue (seal.matrade.gov.my, VuFind; no robots.txt)",
+        "query": "call numbers 'CD 910', 'CD 338' (8 pages), 'CD 382' (3 pages), 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670'",
+        "result": "hit",
+        "sources": [
+          "in-cii-directory-1999",
+          "in-tradeindia-2007"
+        ],
+        "note": "AV-collection CD-ROM call-number sweep: 'CD 910', 'CD 338' (pages 1-8 of 157), 'CD 382' (pages 1-3 of 58), 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670' read in full; 'CD 016' failed to parse. Older discs use a 'CD ROM …' call-number scheme (the 1999 D&B Thailand and 2000 NICE Korea discs) that the call-number index would not enumerate ('CD ROM' returned nothing), so pre-2001 discs may be under-counted."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "in-dir-wp-2",
+        "where": "en.wikipedia: Yellow pages",
+        "query": "Yellow pages",
+        "result": "none",
+        "note": "general article"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-wp-kompass",
+        "where": "en.wikipedia: Kompass; Kompass (company)",
+        "query": "Kompass",
+        "result": "none",
+        "note": "both titles 404"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "in-dir-matrade-tata",
+        "where": "MATRADE catalogue record 0000007719",
+        "query": "Tata press yellow pages: Mumbai 1999-2000",
+        "result": "none",
+        "note": "Donnelley, Mumbai, 1999; print (call no. INDA 91…)"
+      }
+    ],
+    "manual": [
+      {
+        "source": "in-cii-directory-1999",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000014555",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      },
+      {
+        "source": "in-tradeindia-2007",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000020766",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      }
+    ],
+    "researchedBy": [
+      "asia-dir"
+    ],
+    "updated": "2026-11-25"
+  }
 }

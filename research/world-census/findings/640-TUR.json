@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "640-TUR",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "mena"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "tr"
@@ -38,14 +38,17 @@
       "note": "see searches; sources as listed"
     },
     "statistics": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "ipums-gis"
+      ],
       "searches": [
         "w31-statistics",
         "w36-statistics",
-        "h1-statistics"
+        "h1-statistics",
+        "ipums-login"
       ],
-      "note": "nothing found in the searches listed"
+      "note": "see searches; sources as listed"
     },
     "historical-gis": {
       "state": "none-found",
@@ -60,30 +63,36 @@
       "state": "found",
       "sources": [
         "basarsoft-map",
-        "navteq-tr-jo"
+        "navteq-tr-jo",
+        "ibb-istanbul-cdrom-1995"
       ],
       "searches": [
         "w4-commercial",
         "w4b-commercial",
-        "w11-commercial"
+        "w11-commercial",
+        "ws-tr-cd"
       ],
       "note": "see searches; sources as listed"
     },
     "archive": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "sokak-sokak-istanbul-cd"
+      ],
       "searches": [
         "ia-en-archive",
-        "ia-tr-archive"
+        "ia-tr-archive",
+        "ia-tr-sokak"
       ],
-      "note": "nothing found in the searches listed"
+      "note": "see searches; sources as listed"
     },
     "academic": {
       "state": "none-found",
       "sources": [],
       "searches": [
         "a2-academic",
-        "dv-academic"
+        "dv-academic",
+        "datacite-academic"
       ],
       "note": "nothing found in the searches listed"
     }
@@ -356,6 +365,158 @@
         "date": "2026-11-24"
       },
       "caveats": "Press-release summary only; extent and detail for Turkey and Jordan not read. Turkey is described as launched in 2007; Jordan as part of the same expansion."
+    },
+    {
+      "type": "historical",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "datum": null,
+      "licence": "IPUMS terms (free; citation required)",
+      "languages": [
+        "en"
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-25"
+      },
+      "id": "ipums-gis",
+      "name": "IPUMS International GIS boundary files (year-specific census geography)",
+      "publisher": "IPUMS International, University of Minnesota",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1985,
+          "to": 1985,
+          "basis": "content"
+        },
+        {
+          "from": 1990,
+          "to": 1990,
+          "basis": "content"
+        },
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile (IPUMS boundary files)",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo1_tr1985.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 1,796,807 B, no login (first-level 1985; geo1/geo2 for 1985, 1990, 2000 listed)"
+      },
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
+          "note": "Turkey first-level files geo1_tr1985, geo1_tr1990, geo1_tr2000 in the page's links"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_2nd.shtml",
+          "note": "second-level geo2_tr1985, 1990, 2000"
+        }
+      ],
+      "verified": true,
+      "caveats": "Census-unit boundaries only (provinces, districts), no roads."
+    },
+    {
+      "type": "commercial",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "datum": null,
+      "licence": null,
+      "languages": [
+        "tr"
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-25"
+      },
+      "id": "sokak-sokak-istanbul-cd",
+      "name": "Sokak Sokak İstanbul (CD)",
+      "publisher": "unknown (disc image uploaded by users)",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1995,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "extentNote": "Istanbul",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/sokak-sokak-istanbul",
+        "checked": "2026-11-25",
+        "method": "IA metadata record read; SokakSokakIstanbul.zip 253,332,706 B listed, not downloaded; a second upload (sokak-sokak-istanbul-bin) holds a 302 MB .bin/.cue"
+      },
+      "evidence": [
+        {
+          "url": "https://archive.org/metadata/sokak-sokak-istanbul",
+          "note": "title 'Sokak Sokak Istanbul', description 'Sokak Sokak İstanbul Cd', mediatype software, uploaded 2026-08-31"
+        },
+        {
+          "url": "https://archive.org/metadata/sokak-sokak-istanbul-bin",
+          "note": "second upload of the disc as .bin/.cue, uploaded 2026-08-08"
+        }
+      ],
+      "verified": true,
+      "caveats": "Sokak Sokak means 'street by street'. The disc's year, publisher and detail level are not stated in the records; 1995–2007 is only a plausible bracket and is basis unknown, so it does not colour the matrix. A Tulumba.com index also lists an 'Istanbul Street by Street (Sokak Sokak Istanbul)' with no date.",
+      "format": "CD disc image (zip / bin+cue)"
+    },
+    {
+      "type": "commercial",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "datum": null,
+      "licence": null,
+      "languages": [
+        "tr"
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-25"
+      },
+      "id": "ibb-istanbul-cdrom-1995",
+      "name": "Istanbul [electronic resource] (Istanbul Metropolitan Municipality CD-ROM)",
+      "publisher": "İstanbul Kültür ve Sanat Ürünleri Ticaret A.Ş. for İBB",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1995,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extentNote": "Istanbul",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none"
+      },
+      "evidence": [
+        {
+          "url": "https://www.nli.org.il/en/items/NNL_ALEPH990026062220205171/NLI",
+          "note": "National Library of Israel record (seen as a search-result summary: municipality CD-ROM on the city and its Islamic-era art, 1995); a direct fetch returned HTTP 403"
+        }
+      ],
+      "verified": false,
+      "caveats": "Probably a cultural guide, not a street map; listed because it is a municipal CD-ROM of the period.",
+      "format": "CD-ROM"
     }
   ],
   "searches": [
@@ -596,33 +757,123 @@
     },
     {
       "id": "ia-en-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
-      "query": "Turkey map CD-ROM",
+      "query": "title:(Turkey OR Istanbul OR Ankara) AND title:(map OR maps OR atlas OR gis OR \"cd-rom\" OR streets OR route OR navigator) AND NOT mediatype:movies",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "mena"
       },
-      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 361. Nothing that is digital map data for this entity. Top hits: turkey--maps = turkey--maps; dr_turkey-in-asia-published-by-w-lizars-edinburgh-to-accompany-lizars-e-0438055 = Turkey in Asia. Published by W. Lizars, Edinburgh. (to accompany) Lizars' Edinburgh Geographical General Atlas ... 1841.; dr_turkey-in-europe-with-the-bosporus--constantinople-with-crete-or-can-0377026 = Turkey in Europe. (with) The Bosporus & Constantinople. (with) Crete or Candia. By Keith Johnston, F.R.S.E. Keith Johnston's General Atlas. Engraved, Printed, and Published by W. & A.K. Johnston, Edinburgh & London.; thingiverse-989882 = Turkiye Haritasi - Turkey Map (989882)."
     },
     {
       "id": "ia-tr-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
-      "query": "Türkiye harita CD-ROM",
+      "query": "title:(Türkiye OR İstanbul OR Ankara) AND title:(harita OR atlas OR plan OR cd) AND NOT mediatype:movies",
       "language": "tr",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "mena"
       },
-      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 115. Nothing that is digital map data for this entity. Top hits: dr_okyanusya-ktas--oceania-1309-1893-tabie-ve-nnashiri-hasan-ferid-to-13621010 = Okyanusya Kıtası = Oceania. 1309 (1893). Tabie ve Nnashiri Hasan Ferid. (to accompany) Yeni cografya atlasi-ىگى جغرافىا آطلسى = New geographical atlas. Dersa'adet (Istanbul), 1307-1309 (1891-1893).; dr_almanya--germany-1311-1895tabie-ve-nnashiri-hasan-ferid-to-accompany-13621018 = Almanya = Germany. 1311 (1895).Tabie ve Nnashiri Hasan Ferid. (to accompany) Yeni cografya atlasi-ىگى جغرافىا آطلسى = New geographical atlas. Dersa'adet (Istanbul), 1307-1309 (1891-1893).; dr_covers-title-page-to-tajadud-maktab-atlasi--new-school-atlas-ikbal-kut-13435001 = (Covers; Title Page to) Tajadud maktab atlasi = New school atlas. Ikbal Kutuphanesi Sahibi Huseyin. Istanbul. 1927-1345. .; dr_south-west-asia-inset-ankara-inset-dimachq-damascus-inset-bagh-d-0737162 = South-West Asia. (inset) Ankara. (inset) Dimachq (Damascus). (inset) Bagh dad. (inset) Tehran. (inset) Karachi. (inset) Al Adan (Aden). Pergamon World Atlas. Pergamon Press, Ltd. & P.W.N. Poland 1967. Sluzba Topograficzna W.P.."
+    },
+    {
+      "id": "datacite-academic",
+      "date": "2026-11-25",
+      "where": "DataCite REST API api.datacite.org/dois (robots.txt: 404, no restrictions), resource type dataset",
+      "query": "(Turkey OR Türkiye) AND (GIS OR …) AND publicationYear:[1980 TO 2008]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25. 0 hits. Run as the substitute for Harvard Dataverse, which stayed behind its WAF challenge."
+    },
+    {
+      "id": "ipums-login",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS pages and boundary zip URLs (robots.txt: nothing disallowed)",
+      "query": "does the GIS boundary download need a login?",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "ipums-gis"
+      ],
+      "note": "Answer: no. The listing pages link each shapefile zip directly and a HEAD on them returns 200 and application/zip with no cookie or redirect; the Register / Download-my-data links are for microdata extracts."
+    },
+    {
+      "id": "ia-tr-sokak",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "title:(Istanbul OR Türkiye OR Turkey) AND title:(\"şehir planı\" OR \"sokak\" OR \"street map\" OR \"city plan\" OR harita) AND NOT mediatype:movies",
+      "language": "tr",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "sokak-sokak-istanbul-cd"
+      ],
+      "note": "2026-11-25. Turkish street/plan terms, title-restricted. Hit: sokak-sokak-istanbul and sokak-sokak-istanbul-bin. Also seen and not map data: 'CD-ROM Data Türkiye 2000 Haziran' and 'Level Türkiye Nisan 2001 CD' (magazine cover discs), 'Istanbul Sehir Plani' (a scanned print plan)."
+    },
+    {
+      "id": "ws-tr-cd",
+      "date": "2026-11-25",
+      "where": "Web search (general engine)",
+      "query": "İstanbul sokak rehberi CD-ROM 1990'lar şehir planı CD Türkiye yol haritası CD-ROM 1998 Harita Genel Komutanlığı sayısal harita",
+      "language": "tr",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Second Turkish-language pass. Only the 1995 İBB CD-ROM and printed Istanbul guides (1989, 1996, 1998) came back; no Türkiye road-atlas CD and no HGK digital product for the period.",
+      "sources": [
+        "ibb-istanbul-cdrom-1995"
+      ]
     }
   ],
   "manual": [],
-  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Turkey: a 'Navturk' 35-province street-map product (HP iPAQ, undated) was seen on a product page and is not recorded as a source. The IPUMS listing does not show Turkey even though a search snippet claimed it."
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Turkey: a 'Navturk' 35-province street-map product (HP iPAQ, undated) was seen on a product page and is not recorded as a source. The IPUMS listing does not show Turkey even though a search snippet claimed it. Retry pass 2026-11-25: archive.org searches re-run (all answered HTTP 200), Harvard Dataverse still behind a WAF challenge (recorded under problems), DataCite searched in its place, IPUMS login question answered (none for boundaries), and previously unsearched categories and languages searched.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "robots.txt before any query",
+      "error": "AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge) on robots.txt; not evaded. Without a readable robots.txt Dataverse stays unqueried.",
+      "attempts": [
+        "2026-11-24 HTTP 202 challenge",
+        "2026-11-25T01:21Z HTTP 202 challenge",
+        "2026-11-25T01:24Z HTTP 202 challenge (after 30 s)",
+        "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "nli.org.il",
+      "query": "National Library of Israel record NNL_ALEPH990026062220205171",
+      "error": "HTTP 403 to an automated fetch; not circumvented.",
+      "attempts": [
+        "2026-11-25T01:19Z HTTP 403"
+      ]
+    }
+  ]
 }

@@ -5,7 +5,7 @@
   "researchedBy": [
     "mena"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "ar",
     "en",
@@ -45,7 +45,8 @@
       ],
       "searches": [
         "w35-statistics",
-        "h1-statistics"
+        "h1-statistics",
+        "ipums-login"
       ],
       "note": "see searches; sources as listed"
     },
@@ -58,12 +59,15 @@
       "note": "nothing found in the searches listed"
     },
     "commercial": {
-      "state": "none-found",
-      "sources": [],
-      "searches": [
-        "w9-commercial"
+      "state": "found",
+      "sources": [
+        "finkoum-casablanca"
       ],
-      "note": "nothing found in the searches listed"
+      "searches": [
+        "w9-commercial",
+        "ws-ma-fr-cd"
+      ],
+      "note": "see searches; sources as listed"
     },
     "archive": {
       "state": "none-found",
@@ -80,7 +84,8 @@
       "sources": [],
       "searches": [
         "a3-academic",
-        "dv-academic"
+        "dv-academic",
+        "datacite-academic"
       ],
       "note": "nothing found in the searches listed"
     }
@@ -294,12 +299,12 @@
       "format": "shapefile (IPUMS boundary files)",
       "datum": null,
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none"
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo1_ma1982.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, no login (boundary zips are plain links on the listing pages; only microdata extracts need an account)"
       },
-      "licence": null,
+      "licence": "IPUMS terms (free; citation required)",
       "evidence": [
         {
           "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
@@ -319,7 +324,52 @@
         "region": "mena",
         "date": "2026-11-24"
       },
-      "caveats": "Years read from IPUMS International's own year-specific listing pages (fetched 2026-11-24, robots.txt has no active Disallow). Whether the boundary download itself needs an IPUMS login was not checked. Census-unit boundaries only (governorates/districts), no roads."
+      "caveats": "Years read from IPUMS International's own year-specific listing pages (fetched 2026-11-24, robots.txt has no active Disallow). Census-unit boundaries only (governorates/districts), no roads. Retry 2026-11-25: boundary zips are direct links, HEAD 200 with no login."
+    },
+    {
+      "type": "commercial",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "datum": null,
+      "licence": null,
+      "languages": [
+        "fr"
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-25"
+      },
+      "id": "finkoum-casablanca",
+      "name": "Finkoum Casablanca (digital city plan on CD-ROM)",
+      "publisher": "Geo Conseil",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 2005,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "extentNote": "Casablanca",
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "only a newspaper item found"
+      },
+      "evidence": [
+        {
+          "url": "https://aujourdhui.ma/?p=12036",
+          "note": "Aujourd'hui le Maroc (summary only): digital guide to Casablanca on CD-ROM, over 10,000 locatable points, by Geo Conseil (Hassan Tazi)"
+        }
+      ],
+      "verified": false,
+      "caveats": "The item gives no date; the bracket is a guess and basis unknown.",
+      "format": "CD-ROM"
     }
   ],
   "searches": [
@@ -539,8 +589,71 @@
         "region": "mena"
       },
       "note": "0 hits"
+    },
+    {
+      "id": "datacite-academic",
+      "date": "2026-11-25",
+      "where": "DataCite REST API api.datacite.org/dois (robots.txt: 404, no restrictions), resource type dataset",
+      "query": "(Morocco OR Algeria OR Tunisia OR Libya) AND (GIS OR …) AND publicationYear:[1980 TO 2008]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25. group query for Morocco/Algeria/Tunisia/Libya: 0 hits. Run as the substitute for Harvard Dataverse, which stayed behind its WAF challenge."
+    },
+    {
+      "id": "ipums-login",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS pages and boundary zip URLs (robots.txt: nothing disallowed)",
+      "query": "does the GIS boundary download need a login?",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "ipums-gis"
+      ],
+      "note": "Answer: no. The listing pages link each shapefile zip directly and a HEAD on them returns 200 and application/zip with no cookie or redirect; the Register / Download-my-data links are for microdata extracts."
+    },
+    {
+      "id": "ws-ma-fr-cd",
+      "date": "2026-11-25",
+      "where": "Web search (general engine)",
+      "query": "carte numérique plan des villes CD-ROM Maroc Tunisie Algérie années 1990 base de données cartographique routière cédérom",
+      "language": "fr",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "French pass for Maghreb map CDs. Hit: Finkoum Casablanca. A 1994 UN toponymy paper also says Moroccan place-name gazetteers were to appear on CD-ROM (not map data).",
+      "sources": [
+        "finkoum-casablanca"
+      ]
     }
   ],
   "manual": [],
-  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written)."
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Retry pass 2026-11-25: archive.org searches re-run (all answered HTTP 200), Harvard Dataverse still behind a WAF challenge (recorded under problems), DataCite searched in its place, IPUMS login question answered (none for boundaries), and previously unsearched categories and languages searched.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "robots.txt before any query",
+      "error": "AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge) on robots.txt; not evaded. Without a readable robots.txt Dataverse stays unqueried.",
+      "attempts": [
+        "2026-11-24 HTTP 202 challenge",
+        "2026-11-25T01:21Z HTTP 202 challenge",
+        "2026-11-25T01:24Z HTTP 202 challenge (after 30 s)",
+        "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
+      ]
+    }
+  ]
 }

@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "652-SYR",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "mena"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "ar",
     "en",
@@ -77,7 +77,8 @@
       "sources": [],
       "searches": [
         "a4-academic",
-        "dv-academic"
+        "dv-academic",
+        "datacite-academic"
       ],
       "note": "nothing found in the searches listed"
     }
@@ -424,47 +425,76 @@
     },
     {
       "id": "ia-en-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
-      "query": "Syria map CD-ROM",
+      "query": "title:(Syria OR Damascus) AND title:(map OR maps OR atlas OR gis OR \"cd-rom\" OR streets OR route OR navigator) AND NOT mediatype:movies",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "mena"
       },
-      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 103. Nothing that is digital map data for this entity. Top hits: dr_sharpes-corresponding-maps-syria-and-the-provinces-to-the-persian-gulf-l-2175033 = Sharpe's Corresponding Maps. Syria and the Provinces to the Persian Gulf. London-Published by Chapman and Hall, 186 Strand, 1848. Divisional Series.; syriadesertsownw00belluoft = Syria, the desert & the sown : with a map; dr_south-west-asia-inset-ankara-inset-dimachq-damascus-inset-bagh-d-0737162 = South-West Asia. (inset) Ankara. (inset) Dimachq (Damascus). (inset) Bagh dad. (inset) Tehran. (inset) Karachi. (inset) Al Adan (Aden). Pergamon World Atlas. Pergamon Press, Ltd. & P.W.N. Poland 1967. Sluzba Topograficzna W.P.; dr_the-euphrates-valley-syria-kurdistan-c-london-atlas-series-stanfords-5075062 = The Euphrates Valley, Syria, Kurdistan &c. London atlas series. Stanford's Geographical Establishment. London : Edward Stanford, 26 & 27, Cockspur St., Charing Cross, S.W. (1901)."
     },
     {
       "id": "ia-ar-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
-      "query": "سوريا خريطة قرص مدمج",
+      "query": "title:(سوريا OR سورية OR دمشق) AND title:(خريطة OR خرائط OR أطلس) AND NOT mediatype:movies",
       "language": "ar",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "mena"
       },
-      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 8. Nothing that is digital map data for this entity. Top hits: 20250521_20250521_1503 = خريطة السكة الحديد العثمانية التي كانت تربط مدينة حلب دمشق بيروت بالشبكة العثمانية; 20251215_20251215_2053 = سوريا، خريطة جديدة لاعبون جدد; olomnasb_ymail_20180225 = خريطة سوريا كاملة; 20250521_20250521_1504 = خريطة سكة حديد دمشق حو ا رن."
     },
     {
       "id": "ia-fr-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
-      "query": "Syrie carte cédérom",
+      "query": "title:(Syrie OR Damas) AND title:(carte OR atlas OR plan OR cédérom) AND NOT mediatype:movies",
       "language": "fr",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "mena"
       },
-      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 27. Nothing that is digital map data for this entity. Top hits: dr_plan-de-tripoli-de-syrie-engraved-by-croisey-6903230 = Plan de Tripoli de Syrie. (engraved by) Croisey,; dr_syrie-et-egypte-anciennes-dressee-par-p-lapie-geographe-1816-adam-et-gi-4785015 = Syrie et Egypte Anciennes. Dressee par P. Lapie Geographe. 1816. Adam et Giraldon dirext. (to accompany) Atlas Classique Et Universel De Geographie Ancienne Et Moderne ... Decembre 1816.; micro_IA40244301_0287 = SYRIA. Ministry of Planning. Annual report on the economic and social development plan 1960/1961. Damas, [1962?]. 71 p.; dr_carte-de-la-turquie-dasie-presque-entiere-contenant-lanatolie-la-georgi-00544077 = Carte de la Turquie d'Asie. Presque entiere contenant l'Anatolie, la Georgie, l'Armenie, le Curdistan, l'Alge-zira, l'Irak-Arabi, la Syrie &c. Projettee et assujettie aux observations celestes. Par M. Bonne, Hydrographe du Roi. A Paris, chez Lattre. Avec priv. du Roi. (1791)."
+    },
+    {
+      "id": "datacite-academic",
+      "date": "2026-11-25",
+      "where": "DataCite REST API api.datacite.org/dois (robots.txt: 404, no restrictions), resource type dataset",
+      "query": "(Syria OR Lebanon OR Jordan OR Iraq) AND (GIS OR …) AND publicationYear:[1980 TO 2008]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25. group query for Syria/Lebanon/Jordan/Iraq: 3 hits, none relevant (Nepal family study, a Mars geologic map). Run as the substitute for Harvard Dataverse, which stayed behind its WAF challenge."
     }
   ],
   "manual": [],
-  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written)."
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Retry pass 2026-11-25: archive.org searches re-run (all answered HTTP 200), Harvard Dataverse still behind a WAF challenge (recorded under problems), DataCite searched in its place, IPUMS login question answered (none for boundaries), and previously unsearched categories and languages searched.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "robots.txt before any query",
+      "error": "AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge) on robots.txt; not evaded. Without a readable robots.txt Dataverse stays unqueried.",
+      "attempts": [
+        "2026-11-24 HTTP 202 challenge",
+        "2026-11-25T01:21Z HTTP 202 challenge",
+        "2026-11-25T01:24Z HTTP 202 challenge (after 30 s)",
+        "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
+      ]
+    }
+  ]
 }

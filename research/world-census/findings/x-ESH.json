@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "x-ESH",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "mena"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "ar",
     "en",
@@ -31,7 +31,8 @@
       "state": "none-found",
       "sources": [],
       "searches": [
-        "w25-nma"
+        "w25-nma",
+        "ws-esh-es"
       ],
       "note": "nothing found in the searches listed"
     },
@@ -75,7 +76,8 @@
       "sources": [],
       "searches": [
         "a6-academic",
-        "dv-academic"
+        "dv-academic",
+        "datacite-academic"
       ],
       "note": "nothing found in the searches listed"
     }
@@ -316,61 +318,104 @@
     },
     {
       "id": "ia-en-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
-      "query": "Western Sahara map",
+      "query": "title:(\"Western Sahara\") AND title:(map OR maps OR atlas OR gis OR \"cd-rom\" OR streets OR route OR navigator) AND NOT mediatype:movies",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "mena"
       },
-      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 1. Nothing that is digital map data for this entity. Top hits: western-sahara--maps = western-sahara--maps."
     },
     {
       "id": "ia-ar-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
-      "query": "الصحراء الغربية خريطة",
+      "query": "title:(الصحراء الغربية OR الصحراء) AND title:(خريطة OR خرائط OR أطلس) AND NOT mediatype:movies",
       "language": "ar",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "mena"
       },
-      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 1. Nothing that is digital map data for this entity. Top hits: 20261031_20261031_2123 = النجوم خريطة العرب للنجاة في الصحراء."
     },
     {
       "id": "ia-es-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
-      "query": "Sáhara Occidental mapa CD-ROM",
+      "query": "title:(Sáhara) AND title:(mapa OR atlas OR cd) AND NOT mediatype:movies",
       "language": "es",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "mena"
       },
-      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 42. Nothing that is digital map data for this entity. Top hits: biostor-213476 = Lepidopterologische Ergehnisse zweier Sammelreisen in den algerischen Atlas und die nördliche Sahara,; biostor-213466 = Lepidopterologische Ergebnisse zweier Sammelreisen in den algerischen Atlas und die nördliche Sahara; morocco-2010-10-2-to-18-marrakesh-fez-rabat-vobulis-casablanca-rif-atlas-mountai_20210324_0507 = Morocco 2010 10 2 To 18 MARRAKESH FEZ RABAT, VOBULIS CASABLANCA RIF ATLAS MOUNTAINS DESERT SAHARA ADAIGAR COAST ( 90)a; morocco-2010-10-2-to-18-marrakesh-fez-rabat-vobulis-casablanca-rif-atlas-mountai_20210324_1417 = Morocco 2010 10 2 To 18 MARRAKESH FEZ RABAT, VOBULIS CASABLANCA RIF ATLAS MOUNTAINS DESERT SAHARA ADAIGAR COAST ( 199)."
     },
     {
       "id": "ia-fr-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
-      "query": "Sahara occidental carte",
+      "query": "title:(Sahara occidental) AND title:(carte OR atlas OR cédérom) AND NOT mediatype:movies",
       "language": "fr",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "mena"
       },
-      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 0. Nothing that is digital map data for this entity. Top hits: (none)."
+    },
+    {
+      "id": "datacite-academic",
+      "date": "2026-11-25",
+      "where": "DataCite REST API api.datacite.org/dois (robots.txt: 404, no restrictions), resource type dataset",
+      "query": "(Yemen OR Sudan OR \"Western Sahara\") AND (GIS OR …) AND publicationYear:[1980 TO 2008]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25. group query for Yemen/Sudan/Western Sahara: 0 hits (Northern Cyprus covered by the Cyprus query, no separate run). Run as the substitute for Harvard Dataverse, which stayed behind its WAF challenge."
+    },
+    {
+      "id": "ws-esh-es",
+      "date": "2026-11-25",
+      "where": "Web search (general engine)",
+      "query": "Sáhara Occidental cartografía digital SIG base de datos mapa digital MINURSO Sahara Español planos digitalizados",
+      "language": "es",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Spanish pass. IGN Spain's cartoteca lists paper maps of the Spanish Sahara (1948–56, 1:1,000,000) and the Defensa virtual library a 'Cartografía del Sáhara' book; no MINURSO or Spanish digital product. French IGN 1:200,000 sheets (1960–73) are paper."
     }
   ],
   "manual": [],
-  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written)."
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Retry pass 2026-11-25: archive.org searches re-run (all answered HTTP 200), Harvard Dataverse still behind a WAF challenge (recorded under problems), DataCite searched in its place, IPUMS login question answered (none for boundaries), and previously unsearched categories and languages searched.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "robots.txt before any query",
+      "error": "AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge) on robots.txt; not evaded. Without a readable robots.txt Dataverse stays unqueried.",
+      "attempts": [
+        "2026-11-24 HTTP 202 challenge",
+        "2026-11-25T01:21Z HTTP 202 challenge",
+        "2026-11-25T01:24Z HTTP 202 challenge (after 30 s)",
+        "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
+      ]
+    }
+  ]
 }

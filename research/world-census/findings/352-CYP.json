@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "352-CYP",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "mena"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "el",
     "en",
@@ -49,10 +49,15 @@
       "note": "nothing found in the searches listed"
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [],
-      "note": "no search by a regional agent"
+      "state": "found",
+      "sources": [
+        "cyprus-1960s-gis"
+      ],
+      "searches": [
+        "ws-cyp-hgis",
+        "ws-cyp-hgis-el"
+      ],
+      "note": "see searches; sources as listed"
     },
     "commercial": {
       "state": "none-found",
@@ -77,7 +82,8 @@
       "sources": [],
       "searches": [
         "a5-academic",
-        "dv-academic"
+        "dv-academic",
+        "datacite-academic"
       ],
       "note": "nothing found in the searches listed"
     }
@@ -307,6 +313,50 @@
         "date": "2026-11-24"
       },
       "caveats": "Digitisation is dated to the 2000s by a summary only. No 1990s digital product, CD or Greek-language catalogue entry was found. The Republic only: DLS has no jurisdiction in the north."
+    },
+    {
+      "type": "historical",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "datum": "ED50",
+      "licence": "CC BY 4.0",
+      "languages": [
+        "en"
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-25"
+      },
+      "id": "cyprus-1960s-gis",
+      "name": "Settlements, population, road network and land cover of Cyprus in the 1960s",
+      "publisher": "Mendeley Data (E. Papadias, Chalkias)",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1960,
+          "to": 1969,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile layers (ED50 / UTM 36N)",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://data.mendeley.com/datasets/836w392t82",
+        "checked": "2026-11-25",
+        "method": "DataCite record read (DOI 10.17632/836w392t82.1); files not opened (the Mendeley page is script-rendered)"
+      },
+      "evidence": [
+        {
+          "url": "https://api.datacite.org/dois/10.17632/836w392t82.1",
+          "note": "Four layers digitised from the 1969 US Army Map Service 1:50,000 map (25 sheets): coast, road network, land cover/use, settlements with 1960 census population"
+        }
+      ],
+      "verified": true,
+      "caveats": "Predates the 1980 start of the census range; it is the last pre-1974 whole-island picture and the only dated historical-GIS dataset found for Cyprus."
     }
   ],
   "searches": [
@@ -510,8 +560,68 @@
         "region": "mena"
       },
       "note": "0 hits"
+    },
+    {
+      "id": "datacite-academic",
+      "date": "2026-11-25",
+      "where": "DataCite REST API api.datacite.org/dois (robots.txt: 404, no restrictions), resource type dataset",
+      "query": "Cyprus AND (GIS OR \"digital map\" OR \"road network\" OR \"administrative boundaries\")",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25. 42 hits, none relevant (Roman roads, EU motorway panel, a 2017 Sovereign Base Areas plant survey). Run as the substitute for Harvard Dataverse, which stayed behind its WAF challenge."
+    },
+    {
+      "id": "ws-cyp-hgis",
+      "date": "2026-11-25",
+      "where": "Web search (general engine)",
+      "query": "Cyprus historical GIS dataset villages boundaries 1960 1974 census digitised",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "First search in this category (it was never searched in the first pass). Found the 1960s whole-island dataset; no GIS of the 1974 line or of 1980–2007 villages turned up.",
+      "sources": [
+        "cyprus-1960s-gis"
+      ]
+    },
+    {
+      "id": "ws-cyp-hgis-el",
+      "date": "2026-11-25",
+      "where": "Web search (general engine)",
+      "query": "ιστορικό GIS Κύπρος ψηφιακός χάρτης χωριά όρια 1960 απογραφή",
+      "language": "el",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Greek-language query; nothing beyond the English results (all hits were the Papadias/Chalkias papers)."
     }
   ],
   "manual": [],
-  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written)."
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Retry pass 2026-11-25: archive.org searches re-run (all answered HTTP 200), Harvard Dataverse still behind a WAF challenge (recorded under problems), DataCite searched in its place, IPUMS login question answered (none for boundaries), and previously unsearched categories and languages searched.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "robots.txt before any query",
+      "error": "AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge) on robots.txt; not evaded. Without a readable robots.txt Dataverse stays unqueried.",
+      "attempts": [
+        "2026-11-24 HTTP 202 challenge",
+        "2026-11-25T01:21Z HTTP 202 challenge",
+        "2026-11-25T01:24Z HTTP 202 challenge (after 30 s)",
+        "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
+      ]
+    }
+  ]
 }

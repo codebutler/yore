@@ -5,7 +5,7 @@
   "researchedBy": [
     "mena"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "ar",
     "en"
@@ -41,7 +41,8 @@
       ],
       "searches": [
         "w33-statistics",
-        "h1-statistics"
+        "h1-statistics",
+        "ipums-login"
       ],
       "note": "see searches; sources as listed"
     },
@@ -78,7 +79,8 @@
       "sources": [],
       "searches": [
         "a4-academic",
-        "dv-academic"
+        "dv-academic",
+        "datacite-academic"
       ],
       "note": "nothing found in the searches listed"
     }
@@ -281,12 +283,12 @@
       "format": "shapefile (IPUMS boundary files)",
       "datum": null,
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none"
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo1_jo2004.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, no login (boundary zips are plain links on the listing pages; only microdata extracts need an account)"
       },
-      "licence": null,
+      "licence": "IPUMS terms (free; citation required)",
       "evidence": [
         {
           "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
@@ -306,7 +308,7 @@
         "region": "mena",
         "date": "2026-11-24"
       },
-      "caveats": "Years read from IPUMS International's own year-specific listing pages (fetched 2026-11-24, robots.txt has no active Disallow). Whether the boundary download itself needs an IPUMS login was not checked. Census-unit boundaries only (governorates/districts), no roads."
+      "caveats": "Years read from IPUMS International's own year-specific listing pages (fetched 2026-11-24, robots.txt has no active Disallow). Census-unit boundaries only (governorates/districts), no roads. Retry 2026-11-25: boundary zips are direct links, HEAD 200 with no login."
     }
   ],
   "searches": [
@@ -514,8 +516,54 @@
         "region": "mena"
       },
       "note": "0 hits"
+    },
+    {
+      "id": "datacite-academic",
+      "date": "2026-11-25",
+      "where": "DataCite REST API api.datacite.org/dois (robots.txt: 404, no restrictions), resource type dataset",
+      "query": "(Syria OR Lebanon OR Jordan OR Iraq) AND (GIS OR …) AND publicationYear:[1980 TO 2008]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25. group query for Syria/Lebanon/Jordan/Iraq: 3 hits, none relevant (Nepal family study, a Mars geologic map). Run as the substitute for Harvard Dataverse, which stayed behind its WAF challenge."
+    },
+    {
+      "id": "ipums-login",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS pages and boundary zip URLs (robots.txt: nothing disallowed)",
+      "query": "does the GIS boundary download need a login?",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "ipums-gis"
+      ],
+      "note": "Answer: no. The listing pages link each shapefile zip directly and a HEAD on them returns 200 and application/zip with no cookie or redirect; the Register / Download-my-data links are for microdata extracts."
     }
   ],
   "manual": [],
-  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written)."
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Retry pass 2026-11-25: archive.org searches re-run (all answered HTTP 200), Harvard Dataverse still behind a WAF challenge (recorded under problems), DataCite searched in its place, IPUMS login question answered (none for boundaries), and previously unsearched categories and languages searched.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "robots.txt before any query",
+      "error": "AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge) on robots.txt; not evaded. Without a readable robots.txt Dataverse stays unqueried.",
+      "attempts": [
+        "2026-11-24 HTTP 202 challenge",
+        "2026-11-25T01:21Z HTTP 202 challenge",
+        "2026-11-25T01:24Z HTTP 202 challenge (after 30 s)",
+        "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
+      ]
+    }
+  ]
 }

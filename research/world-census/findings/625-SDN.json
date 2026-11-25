@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "625-SDN",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "mena"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "ar",
     "en"
@@ -72,7 +72,8 @@
       "sources": [],
       "searches": [
         "a3-academic",
-        "dv-academic"
+        "dv-academic",
+        "datacite-academic"
       ],
       "note": "nothing found in the searches listed"
     }
@@ -357,33 +358,62 @@
     },
     {
       "id": "ia-en-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
-      "query": "Sudan map CD-ROM",
+      "query": "title:(Sudan OR Khartoum) AND title:(map OR maps OR atlas OR gis OR \"cd-rom\" OR streets OR route OR navigator) AND NOT mediatype:movies",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "mena"
       },
-      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 39. Nothing that is digital map data for this entity. Top hits: toolateforgordon00macd = Too late for Gordon and Khartoum; the testimony of an independent eye-witness of the heroic efforts for their rescue and relief. With maps and plans and several unpublished letters of the late General Gordon; dr_text-page-to-preface-continues-atlas-of-egypt-compiled-at-the-offices-o-10285005 = (Text page to) Preface (continues) Atlas of Egypt Compiled at the Offices of the Survey Department. Volume I. Lower Egypt Comprising Maps of the Cultivated Area Between the Mediterranean Sea and Cairo. Volume II. Upper Egypt Comprising Maps of the Cultivated Area Between Cairo and the Sudan Boundary.; dr_text-page-to-preface-atlas-of-egypt-compiled-at-the-offices-of-the-survey-10285086 = (Text page to) Preface Atlas of Egypt Compiled at the Offices of the Survey Department. Volume I. Lower Egypt Comprising Maps of the Cultivated Area Between the Mediterranean Sea and Cairo. Volume II. Upper Egypt Comprising Maps of the Cultivated Area Between Cairo and the Sudan Boundary. (in Arabic); dr_title-page-to-atlas-of-egypt-compiled-at-the-offices-of-the-survey-depart-10285087 = (Title page to) Atlas of Egypt Compiled at the Offices of the Survey Department. Volume I. Lower Egypt Comprising Maps of the Cultivated Area Between the Mediterranean Sea and Cairo. Volume II. Upper Egypt Comprising Maps of the Cultivated Area Between Cairo and the Sudan Boundary. (in Arabic)."
     },
     {
       "id": "ia-ar-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
-      "query": "السودان خريطة قرص مدمج",
+      "query": "title:(السودان OR الخرطوم) AND title:(خريطة OR خرائط OR أطلس) AND NOT mediatype:movies",
       "language": "ar",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "mena"
       },
-      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 0. Nothing that is digital map data for this entity. Top hits: (none)."
+    },
+    {
+      "id": "datacite-academic",
+      "date": "2026-11-25",
+      "where": "DataCite REST API api.datacite.org/dois (robots.txt: 404, no restrictions), resource type dataset",
+      "query": "(Yemen OR Sudan OR \"Western Sahara\") AND (GIS OR …) AND publicationYear:[1980 TO 2008]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25. group query for Yemen/Sudan/Western Sahara: 0 hits (Northern Cyprus covered by the Cyprus query, no separate run). Run as the substitute for Harvard Dataverse, which stayed behind its WAF challenge."
     }
   ],
   "manual": [],
-  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written)."
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Retry pass 2026-11-25: archive.org searches re-run (all answered HTTP 200), Harvard Dataverse still behind a WAF challenge (recorded under problems), DataCite searched in its place, IPUMS login question answered (none for boundaries), and previously unsearched categories and languages searched.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "robots.txt before any query",
+      "error": "AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge) on robots.txt; not evaded. Without a readable robots.txt Dataverse stays unqueried.",
+      "attempts": [
+        "2026-11-24 HTTP 202 challenge",
+        "2026-11-25T01:21Z HTTP 202 challenge",
+        "2026-11-25T01:24Z HTTP 202 challenge (after 30 s)",
+        "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
+      ]
+    }
+  ]
 }

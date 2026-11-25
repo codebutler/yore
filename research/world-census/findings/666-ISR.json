@@ -5,7 +5,7 @@
   "researchedBy": [
     "mena"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "ar",
     "en",
@@ -47,7 +47,8 @@
       "searches": [
         "w27-statistics",
         "w30-statistics",
-        "h1-statistics"
+        "h1-statistics",
+        "ipums-login"
       ],
       "note": "see searches; sources as listed"
     },
@@ -63,11 +64,14 @@
     "commercial": {
       "state": "found",
       "sources": [
-        "mapa-gisrael"
+        "mapa-gisrael",
+        "carta-cd-mapping"
       ],
       "searches": [
         "w3-commercial",
-        "w11-commercial"
+        "w11-commercial",
+        "ws-isr-he-cd",
+        "ws-isr-en-cd"
       ],
       "note": "see searches; sources as listed"
     },
@@ -77,7 +81,8 @@
       "searches": [
         "ia-en-archive",
         "ia-he-archive",
-        "ia-ar-archive"
+        "ia-ar-archive",
+        "ia-he-cd"
       ],
       "note": "nothing found in the searches listed"
     },
@@ -86,7 +91,8 @@
       "sources": [],
       "searches": [
         "a1-academic",
-        "dv-academic"
+        "dv-academic",
+        "datacite-academic"
       ],
       "note": "nothing found in the searches listed"
     }
@@ -397,12 +403,12 @@
       "format": "shapefile (IPUMS boundary files)",
       "datum": null,
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "none"
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo1_il1983.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, no login (boundary zips are plain links on the listing pages; only microdata extracts need an account)"
       },
-      "licence": null,
+      "licence": "IPUMS terms (free; citation required)",
       "evidence": [
         {
           "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
@@ -422,7 +428,52 @@
         "region": "mena",
         "date": "2026-11-24"
       },
-      "caveats": "Years read from IPUMS International's own year-specific listing pages (fetched 2026-11-24, robots.txt has no active Disallow). Whether the boundary download itself needs an IPUMS login was not checked. Census-unit boundaries only (governorates/districts), no roads."
+      "caveats": "Years read from IPUMS International's own year-specific listing pages (fetched 2026-11-24, robots.txt has no active Disallow). Census-unit boundaries only (governorates/districts), no roads. Retry 2026-11-25: boundary zips are direct links, HEAD 200 with no login."
+    },
+    {
+      "type": "commercial",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "datum": null,
+      "licence": null,
+      "languages": [
+        "he",
+        "en"
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-25"
+      },
+      "id": "carta-cd-mapping",
+      "name": "Carta CD-based electronic mapping / digital road and touring map of Israel and Jordan 1:500,000",
+      "publisher": "Carta, Jerusalem",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1995,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none"
+      },
+      "evidence": [
+        {
+          "url": "https://geospatial.com/?p=2741",
+          "note": "East View/geospatial.com profile (summary only): Carta prepared a digital road and touring map of Israel and Jordan at 1:500,000 and a range of CD-based electronic mapping; no date given"
+        }
+      ],
+      "verified": false,
+      "caveats": "No product title, year or disc found. The bracket is a guess and basis unknown. Mapa (subsidiary of Tel Aviv Books, 1992) is already listed as mapa-gisrael; its 1996 'Jerusalem, the new street atlas' is print.",
+      "format": "CD-ROM"
     }
   ],
   "searches": [
@@ -692,8 +743,99 @@
         "region": "mena"
       },
       "note": "0 hits"
+    },
+    {
+      "id": "datacite-academic",
+      "date": "2026-11-25",
+      "where": "DataCite REST API api.datacite.org/dois (robots.txt: 404, no restrictions), resource type dataset",
+      "query": "Israel AND (GIS OR …) AND publicationYear:[1980 TO 2008]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25. 0 hits. Run as the substitute for Harvard Dataverse, which stayed behind its WAF challenge."
+    },
+    {
+      "id": "ipums-login",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS pages and boundary zip URLs (robots.txt: nothing disallowed)",
+      "query": "does the GIS boundary download need a login?",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "sources": [
+        "ipums-gis"
+      ],
+      "note": "Answer: no. The listing pages link each shapefile zip directly and a HEAD on them returns 200 and application/zip with no cookie or redirect; the Register / Download-my-data links are for microdata extracts."
+    },
+    {
+      "id": "ws-isr-he-cd",
+      "date": "2026-11-25",
+      "where": "Web search (general engine)",
+      "query": "מפה תקליטור CD-ROM מפות ישראל 1996 מפה הוצאה לאור מפת ישראל דיגיטלית תקליטור רחובות",
+      "language": "he",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Hebrew pass for Israeli 1990s map CDs. No titled Mapa or Carta CD-ROM surfaced; the only lead is Carta's undated 'CD-based electronic mapping'.",
+      "sources": [
+        "carta-cd-mapping"
+      ]
+    },
+    {
+      "id": "ws-isr-en-cd",
+      "date": "2026-11-25",
+      "where": "Web search (general engine)",
+      "query": "Israel digital street map CD-ROM 1990s Mapa Mapping and Publishing CD-ROM Tel Aviv Jerusalem street guide software",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "No titled disc. Mapa (Tel Aviv Books, 1992) was building a digital route-finding package; Survey of Israel began re-mapping the country into a National Digital Mapping DataBase in January 1992. Both already in the file or noted there."
+    },
+    {
+      "id": "ia-he-cd",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "(ישראל OR תל אביב OR ירושלים) AND (מפה OR מפות OR תקליטור OR אטלס) AND title restricted",
+      "language": "he",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25: title-restricted Hebrew query, 0 hits. English title query returned 189 hits, the digital ones none ('Israel: the new road atlas' 1994 is a book)."
     }
   ],
   "manual": [],
-  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Israel: MAPI product catalogue of the 1990s not found; Mapa's GISrael is the likely commercial base of Israeli navigation maps. No Israeli CD-ROM map titles were found by search."
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Israel: MAPI product catalogue of the 1990s not found; Mapa's GISrael is the likely commercial base of Israeli navigation maps. No Israeli CD-ROM map titles were found by search. Retry pass 2026-11-25: archive.org searches re-run (all answered HTTP 200), Harvard Dataverse still behind a WAF challenge (recorded under problems), DataCite searched in its place, IPUMS login question answered (none for boundaries), and previously unsearched categories and languages searched.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "robots.txt before any query",
+      "error": "AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge) on robots.txt; not evaded. Without a readable robots.txt Dataverse stays unqueried.",
+      "attempts": [
+        "2026-11-24 HTTP 202 challenge",
+        "2026-11-25T01:21Z HTTP 202 challenge",
+        "2026-11-25T01:24Z HTTP 202 challenge (after 30 s)",
+        "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
+      ]
+    }
+  ]
 }

@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "698-OMN",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "mena"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "ar",
     "en"
@@ -70,7 +70,8 @@
       "sources": [],
       "searches": [
         "ia-en-archive",
-        "ia-ar-archive"
+        "ia-ar-archive",
+        "ia-en-title"
       ],
       "note": "nothing found in the searches listed"
     },
@@ -79,7 +80,8 @@
       "sources": [],
       "searches": [
         "a4-academic",
-        "dv-academic"
+        "dv-academic",
+        "datacite-academic"
       ],
       "note": "nothing found in the searches listed"
     }
@@ -510,33 +512,76 @@
     },
     {
       "id": "ia-en-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
-      "query": "Oman map CD-ROM",
+      "query": "(Oman) AND (map OR atlas OR gis OR \"CD-ROM\") AND mediatype:(software OR data OR texts)",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "mena"
       },
-      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 268. Nothing that is digital map data for this entity. Top hits: osf-registrations-uy9pv-v1 = Mental Health Care Planning in the Gulf Cooperation Council (GCC): A Scoping Review; crs-in11006.4 = Yemen: Peace Talks and Current Congressional Action (IN11006, v4, December 10, 2018); osf-registrations-uw9kt-v1 = Barriers to Adult Cochlear Implant Access in the Gulf Cooperation Council Region: A Scoping Review of Health Systems, Financing, and Sociocultural Determinants; myadventuresduri00obririch = My adventures during the late war; a narrative of shipwreck, captivity, escapes from French prisons, and sea service in 1804-14."
     },
     {
       "id": "ia-ar-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
-      "query": "عمان خريطة قرص مدمج",
+      "query": "(عمان) AND (خريطة OR أطلس OR \"قرص مدمج\")",
       "language": "ar",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "mena"
       },
-      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 9. Nothing that is digital map data for this entity. Top hits: alex0058 = alex0058; 20200523_20200523_0923 = ما هي حقيقة العلاقات الأمريكية الإيرانية ؟ د منذر الزملكاني - #يوم_القدس_العالمي #يوم_القدس; 20221207_20221207_1000 = كتب حصرية; 20220219_20220219_1937 = المعارضه السعوديه تدعو الى حقوق 🏳️‍🌈 الشواذ."
+    },
+    {
+      "id": "ia-en-title",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "title:(Oman OR Muscat) AND title:(map OR maps OR atlas OR gis OR \"cd-rom\" OR streets OR route OR navigator) AND NOT mediatype:movies",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Title-restricted second query, 2026-11-25. numFound 11. Top: baden-oman-map-by-_gboom. = Baden-Oman Map; oman--maps = oman--maps; map-of-oman-hd = Oman Map; SouthernYemenAndOmanMaps = Southern Yemen and Oman maps; biostor-281326 = On the Route between Sohár and Cl-Berrymi in 'Omán, with a Note on the Zatt, or Gipsics in Arabia. Items named \"<country>--maps\" are bare IA data records with no description; not opened."
+    },
+    {
+      "id": "datacite-academic",
+      "date": "2026-11-25",
+      "where": "DataCite REST API api.datacite.org/dois (robots.txt: 404, no restrictions), resource type dataset",
+      "query": "(Kuwait OR Bahrain OR Qatar OR Oman OR \"United Arab Emirates\") AND (GIS OR …) AND publicationYear:[1980 TO 2008]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25. group query for Gulf states: 0 hits. Run as the substitute for Harvard Dataverse, which stayed behind its WAF challenge."
     }
   ],
   "manual": [],
-  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written)."
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Retry pass 2026-11-25: archive.org searches re-run (all answered HTTP 200), Harvard Dataverse still behind a WAF challenge (recorded under problems), DataCite searched in its place, IPUMS login question answered (none for boundaries), and previously unsearched categories and languages searched.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "robots.txt before any query",
+      "error": "AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge) on robots.txt; not evaded. Without a readable robots.txt Dataverse stays unqueried.",
+      "attempts": [
+        "2026-11-24 HTTP 202 challenge",
+        "2026-11-25T01:21Z HTTP 202 challenge",
+        "2026-11-25T01:24Z HTTP 202 challenge (after 30 s)",
+        "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
+      ]
+    }
+  ]
 }

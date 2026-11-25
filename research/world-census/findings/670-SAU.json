@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "670-SAU",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "mena"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "ar",
     "en"
@@ -27,10 +27,12 @@
       "note": "see searches; sources as listed"
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": [],
-      "note": "no search by a regional agent"
+      "searches": [
+        "ws-sau-nma"
+      ],
+      "note": "nothing found in the searches listed"
     },
     "statistics": {
       "state": "none-found",
@@ -54,11 +56,13 @@
       "sources": [
         "navteq-gulf",
         "teleatlas-sau-egy",
-        "daleel-explorer"
+        "daleel-explorer",
+        "leaddog-sau-2007"
       ],
       "searches": [
         "w5-commercial",
-        "w11-commercial"
+        "w11-commercial",
+        "ws-sau-ar-cd"
       ],
       "note": "see searches; sources as listed"
     },
@@ -67,7 +71,8 @@
       "sources": [],
       "searches": [
         "ia-en-archive",
-        "ia-ar-archive"
+        "ia-ar-archive",
+        "ia-en-title"
       ],
       "note": "nothing found in the searches listed"
     },
@@ -76,7 +81,8 @@
       "sources": [],
       "searches": [
         "a4-academic",
-        "dv-academic"
+        "dv-academic",
+        "datacite-academic"
       ],
       "note": "nothing found in the searches listed"
     }
@@ -350,6 +356,52 @@
         "date": "2026-11-24"
       },
       "caveats": "Fetched and read on 2026-11-24. The article does not say how detailed the maps are (streets or landmarks), their scale, or the Madinah and Kingdom-wide discs' fate. A 2007 report of 1:5,000 street maps for 15 Saudi cities (geospatialworld.net, \"leaddog\") was seen as a title only and is not recorded as a source."
+    },
+    {
+      "type": "commercial",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "datum": null,
+      "licence": null,
+      "languages": [
+        "ar",
+        "en"
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "mena",
+        "date": "2026-11-25"
+      },
+      "id": "leaddog-sau-2007",
+      "name": "LeadDog street maps of 15 Saudi cities",
+      "publisher": "LeadDog",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2007,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "extentNote": "15 cities (Riyadh, Jeddah, Makkah, Madinah and others)",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none"
+      },
+      "evidence": [
+        {
+          "url": "https://geospatialworld.net/news/leaddog-releases-street-maps-for-15-saudi-arabian-cities",
+          "note": "Headline and search-result summary only; a direct fetch returned HTTP 403"
+        }
+      ],
+      "verified": false,
+      "caveats": "Not opened. The summary says Arabic and English street databases, released in 2007.",
+      "format": "unknown"
     }
   ],
   "searches": [
@@ -519,33 +571,119 @@
     },
     {
       "id": "ia-en-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
-      "query": "Saudi Arabia map CD-ROM",
+      "query": "(\"Saudi Arabia\" OR Riyadh OR Jeddah) AND (map OR atlas OR gis OR \"CD-ROM\") AND mediatype:(software OR data OR texts)",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "mena"
       },
-      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 750. Nothing that is digital map data for this entity. Top hits: osf-registrations-uy9pv-v1 = Mental Health Care Planning in the Gulf Cooperation Council (GCC): A Scoping Review; crs-in11006.4 = Yemen: Peace Talks and Current Congressional Action (IN11006, v4, December 10, 2018); osf-registrations-8nxer-v1 = Climate Change Impacts on Red Sea Coral Reefs and Implications for Tourism Sustainability – Scoping Review Protocol; osf-registrations-f3mzh-v1 = Dental Anomalies in Pediatric Patients: The Saudi Story — A Scoping Review."
     },
     {
       "id": "ia-ar-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
-      "query": "السعودية خريطة قرص مدمج",
+      "query": "(السعودية OR الرياض) AND (خريطة OR أطلس OR \"قرص مدمج\")",
       "language": "ar",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "mena"
       },
-      "note": "archive.org advancedsearch request failed or timed out after retries (Expecting value: line 1 column 1 (char 0))"
+      "note": "Retried 2026-11-25 (first pass failed on proxy 502s). HTTP 200, numFound 69. Nothing that is digital map data for this entity. Top hits: httpsvomotions.comd8a7d8b3d8aad8b1d8a7d8aad98ad8acd98ad8_202606 = شركة فوموشن; httpsvomotions.comd8aad983d984d981d8a9-d8b3d98ad988-d8aad = تصميم متجر سلة وسيو سلة — لماذا فصلهما قرار يكلفك أكثر مما توفره؟; httpstarwij.agencyd8aad8b5d985d98ad985-d985d988d8a7d982d8_20260423 = تصميم مواقع احترافية بالسعودية; httpswww.tuv-isocert.comarblogsiso-27001-information-security-saudi-arabia = كيف يساهم ISO 27001 في الحد من تسرب البيانات والاختراقات؟."
+    },
+    {
+      "id": "ia-en-title",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (robots.txt: Disallow /control/, /report/ only)",
+      "query": "title:(\"Saudi Arabia\" OR Riyadh OR Jeddah) AND title:(map OR maps OR atlas OR gis OR \"cd-rom\" OR streets OR route OR navigator) AND NOT mediatype:movies",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Title-restricted second query, 2026-11-25. numFound 18. Top: thingiverse-4970112 = Saudi Arabia 91 National Day MAP (4970112); saudi-arabia-independence-day-map-design = saudi-arabia-independence-day-map-design; streetzim-west-asia = StreetZim - Offline Map of West Asia (Turkey, Iran, Iraq, Saudi Arabia, and more); india.history.resource.72755 = Journal of a Journey from Persia to India, through Herat and Candahar; ii. Report of a Journey to the Wahabee Capital of Riyadh in Central Arab with Map and Appendices; isbn_0823938612 = A historical atlas of Saudi Arabia. Items named \"<country>--maps\" are bare IA data records with no description; not opened."
+    },
+    {
+      "id": "datacite-academic",
+      "date": "2026-11-25",
+      "where": "DataCite REST API api.datacite.org/dois (robots.txt: 404, no restrictions), resource type dataset",
+      "query": "\"Saudi Arabia\" AND (GIS OR …) AND publicationYear:[1980 TO 2008]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25. 0 hits. Run as the substitute for Harvard Dataverse, which stayed behind its WAF challenge."
+    },
+    {
+      "id": "ws-sau-nma",
+      "date": "2026-11-25",
+      "where": "Web search (general engine)",
+      "query": "General Commission for Survey Saudi Arabia digital topographic maps 1:50,000 history Mapping Directorate GIS 1990s",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "First search in this category. Found only the paper 1:50,000 programme (1950s–60s, then Military Survey Department since 1975), an undated cadastre-to-ArcGIS-geodatabase migration, and GCS's modern geoportal (2015). No digital national map release for 1980–2007 is documented."
+    },
+    {
+      "id": "ws-sau-ar-cd",
+      "date": "2026-11-25",
+      "where": "Web search (general engine)",
+      "query": "خريطة رقمية للمدن قرص مدمج دليل الشوارع السعودية الرياض جدة قاعدة بيانات خرائط رقمية",
+      "language": "ar",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Arabic query. Confirms the Al-Daleel Explorer CDs (Arab News, 2 May 2001) and surfaces a 2007 LeadDog report of street databases for 15 Saudi cities.",
+      "sources": [
+        "daleel-explorer",
+        "leaddog-sau-2007"
+      ]
     }
   ],
   "manual": [],
-  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written)."
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Retry pass 2026-11-25: archive.org searches re-run (all answered HTTP 200), Harvard Dataverse still behind a WAF challenge (recorded under problems), DataCite searched in its place, IPUMS login question answered (none for boundaries), and previously unsearched categories and languages searched.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "robots.txt before any query",
+      "error": "AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge) on robots.txt; not evaded. Without a readable robots.txt Dataverse stays unqueried.",
+      "attempts": [
+        "2026-11-24 HTTP 202 challenge",
+        "2026-11-25T01:21Z HTTP 202 challenge",
+        "2026-11-25T01:24Z HTTP 202 challenge (after 30 s)",
+        "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "geospatialworld.net",
+      "query": "LeadDog Saudi street maps article",
+      "error": "HTTP 403 to an automated fetch; not circumvented.",
+      "attempts": [
+        "2026-11-25T01:15Z HTTP 403",
+        "2026-11-25T01:25Z HTTP 403"
+      ]
+    }
+  ]
 }

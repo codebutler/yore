@@ -5,10 +5,11 @@
   "researchedBy": [
     "mena"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "ar",
-    "en"
+    "en",
+    "ru"
   ],
   "checklist": {
     "global": {
@@ -56,7 +57,8 @@
       "state": "none-found",
       "sources": [],
       "searches": [
-        "w21-commercial"
+        "w21-commercial",
+        "ws-yar-ru"
       ],
       "note": "nothing found in the searches listed"
     },
@@ -75,7 +77,8 @@
       "searches": [
         "a4-academic",
         "a6-academic",
-        "dv-academic"
+        "dv-academic",
+        "datacite-academic"
       ],
       "note": "nothing found in the searches listed"
     }
@@ -447,8 +450,54 @@
         "region": "mena"
       },
       "note": "1 full-text hits, none a map product (top: youtube-rfCBDni8R7o)"
+    },
+    {
+      "id": "datacite-academic",
+      "date": "2026-11-25",
+      "where": "DataCite REST API api.datacite.org/dois (robots.txt: 404, no restrictions), resource type dataset",
+      "query": "(Yemen OR Sudan OR \"Western Sahara\") AND (GIS OR …) AND publicationYear:[1980 TO 2008]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "2026-11-25. group query for Yemen/Sudan/Western Sahara: 0 hits (Northern Cyprus covered by the Cyprus query, no separate run). Run as the substitute for Harvard Dataverse, which stayed behind its WAF challenge."
+    },
+    {
+      "id": "ws-yar-ru",
+      "date": "2026-11-25",
+      "where": "Web search (general engine)",
+      "query": "Южный Йемен Аден цифровая карта ГИС топографическая карта НДРЙ советские карты города Аден электронная карта",
+      "language": "ru",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "mena"
+      },
+      "note": "Russian-language pass. The only hit is the Soviet 1:25,000 city plans of Aden and Sana'a (1975–78), sold by East View in print, raster and vector; the Russian-language query returned English pages. Indiana, Berkeley, UGA and Stanford hold Soviet topographic sheets (not confirmed for Yemen).",
+      "sources": [
+        "eastview-ye-city-plans"
+      ]
     }
   ],
   "manual": [],
-  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Yemen unified 1990-05-22: sources dated before that for Sana'a belong here; the East View city-plan listing covers Aden and Sana'a together and is repeated in 680-YMD and 678-YEM."
+  "notes": "mena research 2026-11-24. The atlas-cdrom-catalogue branch holds only a US catalogue (docs/superpowers/specs/atlas-cdrom-catalogue/us.md, uncommitted in its worktree) so nothing was folded in for this entity; atlas-commercial-atlases was not present locally. The session's WebSearch budget ran out before every planned query ran, and archive.org became unreachable (proxy 502) partway through; searches that failed are recorded as 'blocked', not as negatives. Search terms in search-terms.json for ar/he/tr/fa/el/ku were not verified against Wikipedia (no terms-notes written). Yemen unified 1990-05-22: sources dated before that for Sana'a belong here; the East View city-plan listing covers Aden and Sana'a together and is repeated in 680-YMD and 678-YEM. Retry pass 2026-11-25: archive.org searches re-run (all answered HTTP 200), Harvard Dataverse still behind a WAF challenge (recorded under problems), DataCite searched in its place, IPUMS login question answered (none for boundaries), and previously unsearched categories and languages searched.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "robots.txt before any query",
+      "error": "AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge) on robots.txt; not evaded. Without a readable robots.txt Dataverse stays unqueried.",
+      "attempts": [
+        "2026-11-24 HTTP 202 challenge",
+        "2026-11-25T01:21Z HTTP 202 challenge",
+        "2026-11-25T01:24Z HTTP 202 challenge (after 30 s)",
+        "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
+      ]
+    }
+  ]
 }

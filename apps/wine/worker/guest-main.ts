@@ -1196,6 +1196,14 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       const baseFetch = g.fetch.bind(globalThis);
       g.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
         baseFetch(typeof input === "string" ? new URL(input, msg.vendorBase).href : input, init);
+      // Same for the Workers it spawns (the GPU stream's shared render Worker,
+      // lib/d3d-render-worker.js): a relative script URL is the runtime's.
+      const BaseWorker = globalThis.Worker;
+      (globalThis as unknown as { Worker: typeof Worker }).Worker = class extends BaseWorker {
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(typeof url === "string" ? new URL(url, msg.vendorBase).href : url, options);
+        }
+      };
       await loadClassicWorkerScripts(WORKER_RUNTIME_SCRIPTS.map((f) => msg.vendorBase + f));
 
       const W = WineAssembly;

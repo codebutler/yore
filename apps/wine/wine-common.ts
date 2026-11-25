@@ -72,9 +72,9 @@ export const VENDOR_BASE = "vendor/berrry-wine/";
 // The classic scripts the guest worker loads, in the runtime's own dependency
 // order (upstream index.html's WINE_RUNTIME_SCRIPTS, minus everything that is
 // page chrome — the browser shell, touch/phone UI, media import, the lobby —
-// or an optional backend pc does not vendor: the D3D/GL renderers, guest
-// threads, the recorder, and lib/app-profiles.js, whose per-program byte
-// patches are exactly what pc never runs). region-map.generated.js must stay
+// or an optional backend pc does not vendor: guest threads, the recorder, and
+// lib/app-profiles.js, whose per-program byte patches are exactly what pc
+// never runs). region-map.generated.js must stay
 // first: several libraries read its global at evaluation time.
 // vendor/berrry-wine/fetch.sh's LIB_FILES vendors exactly these.
 export const WORKER_RUNTIME_SCRIPTS = [
@@ -89,6 +89,7 @@ export const WORKER_RUNTIME_SCRIPTS = [
   "lib/renderer.js",
   "lib/dll-registry.js",
   "lib/byte-provider.js",
+  "lib/app-files.js",
   "lib/pe.js",
   "lib/process-boot.js",
   "lib/ne-load-error.js",
@@ -103,9 +104,27 @@ export const WORKER_RUNTIME_SCRIPTS = [
   "lib/font-substitutions.js",
   "lib/host-audio.js",
   "lib/host-window.js",
+  // The GPU stream (Direct3D, OpenGL, Glide): the guest's frontend, and the
+  // shared render Worker host.js spawns from lib/d3d-render-worker.js.
+  "lib/gpu-backend.js",
+  "lib/gpu-stream.generated.js",
+  "lib/gpu-stream.js",
+  "lib/gpu-stream-doorbell.js",
+  "lib/d3d9-shader.js",
+  "lib/d3d-shader-ir.js",
+  "lib/render-clear.js",
+  "lib/d3d-command-stream.js",
   "lib/render-worker.js",
+  "lib/d3d-geometry-batches.js",
+  "lib/d3d9-software-backend.js",
+  "lib/gpu-stream-webgl.js",
+  "lib/gpu-stream-software.js",
+  "lib/gpu-stream-host.js",
+  "lib/d3dim-host.js",
+  "lib/gl-command-stream.js",
   "lib/worker-imports.js",
   "lib/vfs-seed.js",
+  "lib/shared-heap.js",
   "lib/host-imports.js",
   "lib/thread-manager.js",
   "host.js",

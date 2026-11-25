@@ -24,12 +24,24 @@ FORK_REF="c8bcc5ca27798ba62f1cdb19f2875e6e05b0fc35"
 LIB_FILES=(
   region-map.generated.js mem-utils.js dib.js gdi-surface.js surface.js
   resources-icon.js renderer-input.js presentation-filter.js renderer.js
-  dll-registry.js byte-provider.js pe.js process-boot.js
+  dll-registry.js byte-provider.js app-files.js pe.js process-boot.js
   ne-load-error.js ne-image.js ne-invoke.js ne-lifecycle.js ne-sources.js
   ne-guest-bridge.js dll-loader.js
   storage.js filesystem.js font-substitutions.js host-audio.js host-window.js
-  render-worker.js worker-imports.js vfs-seed.js host-imports.js thread-manager.js
+  gpu-backend.js gpu-stream.generated.js gpu-stream.js gpu-stream-doorbell.js
+  d3d9-shader.js d3d-shader-ir.js render-clear.js d3d-command-stream.js
+  render-worker.js d3d-geometry-batches.js d3d9-software-backend.js
+  gpu-stream-webgl.js gpu-stream-software.js gpu-stream-host.js d3dim-host.js
+  gl-command-stream.js
+  worker-imports.js vfs-seed.js shared-heap.js host-imports.js thread-manager.js
   hlp-parser.js
+)
+# The shared render Worker the GPU stream (Direct3D, OpenGL, Glide) draws in,
+# the adapters it importScripts by name, and the host-import signatures its
+# manager fetches.
+RENDER_FILES=(
+  d3d-render-worker.js gpu-stream-render-worker.js d3dim-render-worker.js
+  host-import-sigs.generated.json
 )
 # Stock bitmap fonts init() mounts (required) plus the open scalable-font
 # substitutes it mounts through lib/font-substitutions.js, with their licenses.
@@ -57,7 +69,7 @@ rm -rf lib src build fonts icons
 mkdir -p lib build src fonts/subset fonts/liberation fonts/comic-relief icons/system
 cp "$SRC/host.js" host.js
 cp "$SRC/LICENSE" LICENSE
-for f in "${LIB_FILES[@]}"; do cp "$SRC/lib/$f" "lib/$f"; done
+for f in "${LIB_FILES[@]}" "${RENDER_FILES[@]}"; do cp "$SRC/lib/$f" "lib/$f"; done
 cp "$TMP/wine-assembly.wasm" build/wine-assembly.wasm
 cp "$TMP/wine-assembly.compat.wasm" build/wine-assembly.compat.wasm
 cp "$SRC/src/api_table.json" src/api_table.json

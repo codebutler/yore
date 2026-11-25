@@ -197,7 +197,11 @@ function main() {
     }
     const a = assembleGhp(list, st);
     const byZip = chainsByZip(a.assembled.chains);
-    const t = postalTowns(st, cityRows.get(STATE_ABBR[STATE_NAMES[st] ?? ""] ?? "") ?? [], byZip);
+    const abbr = STATE_ABBR[STATE_NAMES[st] ?? ""];
+    if (abbr === undefined) throw new Error(`state ${st}: no postal abbreviation`);
+    const rows = cityRows.get(abbr);
+    if (!rows) throw new Error(`state ${st}: the city table has no rows for ${abbr}`);
+    const t = postalTowns(st, rows, byZip);
     a.assembled.localities = t.localities;
     towns.localities += t.localities.length;
     towns.rowsOffDisc += t.rowsOffDisc;

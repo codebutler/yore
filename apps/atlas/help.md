@@ -584,6 +584,12 @@ in **Layers**:
   (TIGER/Line): a throwback to the annual road-atlas CD-ROMs, built from
   that year's US Census road data. The 2005 and 2006 Editions are the
   Census Bureau's Second Editions of those years. From 2007 the Census Bureau published TIGER/Line as shapefiles; these editions class roads by MTFCC and carry no ferry routes.
+- **1994 Edition** (TIGER/Line): every street of the 1994 Census map,
+  with its names and address ranges. No copy of the 1994 TIGER/Line files
+  can be downloaded today, but a 1996 business-directory CD carried them,
+  packed into the street files of its own map program. Read from the street files of a 1996 business-directory CD, which keep TIGER/Line 1994 on an 11 m grid. Addresses are found by ZIP code; the files name no towns. Those files keep
+  how each road was drawn, not what kind of road it is: a ramp is filed as
+  a street. So there are no directions on this map.
 - **1997 Streets** (Microsoft Expedia Streets 98): 1997's own street map,
   and the year's default. From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Streets the original map leaves unlabelled are drawn without a name.
   Every road keeps the class the original map gave it (Interstates and
@@ -625,7 +631,9 @@ and Find). Every edition is drawn on the NAD83 datum. The 1992 Census files
 used the older NAD27 datum, so the 1992 disc is shifted to NAD83 with the
 NOAA NADCON grids (about 40 m in Connecticut) and lines up with the later
 editions, which were filed in NAD83. The 1980 files used NAD27 too (and
-Honolulu's the Old Hawaiian datum), and are shifted the same way. Hawaii's 1992 datum is not recorded, so Hawaii on the 1992 disc is left
+Honolulu's the Old Hawaiian datum), and are shifted the same way. So is
+the 1994 disc, except in Hawaii, whose 1994 lines already sit on NAD83 and
+are drawn as filed. Hawaii's 1992 datum is not recorded, so Hawaii on the 1992 disc is left
 as filed and may sit a little off.
 
 The 2022 to 2025 Editions file Connecticut by region. In Connecticut, Find lists the nine planning regions, which took the place of its eight counties in 2022.
@@ -642,8 +650,6 @@ Some years have no edition, because no faithful copy of that year's map can
 be had:
 
 **1990.** The first TIGER/Line files. A complete copy survives only in a research archive that needs an account; Atlas does not use logins.
-
-**1994.** No copy of the 1994 edition can be downloaded today.
 
 **2005 First Edition.** The 2005 First Edition survives only in a research archive that needs an account.
 

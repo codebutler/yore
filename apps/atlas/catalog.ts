@@ -6,7 +6,7 @@
 // package registry and Help to it. Headless: no storage, no DOM.
 
 /** How an edition's source files are laid out. */
-export type EditionKind = "tiger-rt" | "tiger-shp" | "dime" | "nhpn" | "expedia";
+export type EditionKind = "tiger-rt" | "tiger-shp" | "tiger-ghp" | "dime" | "nhpn" | "expedia";
 
 /** What an edition draws: every street, or the major roads only. */
 export type EditionDetail = "streets" | "major";
@@ -192,6 +192,35 @@ export const EXPEDIA_1997: EditionSpec = Object.freeze({
 });
 
 /**
+ * The 1994 edition: TIGER/Line 1994 as Strategic Mapping's geocoder files
+ * keep it, read from the street files of ABI's 1996 STREETS disc
+ * (scripts/atlas/tiger94/; docs/superpowers/specs/2026-11-24-atlas-
+ * tiger94.md). Every street with its names and address ranges, on the files'
+ * 1e-4 degree grid. The files carry ZIP codes but no town names, and a
+ * drawing layer rather than a road class (a ramp is filed as a street), so
+ * the disc finds addresses by ZIP and never routes.
+ */
+export const TIGER_1994: EditionSpec = Object.freeze({
+  id: "atlas-1994",
+  year: 1994,
+  label: "1994 Edition",
+  kind: "tiger-ghp",
+  source: "TIGER/Line 1994",
+  publisher: "Census",
+  released: null,
+  datum: "NAD27",
+  routable: false,
+  addresses: true,
+  detail: "streets",
+  survey: "original",
+  coverage: "Every county",
+  mapLabel: null,
+  note: "Read from the street files of a 1996 business-directory CD, which keep TIGER/Line 1994 on an 11 m grid. Addresses are found by ZIP code; the files name no towns.",
+  noDirections:
+    "This copy of the 1994 map files no road classes (a ramp is filed as a street), so Atlas cannot route on it. No directions on this map.",
+});
+
+/**
  * An NHPN edition (1995, 1997, 1998, 2004): the FHWA National Highway
  * Planning Network of a year no TIGER/Line copy survives for — the major
  * roads, no streets or addresses. `routable` is the topology measurement's
@@ -234,6 +263,7 @@ export const CT_PLANNING_REGIONS =
 export const EDITIONS: readonly EditionSpec[] = Object.freeze([
   DIME_1980,
   tigerRt(1992, "TIGER/Line 1992", "NAD27", "Hawaii is drawn as filed and may sit a little off."),
+  TIGER_1994,
   nhpn(
     1995,
     "2.02",
@@ -319,7 +349,6 @@ export const MISSING_EDITIONS: readonly MissingEdition[] = Object.freeze(
       reason:
         "The first TIGER/Line files. A complete copy survives only in a research archive that needs an account; Atlas does not use logins.",
     },
-    { year: 1994, label: "1994", reason: "No copy of the 1994 edition can be downloaded today." },
     {
       year: 2005,
       label: "2005 First Edition",
@@ -375,9 +404,11 @@ export function editionDescription(e: EditionSpec): string {
         ? "GBF/DIME"
         : e.kind === "expedia"
           ? "Microsoft Expedia Streets 98 (data June 1997; digitised by Microsoft's supplier, not Census)"
-          : e.kind === "tiger-shp"
-            ? "TIGER/Line Shapefiles"
-            : "TIGER/Line";
+          : e.kind === "tiger-ghp"
+            ? "TIGER/Line, as a 1996 geocoder kept it"
+            : e.kind === "tiger-shp"
+              ? "TIGER/Line Shapefiles"
+              : "TIGER/Line";
   const what =
     e.detail === "major"
       ? "highways only"

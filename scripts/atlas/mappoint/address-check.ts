@@ -101,7 +101,6 @@ let lat0 = 0;
   for (let ci = 0; ci < tmp.length; ci++) {
     const [pts, name] = tmp[ci] ?? [[], ""];
     const nm = norm(name);
-    if (!nm) continue;
     for (let i = 1; i < pts.length; i++) {
       const x0 = (pts[i - 1]?.[0] ?? 0) * mx0;
       const y0 = (pts[i - 1]?.[1] ?? 0) * 110574;
@@ -168,6 +167,48 @@ for (let i = 0; i < lk.streets.names.length; i++) {
   }
 }
 
+// Road parts no run covers: is the TIGER road nearest their middle vertex named?
+let bare = 0;
+let bareNear = 0;
+let bareNamed = 0;
+for (const [cell, b] of gl.cells) {
+  if (cell < l9.first || !wanted(cell)) continue;
+  const covered = new Set((byCell.get(cell) ?? []).map(({ r }) => `${String(r.geometry)}/${String(r.part)}`));
+  const keys = new Map(lk.geometries.map((q, i) => [`${String(q.object)}/${String(q.sub)}`, i]));
+  const place = placeCell(levels, cell);
+  const g = readGeometryCell97(tables, kinds, rd(G.offset + b.offset, b.size));
+  const seen = new Map<number, number>();
+  for (const p of g.parts) {
+    const gi = keys.get(`${String(p.object)}/${String(p.sub)}`);
+    if (gi === undefined) continue;
+    const pi = seen.get(gi) ?? 0;
+    seen.set(gi, pi + 1);
+    if (covered.has(`${String(gi)}/${String(pi)}`) || p.xy.length < 4) continue;
+    const k = (p.xy.length >> 2) * 2;
+    const [lon, lat] = toLonLat97(place, p.xy[k] ?? 0, p.xy[k + 1] ?? 0);
+    const x = lon * mx;
+    const y = lat * my;
+    let bestD = R;
+    let bestName: string | null = null;
+    for (let gx = Math.floor((x - R) / 50); gx <= Math.floor((x + R) / 50); gx++)
+      for (let gy = Math.floor((y - R) / 50); gy <= Math.floor((y + R) / 50); gy++)
+        for (const [x0, y0, x1, y1, nm] of segs.get(`${String(gx)},${String(gy)}`) ?? []) {
+          const vx = x1 - x0;
+          const vy = y1 - y0;
+          const t = Math.max(0, Math.min(1, ((x - x0) * vx + (y - y0) * vy) / (vx * vx + vy * vy || 1)));
+          const d = Math.hypot(x - x0 - t * vx, y - y0 - t * vy);
+          if (d <= bestD) {
+            bestD = d;
+            bestName = nm;
+          }
+        }
+    bare++;
+    if (bestName === null) continue;
+    bareNear++;
+    if (bestName !== "") bareNamed++;
+  }
+}
+
 let runs = 0;
 let numbered = 0;
 let inCounty = 0;
@@ -221,7 +262,7 @@ for (const [cell, list] of byCell) {
           const t = Math.max(0, Math.min(1, ((x - x0) * vx + (y - y0) * vy) / (vx * vx + vy * vy || 1)));
           const d = Math.hypot(x - x0 - t * vx, y - y0 - t * vy);
           if (d > R) continue;
-          any = true;
+          if (s[4] !== "") any = true;
           if (s[4] === nm && d <= bestD) {
             bestD = d;
             best = s;
@@ -269,3 +310,6 @@ console.log(`  within ${String(R)} m of a named TIGER road ${String(inCounty)}; 
 console.log(`  side 0 has the parity of the right side (vertex order) ${pc(rightN, rightN + leftN)}`);
 console.log(`  numbers rise the same way as TIGER's ${pc(sameWay, sameWayN)}`);
 console.log(`  a side's range overlaps TIGER's on that side ${pc(overlap, overlapN)}`);
+console.log(
+  `  road parts with no run ${String(bare)}; within ${String(R)} m of a TIGER road ${String(bareNear)}, which is named ${pc(bareNamed, bareNear)}`,
+);

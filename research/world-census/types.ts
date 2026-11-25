@@ -154,14 +154,20 @@ export interface ChecklistResult {
   note?: string;
 }
 
-/** A search that was tried and still failed (the retry record). */
+/**
+ * A search that could not run, even after retries (robots, bot challenge, 403,
+ * timeout, DNS, account). It may also stay in `searches` with result `blocked`
+ * (most regions) or live only here (w-europe); either way it never counts
+ * toward `complete`, which needs a non-blocked agent search in every category
+ * and every listed language.
+ */
 export interface Problem {
   category: ChecklistKey;
   language?: string;
   host: string;
   query: string;
   error: string;
-  /** One timestamp per attempt, e.g. "2026-11-25T00:46Z HTTP 502". */
+  /** One entry per attempt, oldest first: "2026-11-25T00:46Z HTTP 502". */
   attempts: string[];
 }
 

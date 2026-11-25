@@ -342,7 +342,10 @@ export function validateFindings(
       }
       if (status === "complete" && state === "not-searched")
         c.fail(p, "a complete file has no unsearched category");
-      if (status === "complete" && !srch.some((q) => q && searchIds.get(q)?.agent && searchIds.get(q)?.result !== "blocked"))
+      if (
+        status === "complete" &&
+        !srch.some((q) => q && searchIds.get(q)?.agent && searchIds.get(q)?.result !== "blocked")
+      )
         c.fail(
           p,
           "a complete category needs at least one search made by a regional agent that actually ran (seeded and blocked searches do not count)",
@@ -358,7 +361,11 @@ export function validateFindings(
 
   if (status === "complete" && entity) {
     const searched = new Set(langs.filter((l): l is string => !!l));
-    const used = new Set([...searchIds.values()].filter((q) => q.agent && q.result !== "blocked").map((q) => q.language));
+    const used = new Set(
+      [...searchIds.values()]
+        .filter((q) => q.agent && q.result !== "blocked")
+        .map((q) => q.language),
+    );
     for (const l of new Set(["en", ...entity.langs])) {
       if (!searched.has(l)) c.fail("languagesSearched", `complete but ${l} not searched`);
       if (!used.has(l)) c.fail("searches", `complete but no agent search that ran in ${l}`);

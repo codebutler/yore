@@ -151,5 +151,5 @@ Garmin's IMG map format has third-party documentation (R: John Mechalas's "Garmi
 
 | Year | Publisher | Product (gloss) | Coverage | Detail | Data / vintage | Discs | Formats | Availability | RE / docs | Prov |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1993 | Expert Software | Expert Maps (floppy) | US / world | M | | floppy | | IA [`expert-maps`](https://archive.org/details/expert-maps) ✓ 0.8 MB | | IA |
+| | (R: Expert Software?) | Expert Maps (floppy; the item has no creator or date) | US / world | M | | floppy | | IA [`expert-maps`](https://archive.org/details/expert-maps) ✓ 0.8 MB | | IA |
 | 1998 | Sierra Home / GeoSystems Global Corp. | Sierra Streets 1.0 (GeoLocate engine; GeoSystems ran MapQuest) | US streets | S A | GeoSystems | 1 CD | | IA [`sierra-stre`](https://archive.org/details/sierra-stre) ✓ 508 MB | | IA, Src ([elisoftware](https://elisoftware.org/wiki/Sierra_Streets_(PC,_CD-ROM)_Sierra_-_1998_USA,_Canada_Release)) |

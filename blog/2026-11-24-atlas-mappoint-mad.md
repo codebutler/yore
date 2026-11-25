@@ -196,6 +196,7 @@ has its own codec: four raw Huffman tables, latitude first, and an x axis
 stretched by a quantised 1/cos(latitude). All 180,642 blocks use exactly
 their bytes, and its roads sit a median 2.9 m from TIGER 1999. Without the
 cosine term, east/west cell edges meet 0% of the time; with it, 41–46%.
+(The third pass below finds the rest of that gap.)
 
 It still ships no disc. Which label group belongs to which road category was
 fitted from the match rates, not read from the engine. Streets & Trips 2005
@@ -215,7 +216,8 @@ the start of a deflate stream. Node's `inflateRawSync` turned it into
 `I-95\0I-39\0I-75\0…`. The block codec I had written off as unknown was
 zlib's.
 
-It was not quite stock zlib. A tenth of the blocks failed. The small ones
+It was not quite stock zlib. On Expedia 98, 16% of the label blocks and
+half the object blocks failed. The small ones
 began `01 0e 00`: a stored block with a length and no complement, which the
 engine's inflate (`0x11021a00`) reads and a standard one rejects. The large
 ones were simply raw: `0x11003c91` passes any block over 0x8000 bytes
@@ -245,11 +247,18 @@ The object grid gave up its layout the same way (flag nibbles, then a
 name, a u32 and optional rings), and with it the road classes: every road
 part belongs to one of 21 "Anonymous Road" objects whose names are the
 class. Against TIGER 1999, the 1997 street labels match 81–92% in six
-counties, the data is NAD83, and level 9 holds every road.
+counties and the data is NAD83.
+
+The last fix came from a review of the seams. East–west cell edges met only
+half the time, and every miss was exactly one unit. The projection function
+opens with `_controlfp(0x200, 0x300)`: it switches the FPU to round up
+before it rounds 1023·cos(latitude). With a ceiling in place of
+round-to-nearest, the east–west edges join 98–100%, and the 1997 roads sit
+2.3–2.5 m from TIGER instead of 2.9.
 
 One question had a geometric answer. Streets & Trips 2005's metropolitan
 streets sit a median 13–14 m from TIGER 2003 lines, where Expedia 98's sit
-under 3 m from TIGER 1999. Its rural Iowa streets follow TIGER. So that disc
+2.4–2.5 m from TIGER 1999. Its rural Iowa streets follow TIGER. So that disc
 is not a copy of TIGER 2003 in the cities.
 
 So I never needed the emulator. There is still no disc: the 1997 edition
@@ -283,3 +292,6 @@ is the next PR.
   exotic. A raw inflate attempt costs one line.
 - **A table you cannot find in the code may be sitting in a stream you
   already read.** The group table was the last 85 bytes of a word list.
+- **A one-unit error that is half right is a rounding mode.** Half the
+  edges exact and the rest off by exactly one step is the signature of
+  nearest against up; the answer was the first call in the function.

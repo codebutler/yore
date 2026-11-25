@@ -848,7 +848,7 @@ export function readFindCell(cb: Codebook, data: Uint8Array): FindRow[] {
 //     0x4af/0x4b0 copy them backward from n − d − 1. Copies leave the delta
 //     state alone.
 //   - Projection: f = (π/2)/n; lat = row·f + a·f/1023; lon = col·f +
-//     (b·f/1023) / (round(1023·cos lat)/1023), so a cell's x stretches by
+//     (b·f/1023) / (ceil(1023·cos lat)/1023: the FPU rounds up), so a cell's x stretches by
 //     its row's quantised 1/cos; plane bits as above.
 
 /** The four tables at the head of a MOBB 3.0 GeoGemGrid, and where cells begin. */
@@ -1074,11 +1074,16 @@ export function readGeometryCell97(
   return { copies, geometries: N, parts, vertices: P, used };
 }
 
-/** Cell-local (x, y) → [lon, lat] for MOBB 3.0 (0x1100a930, 0x11007b90). */
+/**
+ * Cell-local (x, y) → [lon, lat] for MOBB 3.0 (0x1100a930, 0x11007b90). The
+ * in-cell x is divided by ceil(1023·cos lat)/1023: 0x11007b90 sets the FPU
+ * to round up (`_controlfp(0x200, 0x300)`) before its `frndint`, so with
+ * round-to-nearest half of the east–west cell edges miss by one unit.
+ */
 export function toLonLat97(p: CellPlace, x: number, y: number): [number, number] {
   const f = Math.PI / 2 / p.n;
   const lat = p.row * f + (y * f) / 1023;
-  const k = Math.round(1023 * Math.cos(lat)) / 1023;
+  const k = Math.ceil(1023 * Math.cos(lat)) / 1023;
   const lonQ = ((p.col * f + (x * f) / 1023 / k) * 180) / Math.PI;
   const latQ = (lat * 180) / Math.PI;
   const pl = p.plane & 3;

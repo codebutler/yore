@@ -314,9 +314,16 @@ describe("MOBB 3.0 (1997)", () => {
     if (!level) throw new Error("no level 1");
     const a = placeCell(levels, cellAt(level, 20, 45));
     const b = placeCell(levels, cellAt(level, 30, 45));
-    const lat = toLonLat97(a, 0, 500)[1];
-    const k = Math.round(1023 * Math.cos((lat * Math.PI) / 180));
-    expect(toLonLat97(a, k, 500)[0]).toBeCloseTo(toLonLat97(b, 0, 500)[0], 9);
+    // The engine rounds up: pick a latitude where up and nearest differ.
+    let y = 0;
+    for (; y < 1023; y++) {
+      const c = 1023 * Math.cos((toLonLat97(a, 0, y)[1] * Math.PI) / 180);
+      if (c - Math.floor(c) < 0.5 && c !== Math.floor(c)) break;
+    }
+    const lat = toLonLat97(a, 0, y)[1];
+    const k = Math.ceil(1023 * Math.cos((lat * Math.PI) / 180));
+    expect(Math.round(1023 * Math.cos((lat * Math.PI) / 180))).toBe(k - 1);
+    expect(toLonLat97(a, k, y)[0]).toBeCloseTo(toLonLat97(b, 0, y)[0], 9);
   });
 });
 

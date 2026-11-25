@@ -1,6 +1,6 @@
 # berrry-wine — x86 PE interpreter in WebAssembly
 
-Runs unmodified Windows 98 (Win32 PE) executables in the browser: an x86
+Runs unmodified Windows 98 executables (Win32 PE and Win16 NE) in the browser: an x86
 interpreter and Win32 API layer hand-written in WebAssembly Text, with a JS
 host that composites GDI into canvases and services filesystem, registry,
 audio, threading and network imports.
@@ -9,21 +9,19 @@ audio, threading and network imports.
   https://github.com/codebutler/berrry-wine. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `da2c3c011ed1951fff270fe0e864a5e5ac808dab` (2026-11-11).
-- **Since the previous pin:** the fork merged 5,181 upstream commits (below).
-  Upstream moved the open-menu state into process-shared memory; the fork's
-  menu-bar arrangement (maximized MDI children's system menu and buttons in the
-  frame's bar) now lives there too. Upstream's dialog-erase change replaces the
-  fork's synchronous erase on ShowWindow/SetWindowPos. The fork's 4096-window
-  tables no longer fit the region allocator's tail beside upstream's new
-  regions, so a few large ones are declared earlier; every region stays inside
-  the guest-addressable window. The runtime now needs `lib/render-worker.js`
-  (`host.js` wraps every instance with `RenderWorker.observeInstance`) and the
-  six `lib/ne-*.js` Win16 loader scripts `process-boot.js` reaches for NE DLLs.
-- **Upstream base:** the fork's `main` merges upstream at `30f9318e`
-  (2026-11-12), 5,181 upstream commits past the previous base `3ca2e641`.
-  Upstream's repository is now `vgrichina/berrry-wine` (renamed on GitHub; the
-  project is still called Wine-Assembly). Fetch only; never contact it.
+- **Vendored snapshot:** fork commit `c8bcc5ca27798ba62f1cdb19f2875e6e05b0fc35` (2026-11-25).
+- **Since the previous pin:** the fork merged 2,382 more upstream commits
+  (Win16 NE programs run directly; Direct3D, OpenGL and Glide go through the
+  GPU stream; the project was renamed berrry-wine) and decodes mounted images
+  (`decodeImage`, the Plus! 98 screen savers' scenes) in a Worker host. The
+  runtime now also loads `lib/app-files.js`, the GPU stream's scripts and
+  `lib/shared-heap.js`, and spawns the shared render Worker
+  `lib/d3d-render-worker.js`, which importScripts `gpu-stream-render-worker.js`
+  or `d3dim-render-worker.js` and fetches `lib/host-import-sigs.generated.json`.
+- **Upstream base:** the fork's `main` merges upstream at `796e017d`
+  (2026-11-25), 2,382 upstream commits past the previous base `30f9318e`.
+  Upstream's repository is `vgrichina/berrry-wine` (formerly wine-assembly).
+  Fetch only; never contact it.
 
 ## What is vendored, and why it is prebuilt
 
@@ -38,15 +36,16 @@ artifacts it writes.
 | `build/wine-assembly.wasm` | engine, tail calls |
 | `build/wine-assembly.compat.wasm` | engine, no tail calls (host.js picks at runtime) |
 | `host.js` | the `WineAssembly` host class |
-| `lib/*.js` | the classic scripts the guest worker `importScripts`, in `WORKER_RUNTIME_SCRIPTS` order (`js/apps/wine/wine-common.ts`), plus `hlp-parser.js` for pc's `.hlp` tests |
+| `lib/*.js` | the classic scripts the guest worker `importScripts`, in `WORKER_RUNTIME_SCRIPTS` order (`apps/wine/wine-common.ts`), plus `hlp-parser.js` for pc's `.hlp` tests |
+| `lib/d3d-render-worker.js`, `lib/gpu-stream-render-worker.js`, `lib/d3dim-render-worker.js`, `lib/host-import-sigs.generated.json` | the GPU stream's shared render Worker, its adapters and the import signatures it is built with |
 | `lib/region-map.generated.js` | guest memory layout; must come from the same commit as the wasm (host.js refuses a mismatched layout hash) |
 | `src/api_table.json` | ordinal → API resolution, fetched by `init()` |
 | `fonts/` | the Win98-metric bitmap fonts `init()` mounts, and the open scalable substitutes it maps TrueType faces onto, with their licenses |
 | `icons/system/` | Wine's stock icons (`IDI_*`), which `init()` mounts at `C:\WINDOWS\SYSTEM\OIC_*.ICO`, with their provenance (`UPSTREAM.md`, LGPL-2.1) |
 
 Not vendored, on purpose: the page chrome (browser shell, touch/phone UI,
-media import, LAN lobby), the D3D/GL renderers, guest threads, the recorder,
-and `lib/app-profiles.js`, whose per-program byte patches pc never runs.
+media import, LAN lobby), guest threads, the recorder, and
+`lib/app-profiles.js`, whose per-program byte patches pc never runs.
 
 **Re-vendor:** `bash vendor/berrry-wine/fetch.sh` (after bumping
 `FORK_REF`), then update this file.

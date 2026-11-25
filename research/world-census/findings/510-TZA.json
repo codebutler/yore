@@ -1,53 +1,100 @@
 {
   "schema": 1,
   "entity": "510-TZA",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "africa-es"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "sw"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "gm-zanzibar20"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "dar-1-2500"
+      ],
+      "searches": [
+        "a002",
+        "r005"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "ipums-bnd"
+      ],
+      "searches": [
+        "a022",
+        "r003",
+        "r004"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "africover-tz"
+      ],
+      "searches": [
+        "a003",
+        "a020",
+        "a021",
+        "r006"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a004",
+        "a006"
+      ]
     },
     "archive": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "ia-tanzania-map-scans"
+      ],
+      "searches": [
+        "a005",
+        "a007",
+        "a008",
+        "a009"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a010",
+        "a011",
+        "a012",
+        "a013",
+        "a014",
+        "a015",
+        "a016",
+        "a017",
+        "a018",
+        "a019",
+        "r001",
+        "r002"
+      ]
     }
   },
   "sources": [
@@ -182,6 +229,251 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "gm-zanzibar20",
+      "name": "Global Map gmzanzibar20 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1985,
+          "to": 1985,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmzanzibar20",
+        "checked": "2026-11-24",
+        "method": "GitHub repo page 200; contents API lists roadl shapefile"
+      },
+      "licence": "ISCGM Global Map terms (free for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmzanzibar20",
+          "note": "repository holding the shapefiles"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "release date and source remark"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "ISCGM Global Map gmzanzibar20, released 2013 (metadata.csv of github.com/globalmaps/metadata). Zanzibar only; prepared from the 1:50,000 Basic map of Zanzibar made in 1985. 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
+      "globalId": "iscgm-global-map",
+      "extentNote": "Zanzibar only",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "dar-1-2500",
+      "name": "Dar es Salaam 1:2,500 digital topographic database (1992)",
+      "publisher": "Surveys and Mapping Division, Tanzania",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1992,
+          "to": 1992,
+          "basis": "content"
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "digital topographic database",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "described in an ISPRS congress paper; no distribution found"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://WWW.ISPRS.org/proceedings/XXXIII/congress/part4/1003_XXXIII-part4.pdf",
+          "note": "ISPRS paper: 1:2,500 digital database of Dar es Salaam, about 234 km2, from 1992 photography"
+        },
+        {
+          "url": "https://geospatial.com/?p=3063",
+          "note": "profile: SMD 1:50,000 sheets 1954-1994; 1995 1:20,000 Dar map"
+        }
+      ],
+      "languages": [
+        "en",
+        "sw"
+      ],
+      "verified": false,
+      "caveats": "A paper describes the product; whether it can still be had is unknown.",
+      "extentNote": "main urban area of Dar es Salaam, about 234 km2",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "africover-tz",
+      "name": "FAO Africover Tanzania (eastern Africa module)",
+      "publisher": "FAO Africover",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1995,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "none",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "land cover",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "named in an FAO document only"
+      },
+      "licence": "FAO",
+      "evidence": [
+        {
+          "url": "https://www.fao.org/docrep/pdf/010/i0215e/i0215e02.pdf",
+          "note": "FAO document lists Tanzania among eastern Africa countries covered"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "caveats": "Not seen as a dataset record; land cover only.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "ia-tanzania-map-scans",
+      "name": "archive.org scanned topographic charts: Tanzania (ONC/TPC/JOG/AMS/GS series)",
+      "publisher": "scans of US/UK military topographic charts uploaded to the Internet Archive",
+      "type": "historical",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1957,
+          "to": 1994,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "scanned raster maps (JPEG/PDF), one item per chart",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "items seen in advancedsearch results (identifiers tanzania--<series>--<scale>--_<years>_); item pages not fetched, archive.org then returned 502"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/tanzania--maps",
+          "note": "collection item named in search results"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Raster scans of paper charts (ams 1957; onc 1969-1981, 1994), not vector digital data; useful as a georeferencing base, not as road or street data. Years are the years in the identifiers.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "ipums-bnd",
+      "name": "IPUMS-International year-specific administrative boundary files",
+      "publisher": "Minnesota Population Center, IPUMS International",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1988,
+          "to": 1988,
+          "basis": "content"
+        },
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "Shapefile (zip), one per census year and geography level",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo2_tz2002.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200 on every zip in window: geo1_tz1988.zip 3,438,175 B; geo1_tz2002.zip 3,487,526 B; geo2_tz1988.zip 5,369,235 B; geo2_tz2002.zip 5,618,703 B"
+      },
+      "licence": "IPUMS-International terms of use (free, cite IPUMS); the boundary zips download without a login",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
+          "note": "year-specific first-level boundary table (read 2026-11-25)"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_2nd.shtml",
+          "note": "second-level table"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_3rd.shtml",
+          "note": "third-level table"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-25"
+      },
+      "caveats": "Census-year polygons only (levels first level, second level), years 1988, 2002 within 1980-2007; no streets, no roads. Level and year come from IPUMS's listing; geometry quality not inspected."
     }
   ],
   "searches": [
@@ -212,8 +504,441 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps organisation repository list + metadata.csv (GitHub API)",
+      "query": "Global Map repository for Tanzania (gm<cc>10/11/20)",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "gm-zanzibar20"
+      ]
+    },
+    {
+      "id": "a002",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Tanzania Surveys and Mapping Division digital topographic 1:50,000 vector data Dar es Salaam street map CD",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "dar-1-2500"
+      ],
+      "note": "Dar es Salaam 1:2,500 digital database described; SMD 1:50,000 paper series 1954-1994."
+    },
+    {
+      "id": "a003",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Africover FAO land cover multipurpose database Kenya Tanzania Uganda Somalia Egypt years vector",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "africover-tz"
+      ],
+      "note": "Tanzania named in the Africover module list."
+    },
+    {
+      "id": "a004",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Tanzania\") OR subject:(\"Tanzania\")) AND (title:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR subject:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR description:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\"))",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a005",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Tanzania\") OR subject:(\"Tanzania\")) AND (title:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR subject:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR description:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\"))",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 title/subject matches, none a map product for this entity (e.g. Two hearts in Tanzania : Dick and Mary Cabela's hu)"
+    },
+    {
+      "id": "a006",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Tanzania\") OR subject:(\"Tanzania\")) AND (title:(\"ramani ya mitaa\" OR \"ramani ya mji\" OR \"ramani ya jiji\" OR \"atlasi ya barabara\" OR \"ramani ya barabara\" OR \"mpangaji wa njia\") OR subject:(\"ramani ya mitaa\" OR \"ramani ya mji\" OR \"ramani ya jiji\" OR \"atlasi ya barabara\" OR \"ramani ya barabara\" OR \"mpangaji wa njia\") OR description:(\"ramani ya mitaa\" OR \"ramani ya mji\" OR \"ramani ya jiji\" OR \"atlasi ya barabara\" OR \"ramani ya barabara\" OR \"mpangaji wa njia\"))",
+      "language": "sw",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a007",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Tanzania\") OR subject:(\"Tanzania\")) AND (title:(\"CD-ROM\" OR \"ramani ya kidijitali\" OR \"data za GIS\") OR subject:(\"CD-ROM\" OR \"ramani ya kidijitali\" OR \"data za GIS\") OR description:(\"CD-ROM\" OR \"ramani ya kidijitali\" OR \"data za GIS\"))",
+      "language": "sw",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 title/subject matches, none a map product for this entity (e.g. Two hearts in Tanzania : Dick and Mary Cabela's hu)"
+    },
+    {
+      "id": "a008",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Tanzania\") AND mediatype:(software) AND (map OR maps OR atlas OR street OR streets OR GIS OR navigator OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a009",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Tanzania\") AND (map OR maps OR atlas OR GIS OR gazetteer) AND (cd OR cdrom OR cd-rom OR digital OR data OR shapefile)",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "ia-tanzania-map-scans"
+      ],
+      "note": "Country map-scan items found; raster paper charts."
+    },
+    {
+      "id": "a010",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Tanzania GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: Remote end closed connection without response | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 2 dataset(s), e.g. Data from: Anthrax outbreaks in the humans-livestock and wildlife inte; Data from: Beyond surrogacy: A multi-taxon approach to conservation bi; none is map, boundary or road data"
+    },
+    {
+      "id": "a011",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Tanzania GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "5 records, none a road/map dataset for this entity (e.g. Maps of the Kua Ruins heritage site; Geospatial data of the Kua Ruins heritage site; Contrasting approaches to integrating indigenous k)"
+    },
+    {
+      "id": "a012",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Tanzania digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a013",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Tanzania digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "5 records, none a road/map dataset for this entity (e.g. Screenshots of a 3D Model of House 4 at Kua Ruins; Plans of a 3D Model of the Palace at Kua Ruins; Plans of a 3D Model of House 8 at Kua Ruins)"
+    },
+    {
+      "id": "a014",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Tanzania data za GIS",
+      "language": "sw",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a015",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Tanzania data za GIS",
+      "language": "sw",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a016",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Tanzania ramani ya kidijitali",
+      "language": "sw",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a017",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Tanzania ramani ya kidijitali",
+      "language": "sw",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a018",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse (dataverse.harvard.edu)",
+      "query": "search for Tanzania map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:54Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
+    },
+    {
+      "id": "a019",
+      "date": "2026-11-25",
+      "where": "Zenodo (zenodo.org)",
+      "query": "search for Tanzania map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
+    },
+    {
+      "id": "a020",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Tanzania historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a021",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Tanzania data za GIS",
+      "language": "sw",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a022",
+      "date": "2026-11-24",
+      "where": "https://www.nbs.go.tz (home page links)",
+      "query": "scan home page links for GIS / boundary / census map / cartography",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "page read (HTTP 200, robots ok); link texts matching GIS/boundary/map: https://gistz.nbs.go.tz/portal/apps/experiencebuilder/experience/?id=0ff51ecf002244a7a1c0f74291df7b54 -> https://gistz.nbs.go.tz/portal/apps/experiencebuilder/experience/?id=0ff51ecf002244a7a1c0f74291df7b54; 5\n                                        Policies -> https://www.nbs.go.tz/publications/policies-and-legislations; 8\n                                        Statisti -> https://www.nbs.go.tz/publications/statistics-legislation"
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Tanzania AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "19 DOI record(s) matched, relevance-ranked; first: Combined GIS and Africa RISING Baseline Evaluation Survey (A (2021); Travel Time to Cities in Tanzania (2018); Assessment of Land Degradation in Semi-Arid Zone of Central  (2021). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Tanzania AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "863 DOI record(s) matched, relevance-ranked; first: A Comparative Analysis of Investment Protection and Regulato (2026); A Comparative Analysis of Investment Protection and Regulato (2026); How Cultural Practices Shape Community Acceptance of the Spa (2026). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "https://www.nbs.go.tz home page + /statistics/topic/gis",
+      "query": "statistics office GIS topic page",
+      "language": "sw",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "NBS GIS page lists shapefiles of recent (2012/2017/2022) boundaries; nothing dated within 1980-2007. Swahili-language search ('ramani za kidijitali') confirmed it."
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd) + HEAD of each zip",
+      "query": "Tanzania year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "ipums-bnd"
+      ],
+      "note": "years [1988, 2002]; levels [1, 2]; robots.txt has only a commented-out rule"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "sw.wikipedia.org (article read, no /w/api.php)",
+      "query": "Tanzania scanned for map/GIS/mapping-agency terms",
+      "language": "sw",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (10 term match(es) in 49,999 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r006",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "ramani za kidijitali Tanzania Kenya data ya GIS mipaka ya wilaya Idara ya Upimaji na Ramani",
+      "language": "sw",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "africover-tz"
+      ],
+      "note": "FAO Africover administrative boundaries with the Surveys and Mapping Division (2002) - already recorded; a Lands Ministry paper says the Division produces 1:50,000 sheets nationwide and can plot maps electronically."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Dodoma designated capital 1973; Dar es Salaam remained the seat of government. africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Tanzania map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:54Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Tanzania map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    }
+  ]
 }

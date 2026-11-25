@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "580-MDG",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "africa-es"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "fr",
+    "mg"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -15,39 +21,86 @@
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "jica-tana-gis-1998"
+      ],
+      "searches": [
+        "a002",
+        "r006",
+        "r008",
+        "r009",
+        "r010"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a028",
+        "r003",
+        "r004"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a025",
+        "a026",
+        "a027",
+        "r007"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a003",
+        "a005",
+        "a007",
+        "r005"
+      ]
     },
     "archive": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "ia-madagascar-map-scans"
+      ],
+      "searches": [
+        "a004",
+        "a006",
+        "a008",
+        "a009",
+        "a010"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a011",
+        "a012",
+        "a013",
+        "a014",
+        "a015",
+        "a016",
+        "a017",
+        "a018",
+        "a019",
+        "a020",
+        "a021",
+        "a022",
+        "a023",
+        "a024",
+        "r001",
+        "r002"
+      ]
     }
   },
   "sources": [
@@ -182,6 +235,95 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "ia-madagascar-map-scans",
+      "name": "archive.org scanned topographic charts: Madagascar (ONC/TPC/JOG/AMS/GS series)",
+      "publisher": "scans of US/UK military topographic charts uploaded to the Internet Archive",
+      "type": "historical",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1966,
+          "to": 1985,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "scanned raster maps (JPEG/PDF), one item per chart",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "items seen in advancedsearch results (identifiers madagascar--<series>--<scale>--_<years>_); item pages not fetched"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/madagascar--maps",
+          "note": "collection item named in search results"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Raster scans of paper charts (jog 1966-1974; tpc 1982-1985), not vector digital data; a georeferencing base, not road or street data. Years are the years in the identifiers.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "jica-tana-gis-1998",
+      "name": "Antananarivo urban GIS database (JICA study with FTM)",
+      "publisher": "JICA / FTM (Foiben-Taosarintanin'i Madagasikara)",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1999,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "JICA report PDF found; text not extractable; no data download located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://openjicareport.jica.go.jp/pdf/11547551.pdf",
+          "note": "JICA report PDF with French outline: 'Système d'information géographique', 'Plan urbain de base au 1:10 000', meeting minutes of 14 September 1999. That it concerns Antananarivo and FTM comes from a web-search summary, not confirmed by the fetch."
+        }
+      ],
+      "languages": [
+        "fr"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-25"
+      },
+      "extentNote": "Antananarivo (the study zone)",
+      "caveats": "Dates inferred from the minutes (1998-1999). Whether the database was handed over, and to whom, is unknown."
     }
   ],
   "searches": [
@@ -212,8 +354,582 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps organisation repository list + metadata.csv (GitHub API)",
+      "query": "Global Map repository for Madagascar (gm<cc>10/11/20)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "No Global Map road layer repository found for this entity among the 144 repositories listed. (gmmg20 exists for Madagascar but holds only a land-use raster.)"
+    },
+    {
+      "id": "a002",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Madagascar FTM Foiben-Taosarintanin'i Madagasikara BD500 BD100 base de données géographique numérique",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "No FTM digital product found; FTM is mandated to keep reference geographic databases (2011 UN-GGIM report); JICA built a 1:10,000 GIS for Antananarivo (year not established); \"BD500/BD100\" are IGN France names."
+    },
+    {
+      "id": "a003",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Madagascar\" OR \"Madagasikara\") OR subject:(\"Madagascar\" OR \"Madagasikara\")) AND (title:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR subject:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR description:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\"))",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a004",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Madagascar\" OR \"Madagasikara\") OR subject:(\"Madagascar\" OR \"Madagasikara\")) AND (title:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR subject:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR description:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\"))",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "23 title/subject matches, none a map product for this entity (e.g. madagascar 3 mazes; Madagascar Activity Disc (DVD ISO); madagascar 3 cut out wig)"
+    },
+    {
+      "id": "a005",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Madagascar\" OR \"Madagasikara\") OR subject:(\"Madagascar\" OR \"Madagasikara\")) AND (title:(\"plan des rues\" OR \"répertoire des rues\" OR \"plan de ville\" OR \"plan de la ville\" OR \"atlas routier\" OR \"carte routière\" OR \"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\") OR subject:(\"plan des rues\" OR \"répertoire des rues\" OR \"plan de ville\" OR \"plan de la ville\" OR \"atlas routier\" OR \"carte routière\" OR \"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\") OR description:(\"plan des rues\" OR \"répertoire des rues\" OR \"plan de ville\" OR \"plan de la ville\" OR \"atlas routier\" OR \"carte routière\" OR \"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\"))",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a006",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Madagascar\" OR \"Madagasikara\") OR subject:(\"Madagascar\" OR \"Madagasikara\")) AND (title:(\"CD-ROM\" OR \"cédérom\" OR \"carte numérique\" OR \"cartographie numérique\" OR \"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\") OR subject:(\"CD-ROM\" OR \"cédérom\" OR \"carte numérique\" OR \"cartographie numérique\" OR \"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\") OR description:(\"CD-ROM\" OR \"cédérom\" OR \"carte numérique\" OR \"cartographie numérique\" OR \"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\"))",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "11 title/subject matches, none a map product for this entity (e.g. Madagascar: Escape 2 Africa Press Kit; CD ROM madagascar 2 - vale das letras; Le tsapiky, une jeune musique de Madagascar : ancê)"
+    },
+    {
+      "id": "a007",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Madagascar\" OR \"Madagasikara\") OR subject:(\"Madagascar\" OR \"Madagasikara\")) AND (title:(\"sarintanin'ny arabe\" OR \"drafitry ny tanàna\" OR \"sarintanin'ny tanàna\" OR \"atlasin'ny lalana\" OR \"mpandrindra lalana\") OR subject:(\"sarintanin'ny arabe\" OR \"drafitry ny tanàna\" OR \"sarintanin'ny tanàna\" OR \"atlasin'ny lalana\" OR \"mpandrindra lalana\") OR description:(\"sarintanin'ny arabe\" OR \"drafitry ny tanàna\" OR \"sarintanin'ny tanàna\" OR \"atlasin'ny lalana\" OR \"mpandrindra lalana\"))",
+      "language": "mg",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a008",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Madagascar\" OR \"Madagasikara\") OR subject:(\"Madagascar\" OR \"Madagasikara\")) AND (title:(\"CD-ROM\" OR \"sarintany nomerika\" OR \"angona GIS\") OR subject:(\"CD-ROM\" OR \"sarintany nomerika\" OR \"angona GIS\") OR description:(\"CD-ROM\" OR \"sarintany nomerika\" OR \"angona GIS\"))",
+      "language": "mg",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "11 title/subject matches, none a map product for this entity (e.g. Madagascar: Escape 2 Africa Press Kit; Le tsapiky, une jeune musique de Madagascar : ancê; CD ROM madagascar 2 - vale das letras)"
+    },
+    {
+      "id": "a009",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Madagascar\" OR \"Madagasikara\") AND mediatype:(software) AND (map OR maps OR atlas OR street OR streets OR GIS OR navigator OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a010",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Madagascar\" OR \"Madagasikara\") AND (map OR maps OR atlas OR GIS OR gazetteer) AND (cd OR cdrom OR cd-rom OR digital OR data OR shapefile)",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "ia-madagascar-map-scans"
+      ],
+      "note": "Country map-scan items found; raster paper charts."
+    },
+    {
+      "id": "a011",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Madagascar GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a012",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Madagascar GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "2 records, none a road/map dataset for this entity (e.g. Supporting Dataset — Spatiotemporal Dynamics of Ur; Worldwide Distribution of Non-Native Freshwater Fi)"
+    },
+    {
+      "id": "a013",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Madagascar digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 records, none a road/map dataset for this entity (e.g. The evolutionary history of sedges (Cyperaceae) in)"
+    },
+    {
+      "id": "a014",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Madagascar digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "2 records, none a road/map dataset for this entity (e.g. <p>Probability distribution of E. fulvus (red) and; <p>Locations of communities, research stations, an)"
+    },
+    {
+      "id": "a015",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Madagascar données SIG",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a016",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Madagascar données SIG",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a017",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Madagascar carte numérique",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a018",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Madagascar carte numérique",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a019",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Madagasikara angona GIS",
+      "language": "mg",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a020",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Madagasikara angona GIS",
+      "language": "mg",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a021",
+      "date": "2026-11-24",
+      "where": "Dryad API",
+      "query": "Madagasikara sarintany nomerika",
+      "language": "mg",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a022",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Madagasikara sarintany nomerika",
+      "language": "mg",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a023",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse (dataverse.harvard.edu)",
+      "query": "search for Madagascar map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
+    },
+    {
+      "id": "a024",
+      "date": "2026-11-25",
+      "where": "Zenodo (zenodo.org)",
+      "query": "search for Madagascar map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
+    },
+    {
+      "id": "a025",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Madagascar historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a026",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Madagascar données SIG",
+      "language": "fr",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 repositories, none a dated boundary/map dataset for this entity (e.g. ruva-gif/ruvagis)"
+    },
+    {
+      "id": "a027",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Madagasikara angona GIS",
+      "language": "mg",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a028",
+      "date": "2026-11-24",
+      "where": "https://www.instat.mg (home page links)",
+      "query": "scan home page links for GIS / boundary / census map / cartography",
+      "language": "fr",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "page read (HTTP 200, robots ok); link texts matching GIS/boundary/map: none"
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Madagascar AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "8 DOI record(s) matched, relevance-ranked; first: Madagascar (2005): Enquete MAP sur la Couverture et la Quali (2014); Madagascar (2010-2011): MAP Study Evaluating the Availabilit (2014); Madagascar (2006): Coverage &amp; Quality of Coverage, Acces (2014). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Madagascar AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1052 DOI record(s) matched, relevance-ranked; first: A prototype of collaborative observatory of the octopus fish (2022); A prototype of collaborative observatory of the octopus fish (2022); Market-driven dynamics of mud crab value chain and its manag (2022). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "https://www.instat.mg (INSTAT Madagascar) home page",
+      "query": "statistics office home page scan",
+      "language": "fr",
+      "category": "statistics",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "HTTP 403 on 3 attempts 10-20 s apart (5 KB error page); not read"
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd)",
+      "query": "Madagascar year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "not listed in the first-, second- or third-level year-specific tables"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Madagascar cédérom carte\"",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 5 record(s) for all words; first: Madagascar / Beenox, Toys for Bob ; original score by M (2005). Records are not map data for this entity (games, textbooks, nautical charts, paper maps)"
+    },
+    {
+      "id": "r006",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Madagascar carte numérique\"",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 18 record(s) for all words; first: Une enfance malgache / Christian Dumoux (2005); Madagascar 2 / Toys for Bob (2008); Madagascar 2 / Toys for bob (2008). Records are not map data for this entity (games, textbooks, nautical charts, paper maps)"
+    },
+    {
+      "id": "r007",
+      "date": "2026-11-25",
+      "where": "Bibliothèque nationale de France catalogue (SRU API)",
+      "query": "bib.anywhere all \"Madagascar système d'information géographique\"",
+      "language": "fr",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "BnF SRU (catalogue.bnf.fr/api/SRU, robots Crawl-delay 5 honoured): 2 record(s) for all words; first: [Fonds du Service de l'information aéronautique / Servi (1945-2018); [Atlas nautique du monde composé de sept cartes manuscr (1583). Records are not map data for this entity (games, textbooks, nautical charts, paper maps)"
+    },
+    {
+      "id": "r008",
+      "date": "2026-11-25",
+      "where": "fr.wikipedia.org (article read, no /w/api.php)",
+      "query": "Madagascar scanned for map/GIS/mapping-agency terms",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (133 term match(es) in 176,211 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r009",
+      "date": "2026-11-25",
+      "where": "mg.wikipedia.org (article read, no /w/api.php)",
+      "query": "Madagasikara scanned for map/GIS/mapping-agency terms",
+      "language": "mg",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (3 term match(es) in 86,458 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r010",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "Madagascar FTM Foiben-Taosarintanin'i Madagasikara base de données géographique BD500 numérique 1:500 000 SIG",
+      "language": "fr",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "jica-tana-gis-1998"
+      ],
+      "note": "FTM digital-product names were not found. Lead: a 1998-99 JICA study of a GIS database for Antananarivo with FTM (1:10,000 urban base plan; 1:2,000 and 1:500 data), PDF front matter unreadable by the fetch tool."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Global Map Madagascar (gmmg20, 2016) is a land-use raster only; no roads layer, so it is not listed as a road source. africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Madagascar map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Madagascar map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "statistics",
+      "host": "www.instat.mg",
+      "query": "INSTAT Madagascar home page scan (RGPH 1993/2018 cartography)",
+      "error": "HTTP 403 Forbidden",
+      "attempts": [
+        "2026-11-25T01:49Z HTTP 403",
+        "2026-11-25T01:49Z HTTP 403",
+        "2026-11-25T01:50Z HTTP 403"
+      ],
+      "language": "fr"
+    }
+  ]
 }

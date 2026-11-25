@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "u-BOPHUTHATSWANA",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "africa-es"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "af",
+    "en",
+    "tn"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -14,39 +20,85 @@
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "cdngi-geoportal"
+      ],
+      "searches": [
+        "a004",
+        "r004",
+        "r005"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "census-1991-homelands"
+      ],
+      "searches": [
+        "a003",
+        "r003"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "afrith-tbvc"
+      ],
+      "searches": [
+        "a002",
+        "a027",
+        "a028",
+        "a029",
+        "r006"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a005",
+        "a007",
+        "a009"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a006",
+        "a008",
+        "a010",
+        "a011",
+        "a012"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a013",
+        "a014",
+        "a015",
+        "a016",
+        "a017",
+        "a018",
+        "a019",
+        "a020",
+        "a021",
+        "a022",
+        "a023",
+        "a024",
+        "a025",
+        "a026",
+        "r001",
+        "r002"
+      ]
     }
   },
   "sources": [
@@ -137,6 +189,144 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "afrith-tbvc",
+      "name": "historical-boundary-data: tbvc/bophuthatswana.geojson",
+      "publisher": "Adrian Frith (afrith)",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1977,
+          "to": 1994,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "GeoJSON multipolygons",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/afrith/historical-boundary-data/tree/main/tbvc",
+        "checked": "2026-11-24",
+        "method": "GitHub contents API lists bophuthatswana.geojson; repo licence CC0-1.0"
+      },
+      "licence": "CC0-1.0",
+      "evidence": [
+        {
+          "url": "https://github.com/afrith/historical-boundary-data",
+          "note": "README: TBVC boundaries at nominal independence plus areas later ceded by South Africa, from 1:50 000 / 1:250 000 Trig Survey sheets, Government Notices and cadastral data"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "One polygon at the date of nominal independence plus the territories ceded afterwards (see the descr field); an outline only, no roads. Includes one polygon retroceded to South Africa.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "cdngi-geoportal",
+      "name": "CDNGI Geospatial Portal (historic sheet downloads)",
+      "publisher": "Chief Directorate: National Geo-spatial Information",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1980,
+          "to": 1994,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "scanned map sheets (raster)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "http://www.cdngiportal.co.za/cdngiportal/",
+        "checked": "2026-11-24",
+        "method": "not reachable from the sandbox (HTTP 502)"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://github.com/afrith/historical-boundary-data",
+          "note": "README cites 1:50 000 and 1:250 000 Trig Survey sheets downloadable from this portal"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "caveats": "Third-party mention only; raster; homeland coverage not checked.",
+      "extentNote": "the territory appears on South African sheets; the portal was not seen",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "census-1991-homelands",
+      "name": "1991 South African census microdata (homelands enumerated separately)",
+      "publisher": "Central Statistical Service (Statistics South Africa) via UCT DataFirst / World Bank Microdata Library",
+      "type": "historical",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1991,
+          "to": 1991,
+          "basis": "content"
+        }
+      ],
+      "detail": "none",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "microdata (no geography)",
+      "datum": null,
+      "availability": {
+        "state": "account",
+        "url": "https://www.datafirst.uct.ac.za/Dataportal/index.php/catalog/253",
+        "checked": "2026-11-24",
+        "method": "search-result record read; download needs registration"
+      },
+      "licence": "registered users",
+      "evidence": [
+        {
+          "url": "https://www.datafirst.uct.ac.za/Dataportal/index.php/catalog/253/pdf-documentation",
+          "note": "DataFirst: 1991 census enumerated homelands separately; no data file for Transkei"
+        },
+        {
+          "url": "https://microdata.worldbank.org/index.php/catalog/910/data-dictionary",
+          "note": "World Bank Microdata Library hosts 1991 Bophuthatswana, Ciskei and Venda files"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "caveats": "Census records, not map data; no enumerator-area boundaries seen. Counted only as the statistics-office evidence for the homelands.",
+      "extentNote": "per-homeland files; Transkei file reported absent",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
     }
   ],
   "searches": [
@@ -167,8 +357,547 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps organisation repository list + metadata.csv (GitHub API)",
+      "query": "Global Map repository for Bophuthatswana (gm<cc>10/11/20)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "No Global Map road layer repository found for this entity among the 144 repositories listed."
+    },
+    {
+      "id": "a002",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Transkei Ciskei Bophuthatswana Venda homeland boundaries GIS shapefile 1994 census enumeration",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "afrith-tbvc"
+      ],
+      "note": "Found the CC0 TBVC boundary GeoJSON."
+    },
+    {
+      "id": "a003",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Transkei Ciskei Bophuthatswana Venda homeland boundaries GIS shapefile 1994 census enumeration",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "census-1991-homelands"
+      ],
+      "note": "Found the 1991 census microdata records; no 1994 enumeration or EA map."
+    },
+    {
+      "id": "a004",
+      "date": "2026-11-24",
+      "where": "direct page / API read",
+      "query": "README of github.com/afrith/historical-boundary-data (GitHub API)",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "cdngi-geoportal"
+      ],
+      "note": "README names the CDNGI portal for historic sheets; portal unreachable."
+    },
+    {
+      "id": "a005",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Bophuthatswana\") OR subject:(\"Bophuthatswana\")) AND (title:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR subject:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR description:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\"))",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a006",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Bophuthatswana\") OR subject:(\"Bophuthatswana\")) AND (title:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR subject:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR description:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\"))",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a007",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Bophuthatswana\") OR subject:(\"Bophuthatswana\")) AND (title:(\"straatkaart\" OR \"stadsplan\" OR \"dorpsplan\" OR \"padatlas\" OR \"padkaart\" OR \"roetebeplanner\") OR subject:(\"straatkaart\" OR \"stadsplan\" OR \"dorpsplan\" OR \"padatlas\" OR \"padkaart\" OR \"roetebeplanner\") OR description:(\"straatkaart\" OR \"stadsplan\" OR \"dorpsplan\" OR \"padatlas\" OR \"padkaart\" OR \"roetebeplanner\"))",
+      "language": "af",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a008",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Bophuthatswana\") OR subject:(\"Bophuthatswana\")) AND (title:(\"CD-ROM\" OR \"digitale kaart\" OR \"GIS-data\") OR subject:(\"CD-ROM\" OR \"digitale kaart\" OR \"GIS-data\") OR description:(\"CD-ROM\" OR \"digitale kaart\" OR \"GIS-data\"))",
+      "language": "af",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a009",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Bophuthatswana\") OR subject:(\"Bophuthatswana\")) AND (title:(\"mmapa wa ditsela\" OR \"mmapa wa toropo\") OR subject:(\"mmapa wa ditsela\" OR \"mmapa wa toropo\") OR description:(\"mmapa wa ditsela\" OR \"mmapa wa toropo\"))",
+      "language": "tn",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a010",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Bophuthatswana\") OR subject:(\"Bophuthatswana\")) AND (title:(\"CD-ROM\") OR subject:(\"CD-ROM\") OR description:(\"CD-ROM\"))",
+      "language": "tn",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a011",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Bophuthatswana\") AND mediatype:(software) AND (map OR maps OR atlas OR street OR streets OR GIS OR navigator OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a012",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Bophuthatswana\") AND (map OR maps OR atlas OR GIS OR gazetteer) AND (cd OR cdrom OR cd-rom OR digital OR data OR shapefile)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a013",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Bophuthatswana GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a014",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Bophuthatswana GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a015",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Bophuthatswana digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a016",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Bophuthatswana digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a017",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Bophuthatswana GIS-data",
+      "language": "af",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a018",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Bophuthatswana GIS-data",
+      "language": "af",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a019",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Bophuthatswana digitale kaart",
+      "language": "af",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a020",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Bophuthatswana digitale kaart",
+      "language": "af",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a021",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Bophuthatswana map",
+      "language": "tn",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a022",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Bophuthatswana map",
+      "language": "tn",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 records, none a road/map dataset for this entity (e.g. Study areas and farms in South Africa’s grassland )"
+    },
+    {
+      "id": "a023",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Bophuthatswana map",
+      "language": "tn",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a024",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Bophuthatswana map",
+      "language": "tn",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 records, none a road/map dataset for this entity (e.g. Study areas and farms in South Africa’s grassland )"
+    },
+    {
+      "id": "a025",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse (dataverse.harvard.edu)",
+      "query": "search for Bophuthatswana map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
+    },
+    {
+      "id": "a026",
+      "date": "2026-11-25",
+      "where": "Zenodo (zenodo.org)",
+      "query": "search for Bophuthatswana map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
+    },
+    {
+      "id": "a027",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Bophuthatswana historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a028",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Bophuthatswana GIS-data",
+      "language": "af",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a029",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Bophuthatswana map",
+      "language": "tn",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Bophuthatswana AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 DOI record(s) matched, relevance-ranked; first: . No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Bophuthatswana AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 DOI record(s) matched, relevance-ranked; first: . No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd)",
+      "query": "Bophuthatswana year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "not listed in the first-, second- or third-level year-specific tables"
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "af.wikipedia.org (article read, no /w/api.php)",
+      "query": "Bophuthatswana scanned for map/GIS/mapping-agency terms",
+      "language": "af",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (1 term match(es) in 19,465 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "tn.wikipedia.org (article read, no /w/api.php)",
+      "query": "Bophuthatswana scanned for map/GIS/mapping-agency terms",
+      "language": "tn",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (0 term match(es) in 2,884 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r006",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "digitale kaart Transkei Ciskei Bophuthatswana Venda tuislande kaarte 1980s Chief Directorate Surveys and Mapping GIS",
+      "language": "af",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "afrith-tbvc"
+      ],
+      "note": "shared query: no 1980s digital map; the afrith/historical-boundary-data GeoJSON (recorded) is the digital boundary source."
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "cdngi-geoportal",
+      "url": "http://www.cdngiportal.co.za/cdngiportal/",
+      "reason": "other",
+      "note": "HTTP 502 from the sandbox; retry elsewhere."
+    },
+    {
+      "source": "census-1991-homelands",
+      "url": "https://www.datafirst.uct.ac.za/Dataportal/index.php/catalog/253",
+      "reason": "account",
+      "note": "DataFirst registration required."
+    }
+  ],
+  "notes": "Unrecognised South African homeland, reincorporated 27 April 1994. Bophuthatswana Commercial street maps of the homelands (e.g. as part of South African guides) were not found; see the commercial searches. africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Bophuthatswana map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Bophuthatswana map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    }
+  ]
 }

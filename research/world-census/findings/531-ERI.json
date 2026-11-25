@@ -1,10 +1,17 @@
 {
   "schema": 1,
   "entity": "531-ERI",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "africa-es"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "ar",
+    "en",
+    "it",
+    "ti"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -15,39 +22,92 @@
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "evg100-eritrea"
+      ],
+      "searches": [
+        "a002",
+        "r005",
+        "r006",
+        "r007",
+        "r009"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "r004"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "fews-eri-admin-1996"
+      ],
+      "searches": [
+        "a003",
+        "a032",
+        "a033",
+        "a034",
+        "a035",
+        "r008"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a004",
+        "a006",
+        "a008",
+        "a010",
+        "r003"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a005",
+        "a007",
+        "a009",
+        "a011",
+        "a012",
+        "a013"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a014",
+        "a015",
+        "a016",
+        "a017",
+        "a018",
+        "a019",
+        "a020",
+        "a021",
+        "a022",
+        "a023",
+        "a024",
+        "a025",
+        "a026",
+        "a027",
+        "a028",
+        "a029",
+        "a030",
+        "a031",
+        "r001",
+        "r002"
+      ]
     }
   },
   "sources": [
@@ -182,6 +242,93 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "evg100-eritrea",
+      "name": "Eritrea 1:100,000 vector (EVGmap 100, from Soviet military mapping)",
+      "publisher": "East View Geospatial (source: Soviet General Staff maps)",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1980,
+          "to": 1991,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "GIS vector",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geospatial.com/country_profiles/eritrea/",
+        "checked": "2026-11-24",
+        "method": "vendor profile via search results"
+      },
+      "licence": "commercial",
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/eritrea/",
+          "note": "profile: Soviet military mapping is the best topographic mapping; Asmara 1:10,000 city map 1978"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "caveats": "Vector built later from Soviet-era sheets; the sheets date from the 1970s-80s.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "fews-eri-admin-1996",
+      "name": "Eritrea administrative boundaries (1996, FEWS NET / Columbia)",
+      "publisher": "FEWS NET via Columbia University",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1996,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "shapefile",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record seen via search"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://geodiscovery.uwm.edu/catalog/sde-columbia-fewsn_1996_eritreaadmn1/metadata",
+          "note": "metadata record: 1996 Eritrea admin level 1"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
     }
   ],
   "searches": [
@@ -212,8 +359,661 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps organisation repository list + metadata.csv (GitHub API)",
+      "query": "Global Map repository for Eritrea (gm<cc>10/11/20)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "No Global Map road layer repository found for this entity among the 144 repositories listed."
+    },
+    {
+      "id": "a002",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Eritrea Djibouti digital topographic map GIS data roads national mapping Asmara Djibouti plan de ville carte numérique",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "evg100-eritrea"
+      ],
+      "note": "Vendor vector derived from Soviet maps; no national agency product found."
+    },
+    {
+      "id": "a003",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Eritrea Djibouti digital topographic map GIS data roads national mapping Asmara Djibouti plan de ville carte numérique",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": [
+        "fews-eri-admin-1996"
+      ],
+      "note": "Incidental result of the Eritrea/Djibouti query."
+    },
+    {
+      "id": "a004",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\") OR subject:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\")) AND (title:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR subject:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR description:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\"))",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a005",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\") OR subject:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\")) AND (title:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR subject:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR description:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\"))",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a006",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\") OR subject:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\")) AND (title:(\"ካርታ ጎደናታት\" OR \"ካርታ ከተማ\" OR \"ኣትላስ መገዲ\" OR \"መደብ መገዲ\") OR subject:(\"ካርታ ጎደናታት\" OR \"ካርታ ከተማ\" OR \"ኣትላስ መገዲ\" OR \"መደብ መገዲ\") OR description:(\"ካርታ ጎደናታት\" OR \"ካርታ ከተማ\" OR \"ኣትላስ መገዲ\" OR \"መደብ መገዲ\"))",
+      "language": "ti",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a007",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\") OR subject:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\")) AND (title:(\"CD-ROM\" OR \"ዲጂታል ካርታ\" OR \"ሓበሬታ GIS\") OR subject:(\"CD-ROM\" OR \"ዲጂታል ካርታ\" OR \"ሓበሬታ GIS\") OR description:(\"CD-ROM\" OR \"ዲጂታል ካርታ\" OR \"ሓበሬታ GIS\"))",
+      "language": "ti",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a008",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\") OR subject:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\")) AND (title:(\"خريطة الشوارع\" OR \"دليل الشوارع\" OR \"مخطط المدينة\" OR \"خريطة المدينة\" OR \"أطلس الطرق\" OR \"خريطة الطرق\" OR \"مخطط المسار\") OR subject:(\"خريطة الشوارع\" OR \"دليل الشوارع\" OR \"مخطط المدينة\" OR \"خريطة المدينة\" OR \"أطلس الطرق\" OR \"خريطة الطرق\" OR \"مخطط المسار\") OR description:(\"خريطة الشوارع\" OR \"دليل الشوارع\" OR \"مخطط المدينة\" OR \"خريطة المدينة\" OR \"أطلس الطرق\" OR \"خريطة الطرق\" OR \"مخطط المسار\"))",
+      "language": "ar",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "request failed or timed out: Remote end closed connection without response | RETRY 2026-11-25: retried 2026-11-25T01:43Z: HTTP 200, numFound 0"
+    },
+    {
+      "id": "a009",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\") OR subject:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\")) AND (title:(\"قرص مدمج\" OR \"سي دي روم\" OR \"خريطة رقمية\" OR \"بيانات نظم المعلومات الجغرافية\" OR \"نظم المعلومات الجغرافية\") OR subject:(\"قرص مدمج\" OR \"سي دي روم\" OR \"خريطة رقمية\" OR \"بيانات نظم المعلومات الجغرافية\" OR \"نظم المعلومات الجغرافية\") OR description:(\"قرص مدمج\" OR \"سي دي روم\" OR \"خريطة رقمية\" OR \"بيانات نظم المعلومات الجغرافية\" OR \"نظم المعلومات الجغرافية\"))",
+      "language": "ar",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a010",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\") OR subject:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\")) AND (title:(\"stradario\" OR \"mappa delle strade\" OR \"pianta della città\" OR \"pianta di città\" OR \"atlante stradale\" OR \"carta stradale\" OR \"calcolo percorso\" OR \"pianificatore di percorso\") OR subject:(\"stradario\" OR \"mappa delle strade\" OR \"pianta della città\" OR \"pianta di città\" OR \"atlante stradale\" OR \"carta stradale\" OR \"calcolo percorso\" OR \"pianificatore di percorso\") OR description:(\"stradario\" OR \"mappa delle strade\" OR \"pianta della città\" OR \"pianta di città\" OR \"atlante stradale\" OR \"carta stradale\" OR \"calcolo percorso\" OR \"pianificatore di percorso\"))",
+      "language": "it",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a011",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\") OR subject:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\")) AND (title:(\"CD-ROM\" OR \"mappa digitale\" OR \"cartografia digitale\" OR \"dati GIS\" OR \"cartografia vettoriale\" OR \"grafo stradale\") OR subject:(\"CD-ROM\" OR \"mappa digitale\" OR \"cartografia digitale\" OR \"dati GIS\" OR \"cartografia vettoriale\" OR \"grafo stradale\") OR description:(\"CD-ROM\" OR \"mappa digitale\" OR \"cartografia digitale\" OR \"dati GIS\" OR \"cartografia vettoriale\" OR \"grafo stradale\"))",
+      "language": "it",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a012",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"ኤርትራ\" OR \"Eritrea\" OR \"إرتريا\") AND mediatype:(software) AND (map OR maps OR atlas OR street OR streets OR GIS OR navigator OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a013",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"ኤርትራ\" OR \"Eritrea\" OR \"إرتريا\") AND (map OR maps OR atlas OR GIS OR gazetteer) AND (cd OR cdrom OR cd-rom OR digital OR data OR shapefile)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "2 matches, none a map product for this entity (e.g. Eritrea (IF10466, v7, February 28, 2019); Eritrea map (4550521))"
+    },
+    {
+      "id": "a014",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Eritrea GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a015",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Eritrea GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a016",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Eritrea digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a017",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Eritrea digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a018",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "ኤርትራ ሓበሬታ GIS",
+      "language": "ti",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a019",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "ኤርትራ ሓበሬታ GIS",
+      "language": "ti",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a020",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "ኤርትራ ዲጂታል ካርታ",
+      "language": "ti",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a021",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "ኤርትራ ዲጂታል ካርታ",
+      "language": "ti",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a022",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "إرتريا بيانات نظم المعلومات الجغرافية",
+      "language": "ar",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a023",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "إرتريا بيانات نظم المعلومات الجغرافية",
+      "language": "ar",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a024",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "إرتريا خريطة رقمية",
+      "language": "ar",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a025",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "إرتريا خريطة رقمية",
+      "language": "ar",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a026",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Eritrea dati GIS",
+      "language": "it",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a027",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Eritrea dati GIS",
+      "language": "it",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 records, none a road/map dataset for this entity (e.g. Il sito di Adulis (Eritrea). Raccolta e gestione d)"
+    },
+    {
+      "id": "a028",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Eritrea mappa digitale",
+      "language": "it",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a029",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Eritrea mappa digitale",
+      "language": "it",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a030",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse (dataverse.harvard.edu)",
+      "query": "search for Eritrea map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
+    },
+    {
+      "id": "a031",
+      "date": "2026-11-25",
+      "where": "Zenodo (zenodo.org)",
+      "query": "search for Eritrea map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
+    },
+    {
+      "id": "a032",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Eritrea historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a033",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "ኤርትራ ሓበሬታ GIS",
+      "language": "ti",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a034",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "إرتريا بيانات نظم المعلومات الجغرافية",
+      "language": "ar",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a035",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Eritrea dati GIS",
+      "language": "it",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Eritrea AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 DOI record(s) matched, relevance-ranked; first: . No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Eritrea AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "30 DOI record(s) matched, relevance-ranked; first: Supplementary Materials for: Antibiotic-Resistant Staphyloco (2026); Supplementary Materials for: Antibiotic-Resistant Staphyloco (2026); Beyond Militarized Borders: Ethiopia–Eritrea Relations and t (2026). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch.php (retry of a008)",
+      "query": "(title:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\") OR subject:(\"إرتريا\" OR \"Eritrea\" OR \"ኤርትራ\")) AND (title:(\"خريطة الشوارع\" OR \"دليل الشوارع\" OR \"مخطط المدينة\" OR \"خريطة المدينة\" OR \"أطلس الطرق\" OR \"خريطة الطرق\" OR \"مخطط المسار\") OR subject:(\"خريطة الشوارع\" OR \"دليل الشوارع\" OR \"مخطط المدينة\" OR \"خريطة المدينة\" OR \"أطلس الطرق\" OR \"خريطة الطرق\" OR \"مخطط المسار\") OR description:(\"خريطة الشوارع\" OR \"دليل الشوارع\" OR \"مخطط المدينة\" OR \"خريطة المدينة\" OR \"أطلس الطرق\" OR \"خريطة الطرق\" OR \"مخطط المسار\"))",
+      "language": "ar",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "retry of blocked a008: HTTP 200, 0 results; one request at a time, >=3 s apart"
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd)",
+      "query": "Eritrea year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "not listed in the first-, second- or third-level year-specific tables"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "ti.wikipedia.org (article read, no /w/api.php)",
+      "query": "%E1%8A%A4%E1%88%AD%E1%89%B5%E1%88%AB scanned for map/GIS/mapping-agency terms",
+      "language": "ti",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (1 term match(es) in 9,140 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r006",
+      "date": "2026-11-25",
+      "where": "ar.wikipedia.org (article read, no /w/api.php)",
+      "query": "%D8%A5%D8%B1%D8%AA%D8%B1%D9%8A%D8%A7 scanned for map/GIS/mapping-agency terms",
+      "language": "ar",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (8 term match(es) in 49,773 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r007",
+      "date": "2026-11-25",
+      "where": "it.wikipedia.org (article read, no /w/api.php)",
+      "query": "Eritrea scanned for map/GIS/mapping-agency terms",
+      "language": "it",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (0 term match(es) in 79,596 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r008",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "Eritrea digital map data GIS 1990s Eritrea Mapping Information Centre roads shapefile",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "Candidates: FEWS NET 1996 Level-1 boundary (already recorded as fews-eri-admin-1996, international boundary only, 1:1M from DCW 1993 and EMA 1982-89 sheets) and government 1:1M roads/places dated 2001 on HDX (not opened). The 1:100,000 'Eritrea 100K' is East View data of 2023, restricted. No 1990s road dataset."
+    },
+    {
+      "id": "r009",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "Somalia mappa digitale cartografia Istituto Geografico Militare carta stradale CD-ROM Eritrea carta digitale dati GIS",
+      "language": "it",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "Italian query found only colonial-era paper maps (1911, 1914, 1954) in Roma Tre and Princeton collections; no IGM digital product, CD-ROM or GIS dataset."
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "evg100-eritrea",
+      "url": "https://geospatial.com/country_profiles/eritrea/",
+      "reason": "other",
+      "note": "Vendor listing only."
+    }
+  ],
+  "notes": "Independent 24 May 1993; part of Ethiopia before. africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Eritrea map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Eritrea map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    }
+  ]
 }

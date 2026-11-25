@@ -411,3 +411,38 @@ export function silhouetteRows(d: string): [number, number, number][] {
   }
   return [...rows].sort((a, b) => a[0] - b[0]).map(([y, [l, r]]) => [l, y, r - l]);
 }
+
+/** A Changes row on the ribbon (design 2026-11-22-atlas-time § ribbon fades). */
+export type RibbonChange = {
+  top: number;
+  bottom: number;
+  tone: "new" | "gone" | "changed" | "different";
+  /** On the shown route (a stripe beside the band), or the other year's
+   *  route (a mark where it left this one, on the miles side). */
+  on: "shown" | "other";
+  picked: boolean;
+};
+
+/** The ribbon's spans for Changes rows (metres along the route), the least
+ *  `minPx` tall so a short stretch still shows. */
+export function changeSpans(
+  items: readonly RibbonItem[],
+  rows: readonly { at: number; to: number; tone: RibbonChange["tone"]; on: "shown" | "other" }[],
+  picked: number | null,
+  minPx = 4,
+): RibbonChange[] {
+  if (!items.length) return [];
+  return rows.map((r, i) => {
+    const a = milesToY(items, r.at / MI);
+    const b = milesToY(items, Math.max(r.at, r.to) / MI);
+    const mid = (a + b) / 2;
+    const half = Math.max(minPx, b - a) / 2;
+    return { top: mid - half, bottom: mid + half, tone: r.tone, on: r.on, picked: i === picked };
+  });
+}
+
+/** How far a fade has come after `elapsed` seconds from `alpha` toward `target`. */
+export function fadeStep(alpha: number, target: number, elapsed: number, seconds: number): number {
+  const d = elapsed / seconds;
+  return target > alpha ? Math.min(target, alpha + d) : Math.max(target, alpha - d);
+}

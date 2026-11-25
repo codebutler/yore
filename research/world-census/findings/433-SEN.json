@@ -1,53 +1,118 @@
 {
   "schema": 1,
   "entity": "433-SEN",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "africa-wc"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "fr"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
-        "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "hdx-the-main-roads-of-senegal",
+        "iscgm-sen-v10",
+        "iscgm-sen-v20",
+        "usgs-ds62b",
+        "vmap0"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "wc-glob-1",
+        "wc-glob-2",
+        "wc-glob-3",
+        "wc-glob-4",
+        "wc-glob-5",
+        "wc-glob-6",
+        "wc2-3"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "basegeo-senegal",
+        "sen200-db"
+      ],
+      "searches": [
+        "wc-nma-1",
+        "wc-nma-2",
+        "wc-nma-3",
+        "wc-nma-4",
+        "wc2-2",
+        "wc2-7",
+        "wc2-10",
+        "wc2-11"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wc-stat-1",
+        "wc-stat-2",
+        "wc2-8",
+        "wc2-12"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "ipums-geo-sn",
+        "michelin-africa-1980s",
+        "michelin-africa-1990s"
+      ],
+      "searches": [
+        "wc-hist-1",
+        "wc-hist-2",
+        "wc2-4",
+        "wc2-5"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wc-comm-1",
+        "wc-comm-2",
+        "wc-comm-3",
+        "wc2-1",
+        "wc2-6"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "archive": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "dcw-archive-org"
+      ],
+      "searches": [
+        "wc-arch-1",
+        "wc-arch-2",
+        "wc-arch-3",
+        "wc-arch-4",
+        "wc-arch-5",
+        "wc2-9"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wc-acad-1",
+        "wc-acad-2",
+        "wc-acad-3"
+      ],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     }
   },
   "sources": [
@@ -182,6 +247,462 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "usgs-ds62b",
+      "globalId": "usgs-ds62b",
+      "name": "Global GIS database: Digital atlas of Africa (USGS Data Series 62-B)",
+      "publisher": "US Geological Survey",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "CD-ROM / GIS database",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "catalogue records seen in web-search results only; pubs.usgs.gov returned 403 to a page fetch"
+      },
+      "licence": "US government work (assumed public domain)",
+      "evidence": [
+        {
+          "url": "https://pubs.usgs.gov/publication/ds62B",
+          "note": "USGS publication record, DOI 10.3133/ds62B; catalogue records give scale 1:1,000,000 and the year 2001"
+        }
+      ],
+      "caveats": "CD-ROM digital atlas of Africa at a nominal 1:1,000,000, compiled from USGS and other data. Whether it holds a road layer, and for which countries, was not confirmed. Its separate Global GIS roads layer is documented as drawn from NIMA ONC sheets (the VMap0 family), so do not double-count."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "michelin-africa-1980s",
+      "globalId": "michelin-africa-1980s",
+      "name": "Africa road network, 1980s (Michelin 1:4,000,000 maps, digitised)",
+      "publisher": "Princeton University Library",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1985,
+          "to": 1986,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "manual",
+        "url": "https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75",
+        "checked": "2026-11-24",
+        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://geodiscovery.uwm.edu/catalog/princeton-kk91fw09g/metadata",
+          "note": "UWM GeoDiscovery mirror of the Princeton record: dates, sheets used, scale, licence"
+        }
+      ],
+      "caveats": "Continental layer traced from three Michelin sheets (Africa North and West 1985, North-East 1985, Central and South/Madagascar 1986), scale 1:4,000,000; attributes road category, surface, obstacles; georeferenced against 2015 GADM; tracks and railways included. Digitised 2015, published 2021. Coverage of this entity not checked (Cape Verde, Sao Tome and Saint Helena may fall off the sheets)."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "michelin-africa-1990s",
+      "globalId": "michelin-africa-1990s",
+      "name": "Africa road network, 1990s (Michelin 1:4,000,000 maps, digitised)",
+      "publisher": "Princeton University Library",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1993,
+          "to": 1995,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "manual",
+        "url": "https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6",
+        "checked": "2026-11-24",
+        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://geodiscovery.uwm.edu/catalog/princeton-ft849114b/metadata",
+          "note": "UWM GeoDiscovery mirror of the Princeton record: dates, sheets used, scale, licence"
+        }
+      ],
+      "caveats": "Continental layer traced from three Michelin sheets (Africa North and West 1993, North-East 1995, Central and South/Madagascar 1995), scale 1:4,000,000; attributes road category, surface, obstacles; georeferenced against 2015 GADM; tracks and railways included. Digitised 2015, published 2021. Coverage of this entity not checked (Cape Verde, Sao Tome and Saint Helena may fall off the sheets)."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "hdx-the-main-roads-of-senegal",
+      "name": "Senegal -  Main roads Network (HDX)",
+      "publisher": "OCHA ROWCA (DCW)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2016,
+          "to": 2016,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://data.humdata.org/dataset/b4bc1ca0-077a-439d-bf43-15f826f24757/resource/4f7329cb-d3ec-4f20-9b59-8bc6dc8eabc4/download/sen_rdsl_1m_dcw.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200 OK, 162366 B"
+      },
+      "licence": "Public Domain / No restrictions (CC0)",
+      "evidence": [
+        {
+          "url": "https://data.humdata.org/dataset/the-main-roads-of-senegal",
+          "note": "OCHA-coded DCW road lines for Senegal. HDX dataset_date [2016-10-17T]; source field: OCHA rowca, dcw"
+        }
+      ],
+      "caveats": "Derived from DCW (1:1,000,000), so the content is VMap0's, not an independent survey; do not double-count. HDX dates are release (re-codification) dates."
+    },
+    {
+      "id": "iscgm-sen-v10",
+      "name": "Global Map Senegal version 1.0 (1:1,000,000)",
+      "publisher": "ISCGM / national mapping organisation (GitHub: globalmaps)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2008,
+          "to": 2008,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "WGS 84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://raw.githubusercontent.com/globalmaps/gmsn10/master/roadl.shp",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, roadl.shp 980300 bytes; gmsn10 repo lists roadl/railrdl/polbnd/builtupp/watrcrs shapefiles"
+      },
+      "licence": "ISCGM Global Map: attribution, non-commercial use only; commercial use not permitted (per the gmbf10 README badges; read for BFA only, the same template is used by every gm repo)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmsn10",
+          "note": "repo gmsn10: Global Map version 1.0, file listing"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/entries/master/entries.json",
+          "note": "ISCGM entries.json lists this country with version 10 (1.0)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-25"
+      },
+      "caveats": "Release years are the last-update date in the roadl.dbf header (BFA also: el.tif.xml CreaDate 2003-06-23, ModDate 2006-09-01), not a documented content date. Falls just outside the 1980-2007 frame. 1:1,000,000, so major roads only. A Version 2.0 file (2012+) also exists."
+    },
+    {
+      "id": "iscgm-sen-v20",
+      "name": "Global Map Senegal version 2.0 (1:1,000,000)",
+      "publisher": "ISCGM / national mapping organisation (GitHub: globalmaps)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2012,
+          "to": 2012,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "WGS 84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://raw.githubusercontent.com/globalmaps/gmsn20/master/roadl_sen.dbf",
+        "checked": "2026-11-25",
+        "method": "byte-range read of the roadl dbf header (200/206); repo lists the full layer set"
+      },
+      "licence": "ISCGM Global Map: attribution, non-commercial use only; commercial use not permitted (per the gmbf10 README badges; read for BFA only, the same template is used by every gm repo)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmsn20",
+          "note": "repo gmsn20: Global Map version 2.0 file listing"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-25"
+      },
+      "caveats": "Release year from the roadl dbf header (last update). Outside the 1980-2007 frame; kept because it is the national agency's own 1:1M data."
+    },
+    {
+      "id": "ipums-geo-sn",
+      "name": "IPUMS-International harmonised first-level boundaries (1988-2002 censuses)",
+      "publisher": "IPUMS-International (Univ. of Minnesota)",
+      "type": "open",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1988,
+          "to": 1988,
+          "basis": "content"
+        },
+        {
+          "from": 2002,
+          "to": 2002,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "WGS 84 (assumed)",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://international.ipums.org/international/resources/gis/geo1_sn1988.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200 application/zip, 451894 bytes, no login; other census years use geo1_sn<year>.zip"
+      },
+      "licence": "IPUMS-International terms of use (boundary zips are served without login; microdata needs registration)",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_1st.shtml",
+          "note": "year-specific first-level boundary table lists this country's census years"
+        },
+        {
+          "url": "https://international.ipums.org/international/gis_yrspecific_2nd.shtml",
+          "note": "second-level boundaries for the same years (where listed)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-25"
+      },
+      "caveats": "Administrative boundaries only, one polygon layer per census year; successive years can be the same shapes (identical file sizes seen for some years)."
+    },
+    {
+      "id": "dcw-archive-org",
+      "name": "Digital Chart of the World, Edition 1 (4 optical discs, July 1992)",
+      "publisher": "DMA / ESRI (archive.org item)",
+      "type": "historical",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1992,
+          "to": 1992,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "other",
+      "datum": "unknown",
+      "availability": {
+        "state": "manual",
+        "url": "https://archive.org/details/digital-chart-of-the-world",
+        "checked": "2026-11-25",
+        "method": "archive.org metadata API: 16 files, 3.3 GB item, CC public-domain-mark"
+      },
+      "licence": "public domain mark (as set on the archive.org item)",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/digital-chart-of-the-world",
+          "note": "item description: 4 discs of vector maps, July 1992"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-25"
+      },
+      "caveats": "World product (VMap0 ancestor); coverage of this entity was not checked. 3.3 GB so not downloaded."
+    },
+    {
+      "id": "sen200-db",
+      "name": "Sen 200 vector database (PCS200, 1:200,000, 5 layers)",
+      "publisher": "DTGC Sénégal / IGN France International",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": "unknown",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "not checked: known from a catalogue record or search summary only"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://ignfi.fr/en/?p=14198",
+          "note": "IGN FI project page (via search summary; not opened)"
+        }
+      ],
+      "languages": [
+        "fr"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-25"
+      },
+      "caveats": "Project dates not read; PCS200 may fall in or after the frame. Availability unknown."
+    },
+    {
+      "id": "basegeo-senegal",
+      "name": "BaseGéo Sénégal (open geospatial database, 1:50k / 1:200k / 1:1M shapefiles)",
+      "publisher": "au-senegal.com (relay of DTGC-derived data)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile, KML",
+      "datum": "unknown",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "not checked: known from a catalogue record or search summary only"
+      },
+      "licence": "described as free/open; terms not read",
+      "evidence": [
+        {
+          "url": "https://au-senegal.com/mailing/basegeo/index.html",
+          "note": "description page (via search summary; not opened)"
+        }
+      ],
+      "languages": [
+        "fr"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-25"
+      },
+      "caveats": "Content dates unknown; may be recent data. Not opened."
     }
   ],
   "searches": [
@@ -212,8 +733,612 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "wc-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia",
+      "query": "Senegal survey department mapping agency",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: List of national mapping agencies; Senegal; International Cartographic Association"
+    },
+    {
+      "id": "wc-stat-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia",
+      "query": "Senegal census enumeration area mapping",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Demographics of the United States; Race and ethnicity in censuses; List of administrative divisions by country"
+    },
+    {
+      "id": "wc-nma-2",
+      "date": "2026-11-24",
+      "where": "fr.wikipedia",
+      "query": "institut géographique Sénégal",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Institut national de l'information géographique et forestièr; Sénégal (fleuve); Préhistoire du Sénégal"
+    },
+    {
+      "id": "wc-stat-2",
+      "date": "2026-11-24",
+      "where": "fr.wikipedia",
+      "query": "recensement Sénégal cartographie",
+      "language": "fr",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Presqu'île du Cap-Vert; Mali; Louga (Sénégal)"
+    },
+    {
+      "id": "wc-glob-1",
+      "date": "2026-11-24",
+      "where": "HDX",
+      "query": "roads Senegal",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results (first: hotosm_sen_roads; senegal-road-surface-data; the-main-roads-of-senegal); pre-2008 road datasets: none. Package-level lookups below recorded the roads datasets."
+    },
+    {
+      "id": "wc-glob-2",
+      "date": "2026-11-24",
+      "where": "HDX",
+      "query": "Senegal topographic map vector",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results (first: unosat-live-web-map-inondations-au-senegal; hotosm_sen_roads; hotosm_sen_waterways); pre-2008 road datasets: none. Package-level lookups below recorded the roads datasets."
+    },
+    {
+      "id": "wc-hist-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Senegal historical GIS map",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Japan Tokugawa GIS; Developing Historical Geographic Information Systems for Jap; Savoy Historical Geographic Information System"
+    },
+    {
+      "id": "wc-acad-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Senegal road network GIS",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "8 results, none a map product: Ikeja Roads and Boundaries; Senegal (2012): [Etude FoQus]MOTIVATIONS ET BARRIERES POUR L; Senegal (2012) : Etude FoQus sur les  MOTIVATIONS ET BARRIER"
+    },
+    {
+      "id": "wc-comm-1",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Senegal\" AND (\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "8 full-text matches, none a map, atlas or map CD (first: github.com-robmarkcole-satellite-image-deep-learning_-_2022-; VOA [Voice of America] Africa : November 17, 2017 01:00PM-02; VOA [Voice of America] Africa : September 08, 2017 01:00AM-0)"
+    },
+    {
+      "id": "wc-arch-1",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Senegal\" AND (\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "6 full-text matches, none a map, atlas or map CD (first: Sunnyline Studiogame Senegal; Enciclopédia Digital MARKVISION (1995) [CDRM1-OEM]; Global development finance 2012 : external debt of developin)"
+    },
+    {
+      "id": "wc-arch-2",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Senegal\" AND (\"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "2 full-text matches, none a map, atlas or map CD (first: github.com-robmarkcole-satellite-image-deep-learning_-_2022-; github.com-robmarkcole-satellite-image-deep-learning_-_2022-)"
+    },
+    {
+      "id": "wc-comm-2",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Sénégal\" AND (\"plan des rues\" OR \"répertoire des rues\" OR \"plan de ville\" OR \"plan de la ville\" OR \"atlas routier\" OR \"carte routière\" OR \"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "4 full-text matches, none a map, atlas or map CD (first: Carte topographique du Diocese de Senlis. Levee sur les lieu; Plan de la Ville et Fauxbourgs de Paris. Dressee sur les obs; Histoire de la Presqu'île du Cap Vert et des origines de Dak)"
+    },
+    {
+      "id": "wc-arch-3",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Sénégal\" AND (\"CD-ROM\" OR \"cédérom\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "6 full-text matches, none a map, atlas or map CD (first: BAZZART magazine CD-ROM content; Enciclopédia Digital MARKVISION (1995) [CDRM1-OEM]; Global development finance 2012 : external debt of developin)"
+    },
+    {
+      "id": "wc-arch-4",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Sénégal\" AND (\"carte numérique\" OR \"cartographie numérique\" OR \"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-arch-5",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Senegal\" AND (africover OR \"digital chart of the world\" OR vmap)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-acad-2",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Senegal GIS roads shapefile",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "6 results, none a map product: Senegal (2012): [Etude FoQus]MOTIVATIONS ET BARRIERES POUR L; Senegal (2012) : Etude FoQus sur les  MOTIVATIONS ET BARRIER; Senegal (2012) : Etude FoQus sur les  MOTIVATIONS ET BARRIER"
+    },
+    {
+      "id": "wc-acad-3",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Sénégal données SIG",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "6 results, none a map product: SMIC historique France 2001-2026 : brut horaire et mensuel (; Barème kilométrique fiscal France 2022-2026 : coefficients c; Coronavírus (Covid-19) nos municípios do Rio Grande do Sul"
+    },
+    {
+      "id": "wc-glob-3",
+      "date": "2026-11-24",
+      "where": "HDX package_show (data.humdata.org API)",
+      "query": "the-main-roads-of-senegal",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "dataset_date [2016-10-17T]",
+      "sources": [
+        "hdx-the-main-roads-of-senegal"
+      ]
+    },
+    {
+      "id": "wc-glob-4",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "Africover FAO land cover multipurpose database countries Benin Senegal Nigeria roads layer",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "Africover has road layers for Rwanda, Kenya, Tanzania, Burundi, Sudan and the DRC; none found for Benin, Senegal or Nigeria."
+    },
+    {
+      "id": "wc-glob-5",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "USGS Global GIS database Digital atlas of Africa Data Series 62B",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "USGS DS-62B CD-ROM (2001, 1:1M) found; roads layer unconfirmed.",
+      "sources": [
+        "usgs-ds62b"
+      ]
+    },
+    {
+      "id": "wc-comm-3",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "Michelin Afrique CD-ROM OR Michelin Route Planner Africa digital 1990s OR Microsoft Encarta Atlas Africa street map CD",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "No Michelin or Encarta Africa street-map CD found; Michelin's Africa maps exist on paper and later digitised (Princeton)."
+    },
+    {
+      "id": "wc-hist-2",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "Princeton Africa road network 1980s 1990s Michelin 1:4,000,000 shapefile",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "Princeton's Michelin-derived continental road layers for the 1960s to 1990s found.",
+      "sources": [
+        "michelin-africa-1980s",
+        "michelin-africa-1990s"
+      ]
+    },
+    {
+      "id": "wc-nma-3",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "IGN France International BD cartographique Afrique numerique routes Cameroun Cote d'Ivoire Senegal Togo annees 1990",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "No IGN digital road database found; only paper IGN road maps (e.g. Cote d'Ivoire 1:1,000,000 in 'Les speciales de l'IGN')."
+    },
+    {
+      "id": "wc-nma-4",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "East View Geospatial digital vector topographic database Africa Cameroon Mali Senegal Nigeria",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "East View lists Africa 1:1M vector (1990s-2000s) as a product line; no country page found for these. A commercial lead only."
+    },
+    {
+      "id": "wc-glob-6",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "ISCGM Global Map data release list countries Africa Ghana Nigeria Cameroon Senegal Burkina Faso",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "A CODATA catalogue lists ISCGM Global Map Burkina Faso (non-commercial); no country list reached for the others (globalmaps.github.io/datasets.html has no per-country table)."
+    },
+    {
+      "id": "wc2-1",
+      "date": "2026-11-25",
+      "where": "BnF catalogue (SRU, 1 request / 6.5 s)",
+      "query": "bib.anywhere all \"Sénégal\" and (bib.anywhere all \"carte\" or bib.anywhere all \"cartographie\" or bib.anywhere all \"atlas\" or bib.anywhere all \"plan\") and (bib.anywhere all \"CD-ROM\" or bib.anywhere all \"cédérom\" or bib.anywhere all \"disque optique\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "3 record(s); Pour un développement durable de l'agriculture irriguée dans la zone S; La coopération française avec le Sénégal : évaluation rétrospective et"
+    },
+    {
+      "id": "wc2-2",
+      "date": "2026-11-25",
+      "where": "BnF catalogue (SRU, 1 request / 6.5 s)",
+      "query": "bib.anywhere all \"Sénégal\" and (bib.anywhere all \"système d'information géographique\" or bib.anywhere all \"SIG\" or bib.anywhere all \"données géographiques numériques\" or bib.anywhere all \"cartographie numérique\")",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "9 record(s); Thies : Mbour, Diourbel, Kaolack (Éd. 2) conception et réalisation Édi; Kedougou (Éd. 2) conception et réalisation Éditions Laure Kane, DTGC, "
+    },
+    {
+      "id": "wc2-3",
+      "date": "2026-11-25",
+      "where": "ISCGM Global Map archive (github.com/globalmaps/entries + gm repos)",
+      "query": "entries.json: SEN versions",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "sources": [
+        "iscgm-sen-v10"
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "listed as version 1.0; roadl.shp HEAD-checked"
+    },
+    {
+      "id": "wc2-4",
+      "date": "2026-11-25",
+      "where": "figgy.princeton.edu (Michelin Africa road layers)",
+      "query": "robots.txt, then layer download",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "blocked",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "robots.txt Disallow: / ; moved to manual (robots)"
+    },
+    {
+      "id": "wc2-5",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary files",
+      "query": "geo1_sn census-year boundary files",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "sources": [
+        "ipums-geo-sn"
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "HEAD-checked, no login"
+    },
+    {
+      "id": "wc2-6",
+      "date": "2026-11-25",
+      "where": "web search",
+      "query": "Michelin Africa road map digital CD-ROM 1990s / Michelin Afrique cartographie numérique CD (pan-African, run once)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "only paper sheets and Princeton vector layers digitised from them; no Michelin Africa CD-ROM found"
+    },
+    {
+      "id": "wc2-7",
+      "date": "2026-11-25",
+      "where": "web search",
+      "query": "IGN France International BD Carto Afrique de l'Ouest produits numériques 1990s; BRGM (pan-African, run once)",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "IGN FI digital projects found are post-2007; BRGM digital Africa products not found for the period"
+    },
+    {
+      "id": "wc2-8",
+      "date": "2026-11-25",
+      "where": "web search",
+      "query": "recensement cartographie censitaire zones de dénombrement SIG base de données (pan-African, run once)",
+      "language": "fr",
+      "category": "statistics",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "methodological material only (AFRISTAT, UN workshops); no national EA map dataset named"
+    },
+    {
+      "id": "wc2-9",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (1 request / 2.8 s)",
+      "query": "Michelin Africa; IRD 'cartes et notices'; Africover; Digital Atlas of Africa; encarta/streets Africa; Africa GIS CD-ROM 1990-2008 (pan-African, 7 queries)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "Michelin/IRD/Africover/DS-62B queries returned 0-2 unrelated items; Encarta Africana (1999, 2000, 2000; encyclopaedia, not map data) found"
+    },
+    {
+      "id": "wc2-10",
+      "date": "2026-11-25",
+      "where": "web search",
+      "query": "Direction des Travaux Géographiques et Cartographiques Sénégal base de données géographique numérique carte 1:200 000",
+      "language": "fr",
+      "category": "nma",
+      "result": "hit",
+      "sources": [
+        "sen200-db",
+        "basegeo-senegal"
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "IGN FI page: PCS200 gave 27 revised 1:200k sheets and the 'Sen 200' vector base in 5 layers (dates not read); BaseGéo Sénégal offers shapefiles at 1:50k/1:200k/1:1M"
+    },
+    {
+      "id": "wc2-11",
+      "date": "2026-11-25",
+      "where": "Wayback Machine CDX (1 request / 2.8 s)",
+      "query": "CDX dtgc.sn/* 1996-2008 status 200",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no captures 1996-2008 (domain name is a guess; no capture means it was never archived under that name)"
+    },
+    {
+      "id": "wc2-12",
+      "date": "2026-11-25",
+      "where": "Wayback Machine CDX (1 request / 2.8 s)",
+      "query": "CDX ansd.sn/* 1996-2008 status 200",
+      "language": "fr",
+      "category": "statistics",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "captures from 2007: 20070927, 20080130, 20071124, 20080314; home page(s) only, no product or download list read (igb.bf 2004 and survey.gov.gh 2003 opened: contact/frame page)"
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "michelin-africa-1980s",
+      "url": "https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75",
+      "reason": "robots",
+      "note": "figgy.princeton.edu/robots.txt is 'User-agent: * / Disallow: /' (read 2026-11-25), so the download is not fetched; a person must get it by hand. (Earlier note: host did not respond and maps.princeton.edu showed a bot-check.)"
+    },
+    {
+      "source": "michelin-africa-1990s",
+      "url": "https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6",
+      "reason": "robots",
+      "note": "figgy.princeton.edu/robots.txt is 'User-agent: * / Disallow: /' (read 2026-11-25), so the download is not fetched; a person must get it by hand. (Earlier note: host did not respond and maps.princeton.edu showed a bot-check.)"
+    },
+    {
+      "source": "dcw-archive-org",
+      "url": "https://archive.org/details/digital-chart-of-the-world",
+      "reason": "size",
+      "note": "3.3 GB item"
+    }
+  ],
+  "notes": "africa-wc, 2026-11-24. Sources recorded: continental Michelin-derived road layers (Princeton), USGS DS-62B, OCHA/HDX country road layers where the dataset date or lineage is pre-2008 or DCW-class. Searches were run through APIs (archive.org advancedsearch full text, Harvard Dataverse, HDX, Wikipedia full-text search in each language) and a handful of web searches; a national-library catalogue (KVK/WorldCat/BnF/Biblioteca Nacional), the agencies' own sites and a Wayback sweep were NOT reached, so the negatives for nma, statistics and commercial are real but shallow. archive.org found only noise (no map CD or atlas). | Retry pass 2026-11-25 (africa-wc): BnF SRU, ISCGM entries.json + gm repos, IPUMS-International boundary zips, archive.org advancedsearch, Wayback CDX, ~30 web searches. Princeton figgy is robots-disallowed (manual). KVK is behind a bot challenge, WorldCat /search is robots-disallowed, Gallica is Cloudflare-challenged: all in problems. Agency sites for most entities had no archived product pages; negatives remain shallow for statistics.",
+  "problems": [
+    {
+      "category": "commercial",
+      "host": "kvk.bibliothek.kit.edu",
+      "query": "Karlsruhe Virtual Catalog metasearch (carte/CD-ROM + country)",
+      "error": "robots.txt answered with a JavaScript bot challenge page (fast_challenge); not evaded",
+      "attempts": [
+        "2026-11-25T03:20Z GET /robots.txt HTTP 200 challenge page"
+      ]
+    },
+    {
+      "category": "commercial",
+      "host": "search.worldcat.org",
+      "query": "WorldCat search (carte/CD-ROM + country)",
+      "error": "robots.txt: User-agent * Disallow: /search; not fetched",
+      "attempts": [
+        "2026-11-25T03:20Z GET /robots.txt HTTP 200, Disallow /search"
+      ]
+    },
+    {
+      "category": "archive",
+      "host": "gallica.bnf.fr",
+      "query": "Gallica catalogue / robots.txt",
+      "error": "Cloudflare 'Attention Required' challenge HTTP 403; not evaded",
+      "attempts": [
+        "2026-11-25T03:05Z GET /robots.txt HTTP 403"
+      ]
+    },
+    {
+      "category": "global",
+      "host": "www.iscgm.org",
+      "query": "ISCGM metadata.csv / site",
+      "error": "TLS certificate does not match host name (curl 60); metadata.csv not served. Used github.com/globalmaps/entries instead",
+      "attempts": [
+        "2026-11-25T03:00Z GET /robots.txt TLS error"
+      ]
+    }
+  ]
 }

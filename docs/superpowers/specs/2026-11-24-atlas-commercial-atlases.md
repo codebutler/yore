@@ -242,11 +242,11 @@ would need:
 **Outcome: geometry, named objects, search index, labels, street names
 and (outside the US 2005 grid) street pieces decode with certainty, in
 MapPoint Europe 2006, Streets & Trips 2005 and 2009, and Expedia Streets 98
-(1997) decodes completely. Street labels reach street geometry through a
-table read from each disc's `GeoTagDirType`; every reference on all three
-discs lands inside its geometry, and the names match open data at 81–96%.
-No disc has been built or published yet; the 1997 edition is the next step
-(§ 5.6).**
+(1997) decodes completely, its address index included. Street labels reach
+street geometry through a table read from each disc's `GeoTagDirType`;
+every reference on all three discs lands inside its geometry, and the names
+match open data at 81–96%. The 1997 street edition is built (§ 5.8): names,
+road classes and address ranges, no directions (§ 5.10).**
 
 The reader is `scripts/atlas/mappoint/mad.ts`. Its header names the
 `Mobb200.dll` function behind each rule. The disc's own data files
@@ -398,18 +398,18 @@ now in `mad.ts` and checked by `verify.ts`:
 - **Objects** (`readObjectCell97`, `0x11009b5b`/`0x110099cb`): a header of row count, names' byte total, ring and point counts; per row a length (or flag nibble then length), the name, a u32, then the flagged extras (a byte; a u16 and a point; rings of points). 43,602/43,602 blocks exact, 755,096 rows, every header count matching.
 - **Road classes are read, not fitted.** Every road part belongs to one of 21 "{RESERVED}Anonymous Road – …" objects ("US Other – minor road", "US State Highway – major road", "US Interstates of the World", "US Turnpikes", …), so a part's class is its geometry's object name. The other 4.9 M line parts belong to 8,460 objects, the largest of them rivers, coastlines, boundaries, time zones and railways.
 - **Names against TIGER 1999**, 30 m, base names, label table geometry (a session script, not kept in the repo; `verify.ts`'s reference check is the reproducible proof): streets 80.9–91.5% in Denver, Austin, Portland, Chicago, Ames and Middletown; major roads 84–97%. The same references on any other geometry of the cell score at most 1.4%. With the type and directions joined, 78–88%.
-- **Coverage.** 60.4% of level-9 road parts have a label (6.1 M of 10.1 M). The rest have none in `GeoTag`; whether `GeoStreetFind` names them is not known yet.
+- **Coverage.** 60.4% of level-9 road parts have a label (6.1 M of 10.1 M). The rest have none in `GeoTag`, and `GeoStreetFind` does not name them either (§ 5.9).
 - **Datum.** Road vertices sit a median 2.3–2.5 m from TIGER 1999 lines, with a mean offset under 0.7 m, in Portland, Denver, Austin and Middletown. NAD27 would put Portland about 90 m off, so the data is NAD83.
 - **Levels.** Level 9 holds 9.5 M minor-road parts to level 8's 50 k. Level 8's road parts lie near level-9 roads (a median 13–21 m from a level-9 vertex in Middletown, Denver and Austin), so they look like a coarser display copy, but that level 9 alone is complete is not proven.
 - **Seams.** Road endpoints meet their neighbour's across cell edges: north and south 97.5–100%, east and west 98.1–100% (Austin and Middletown, 5×5 cells). With round-to-nearest in place of the engine's round-up, half the east–west edges missed by exactly one unit (9.6 m); that is how the rounding mode was found.
-- **Not read:** `GeoStreetFind` (address ranges: `0x1102cf75` reads one segment's numbers) and `Find Grid`.
+- **`GeoStreetFind`** (the address index) is read in § 5.9. **Not read:** `Find Grid` (USSF.mad).
 
 Automap Streets Plus 1996 (MOBB 2.0, `mapobj01.dll`): its flag-2 streams inflate exactly (all 177,520 `GeoGemGrid` blocks), and its labels decode with the 1997 reader (105,875/105,875 blocks). Its object rows (4,574 of 36,396 blocks parse with the 1997 layout) and geometry cells differ, and nothing places its label references yet.
 
 ### 5.6 Next steps, in order
 
 1. ~~Build the 1997 street edition from Expedia 98~~ (done, § 5.8). Streets with names and road classes from the data above, and no addresses until `GeoStreetFind` is read; routing only if a graph built from the joined seams checks out, on the DIME build's template (`build-dime-edition.mjs`, `TigerDiscBuild.addAssembled`). It needs a class scheme for the 21 road objects in `apps/atlas/tiger/classes.ts` (as DIME has), a state for each chain (from the disc's own state areas), and a catalog year that does not collide with the NHPN 1997 edition.
-2. **Decode `GeoStreetFind`** for 1997's address ranges.
+2. ~~Decode `GeoStreetFind`~~ (done, § 5.9; the edition has addresses, § 5.8; its roads do not route, § 5.10).
 3. **Read the US 2005 house-number grid** (0 of 4,875 blocks) from `Mobb200.dll`, then consider a 2004 edition (§ 5.4).
 4. **Automap 1996:** read `mapobj01.dll`'s object and geometry cells.
 
@@ -428,48 +428,188 @@ The build is `scripts/atlas/build-expedia-edition.mjs` over
 
 - **Roads:** every level-9 part of the 21 "Anonymous Road" objects.
 - **Classes:** `expediaRoadCode` turns the category names into draw codes. Interstates, turnpikes and any "primary road with limited access" are EXP-P; other primary roads EXP-S; major roads EXP-A; minor and local roads EXP (`apps/atlas/tiger/classes.ts` `EXPEDIA_DRAW_CODES`). Like DIME's codes, they set drawing only.
-- **Names:** from the labels through `GeoTagDirType` (§ 5.5). A part no label references is drawn unnamed.
-- **`GeoStreetFind`** holds no text: a scan of all 129,700,789 bytes finds no run of four lowercase letters. Its records are numbers that name road objects, such as 184989, and house numbers), and its layout was not decoded. So it was not shown to name the unlabelled parts, and the disc has no addresses.
+- **Chains:** each road part is split at the first and last vertex of every `GeoStreetFind` run on it (§ 5.9), so a chain carries one block's numbers.
+- **Names:** from the labels through `GeoTagDirType` (§ 5.5); a chain with no label takes its run's street (with its type and directions). Other streets whose runs cover the chain are its alternate names (a route number on a named street), so Find finds the address under either. Parts with neither stay unnamed (§ 5.9).
+- **Addresses:** each covering run of the chain's own street gives a range per side; side 0 is the right of the vertex order (§ 5.9). A chain cut from the middle of a longer run gets the run's numbers interpolated by distance and marked approximate. The ZIP is the run's; the place is its town (an index into the towns list). A side one below a side that starts at 0 (−1 → n) is not a range and is left out.
+- **Towns:** each (state, town) the ranges name becomes a locality at the middle of its chains, so Find and the address search know the disc's towns.
 - **States:** the 2020 Census county polygon that holds each part's middle vertex (`tl_2020_us_county`). Boundaries only; no other year's roads.
 - **Alternates:** a year's alternates stand in for its default (in order) before an earlier year does, so a user with only NHPN 1997 installed, or with the street disc not yet published, keeps 1997's highways. Play and Compare see NHPN 1997 too.
-- **Find:** the disc names no towns, so Find uses the built-in towns, as on the NHPN editions (checked: "Denver" finds Denver, CO).
-- **Routing:** none. The parts were not measured as a road network (their ends need not be intersections), so the edition is non-routable, like 1980. NHPN 1997 keeps its directions.
+- **Find:** the disc's towns (above), and its addresses by town or ZIP ("500 Main St, Middletown").
+- **Routing:** none. The roads fail the topology measurement (§ 5.10), so the edition is non-routable, like 1980. NHPN 1997 keeps its directions.
 - **Volume label:** "Atlas Sts 1997". Joliet keeps 16 characters of a volume id and the mount is named by it, so "Atlas Data 1997 Streets" mounted as "Atlas Data 1997", NHPN's mount.
-- **The national disc:** `atlas-1997-streets.iso` is 232,062,976 bytes, sha256 `7cfaad4350ae75049e8796ed6ce91e0aac46f0a6f6e50d6f0ba94d12a8df229a`.
-  - It holds 10,324,996 road parts in 50 states and DC, 6,121,423 of them named (59.3%).
-  - By draw code: EXP-P 23,633; EXP-S 88,635; EXP-A 361,316; EXP 9,851,412.
-  - 71 parts lie in no county (offshore, or over the border) and are left out.
-  - The disc fits a CD. The build peaked at 5.2 GB, so it runs locally, not on the 4.5 GB runners.
-  - It renders at national zoom and in Hartford and Denver on the DOM renderer, and in Hartford on Skia.
-- **Fixture and pin:** Connecticut, `test-fixtures/atlas-1997-streets-ct.iso` with `test-fixtures/tiger/pins/atlas-1997-streets-ct.json`. It holds 73,351 road parts, 64,347 of them named (88%), and is 1.8 MB. Two builds are byte-identical.
+- **The national disc:** `atlas-1997-streets.iso` is 361,496,576 bytes (345 MB), sha256 `3a3337b3013e35584d3f01f0a0b3e529e317b70b3302c38ffd8a64d98fad3157`.
+  - It holds 10,324,997 road parts in 50 states and DC, split into 16,364,319 chains.
+  - Named: 12,160,748 chains (74.3%); by road part the share is 59.3%, as before, because the named parts are the ones the address runs split. 5 chains are named by `GeoStreetFind` alone. Where a chain has a label and a run, the label's base name is a run's in 12,160,739 of 12,160,742.
+  - Addresses: 9,380,225 chains carry 18,383,636 ranges; 21,532 towns.
+  - By draw code: EXP-P 57,287; EXP-S 318,684; EXP-A 1,442,334; EXP 14,546,014.
+  - 85 chains lie in no county (offshore, or over the border) and are left out; the six misfit runs (§ 5.9) are dropped.
+  - The disc fits a CD. The build took 15 minutes and peaked at 8.7 GB (9.2 GB resident by `time -l`), so it runs locally, not on the 4.5 GB runners.
+- **Fixture and pin:** Connecticut, `test-fixtures/atlas-1997-streets-ct.iso` with `test-fixtures/tiger/pins/atlas-1997-streets-ct.json`. 3.4 MB; two builds are byte-identical. It holds 73,380 road parts as 149,686 chains, 140,682 named (94%), 131,497 with 260,484 ranges, and 238 towns. `expedia-fixture.test.ts` searches "500 Main St, Middletown" and "500 Main St 06457" on it.
 
-### 5.9 `GeoStreetFind` (1997): what is read so far
+### 5.9 `GeoStreetFind` (1997): the address index
 
-Read statically from `mapobj03.dll`; not yet decoded end to end.
+Read statically from `mapobj03.dll` with r2ghidra; no emulator run and no
+fork change were needed. The readers are `readStreetFindLookup97`,
+`forEachStreetFindSub97`, `readStreetFindRecords97` and
+`readStreetFindChunk97` in `mad.ts`; `verify.ts` checks them on the whole
+disc.
 
-- **Not compressed:** directory flags 0, raw bytes. Of its 129,700,789 bytes, none is a run of four lowercase letters, so it holds no names, only numbers.
-- **Readers:**
-  - `fcn.1102e5b4` is an address search: it looks up a street name through `fcn.1102c961`, then reads that street's records with `fcn.1102d737`.
-  - `fcn.1102e2d7` is the other caller.
-- **Chunks (`fcn.1102d737`, `fcn.1102d20e`):**
-  - a delta added to a running id (`fcn.1102d234`: a varint whose top two bits 01 select a 30-bit form, else the `0x11009b1d` varint);
-  - a u16 byte length (`n15`);
-  - then that many bytes of records.
-  - The running id appears to be the street name's id.
-- **Records (`fcn.1102cf75`, 0x34 bytes each once unpacked):**
-  - A flags byte, then fields delta-coded against the previous record.
-  - +8 is the first part index, signed varint `fcn.1102d1e9`.
-  - +10 is the part count (the sign is kept).
-  - Flag 4: an `n15` packed into +0xc/+0xe/+0x10.
-  - Flag 8: a byte into +4. +4 indexes a 6-byte (u32 object, u16 sub) table at `this+0x158`, compared with the road geometry's key.
-  - Flag 0x10: an `n15` added to +6. +6 is compared with the searched cell.
-  - Flags 0xc0: house numbers as zigzag varints (`fcn.1102d1fd`). +0x24/+0x28 hold one side's from/to, +0x14/+0x18 the other's. 0x80 means the other side is ±1 of the first, 0xc0 its −1, 0x40 two more varints.
-  - Flags 3: a byte, an `n15` and a varint into +0x30/+0x32/+0x2c (a ZIP or place code). Flag 0x20 repeats them for the other side.
-- **Meaning:** a record is a run of consecutive parts in one road geometry of one cell, with a house-number range per side. `fcn.1102e5b4` matches a part by cell (+6), by part index in [+8, +8 + count − 1), and by its geometry's (object, sub) through the +0x158 table, then interpolates the number. So the file is the address index and also names every part it covers (the chunk's street id).
-- **Still to read:**
-  - where the +0x158 table and the chunk byte ranges come from (`GeoStreetFindLookup`, 4.3 MB, and `fcn.1102c1a1`);
-  - how a chunk id maps to a name string (`fcn.1102c2d0`/`fcn.110039c3`, the name index);
-  - how +6 maps to a cell id.
+**`GeoStreetFindLookup`** (4,345,245 bytes, read by `fcn.1102c1a1`):
+- A 0x58-byte header of u32s: `0x0deadace`; offset 0x58 and size 120 of the
+  geometry table; the offsets of the street, place and state name lists; a
+  0; offset and size of the street types; offset and size of the
+  directions; then zeros.
+- **The geometry table** (`this+0x158`): 20 rows of (u32 object, u16 sub).
+  A record's geometry byte indexes it. They are 20 of the 22 geometries
+  `GeoTagDirType`'s label groups name: 19 of the 21 road categories and
+  the ferry routes.
+- Zero padding to 0x658, then the NUL-separated street types (`""`, "Aly",
+  "Anx", … 202 words) and directions (`""`, "N", "NE", … 9).
+- **Three front-coded name lists** ("FLNI", `fcn.11003e10`): a 32-byte
+  header (data offset, last id, block count, bytes of block-first prefixes),
+  a u32 last id per block, the blocks' first-name prefixes, then 4 KiB
+  blocks (`fcn.110041bf`). A block is a u32 and entries (`fcn.11003d78`): a
+  byte whose high nibble is the characters kept from the previous name and
+  whose low nibble is the new ones (15: the next byte), the new characters,
+  and, in the street list, a varint (`fcn.11009b1d`); 0xff ends the block.
+  - states: 52 (index 0 empty, then "AK" … "WY", DC included);
+  - places: 29,162 town names;
+  - **streets: 736,211 names in sorted order.**
+
+**Piece 1 — the chunk byte ranges.** A street's varint is the byte length
+of its chunk. `fcn.1102c2d0` adds the lengths up from each block's u32, and
+the chunks are contiguous in name order: every block's u32 equals the sum
+before it, and they end exactly at the stream's 129,700,789 bytes. There is
+no separate 6-byte category table: the 6-byte rows are the geometry table
+above.
+
+**Piece 2 — a street id's name.** The id is the street's position in the
+street list; its name is that entry (`fcn.11003eeb` walks the list by id).
+`fcn.1102c961`'s search looks a typed name up in the same list.
+
+**Piece 3 — a record's cell.** The running number a chunk's sub-chunks add
+up (`fcn.1102d234`) is the **level-9 cell id**, not a street id. Record +6,
+which the earlier notes took for a cell, is the **part index** inside the
+record's geometry in that cell, and +8/+10 are a **vertex run** in that part
+(first vertex, vertex count).
+
+**A street's chunk** (`fcn.1102d737`) is sub-chunks of a cell delta (top
+bits 01: four bytes & 0x3fffffff, else `fcn.11009b1d`), an `n15` byte length
+and that many bytes of records. The record state is zeroed at each
+sub-chunk (`fcn.1102ed40`). **A record** (`fcn.1102cf75`) is a flags byte,
+then:
+- a signed `n15` (low bit the sign) whose magnitude is the vertex count;
+  when positive a signed vertex offset follows, added to the previous
+  record's first + count − 1 unless flag 8 or 0x10 is set;
+- flag 4: an `n15`, high byte prefix × 10 + suffix direction, low byte the
+  street type;
+- flag 8: a byte, the geometry (part reset to 0); flag 0x10: an `n15` added
+  to the part;
+- flags 0xc0: house numbers as zigzag varints (`fcn.1102d1fd`): side 0's
+  from (relative to the previous side-0 midpoint, which flags 8 and 0x10
+  reset) and to; 0x80 makes side 1 = side 0 + 1, 0xc0 side 0 − 1, 0x40 reads
+  side 1;
+- flags 3: when 1 a byte (state), then an `n15` (place) and a zigzag ZIP
+  delta for side 0; flag 0x20 the same for side 1, else side 1 is side 0.
+
+**Checks** (`verify.ts`, whole disc):
+- All 5,002,695 sub-chunks and 13,510,334 records end exactly where their
+  lengths say.
+- Every sub-chunk's cell holds geometry, every record's geometry is in its
+  cell, and **13,510,328 of 13,510,334 vertex runs lie inside their part**.
+  The six that do not are named in `verify.ts`: each claims part 0 or 1 of
+  geometry 0 with more vertices than the part has, and the build drops them.
+- Control: the next geometry of the table fits 479,022 (3.5%).
+- On the roads, runs tile their parts: of 6,128,164 parts with runs, all but
+  10 are covered end to end, 912,037 with overlapping runs (a second name on
+  the same road).
+
+**Sides and numbers against TIGER 1999** (`address-check.ts`, 30 m, base
+names; side 0 taken as the right of the vertex order):
+
+| County | Runs near a named TIGER road | Same name | Side 0 = right | Numbers rise the same way | Range overlaps TIGER's side |
+|---|---|---|---|---|---|
+| Denver CO | 14,494 | 97.0% | 97.6% | 99.3% | 94.7% |
+| Multnomah OR (Portland) | 27,674 | 96.4% | 96.4% | 98.5% | 96.1% |
+| Cook IL (Chicago) | 103,897 | 93.5% | 95.6% | 97.0% | 95.2% |
+| Travis TX (Austin) | 25,502 | 90.2% | 92.6% | 93.9% | 92.8% |
+| Story IA (Ames) | 2,275 | 89.1% | 92.0% | 94.9% | 93.5% |
+| Middlesex CT (Middletown) | 8,747 | 88.3% | 61.8% | 79.1% | 68.8% |
+
+The numbers are the supplier's own, not TIGER's: Middletown's ranges are
+often whole blocks ("2–98") where TIGER files the houses' range, so in
+Connecticut the parity test is weak. The five other counties settle it.
+
+**Names.** GeoStreetFind's names cover the same parts the labels do: of
+10,331,804 road parts, 6,128,158 have a label and 6,128,164 have a run, and
+6,128,165 have either. Where a chain has both, the label's base name is one
+of its runs' names every time (140,682 of 140,682 in Connecticut). So
+GeoStreetFind adds addresses, towns, ZIPs and second names (a route number
+on a named street), not more named roads.
+
+**The roads still unnamed.** 4,203,639 road parts have neither a label nor
+a run, 4,202,445 of them "US Other – minor road" (the other 1,194: 614 major
+roads, 373 minor local roads, 105 limited-access and 91 other primary
+roads, 11 ferry routes). They are rural: spread across every state,
+densest in the southern Appalachians, the Piedmont and the Texas hill
+country, a few hundred per square degree. Against TIGER 1999 (the nearest
+TIGER road within 30 m of a part's middle vertex):
+
+| County | Unnamed parts | Near a TIGER road | That road is named |
+|---|---|---|---|
+| Middlesex CT | 982 | 402 | 28.9% |
+| Denver CO | 820 | 306 | 31.7% |
+| Travis TX | 3,847 | 1,227 | 26.5% |
+| Multnomah OR | 2,841 | 987 | 24.6% |
+| Cook IL | 4,231 | 2,422 | 40.4% |
+| Story IA | 621 | 576 | 68.9% |
+| Macon NC | 3,215 | 1,858 | 54.6% |
+| Kerr TX | 3,692 | 2,346 | 15.8% |
+
+Most unnamed parts lie on nothing TIGER files within 30 m, or on a road
+TIGER 1999 leaves unnamed too; but a quarter to two thirds of those that do
+meet a TIGER road meet a named one. Those names were in public data in
+1999 and are not in Expedia 98. The edition draws them unnamed rather than
+borrow another year's names.
+
+### 5.10 The 1997 roads as a network: not routable
+
+`expedia-topology.ts` measures the chains the build writes (road parts split
+at every GeoStreetFind run's ends) with the NHPN editions' bars
+(`scripts/atlas/nhpn/measure.ts`: 98% of km connected, 90% of freeway
+junctions within 300 m of a TIGER 1999 ramp) and one more, noding: where a
+chain ends on another chain, whether that is the other chain's end.
+
+| | CT | WY | CONUS |
+|---|---|---|---|
+| Chains | 149,684 | 151,131 | 16,273,662 |
+| Largest piece, share of km | 0.819 | 0.034 | 0.077 |
+| Freeway junctions near a TIGER ramp | 147/179 (82.1%; base rate 55.2%) | 42/64 (65.6%; base 25.6%) | — |
+| Freeway crossings with no node | 886 | 440 | — |
+| Chain ends on another chain's end | 80.5% | 48.3% | — |
+| Chain ends on another chain's inner vertex only | 4.9% | 30.2% | — |
+| Chain ends on no other chain | 14.6% | 21.5% | — |
+
+**Why it fails.** The parts are drawing lines. A part runs through
+crossings without ending (30% of Wyoming's chain ends meet a road between
+its ends), so the network falls apart into tens of thousands of pieces.
+Splitting at the run ends helps only where a road has addresses.
+
+**What repairs would give** (`--repair`, a what-if the build does not do):
+splitting every chain at each inner vertex another chain ends on, and
+joining ends within 3 µdeg across cell edges, raises the largest piece to
+0.945 in CT and 0.946 in WY, still under 0.98. Freeway junctions near a ramp
+fall to 80.4% and 75.6%: the new nodes include crossings that are not
+interchanges. Joining ends across cell edges changes nothing (the ends that
+meet no chain stay at 13%): the seams already meet exactly.
+
+**Other fields looked for.** The parts carry a drawing type and their
+vertices; the object rows a name, an external id and outline data. Neither
+carries a level (overpass) or a one-way flag, so there is nothing to tell an
+overpass from a crossing by.
+
+So the 1997 street edition stays non-routable (`routable: false`), and
+NHPN 1997 keeps 1997's directions.
 
 ### 5.7 Earlier next steps (superseded by § 5.6)
 

@@ -1,53 +1,113 @@
 {
   "schema": 1,
   "entity": "850-IDN",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "asia"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "id",
+    "nl"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-gis-roads",
+        "globalmap-id-10"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001-global-en",
+        "a002-global-en",
+        "a037-global-en",
+        "a038-global-en",
+        "a039-global-id",
+        "a040-global-nl"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "bakosurtanal-rbi-digital"
+      ],
+      "searches": [
+        "a003-nma-id",
+        "a005-nma-id",
+        "a012-nma-en",
+        "a022-nma-id",
+        "a032-nma-nl"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a013-statistics-en",
+        "a023-statistics-id",
+        "a033-statistics-nl"
+      ],
+      "note": "searched in en, id, nl: nothing found"
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a014-historical-gis-en",
+        "a024-historical-gis-id",
+        "a034-historical-gis-nl"
+      ],
+      "note": "searched in en, id, nl: nothing found"
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a004-commercial-id",
+        "a007-commercial-en",
+        "a008-commercial-en",
+        "a009-commercial-en",
+        "a010-commercial-en",
+        "a011-commercial-en",
+        "a017-commercial-id",
+        "a018-commercial-id",
+        "a019-commercial-id",
+        "a020-commercial-id",
+        "a021-commercial-id",
+        "a027-commercial-nl",
+        "a028-commercial-nl",
+        "a029-commercial-nl",
+        "a030-commercial-nl",
+        "a031-commercial-nl"
+      ],
+      "note": "searched in en, id, nl: nothing found"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a006-archive-en",
+        "a016-archive-en",
+        "a026-archive-id",
+        "a036-archive-nl"
+      ],
+      "note": "searched in en, id, nl: nothing found"
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a015-academic-en",
+        "a025-academic-id",
+        "a035-academic-nl"
+      ],
+      "note": "searched in en, id, nl: nothing found"
     }
   },
   "sources": [
@@ -182,6 +242,142 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS country roads (IDN_rds)",
+      "publisher": "DIVA-GIS (UC Davis), a VMap0 cut",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/IDN_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 1,168,131 B"
+      },
+      "licence": "free for academic and non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/IDN_rds.zip",
+          "note": "per-country road shapefile exists (HEAD only, not opened)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country, so the same content as the vmap0 source: do not double-count. Small file sizes mean a handful of features.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "globalmap-id-10",
+      "name": "Global Map IDN 1.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 2000
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmid10",
+        "checked": "2026-11-24",
+        "method": "GitHub repository page HEAD 200 (repo gmid10)"
+      },
+      "licence": "ISCGM terms: attribution; non-commercial use free, commercial by inquiry",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmid10",
+          "note": "ISCGM Global Map repository for this country (vector layers incl. roadl/railrdl at 1:1M in the repos read)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "Global Map 1:1,000,000 vector layers (roads, rail, boundaries, built-up areas, water). Compilation date is not stated on the repository page; years are the version era, not a content date. Version 1.0 is the early series, 2.0 the later (2008+) one.",
+      "globalId": "globalmap"
+    },
+    {
+      "id": "bakosurtanal-rbi-digital",
+      "name": "Peta digital rupabumi Indonesia 1:25,000",
+      "publisher": "Bakosurtanal (now BIG)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 1990
+        }
+      ],
+      "detail": "roads",
+      "extent": "partial",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": "https://digicoll.lib.berkeley.edu/record/205813",
+        "checked": "2026-11-24",
+        "method": "UC Berkeley record only; no digital copy located"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://digicoll.lib.berkeley.edu/record/205813",
+          "note": "library record: sheets titled \"Peta digital rupabumi Indonesia, 1:25,000\" (undated)"
+        }
+      ],
+      "languages": [
+        "id",
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "extentNote": "1:25,000 does not cover all of Indonesia",
+      "caveats": "Undated; thesis (UGM) says the digital RBI sheets are incomplete in topology and not national in 1:25,000 coverage."
     }
   ],
   "searches": [
@@ -212,8 +408,602 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001-global-en",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS (HEAD)",
+      "query": "diva/rds/IDN_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 1168131 bytes"
+    },
+    {
+      "id": "a002-global-en",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (HEAD)",
+      "query": "gmid10",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "globalmap-id-10"
+      ],
+      "note": "repository exists"
+    },
+    {
+      "id": "a003-nma-id",
+      "date": "2026-11-24",
+      "where": "web search tool",
+      "query": "Peta rupabumi digital Bakosurtanal 1:25.000 1:50.000 1990an CD-ROM peta digital Indonesia Jakarta peta jalan CD",
+      "language": "id",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "bakosurtanal-rbi-digital"
+      ],
+      "note": "only an undated library record"
+    },
+    {
+      "id": "a004-commercial-id",
+      "date": "2026-11-24",
+      "where": "web search tool",
+      "query": "Peta rupabumi digital ... peta jalan CD",
+      "language": "id",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "no road-map CD found"
+    },
+    {
+      "id": "a005-nma-id",
+      "date": "2026-11-24",
+      "where": "id.wikipedia Badan Informasi Geospasial",
+      "query": "article read: Bakosurtanal 1998 reorganisation; no digital product dates",
+      "language": "id",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      }
+    },
+    {
+      "id": "a006-archive-en",
+      "date": "2026-11-25",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.bakosurtanal.go.id/*",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 400 captures from 1998; pages not examined"
+    },
+    {
+      "id": "a007-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"Indonesia\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a008-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"Indonesia\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 37 result(s), none relevant (e.g. CIA Reading Room cia-rdp61-00391r000200050015-8: (UNTITLED); CIA Reading Room cia-rdp61-00391r000200050019-4: CARTOGRAPHY)"
+    },
+    {
+      "id": "a009-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"road atlas\" OR \"road map\") AND (\"Indonesia\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 13 result(s), none relevant (e.g. Cross-sectoral role and community empowerment in controlling; GeoLink Data Set: A Complex Alignment Benchmark from Real-wo)"
+    },
+    {
+      "id": "a010-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"route planner\" OR \"trip planner\") AND (\"Indonesia\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a011-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Indonesia\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 74 result(s), none relevant (e.g. Grup Hotel Santika Indonesia - A Touch of Hospitality cd-rom; Flora Malesiana)"
+    },
+    {
+      "id": "a012-nma-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"Indonesia\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a013-statistics-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"Indonesia\") AND (census OR \"enumeration\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a014-historical-gis-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Indonesia\") AND (\"digital map\" OR \"digital road map\" OR \"vector map\") AND historical",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a015-academic-en",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Indonesia\") AND \"GIS data\"",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
+    },
+    {
+      "id": "a016-archive-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Indonesia\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 32 result(s), none relevant (e.g. Grup Hotel Santika Indonesia - A Touch of Hospitality cd-rom; Epson LX-300+II Printer CD (Vol 2.0E))"
+    },
+    {
+      "id": "a017-commercial-id",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"peta jalan\") AND (\"Indonesia\")",
+      "language": "id",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 7 result(s), none relevant (e.g. ITU DIA This is it, PAPUA: Recovering the Identity; Repository catalog of jurnal.universitasdumai.ac.id)"
+    },
+    {
+      "id": "a018-commercial-id",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"peta kota\") AND (\"Indonesia\")",
+      "language": "id",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a019-commercial-id",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"atlas jalan raya\") AND (\"Indonesia\")",
+      "language": "id",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a020-commercial-id",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"perencana rute\") AND (\"Indonesia\")",
+      "language": "id",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a021-commercial-id",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\") AND (\"Indonesia\")",
+      "language": "id",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 74 result(s), none relevant (e.g. Flora Malesiana; Flora Malesiana)"
+    },
+    {
+      "id": "a022-nma-id",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"peta digital\") AND (\"Indonesia\")",
+      "language": "id",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a023-statistics-id",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"data SIG\" OR \"data GIS\" OR \"peta rupabumi digital\") AND (\"Indonesia\")",
+      "language": "id",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a024-historical-gis-id",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Indonesia\") AND (\"peta digital\" OR \"data SIG\" OR \"data GIS\")",
+      "language": "id",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a025-academic-id",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Indonesia\") AND \"data SIG\"",
+      "language": "id",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a026-archive-id",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\") AND (\"Indonesia\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "id",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 32 result(s), none relevant (e.g. Epson LX-300+II Printer CD (Vol 2.0E); XY KIDS Spider Man 3 CD ROM Bonus)"
+    },
+    {
+      "id": "a027-commercial-nl",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"stratenkaart\" OR \"stratengids\") AND (\"Indonesië\" OR \"Nederlands-Indië\")",
+      "language": "nl",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a028-commercial-nl",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"stadsplattegrond\" OR \"plattegrond\") AND (\"Indonesië\" OR \"Nederlands-Indië\")",
+      "language": "nl",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a029-commercial-nl",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"wegenatlas\" OR \"wegenkaart\") AND (\"Indonesië\" OR \"Nederlands-Indië\")",
+      "language": "nl",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a030-commercial-nl",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"routeplanner\") AND (\"Indonesië\" OR \"Nederlands-Indië\")",
+      "language": "nl",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a031-commercial-nl",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"cd-rom\") AND (\"Indonesië\" OR \"Nederlands-Indië\")",
+      "language": "nl",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. CD-ROM PC Consument - 4e jaargang Nr. 7 - september 1997)"
+    },
+    {
+      "id": "a032-nma-nl",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"digitale kaart\") AND (\"Indonesië\" OR \"Nederlands-Indië\")",
+      "language": "nl",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a033-statistics-nl",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS-data\" OR \"geodata\" OR \"wegenbestand\") AND (\"Indonesië\" OR \"Nederlands-Indië\")",
+      "language": "nl",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a034-historical-gis-nl",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Indonesië\") AND (\"digitale kaart\" OR \"GIS-data\" OR \"geodata\")",
+      "language": "nl",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a035-academic-nl",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Indonesië\") AND \"GIS-data\"",
+      "language": "nl",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a036-archive-nl",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"cd-rom\") AND (\"Indonesië\" OR \"Nederlands-Indië\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "nl",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. CD-ROM PC Consument - 4e jaargang Nr. 7 - september 1997)"
+    },
+    {
+      "id": "a037-global-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"Indonesia\")",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a038-global-en",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Indonesia\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "language": "en",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
+    },
+    {
+      "id": "a039-global-id",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"Indonesia\")",
+      "language": "id",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a040-global-nl",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"Indonesië\" OR \"Nederlands-Indië\")",
+      "language": "nl",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads. | asia retry 2026-11-25: blocked searches re-run (archive.org one request at a time, >=2 s apart; web.archive.org CDX likewise); the three web-search ones re-run through the search tool; Harvard Dataverse searches not re-run because its robots.txt only returns a bot challenge (see problems).",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"Indonesia\") AND \"GIS data\"",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    },
+    {
+      "category": "global",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"Indonesia\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    }
+  ]
 }

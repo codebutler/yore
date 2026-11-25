@@ -1,62 +1,123 @@
 {
   "schema": 1,
   "entity": "740-JPN",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "asia"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "ja"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-gis-roads"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001-global-en",
+        "a002-global-en",
+        "a038-global-en",
+        "a039-global-en",
+        "a040-global-ja"
+      ]
     },
     "nma": {
       "state": "found",
       "sources": [
         "ksj-n03",
-        "ksj-n06"
+        "ksj-n06",
+        "gsi-dm25k-sdf",
+        "gsi-dm25k-image",
+        "gsi-dm2500"
       ],
       "searches": [
-        "gsi-suuchi"
-      ],
-      "note": "seeded sources"
+        "gsi-suuchi",
+        "a003-nma-ja",
+        "a004-nma-ja",
+        "a005-nma-ja",
+        "a023-nma-en",
+        "a033-nma-ja"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "estat-census-boundaries"
+      ],
+      "searches": [
+        "a012-statistics-ja",
+        "a024-statistics-en",
+        "a034-statistics-ja"
+      ]
     },
     "historical-gis": {
       "state": "found",
       "sources": [
         "ksj-n05"
       ],
-      "searches": [],
-      "note": "seeded sources"
+      "searches": [
+        "a025-historical-gis-en",
+        "a035-historical-gis-ja"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "zenrin-zmap-1988",
+        "zenrin-denshi97",
+        "alps-atlasrd-1996",
+        "mercedes-japan-maps-dvd-2007"
+      ],
+      "searches": [
+        "a006-commercial-ja",
+        "a007-commercial-ja",
+        "a008-commercial-ja",
+        "a009-commercial-ja",
+        "a010-commercial-ja",
+        "a011-commercial-ja",
+        "a018-commercial-en",
+        "a019-commercial-en",
+        "a020-commercial-en",
+        "a021-commercial-en",
+        "a022-commercial-en",
+        "a028-commercial-ja",
+        "a029-commercial-ja",
+        "a030-commercial-ja",
+        "a031-commercial-ja",
+        "a032-commercial-ja"
+      ]
     },
     "archive": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "zenrin-wayback"
+      ],
+      "searches": [
+        "a013-archive-en",
+        "a014-archive-en",
+        "a015-archive-en",
+        "a016-archive-en",
+        "a017-archive-en",
+        "a027-archive-en",
+        "a037-archive-ja"
+      ]
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a026-academic-en",
+        "a036-academic-ja"
+      ],
+      "note": "searched in en, ja: nothing found"
     }
   },
   "sources": [
@@ -343,6 +404,456 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §6 国土数値情報 N05"
       }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS country roads (JPN_rds)",
+      "publisher": "DIVA-GIS (UC Davis), a VMap0 cut",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/JPN_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 1,038,600 B"
+      },
+      "licence": "free for academic and non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/JPN_rds.zip",
+          "note": "per-country road shapefile exists (HEAD only, not opened)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country, so the same content as the vmap0 source: do not double-count. Small file sizes mean a handful of features.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "gsi-dm25k-sdf",
+      "name": "数値地図25000(空間データ基盤) (Digital Map 25000, Spatial Data Framework)",
+      "publisher": "GSI (国土地理院); sold by 日本地図センター",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "release",
+          "from": 2001
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "format": "XML (JPGIS) on CD-ROM",
+      "datum": "Tokyo datum then JGD2000",
+      "availability": {
+        "state": "manual",
+        "url": "https://www.gsi.go.jp/geoinfo/dmap/dm25ksdf/index.html",
+        "checked": "2026-11-24",
+        "method": "page HEAD 200; CD-ROM per prefecture, paid; online edition later"
+      },
+      "licence": "GSI terms of use (paid CD-ROM)",
+      "evidence": [
+        {
+          "url": "https://www.gsi.go.jp/geoinfo/dmap/dm25ksdf/old-25k_old.html",
+          "note": "GSI page comparing the current edition with the earlier one published 2001-2003 (平成13-15年)"
+        },
+        {
+          "url": "https://www.gsi.go.jp/geoinfo/dmap/dm25ksdf/index.html",
+          "note": "product page: road centrelines, rivers, boundaries, names; one CD-ROM per prefecture"
+        }
+      ],
+      "languages": [
+        "ja"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "First edition 2001-2003 per the GSI comparison page; contents (road centreline, rail, rivers, admin boundaries, place names) read from search summaries, not the CD. Released on CD-ROM; was it ever a free download? Current data are online. 1:25,000 detail, not street level."
+    },
+    {
+      "id": "gsi-dm25k-image",
+      "name": "数値地図25000(地図画像) (Digital Map 25000, map image)",
+      "publisher": "GSI (国土地理院)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2009,
+          "basis": "release",
+          "from": 2009
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "format": "TIFF on CD-ROM",
+      "datum": "Tokyo datum / JGD2000",
+      "availability": {
+        "state": "manual",
+        "url": "https://www.gsi.go.jp/MAP/CD-ROM/25000/map20/5339.html",
+        "checked": "2026-11-24",
+        "method": "page read: Tokyo CD-ROM edition dated 2009-03-01; earlier editions exist but their years are not on the page"
+      },
+      "licence": "GSI terms of use",
+      "evidence": [
+        {
+          "url": "https://www.gsi.go.jp/MAP/CD-ROM/25000/map20/5339.html",
+          "note": "Tokyo sheet group: current CD-ROM 1 March 2009, 18 sheets updated from the previous edition"
+        }
+      ],
+      "languages": [
+        "ja"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "Raster TIFF of the 1:25,000 topographic sheets, CD-ROM and online. The 1990s CD-ROM editions are not documented on the page read: the first release year is unknown."
+    },
+    {
+      "id": "gsi-dm2500",
+      "name": "数値地図2500(空間データ基盤) (Digital Map 2500, Spatial Data Framework)",
+      "publisher": "GSI (国土地理院); sold by 日本地図センター",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "release",
+          "from": 2007
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "format": "vector on CD-ROM",
+      "datum": "Tokyo datum / JGD2000",
+      "availability": {
+        "state": "manual",
+        "url": "https://ja.wikipedia.org/wiki/%E6%95%B0%E5%80%A4%E5%9C%B0%E5%9B%B3",
+        "checked": "2026-11-24",
+        "method": "Japanese Wikipedia article read (state as of March 2007); GSI sales page not reached"
+      },
+      "licence": "GSI terms of use",
+      "evidence": [
+        {
+          "url": "https://ja.wikipedia.org/wiki/%E6%95%B0%E5%80%A4%E5%9C%B0%E5%9B%B3",
+          "note": "lists 数値地図2500 contents as of March 2007: block boundaries, road centre lines, roadways, footpath edges, rivers, rail, buildings, survey points (vector)"
+        }
+      ],
+      "languages": [
+        "ja"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "extentNote": "urban areas at 1:2,500 only (city planning areas); not the whole country",
+      "caveats": "Wikipedia lists the product as of March 2007 in Tokyo-datum and world-datum editions; first release year not found. Likely earlier than 2007."
+    },
+    {
+      "id": "estat-census-boundaries",
+      "name": "国勢調査 小地域 境界データ (census small-area boundaries)",
+      "publisher": "Statistics Bureau of Japan, e-Stat",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "to": 2005,
+          "basis": "content",
+          "from": 1995
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "format": "shapefile / GML (zip)",
+      "datum": "Tokyo datum / JGD2000",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www.e-stat.go.jp/gis/statmap-search?page=1&type=2&aggregateUnitForBoundary=A&toukeiCode=00200521&toukeiYear=1995",
+        "checked": "2026-11-24",
+        "method": "page HEAD 200 (JavaScript search page; file list not read)"
+      },
+      "licence": "Japan government standard terms (CC BY compatible)",
+      "evidence": [
+        {
+          "url": "https://www.e-stat.go.jp/gis/statmap-search?page=1&type=2&aggregateUnitForBoundary=A&toukeiCode=00200521&toukeiYear=1995",
+          "note": "e-Stat GIS boundary-data search for census year 1995"
+        }
+      ],
+      "languages": [
+        "ja"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "Census years 1995, 2000 and 2005 are from memory of the e-Stat catalogue; the page is JavaScript-driven and its listing was not read. Boundaries only, no streets."
+    },
+    {
+      "id": "zenrin-zmap-1988",
+      "name": "Zenrin digital map data on CD-ROM (1988)",
+      "publisher": "ZENRIN",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "to": 1988,
+          "basis": "release",
+          "from": 1988
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": "https://ja.wikipedia.org/wiki/%E3%82%BC%E3%83%B3%E3%83%AA%E3%83%B3",
+        "checked": "2026-11-24",
+        "method": "Japanese Wikipedia history section read; no copy located"
+      },
+      "licence": "proprietary",
+      "evidence": [
+        {
+          "url": "https://ja.wikipedia.org/wiki/%E3%82%BC%E3%83%B3%E3%83%AA%E3%83%B3",
+          "note": "1984 residential-map information system with Hitachi; in 1988 map data first recorded on CD-ROM"
+        }
+      ],
+      "languages": [
+        "ja"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "extentNote": "release coverage not documented",
+      "caveats": "Residential-map database (building-level) first sold as CD-ROM data in 1988, aimed at corporate users and car navigation rather than consumers. A Zenrin company-history page (found by search) names the product \"Zmap\"."
+    },
+    {
+      "id": "zenrin-denshi97",
+      "name": "ゼンリン電子地図97 日本地図全国版",
+      "publisher": "ZENRIN",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "to": 1997,
+          "basis": "release",
+          "from": 1997
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "Windows 95 CD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": "https://pc.watch.impress.co.jp/docs/article/970725/zenrin.htm",
+        "checked": "2026-11-24",
+        "method": "PC Watch article read; no disc located"
+      },
+      "licence": "proprietary",
+      "evidence": [
+        {
+          "url": "https://pc.watch.impress.co.jp/docs/article/970725/zenrin.htm",
+          "note": "announced 24 Jul 1997: CD-ROM for Windows 95, 9,800 yen; 91 station-area maps + 4 airport maps, 1:3,000 city maps for Tokyo 23 wards, Yokohama, Kawasaki, Chiba; previous edition 電子地図96 R.2 had few station maps"
+        }
+      ],
+      "languages": [
+        "ja"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "extentNote": "national overview plus 95 detailed maps (91 stations, 4 airports) and 1:3,000 maps of Tokyo/Yokohama/Kawasaki/Chiba",
+      "caveats": "A consumer disc with national road coverage plus city-detail maps for the Tokyo area; not a full street database. Predecessor 電子地図96 exists."
+    },
+    {
+      "id": "alps-atlasrd-1996",
+      "name": "アトラスRD for Windows95 / ProAtlas (プロアトラス)",
+      "publisher": "Alps Mapping (アルプス社)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "to": 2004,
+          "basis": "release",
+          "from": 1996
+        }
+      ],
+      "detail": "unknown",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "Windows CD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": "https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%AD%E3%82%A2%E3%83%88%E3%83%A9%E3%82%B9",
+        "checked": "2026-11-24",
+        "method": "Japanese Wikipedia article read; no disc located"
+      },
+      "licence": "proprietary",
+      "evidence": [
+        {
+          "url": "https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%AD%E3%82%A2%E3%83%88%E3%83%A9%E3%82%B9",
+          "note": "first version 1996 as アトラスRD for Windows95, three regional editions (Tokyo area, Kinki, Tokai); ProAtlas line sold until 2013 (Alps went bankrupt Dec 2004, Yahoo took over)"
+        }
+      ],
+      "languages": [
+        "ja"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "extentNote": "1996: three regional editions (Tokyo area, Kinki, Tokai)",
+      "caveats": "Level of detail per edition not established (the product line later reached street level). Regional editions in 1996 so not national."
+    },
+    {
+      "id": "zenrin-wayback",
+      "name": "Zenrin company site, Wayback captures 1997-2007",
+      "publisher": "Internet Archive (Wayback Machine)",
+      "type": "commercial",
+      "category": "archive",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 1997
+        }
+      ],
+      "detail": "unknown",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://web.archive.org/web/1997*/zenrin.co.jp",
+        "checked": "2026-11-24",
+        "method": "CDX: 400+ status-200 captures of www.zenrin.co.jp from 1997 (list capped at 400)"
+      },
+      "licence": "n/a",
+      "evidence": [
+        {
+          "url": "https://web.archive.org/cdx/search/cdx?url=www.zenrin.co.jp/*&from=1996&to=2007&output=json&filter=statuscode:200&collapse=urlkey&limit=400",
+          "note": "CDX listing of captures"
+        }
+      ],
+      "languages": [
+        "ja"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "extentNote": "web pages only",
+      "caveats": "Site captures only; product pages (electronic map CDs, car-navigation data) not opened. Does not hold the data."
+    },
+    {
+      "id": "mercedes-japan-maps-dvd-2007",
+      "name": "Mercedes-Benz Car Navigation Digital Map DVD-ROM, Japan Maps (Ver 7.80)",
+      "publisher": "Mercedes-Benz (navigation DVD from a 2007 W211 E350)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2007,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "ISO 9660 disc image (9LDL00090424.iso)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/download/9-ldl-00090424/9LDL00090424.iso",
+        "checked": "2026-11-25",
+        "method": "item metadata + HEAD 200, 7601164288 bytes; not downloaded"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/9-ldl-00090424",
+          "note": "archive.org item record"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Car-navigation disc, part no. Q 211 827 08 59, 2007 model year. 7.6 GB: a person must fetch it. Detail level not examined.",
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-25"
+      }
     }
   ],
   "searches": [
@@ -387,8 +898,607 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001-global-en",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS (HEAD)",
+      "query": "diva/rds/JPN_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 1038600 bytes"
+    },
+    {
+      "id": "a002-global-en",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (HEAD)",
+      "query": "gmjp10, gmjp20",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "no Global Map repository for this entity (HEAD 404 on both)"
+    },
+    {
+      "id": "a003-nma-ja",
+      "date": "2026-11-24",
+      "where": "GSI product pages (www.gsi.go.jp)",
+      "query": "数値地図25000 空間データ基盤 old edition 刊行",
+      "language": "ja",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "gsi-dm25k-sdf",
+        "gsi-dm25k-image"
+      ],
+      "note": "GSI pages fetched: the SDF page names an earlier 2001-2003 edition; the map-image page dates the Tokyo CD-ROM to 2009"
+    },
+    {
+      "id": "a004-nma-ja",
+      "date": "2026-11-24",
+      "where": "ja.wikipedia 数値地図",
+      "query": "article read",
+      "language": "ja",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "gsi-dm2500"
+      ]
+    },
+    {
+      "id": "a005-nma-ja",
+      "date": "2026-11-24",
+      "where": "web search tool",
+      "query": "数値地図25000 CD-ROM 国土地理院 発行 1990年代 数値地図2500 空間データ基盤 発売開始 年",
+      "language": "ja",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "No first-release year for the 1990s CD-ROMs found; results were 2001+ pages"
+    },
+    {
+      "id": "a006-commercial-ja",
+      "date": "2026-11-24",
+      "where": "web search tool",
+      "query": "電子地図帳 Zi ゼンリン CD-ROM 1990年代 スーパーマップルデジタル 初版 プロアトラス アルプス社",
+      "language": "ja",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "zenrin-denshi97"
+      ],
+      "note": "Found PC Watch 1997 Zenrin Electronic Map; Super Mapple Digital and ProAtlas first editions not given"
+    },
+    {
+      "id": "a007-commercial-ja",
+      "date": "2026-11-24",
+      "where": "ja.wikipedia ゼンリン",
+      "query": "article read",
+      "language": "ja",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "zenrin-zmap-1988"
+      ]
+    },
+    {
+      "id": "a008-commercial-ja",
+      "date": "2026-11-24",
+      "where": "ja.wikipedia プロアトラス",
+      "query": "article read",
+      "language": "ja",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "alps-atlasrd-1996"
+      ]
+    },
+    {
+      "id": "a009-commercial-ja",
+      "date": "2026-11-24",
+      "where": "ja.wikipedia マップル (Shobunsha)",
+      "query": "article read: mentions the electronic map product スーパーマップルデジタル but no year",
+      "language": "ja",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "No first edition year of Super Mapple Digital found; a later web search for it hit the search budget limit"
+    },
+    {
+      "id": "a010-commercial-ja",
+      "date": "2026-11-24",
+      "where": "ja.wikipedia MapFan",
+      "query": "article read: MapFan is a web service from July 1997 and MapFan.net from 2001; no CD-ROM history on the page",
+      "language": "ja",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "MapFan CD-ROM products not documented there"
+    },
+    {
+      "id": "a011-commercial-ja",
+      "date": "2026-11-24",
+      "where": "ja.wikipedia カーナビゲーション",
+      "query": "article read; early units used map CD-ROMs, no product years in the extract",
+      "language": "ja",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "Car-navigation map discs (CD-ROM then DVD) existed from the late 1980s; no per-disc listing found"
+    },
+    {
+      "id": "a012-statistics-ja",
+      "date": "2026-11-24",
+      "where": "e-Stat GIS (www.e-stat.go.jp)",
+      "query": "国勢調査 境界データ 1995",
+      "language": "ja",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "estat-census-boundaries"
+      ],
+      "note": "search page returned 200; listing is JavaScript so years not read"
+    },
+    {
+      "id": "a013-archive-en",
+      "date": "2026-11-24",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.gsi.go.jp/MAP/CD-ROMcatalog/*",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 captures"
+    },
+    {
+      "id": "a014-archive-en",
+      "date": "2026-11-25",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.gsi.go.jp/MAP/*",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 400 captures from 2001; pages not examined"
+    },
+    {
+      "id": "a015-archive-en",
+      "date": "2026-11-24",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.zenrin.co.jp/*",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "zenrin-wayback"
+      ],
+      "note": "400+ captures, earliest 1997"
+    },
+    {
+      "id": "a016-archive-en",
+      "date": "2026-11-25",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.mapfan.com/*",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 400 captures from 1997; pages not examined"
+    },
+    {
+      "id": "a017-archive-en",
+      "date": "2026-11-25",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.mapple.co.jp/*",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 400 captures from 1997; pages not examined"
+    },
+    {
+      "id": "a018-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"Japan\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 4 result(s), none relevant (e.g. TecnaGamer - BeamNG.Earth 2026-11-02; TecnaGamer - BeamNG.Earth 2026-11-06)"
+    },
+    {
+      "id": "a019-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"Japan\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 28 result(s), none relevant (e.g. yahoo-groups-2017-08-25T04-44-48Z-f3c356; CIA Reading Room cia-rdp60-00346r000100420004-1: Reports Com)"
+    },
+    {
+      "id": "a020-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"road atlas\" OR \"road map\") AND (\"Japan\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 46 result(s), none relevant (e.g. Japan road map 1:1,000,000. Sheet 3, Southern Japan; Bow Valley resource (1934-06-07))"
+    },
+    {
+      "id": "a021-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"route planner\" OR \"trip planner\") AND (\"Japan\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a022-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Japan\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 922 result(s), none relevant (e.g. Image Land - Twilight Vol.1; ハリー・ポッターと秘密の部屋 [English title: Harry Potter and the Chamber )"
+    },
+    {
+      "id": "a023-nma-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"Japan\")",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 2 result(s), none relevant (e.g. Mercedes Benz Japan Maps DVD 2007; King Ghidorah 2019 Godzilla KOTM (4912471)); found: Mercedes-Benz Car Navigation Digital Map DVD-ROM, Japan Maps (Ver 7.80)",
+      "sources": [
+        "mercedes-japan-maps-dvd-2007"
+      ]
+    },
+    {
+      "id": "a024-statistics-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"Japan\") AND (census OR \"enumeration\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 2 result(s), none relevant (e.g. Population density, call-response interval, and survival of ; Community Alcohol Sales and Related Problems: Filling the Cr)"
+    },
+    {
+      "id": "a025-historical-gis-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Japan\") AND (\"digital map\" OR \"digital road map\" OR \"vector map\") AND historical",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a026-academic-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Japan\") AND \"GIS data\"",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "7 result(s), none relevant (e.g. Controversial Facilities in Japan, 1955-1995 Version 1; Controversial Facilities in Japan, 1955-1995 Archival Versio)"
+    },
+    {
+      "id": "a027-archive-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Japan\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 771 result(s), none relevant (e.g. DOS/V Power Report CD-ROM 2000/01; DOS/V Power Report CD-ROM 2001/11)"
+    },
+    {
+      "id": "a028-commercial-ja",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"住宅地図\" OR \"道路地図\") AND (\"日本\")",
+      "language": "ja",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 22 result(s), none relevant (e.g. 鞍馬天狗; ニンテンドーDS版 ドラゴンクエストV 天空の花嫁 公式ガイドブック)"
+    },
+    {
+      "id": "a029-commercial-ja",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"市街図\" OR \"都市地図\") AND (\"日本\")",
+      "language": "ja",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 33 result(s), none relevant (e.g. github.com-EvoLinkAI-awesome-gpt-image-2-prompts_-_2026-04-1; [七月二日京都大地震に付御番衆大木市左衛門より申し越し候書面畧書状写])"
+    },
+    {
+      "id": "a030-commercial-ja",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"道路地図帳\" OR \"ロードアトラス\") AND (\"日本\")",
+      "language": "ja",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 2 result(s), none relevant (e.g. 鞍馬天狗; 龍虎八天狗（龍虎八天狗）)"
+    },
+    {
+      "id": "a031-commercial-ja",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"ルート検索\" OR \"経路探索\") AND (\"日本\")",
+      "language": "ja",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 3 result(s), none relevant (e.g. 女子大学生のキャリア選択と母親の養育態度の関連; R4 Cheat Code Editor - r4cce)"
+    },
+    {
+      "id": "a032-commercial-ja",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\" OR \"カーナビ ディスク\") AND (\"日本\")",
+      "language": "ja",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 166 result(s), none relevant (e.g. DOS/V Power Report CD-ROM 2000/01; DOS/V Power Report CD-ROM 1999/11)"
+    },
+    {
+      "id": "a033-nma-ja",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"数値地図\" OR \"電子地図\" OR \"デジタル地図\") AND (\"日本\")",
+      "language": "ja",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 34 result(s), none relevant (e.g. Screenshot ٢٠٢٤٠٩٢٧ ٢٠٢٥٥٠ Samsung Internet; HP OMEN 30L Desktop PC (GT12-0xxx) Recovery Media (Windows 1)"
+    },
+    {
+      "id": "a034-statistics-ja",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GISデータ\" OR \"ベクトルデータ\" OR \"道路網データ\") AND (\"日本\")",
+      "language": "ja",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. Railway Downsizing and Healthcare Accessibility in Rural Jap)"
+    },
+    {
+      "id": "a035-historical-gis-ja",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"日本\") AND (\"数値地図\" OR \"電子地図\" OR \"デジタル地図\")",
+      "language": "ja",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a036-academic-ja",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"日本\") AND \"GISデータ\"",
+      "language": "ja",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a037-archive-ja",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\" OR \"カーナビ ディスク\") AND (\"日本\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "ja",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 147 result(s), none relevant (e.g. DOS/V Power Report CD-ROM 2000/01; DOS/V Power Report CD-ROM 1999/11)"
+    },
+    {
+      "id": "a038-global-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"Japan\")",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 5 result(s), none relevant (e.g. International Responses to the 2022 Monkeypox Outbreak (IF12; CIA Reading Room cia-rdp98s00099r000501020013-8: NFAC PLANNI)"
+    },
+    {
+      "id": "a039-global-en",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Japan\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "language": "en",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
+    },
+    {
+      "id": "a040-global-ja",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"日本\")",
+      "language": "ja",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. github.com-immich-app-immich_-_2026-03-11_23-18-58)"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads. | asia retry 2026-11-25: blocked searches re-run (archive.org one request at a time, >=2 s apart; web.archive.org CDX likewise); the three web-search ones re-run through the search tool; Harvard Dataverse searches not re-run because its robots.txt only returns a bot challenge (see problems).",
+  "problems": [
+    {
+      "category": "global",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"Japan\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    }
+  ]
 }

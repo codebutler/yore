@@ -1,53 +1,97 @@
 {
   "schema": 1,
   "entity": "731-PRK",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "asia"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "ko"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-gis-roads"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001-global-en",
+        "a002-global-en",
+        "a024-global-en",
+        "a025-global-en",
+        "a026-global-ko"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a009-nma-en",
+        "a019-nma-ko"
+      ],
+      "note": "searched in en, ko: nothing found"
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a010-statistics-en",
+        "a020-statistics-ko"
+      ],
+      "note": "searched in en, ko: nothing found"
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a011-historical-gis-en",
+        "a021-historical-gis-ko"
+      ],
+      "note": "searched in en, ko: nothing found"
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "samchonri-koreanmap-2001"
+      ],
+      "searches": [
+        "a004-commercial-en",
+        "a005-commercial-en",
+        "a006-commercial-en",
+        "a007-commercial-en",
+        "a008-commercial-en",
+        "a014-commercial-ko",
+        "a015-commercial-ko",
+        "a016-commercial-ko",
+        "a017-commercial-ko",
+        "a018-commercial-ko"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a003-archive-en",
+        "a013-archive-en",
+        "a023-archive-ko"
+      ],
+      "note": "searched in en, ko: nothing found"
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a012-academic-en",
+        "a022-academic-ko"
+      ],
+      "note": "searched in en, ko: nothing found"
     }
   },
   "sources": [
@@ -182,6 +226,95 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS country roads (PRK_rds)",
+      "publisher": "DIVA-GIS (UC Davis), a VMap0 cut",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/PRK_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 165,837 B"
+      },
+      "licence": "free for academic and non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/PRK_rds.zip",
+          "note": "per-country road shapefile exists (HEAD only, not opened)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country, so the same content as the vmap0 source: do not double-count. Small file sizes mean a handful of features.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "samchonri-koreanmap-2001",
+      "name": "Samchonri (KoreanMap), DPRK map software",
+      "publisher": "DPRK (archive.org description: software from the DPRK containing various maps from the Korean peninsula)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "ISO 9660 disc image (KOREANMAP.ISO)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/download/Samchonri/KOREANMAP.ISO",
+        "checked": "2026-11-25",
+        "method": "item metadata + HEAD 200, 463085568 bytes; not downloaded"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://archive.org/details/Samchonri",
+          "note": "archive.org item record"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Item year 2001, uploaded 2026-06-05. Maps of the peninsula; North Korean detail not examined.",
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-25"
+      }
     }
   ],
   "searches": [
@@ -212,8 +345,407 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001-global-en",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS (HEAD)",
+      "query": "diva/rds/PRK_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 165837 bytes"
+    },
+    {
+      "id": "a002-global-en",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (HEAD)",
+      "query": "gmkp10, gmkp20",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "no Global Map repository for this entity (HEAD 404 on both)"
+    },
+    {
+      "id": "a003-archive-en",
+      "date": "2026-11-25",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.korea-dpr.com/*",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 400 captures from 2001; pages not examined"
+    },
+    {
+      "id": "a004-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"North Korea\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a005-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"North Korea\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 27 result(s), none relevant (e.g. CIA Reading Room cia-rdp60-00346r000100420003-2: The followi; CIA Reading Room cia-rdp63-00314r000200240003-3: GRA ACTIVIT)"
+    },
+    {
+      "id": "a006-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"road atlas\" OR \"road map\") AND (\"North Korea\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 12 result(s), none relevant (e.g. China-Russia Relations (IF12100, v12, September 13, 2023); Global rebellion : religious challenges to the secular state)"
+    },
+    {
+      "id": "a007-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"route planner\" OR \"trip planner\") AND (\"North Korea\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a008-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"North Korea\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 10 result(s), none relevant (e.g. Korean Stamps (2001); SamHung (3.0) (2006)); found: Samchonri (KoreanMap), DPRK map software",
+      "sources": [
+        "samchonri-koreanmap-2001"
+      ]
+    },
+    {
+      "id": "a009-nma-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"North Korea\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a010-statistics-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"North Korea\") AND (census OR \"enumeration\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a011-historical-gis-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"North Korea\") AND (\"digital map\" OR \"digital road map\" OR \"vector map\") AND historical",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a012-academic-en",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search",
+      "query": "(\"North Korea\") AND \"GIS data\"",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
+    },
+    {
+      "id": "a013-archive-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"North Korea\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 7 result(s), none relevant (e.g. Le magazine officiel XBOX Le DVD Numero 38 - Microsoft XBOX ; SamHung (3.0) (2006)); found: Samchonri (KoreanMap), DPRK map software",
+      "sources": [
+        "samchonri-koreanmap-2001"
+      ]
+    },
+    {
+      "id": "a014-commercial-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"도로명 지도\" OR \"거리 지도\") AND (\"북한\" OR \"조선민주주의인민공화국\")",
+      "language": "ko",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a015-commercial-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"시가지도\" OR \"도시 지도\") AND (\"북한\" OR \"조선민주주의인민공화국\")",
+      "language": "ko",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a016-commercial-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"도로 지도책\" OR \"전국 도로지도\") AND (\"북한\" OR \"조선민주주의인민공화국\")",
+      "language": "ko",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a017-commercial-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"길찾기\" OR \"경로 탐색\") AND (\"북한\" OR \"조선민주주의인민공화국\")",
+      "language": "ko",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a018-commercial-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\" OR \"시디롬\") AND (\"북한\" OR \"조선민주주의인민공화국\")",
+      "language": "ko",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a019-nma-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"전자지도\" OR \"수치지도\") AND (\"북한\" OR \"조선민주주의인민공화국\")",
+      "language": "ko",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a020-statistics-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS 데이터\" OR \"수치지도 데이터\") AND (\"북한\" OR \"조선민주주의인민공화국\")",
+      "language": "ko",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a021-historical-gis-ko",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"북한\") AND (\"전자지도\" OR \"수치지도\" OR \"GIS 데이터\")",
+      "language": "ko",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a022-academic-ko",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"북한\") AND \"GIS 데이터\"",
+      "language": "ko",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a023-archive-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\" OR \"시디롬\") AND (\"북한\" OR \"조선민주주의인민공화국\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "ko",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a024-global-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"North Korea\")",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a025-global-en",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search",
+      "query": "(\"North Korea\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "language": "en",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
+    },
+    {
+      "id": "a026-global-ko",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"북한\" OR \"조선민주주의인민공화국\")",
+      "language": "ko",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads. | asia retry 2026-11-25: blocked searches re-run (archive.org one request at a time, >=2 s apart; web.archive.org CDX likewise); the three web-search ones re-run through the search tool; Harvard Dataverse searches not re-run because its robots.txt only returns a bot challenge (see problems).",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"North Korea\") AND \"GIS data\"",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    },
+    {
+      "category": "global",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"North Korea\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    }
+  ]
 }

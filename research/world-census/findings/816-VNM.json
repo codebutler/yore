@@ -1,53 +1,127 @@
 {
   "schema": 1,
   "entity": "816-VNM",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "asia"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en",
+    "vi",
+    "ru",
+    "fr"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-gis-roads",
+        "globalmap-vn-10",
+        "globalmap-vn-20"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "a001-global-en",
+        "a002-global-en",
+        "a003-global-en",
+        "a049-global-en",
+        "a050-global-en",
+        "a051-global-vi",
+        "a052-global-ru",
+        "a053-global-fr"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a004-nma-vi",
+        "a006-nma-vi",
+        "a014-nma-en",
+        "a024-nma-vi",
+        "a034-nma-ru",
+        "a044-nma-fr"
+      ],
+      "note": "searched in en, fr, ru, vi: nothing found"
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a015-statistics-en",
+        "a025-statistics-vi",
+        "a035-statistics-ru",
+        "a045-statistics-fr"
+      ],
+      "note": "searched in en, fr, ru, vi: nothing found"
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a016-historical-gis-en",
+        "a026-historical-gis-vi",
+        "a036-historical-gis-ru",
+        "a046-historical-gis-fr"
+      ],
+      "note": "searched in en, fr, ru, vi: nothing found"
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a005-commercial-vi",
+        "a009-commercial-en",
+        "a010-commercial-en",
+        "a011-commercial-en",
+        "a012-commercial-en",
+        "a013-commercial-en",
+        "a019-commercial-vi",
+        "a020-commercial-vi",
+        "a021-commercial-vi",
+        "a022-commercial-vi",
+        "a023-commercial-vi",
+        "a029-commercial-ru",
+        "a030-commercial-ru",
+        "a031-commercial-ru",
+        "a032-commercial-ru",
+        "a033-commercial-ru",
+        "a039-commercial-fr",
+        "a040-commercial-fr",
+        "a041-commercial-fr",
+        "a042-commercial-fr",
+        "a043-commercial-fr"
+      ],
+      "note": "searched in en, fr, ru, vi: nothing found"
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a007-archive-en",
+        "a008-archive-en",
+        "a018-archive-en",
+        "a028-archive-vi",
+        "a038-archive-ru",
+        "a048-archive-fr"
+      ],
+      "note": "searched in en, fr, ru, vi: nothing found"
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "a017-academic-en",
+        "a027-academic-vi",
+        "a037-academic-ru",
+        "a047-academic-fr"
+      ],
+      "note": "searched in en, fr, ru, vi: nothing found"
     }
   },
   "sources": [
@@ -182,6 +256,141 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS country roads (VNM_rds)",
+      "publisher": "DIVA-GIS (UC Davis), a VMap0 cut",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/VNM_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 388,410 B"
+      },
+      "licence": "free for academic and non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/VNM_rds.zip",
+          "note": "per-country road shapefile exists (HEAD only, not opened)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country, so the same content as the vmap0 source: do not double-count. Small file sizes mean a handful of features.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "globalmap-vn-10",
+      "name": "Global Map VNM 1.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 2000
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmvn10",
+        "checked": "2026-11-24",
+        "method": "GitHub repository page HEAD 200 (repo gmvn10)"
+      },
+      "licence": "ISCGM terms: attribution; non-commercial use free, commercial by inquiry",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmvn10",
+          "note": "ISCGM Global Map repository for this country (vector layers incl. roadl/railrdl at 1:1M in the repos read)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "Global Map 1:1,000,000 vector layers (roads, rail, boundaries, built-up areas, water). Compilation date is not stated on the repository page; years are the version era, not a content date. Version 1.0 is the early series, 2.0 the later (2008+) one. Repo title says \"in preparation\": may be incomplete.",
+      "globalId": "globalmap"
+    },
+    {
+      "id": "globalmap-vn-20",
+      "name": "Global Map VNM 2.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping organisation",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 2016,
+          "basis": "unknown",
+          "from": 2008
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmvn20",
+        "checked": "2026-11-24",
+        "method": "GitHub repository page HEAD 200 (repo gmvn20)"
+      },
+      "licence": "ISCGM terms: attribution; non-commercial use free, commercial by inquiry",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmvn20",
+          "note": "ISCGM Global Map repository for this country (vector layers incl. roadl/railrdl at 1:1M in the repos read)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "asia",
+        "date": "2026-11-24"
+      },
+      "caveats": "Global Map 1:1,000,000 vector layers (roads, rail, boundaries, built-up areas, water). Compilation date is not stated on the repository page; years are the version era, not a content date. Version 1.0 is the early series, 2.0 the later (2008+) one. Repo title says \"in preparation\": may be incomplete.",
+      "globalId": "globalmap"
     }
   ],
   "searches": [
@@ -212,8 +421,772 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "a001-global-en",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS (HEAD)",
+      "query": "diva/rds/VNM_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 388410 bytes"
+    },
+    {
+      "id": "a002-global-en",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (HEAD)",
+      "query": "gmvn10",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "globalmap-vn-10"
+      ],
+      "note": "repository exists"
+    },
+    {
+      "id": "a003-global-en",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (HEAD)",
+      "query": "gmvn20",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "sources": [
+        "globalmap-vn-20"
+      ],
+      "note": "repository exists"
+    },
+    {
+      "id": "a004-nma-vi",
+      "date": "2026-11-24",
+      "where": "web search tool",
+      "query": "bản đồ số Việt Nam 1990s đĩa CD-ROM bản đồ Hà Nội TP Hồ Chí Minh CD-ROM Cục Bản đồ cơ sở dữ liệu nền địa lý 1:50000 1990s",
+      "language": "vi",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "Only a 2000 decision on digitising 1:10k-1:100k maps (QĐ 70/2000), print atlases 1989/1997; no digital map product of the 1990s"
+    },
+    {
+      "id": "a005-commercial-vi",
+      "date": "2026-11-24",
+      "where": "web search tool",
+      "query": "bản đồ số Việt Nam 1990s đĩa CD-ROM bản đồ Hà Nội TP Hồ Chí Minh",
+      "language": "vi",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "no CD-ROM street map found"
+    },
+    {
+      "id": "a006-nma-vi",
+      "date": "2026-11-24",
+      "where": "vi.wikipedia Cục Đo đạc, Bản đồ và Thông tin địa lý Việt Nam",
+      "query": "article read: organisation history 1959-2008; no digital data products",
+      "language": "vi",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      }
+    },
+    {
+      "id": "a007-archive-en",
+      "date": "2026-11-25",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.dosm.gov.vn/*",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 400 captures from 2006; pages not examined"
+    },
+    {
+      "id": "a008-archive-en",
+      "date": "2026-11-25",
+      "where": "web.archive.org CDX (1996-2007, status 200)",
+      "query": "url=www.vietnamgov.vn/*",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 1 captures from 2007; pages not examined"
+    },
+    {
+      "id": "a009-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"street map\" OR \"street directory\" OR \"street atlas\") AND (\"Vietnam\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a010-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"city plan\" OR \"town plan\" OR \"city map\") AND (\"Vietnam\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 36 result(s), none relevant (e.g. CIA Reading Room cia-rdp61-00391r000200050015-8: (UNTITLED); CIA Reading Room cia-rdp61-00391r000200050019-4: CARTOGRAPHY)"
+    },
+    {
+      "id": "a011-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"road atlas\" OR \"road map\") AND (\"Vietnam\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 25 result(s), none relevant (e.g. CIA Reading Room cia-rdp95m00249r000801130025-2: TALKING POI; CIA Reading Room cia-rdp90-00965r000403750002-4: MORE THAN W)"
+    },
+    {
+      "id": "a012-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"route planner\" OR \"trip planner\") AND (\"Vietnam\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a013-commercial-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Vietnam\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 70 result(s), none relevant (e.g. Electronic Arts PC CD/DVD Image Collection; Blue Planet Project UFO TECHNOLOGY)"
+    },
+    {
+      "id": "a014-nma-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"digital map\" OR \"digital road map\" OR \"vector map\") AND (\"Vietnam\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. Twilight #094 (DVD))"
+    },
+    {
+      "id": "a015-statistics-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"GIS data\" OR \"shapefile\" OR \"road network data\") AND (\"Vietnam\") AND (census OR \"enumeration\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a016-historical-gis-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Vietnam\") AND (\"digital map\" OR \"digital road map\" OR \"vector map\") AND historical",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a017-academic-en",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Vietnam\") AND \"GIS data\"",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "1 result(s), none relevant (e.g. Climate Risk Vulnerability Assessment to inform sub-national)"
+    },
+    {
+      "id": "a018-archive-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\") AND (\"Vietnam\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 43 result(s), none relevant (e.g. CD Zone 87 CD 02: Men of Valor Vietnam cd-rom; Windows Whistler/ XP Build List Professional)"
+    },
+    {
+      "id": "a019-commercial-vi",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"bản đồ đường phố\") AND (\"Việt Nam\")",
+      "language": "vi",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a020-commercial-vi",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"bản đồ thành phố\" OR \"bản đồ hành chính thành phố\") AND (\"Việt Nam\")",
+      "language": "vi",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a021-commercial-vi",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"tập bản đồ giao thông\" OR \"bản đồ giao thông\") AND (\"Việt Nam\")",
+      "language": "vi",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a022-commercial-vi",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"tìm đường\" OR \"lập lộ trình\") AND (\"Việt Nam\")",
+      "language": "vi",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 3 result(s), none relevant (e.g. Lịch âm 2018; ĐƯỜ NG BÁ C HỒ Đ I CỨ U NƯỚ C)"
+    },
+    {
+      "id": "a023-commercial-vi",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"đĩa CD-ROM\") AND (\"Việt Nam\")",
+      "language": "vi",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a024-nma-vi",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"bản đồ số\" OR \"bản đồ điện tử\") AND (\"Việt Nam\")",
+      "language": "vi",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a025-statistics-vi",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"dữ liệu GIS\" OR \"cơ sở dữ liệu địa lý\") AND (\"Việt Nam\")",
+      "language": "vi",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a026-historical-gis-vi",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Việt Nam\") AND (\"bản đồ số\" OR \"bản đồ điện tử\" OR \"dữ liệu GIS\")",
+      "language": "vi",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a027-academic-vi",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Việt Nam\") AND \"dữ liệu GIS\"",
+      "language": "vi",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a028-archive-vi",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"đĩa CD-ROM\") AND (\"Việt Nam\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "vi",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a029-commercial-ru",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"карта улиц\" OR \"план улиц\") AND (\"Вьетнам\")",
+      "language": "ru",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a030-commercial-ru",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"план города\" OR \"карта города\") AND (\"Вьетнам\")",
+      "language": "ru",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a031-commercial-ru",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"атлас автомобильных дорог\" OR \"атлас автодорог\" OR \"карта автомобильных дорог\") AND (\"Вьетнам\")",
+      "language": "ru",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a032-commercial-ru",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"планировщик маршрутов\" OR \"прокладка маршрута\") AND (\"Вьетнам\")",
+      "language": "ru",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a033-commercial-ru",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"компакт-диск\" OR \"CD-ROM\") AND (\"Вьетнам\")",
+      "language": "ru",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a034-nma-ru",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"цифровая карта\" OR \"электронная карта\") AND (\"Вьетнам\")",
+      "language": "ru",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a035-statistics-ru",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"ГИС данные\" OR \"векторная карта\" OR \"цифровая топографическая карта\") AND (\"Вьетнам\")",
+      "language": "ru",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a036-historical-gis-ru",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Вьетнам\") AND (\"цифровая карта\" OR \"электронная карта\" OR \"ГИС данные\")",
+      "language": "ru",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a037-academic-ru",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Вьетнам\") AND \"ГИС данные\"",
+      "language": "ru",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a038-archive-ru",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"компакт-диск\" OR \"CD-ROM\") AND (\"Вьетнам\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "ru",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a039-commercial-fr",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"plan des rues\" OR \"répertoire des rues\") AND (\"Viêt Nam\" OR \"Vietnam\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a040-commercial-fr",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"plan de ville\" OR \"plan de la ville\") AND (\"Viêt Nam\" OR \"Vietnam\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. Hanoi, baie d'Along)"
+    },
+    {
+      "id": "a041-commercial-fr",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"atlas routier\" OR \"carte routière\") AND (\"Viêt Nam\" OR \"Vietnam\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 1 result(s), none relevant (e.g. CIA Reading Room cia-rdp08c01297r000300070002-2: POSITION OF)"
+    },
+    {
+      "id": "a042-commercial-fr",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\") AND (\"Viêt Nam\" OR \"Vietnam\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a043-commercial-fr",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"CD-ROM\" OR \"cédérom\") AND (\"Viêt Nam\" OR \"Vietnam\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 66 result(s), none relevant (e.g. Electronic Arts PC CD/DVD Image Collection; CIA Reading Room cia-rdp96-00789r003000460007-2: SECTION B -)"
+    },
+    {
+      "id": "a044-nma-fr",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"carte numérique\" OR \"cartographie numérique\") AND (\"Viêt Nam\" OR \"Vietnam\")",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a045-statistics-fr",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\") AND (\"Viêt Nam\" OR \"Vietnam\")",
+      "language": "fr",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a046-historical-gis-fr",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Viêt Nam\") AND (\"carte numérique\" OR \"cartographie numérique\" OR \"données SIG\")",
+      "language": "fr",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a047-academic-fr",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Viêt Nam\") AND \"données SIG\"",
+      "language": "fr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "a048-archive-fr",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (software/data)",
+      "query": "(\"CD-ROM\" OR \"cédérom\") AND (\"Viêt Nam\" OR \"Vietnam\") AND (mediatype:software OR mediatype:data OR mediatype:cd)",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 38 result(s), none relevant (e.g. CD Zone 87 CD 02: Men of Valor Vietnam cd-rom; Windows Whistler/ XP Build List Professional)"
+    },
+    {
+      "id": "a049-global-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Vector Map Level\" OR \"Global Map\" OR gROADS) AND (\"Vietnam\")",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 3 result(s), none relevant (e.g. CIA Reading Room cia-rdp98s00099r000400660006-8: NFAC PLANNI; CIA Reading Room cia-rdp98s00099r000500920007-7: NFAC PLANNI)"
+    },
+    {
+      "id": "a050-global-en",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search",
+      "query": "(\"Vietnam\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "language": "en",
+      "category": "global",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retry not made: robots.txt of dataverse.harvard.edu returns a bot challenge (see problems)"
+    },
+    {
+      "id": "a051-global-vi",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"Việt Nam\")",
+      "language": "vi",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a052-global-ru",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"Вьетнам\")",
+      "language": "ru",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 0 results"
+    },
+    {
+      "id": "a053-global-fr",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Digital Chart of the World\" OR VMap0 OR \"Global Map\") AND (\"Viêt Nam\" OR \"Vietnam\")",
+      "language": "fr",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "asia"
+      },
+      "note": "retried 2026-11-25: 3 result(s), none relevant (e.g. CIA Reading Room cia-rdp98s00099r000400660006-8: NFAC PLANNI; CIA Reading Room cia-rdp98s00099r000500920007-7: NFAC PLANNI)"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads. | asia retry 2026-11-25: blocked searches re-run (archive.org one request at a time, >=2 s apart; web.archive.org CDX likewise); the three web-search ones re-run through the search tool; Harvard Dataverse searches not re-run because its robots.txt only returns a bot challenge (see problems).",
+  "problems": [
+    {
+      "category": "global",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "(\"Vietnam\") AND (roads OR vmap0 OR \"Digital Chart of the World\")",
+      "error": "robots.txt unreadable: every request to /robots.txt answered HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge), so rule 3 could not be satisfied and the search was not re-run; the challenge was not evaded",
+      "attempts": [
+        "2026-11-25T01:12:31Z",
+        "2026-11-25T01:13:02Z",
+        "2026-11-25T01:13:33Z"
+      ]
+    }
+  ]
 }

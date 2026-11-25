@@ -39,7 +39,12 @@ import {
   type Locality,
 } from "../../../apps/atlas/tiger/format.ts";
 import type { TopoChain } from "../../../apps/atlas/tiger/topology.ts";
-import { DIME_CODE, drawClass, isDimeCode } from "../../../apps/atlas/tiger/classes.ts";
+import {
+  DIME_CODE,
+  drawClass,
+  isDimeCode,
+  isExpediaCode,
+} from "../../../apps/atlas/tiger/classes.ts";
 import { stitchOverview, type OverviewSegment } from "./dime-overview.ts";
 import { AddressShard3Builder, type AddressPosting } from "../../../apps/atlas/tiger/address3.ts";
 import { encodeGraph3 } from "../../../apps/atlas/tiger/graph3.ts";
@@ -412,7 +417,7 @@ export interface StreetResult {
 
 export class TigerDiscBuild {
   readonly #year: DiscYear;
-  readonly #codes: "cfcc" | "mtfcc" | "dime";
+  readonly #codes: "cfcc" | "mtfcc" | "dime" | "expedia";
   readonly #routing: boolean;
   readonly #dpMeters: number;
   readonly #junctions: "layered" | "noded";
@@ -467,7 +472,7 @@ export class TigerDiscBuild {
       year: DiscYear;
       work: string;
       keepStages?: boolean;
-      codes?: "cfcc" | "mtfcc" | "dime";
+      codes?: "cfcc" | "mtfcc" | "dime" | "expedia";
       dpMeters?: number;
       /** street-pass.ts `StreetPassOptions.junctions` (a street build only). */
       junctions?: "layered" | "noded";
@@ -475,7 +480,7 @@ export class TigerDiscBuild {
   ) {
     this.#year = o.year;
     this.#codes = o.codes ?? "cfcc";
-    this.#routing = this.#codes !== "dime";
+    this.#routing = this.#codes !== "dime" && this.#codes !== "expedia";
     this.#dpMeters = o.dpMeters ?? STREET_DP_METERS;
     this.#junctions = o.junctions ?? "layered";
     this.#work = o.work;
@@ -494,7 +499,7 @@ export class TigerDiscBuild {
   }
 
   /** The code system the build's chains carry (meta's `tiger.codes` when not "cfcc"). */
-  get codes(): "cfcc" | "mtfcc" | "dime" {
+  get codes(): "cfcc" | "mtfcc" | "dime" | "expedia" {
     return this.#codes;
   }
 
@@ -543,16 +548,23 @@ export class TigerDiscBuild {
     if (this.#countyFips.includes(fips)) throw new Error(`county ${fips} added twice`);
     const mtfcc = this.#codes === "mtfcc";
     const dime = this.#codes === "dime";
-    for (const c of a.chains)
-      if (dime ? !isDimeCode(c.cfcc) : isDimeCode(c.cfcc) || MTFCC_CODE.test(c.cfcc) !== mtfcc)
+    const expedia = this.#codes === "expedia";
+    for (const c of a.chains) {
+      const ok = dime
+        ? isDimeCode(c.cfcc)
+        : expedia
+          ? isExpediaCode(c.cfcc)
+          : !isDimeCode(c.cfcc) && !isExpediaCode(c.cfcc) && MTFCC_CODE.test(c.cfcc) === mtfcc;
+      if (!ok)
         throw new Error(
-          `county ${fips}: TLID ${String(c.tlid)} has code ${c.cfcc}, not ${dime ? DIME_CODE : mtfcc ? "an MTFCC" : "a CFCC"} (the build's codes)`,
+          `county ${fips}: TLID ${String(c.tlid)} has code ${c.cfcc}, not ${dime ? DIME_CODE : expedia ? "an Expedia code" : mtfcc ? "an MTFCC" : "a CFCC"} (the build's codes)`,
         );
+    }
     const p = this.clock.time("county pass (bucket filing)", () =>
       countyPass(a, state, county, this.#o),
     );
-    // A DIME build's major streets, for its overview lines.
-    if (dime)
+    // A DIME or Expedia build's major streets, for its overview lines.
+    if (dime || expedia)
       for (const c of a.chains) {
         const cls = drawClass(null, c.cfcc);
         if (cls === "L" || cls === "O") continue;
@@ -884,7 +896,7 @@ export function discMeta(o: {
   states: string[];
   classes: StreetClass[];
   /** Written as `tiger.codes` only when given (an MTFCC or DIME disc); absent means CFCC. */
-  codes?: "mtfcc" | "dime";
+  codes?: "mtfcc" | "dime" | "expedia";
   /**
    * False for a disc with no routing (the 1980 DIME disc): no top-level
    * `routing` and no `graph` path (its lines.bin is the overview alone).

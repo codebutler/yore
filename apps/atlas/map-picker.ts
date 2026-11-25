@@ -4,7 +4,7 @@
 // shows it.
 
 import type { SelectEntry, SelectOption } from "../../sdk/gui/toolkit.ts";
-import { EDITIONS, rowSource as editionSource, type EditionSpec } from "./catalog.ts";
+import { EDITIONS, rowSource as editionSource, yearMaps, type EditionSpec } from "./catalog.ts";
 import type { DiscStatus } from "./layers.ts";
 import { YEAR_MAX, YEAR_MIN, editionInEffect, type MapChoice } from "./map-choice.ts";
 
@@ -14,17 +14,31 @@ export const HISTORY_YEARS: readonly number[] = Object.freeze(
   Array.from({ length: (1970 - 1790) / 10 + 1 }, (_, i) => 1790 + i * 10),
 );
 
-/** The drop-down's value for a choice: "base", "detailed" or "y:<year>". */
+/** The drop-down's value for a choice: "base", "detailed", "y:<year>", or
+ *  "y:<year>:<edition>" for one of a year's alternate maps. */
 export function mapValue(c: MapChoice): string {
-  return c.map === "year" ? `y:${String(c.year)}` : c.map === "base" ? "base" : "detailed";
+  if (c.map !== "year") return c.map === "base" ? "base" : "detailed";
+  const alt =
+    c.edition !== undefined &&
+    yearMaps(c.year)
+      .slice(1)
+      .some((e) => e.id === c.edition);
+  return alt ? `y:${String(c.year)}:${c.edition ?? ""}` : `y:${String(c.year)}`;
 }
 
 /** The choice a drop-down value stands for (`year` kept for Built-in and
  *  Detailed, so going back to a year returns to the same one). */
 export function choiceOfValue(value: string, year: number): MapChoice {
   if (value === "base" || value === "detailed") return { map: value, year };
-  const y = Number(value.slice(2));
-  return { map: "year", year: Number.isFinite(y) ? clampYear(y) : year };
+  const [ys, edition] = value.slice(2).split(":");
+  const y = Number(ys);
+  const c: MapChoice = { map: "year", year: Number.isFinite(y) ? clampYear(y) : year };
+  return edition &&
+    yearMaps(c.year)
+      .slice(1)
+      .some((e) => e.id === edition)
+    ? { ...c, edition }
+    : c;
 }
 
 const clampYear = (y: number): number => Math.max(YEAR_MIN, Math.min(YEAR_MAX, Math.round(y)));
@@ -72,7 +86,16 @@ export function mapEntries(
       ...(icon ? { trailingIcon: icon } : {}),
     };
   };
-  const editions = EDITIONS.map((e) => year(e.year, e));
+  // A year with more than one map lists each by its own label, the default first.
+  const editions = EDITIONS.flatMap((e) => {
+    const maps = yearMaps(e.year);
+    if (maps.length < 2) return [year(e.year, e)];
+    return maps.map((m, i) => ({
+      ...year(m.year, m),
+      value: i === 0 ? `y:${String(m.year)}` : `y:${String(m.year)}:${m.id}`,
+      label: m.mapLabel ?? yearLabel(m.year),
+    }));
+  });
   const history = HISTORY_YEARS.map((y) => year(y));
   if (shown.map === "year" && !EDITIONS.some((e) => e.year === shown.year)) {
     const extra = year(shown.year);

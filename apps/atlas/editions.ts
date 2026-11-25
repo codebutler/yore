@@ -8,13 +8,13 @@ import { TILE_DEG } from "./tiger/format.ts";
 import { STREET_Q } from "./tiger/street-length.ts";
 import { BUCKET_TILES, STREET_TILE_MICRO } from "./tiger/street-grid.ts";
 import type { StreetClass } from "./tiger/streets.ts";
-import { BASE_MAPS, EDITIONS, editionById } from "./catalog.ts";
+import { BASE_MAPS, ALL_EDITIONS, editionById } from "./catalog.ts";
 
 export * from "./catalog.ts";
 
 /** The TIGER editions, by edition id, ascending (the catalog's tiger-rt and
  *  tiger-shp rows). */
-export const TIGER_EDITIONS: readonly string[] = EDITIONS.filter(
+export const TIGER_EDITIONS: readonly string[] = ALL_EDITIONS.filter(
   (e) => e.kind === "tiger-rt" || e.kind === "tiger-shp",
 ).map((e) => e.id);
 
@@ -23,7 +23,7 @@ export const TIGER_EDITIONS: readonly string[] = EDITIONS.filter(
  *  ROAD_ROWS from the same catalog). */
 export const ROAD_EDITIONS: readonly string[] = [
   ...BASE_MAPS.map((b) => b.id),
-  ...EDITIONS.map((e) => e.id),
+  ...ALL_EDITIONS.map((e) => e.id),
 ];
 
 /** Whether an edition id names a road edition Atlas knows. */
@@ -45,7 +45,7 @@ export function tigerEditionYear(edition: string): number | null {
  *  kind does (TIGER, the NHPN major-road years, the 1980 city maps). Find
  *  and address search open them, and a routable one routes on its own disc,
  *  never on the built-in highways. */
-export const STREET_FILE_EDITIONS: readonly string[] = EDITIONS.map((e) => e.id);
+export const STREET_FILE_EDITIONS: readonly string[] = ALL_EDITIONS.map((e) => e.id);
 
 /** Whether an edition's disc carries street files (a `tiger` meta member). */
 export function hasStreetFiles(edition: string): boolean {

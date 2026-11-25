@@ -582,6 +582,13 @@ in **Layers**:
   (TIGER/Line): a throwback to the annual road-atlas CD-ROMs, built from
   that year's US Census road data. The 2005 and 2006 Editions are the
   Census Bureau's Second Editions of those years. From 2007 the Census Bureau published TIGER/Line as shapefiles; these editions class roads by MTFCC and carry no ferry routes.
+- **1997 Streets** (Microsoft Expedia Streets 98): 1997's own street map,
+  and the year's default. From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Streets the original map leaves unlabelled are drawn without a name.
+  Every road keeps the class the original map gave it (Interstates and
+  limited-access roads, other highways, major roads, local streets). It has
+  no street addresses and no directions. 1997 has two maps: the **Map** list
+  shows **1997 Streets (Expedia)** and **1997 Highways (NHPN)**; choose the
+  highway map for directions that year.
 - **1995, 1997, 1998 and 2004 Editions** (NHPN): the years no Census
   street map survives for. Each is the Federal Highway Administration's
   National Highway Planning Network of that year: the Interstates, US
@@ -594,7 +601,7 @@ in **Layers**:
   built-in towns on these editions.
 
   - **1995.** No copy of the 1995 TIGER/Line edition can be downloaded today, so this year shows the national major roads.
-  - **1997.** The only 1997 TIGER/Line copy online was corrected by a third party, so this year shows the national major roads.
+  - **1997.** The only 1997 TIGER/Line copy online was corrected by a third party, so the 1997 highway map shows the national major roads.
   - **1998.** No copy of the 1998 TIGER/Line edition can be downloaded today, so this year shows the national major roads.
   - **2004.** Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this year shows the national major roads.
 

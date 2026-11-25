@@ -214,6 +214,7 @@ export const TIGER_1994: EditionSpec = Object.freeze({
   detail: "streets",
   survey: "original",
   coverage: "Every county",
+  mapLabel: null,
   note: "Read from the street files of a 1996 business-directory CD, which keep TIGER/Line 1994 on an 11 m grid. Addresses are found by ZIP code; the files name no towns.",
   noDirections:
     "This copy of the 1994 map files no road classes (a ramp is filed as a street), so Atlas cannot route on it. No directions on this map.",

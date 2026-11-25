@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "260-FRG",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "nc-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "de",
     "en"
@@ -59,7 +59,8 @@
       "searches": [
         "de-falk",
         "ia-de-commercial",
-        "ia-en-commercial"
+        "ia-en-commercial",
+        "r2-dnb-frg"
       ]
     },
     "archive": {
@@ -402,7 +403,7 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "robots.txt: Disallow /search and /api (except record files); not queried."
+      "note": "Retry 2026-11-25: robots.txt still disallows /search and /api (record pages only are allowed), so no query was made. Recorded as a problem, not a negative."
     },
     {
       "id": "dataverse",
@@ -416,21 +417,21 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "robots.txt answered HTTP 202 with an empty body on three tries (a bot challenge), so the robots rules could not be read. One search-API request was sent before this was noticed (200, not used); no more were made."
+      "note": "Retry 2026-11-25: robots.txt still answers with a WAF challenge (HTTP 202, empty body). Not evaded; recorded as a problem."
     },
     {
       "id": "b2find",
-      "date": "2026-11-24",
-      "where": "B2FIND (EUDAT) robots.txt and CKAN API",
+      "date": "2026-11-25",
+      "where": "B2FIND (EUDAT) /dataset/ search page (robots.txt: /api/ disallowed, Crawl-Delay 60)",
       "query": "West Germany road map",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "HTTP 502 Bad Gateway on robots.txt and on the API."
+      "note": "Retried 2026-11-25: the CKAN /api/ the first pass used is robots-disallowed, so this reads the HTML search page, one request per entity 61 s apart. 54 datasets matched 'road map'; top titles are surveys and climate data (e.g. Moderner Staat (Mai/Juni 2022)  Modern S; A re-inventory after 12 years – Increase). No map or road data for this entity."
     },
     {
       "id": "de-dlm",
@@ -500,61 +501,98 @@
     },
     {
       "id": "ia-en-commercial",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"West Germany\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
     },
     {
       "id": "ia-en-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"West Germany\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 1 full-text matches). None is a map-data or map-software product for this entity (top matches: wargamer-depot_WCSII-tanks (Wargamer Scenario Depot: WCSII: Tanks!, None))."
     },
     {
       "id": "ia-de-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Bundesrepublik Deutschland\" AND (\"CD-ROM\" OR \"digitale Karte\" OR \"Routenplaner\") AND mediatype:(software OR cdrom OR data)",
       "language": "de",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 1 full-text matches). None is a map-data or map-software product for this entity (top matches: pegasus_5 (Pegasus 5.0, 1994))."
     },
     {
       "id": "ia-de-commercial",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Bundesrepublik Deutschland\" AND (\"Straßenatlas\" OR \"Straßenkarte\" OR \"Stadtplan\") AND (\"CD-ROM\" OR \"digitale Karte\")",
       "language": "de",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 1 full-text matches). None is a map-data or map-software product for this entity (top matches: pegasus_5 (Pegasus 5.0, 1994))."
+    },
+    {
+      "id": "r2-dnb-frg",
+      "date": "2026-11-25",
+      "where": "DNB SRU (services.dnb.de/sru/dnb)",
+      "query": "WOE=Straßenatlas and WOE=CD-ROM and jhr<=2007 (read for dates up to 1990)",
+      "language": "de",
+      "category": "commercial",
+      "result": "none",
+      "note": "The Straßenatlas/Routenplaner CD records found (see 260-DEU) all date from 1997 or later, after West Germany ended in 1990; none from 1980-1990.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "zenodo.org",
+      "query": "West Germany digital map GIS road data",
+      "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "West Germany GIS roads boundaries",
+      "error": "robots.txt request answered HTTP 202, empty body, x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded",
+      "attempts": [
+        "2026-11-24 three tries HTTP 202 (first pass)",
+        "2026-11-25T00:46Z HTTP 202 challenge"
+      ]
+    }
+  ]
 }

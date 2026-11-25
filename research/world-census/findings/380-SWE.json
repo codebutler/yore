@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "380-SWE",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "nc-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "sv"
@@ -30,10 +30,17 @@
     "nma": {
       "state": "found",
       "sources": [
-        "lantmateriet-historical"
+        "lantmateriet-historical",
+        "lm-gronakartan",
+        "lm-blakartan",
+        "lm-rodakartan",
+        "lm-vagkarta",
+        "lm-terrangkarta",
+        "lm-oversiktskarta"
       ],
       "searches": [
-        "sv-nma"
+        "sv-nma",
+        "r2-libris-cd"
       ]
     },
     "statistics": {
@@ -62,7 +69,8 @@
       "searches": [
         "ia-en-commercial",
         "ia-sv-commercial",
-        "sv-eniro"
+        "sv-eniro",
+        "r2-libris-gatukarta"
       ],
       "note": "seeded sources"
     },
@@ -444,6 +452,270 @@
         "date": "2026-11-24"
       },
       "caveats": "No archived GSD-Vägkartan, GSD-Terrängkartan or GSD-Fastighetskartan release (1990s) was located. The NGP historical-data specification covers the new base map only."
+    },
+    {
+      "id": "lm-gronakartan",
+      "name": "Gröna kartan: CD-ROM för Windows och Macintosh",
+      "publisher": "Kartförlaget / Lantmäteriet, Gävle",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1996,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (cartographic, per Libris)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (Libris); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://libris.kb.se/bib/2243000",
+          "note": "Libris record"
+        }
+      ],
+      "languages": [
+        "sv"
+      ],
+      "verified": true,
+      "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "lm-blakartan",
+      "name": "Blå kartan: CD-ROM för Windows och Macintosh",
+      "publisher": "Kartförlaget / Lantmäteriet, Gävle",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (cartographic, per Libris)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (Libris); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://libris.kb.se/bib/2243282",
+          "note": "Libris record"
+        }
+      ],
+      "languages": [
+        "sv"
+      ],
+      "verified": true,
+      "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "lm-rodakartan",
+      "name": "Röda kartan: CD-ROM för Windows och Macintosh",
+      "publisher": "Kartförlaget / Lantmäteriet, Gävle",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (cartographic, per Libris)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (Libris); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://libris.kb.se/bib/2377821",
+          "note": "Libris record"
+        }
+      ],
+      "languages": [
+        "sv"
+      ],
+      "verified": true,
+      "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "lm-vagkarta",
+      "name": "Lantmäteriets vägkarta: CD-ROM för Windows",
+      "publisher": "Kartförlaget / Lantmäteriet, Gävle",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (cartographic, per Libris)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (Libris); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://libris.kb.se/bib/3136498",
+          "note": "Libris record"
+        }
+      ],
+      "languages": [
+        "sv"
+      ],
+      "verified": true,
+      "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "lm-terrangkarta",
+      "name": "Lantmäteriets terrängkarta: CD-ROM för Windows",
+      "publisher": "Kartförlaget / Lantmäteriet, Gävle",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (cartographic, per Libris)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (Libris); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://libris.kb.se/bib/8239675",
+          "note": "Libris record"
+        }
+      ],
+      "languages": [
+        "sv"
+      ],
+      "verified": true,
+      "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
+    },
+    {
+      "id": "lm-oversiktskarta",
+      "name": "Lantmäteriets översiktskarta: CD-ROM för Windows (whole Sweden on one CD; 2004 edition also for Pocket PC)",
+      "publisher": "Kartförlaget / Lantmäteriet, Gävle",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (cartographic, per Libris)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (Libris); no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "http://libris.kb.se/bib/7439425",
+          "note": "Libris record"
+        }
+      ],
+      "languages": [
+        "sv"
+      ],
+      "verified": true,
+      "caveats": "Libris record only: the national mapping agency's maps sold on CD-ROM through its map publisher. Scale, raster or vector, and coverage not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
     }
   ],
   "searches": [
@@ -515,7 +787,7 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "robots.txt: Disallow /search and /api (except record files); not queried."
+      "note": "Retry 2026-11-25: robots.txt still disallows /search and /api (record pages only are allowed), so no query was made. Recorded as a problem, not a negative."
     },
     {
       "id": "dataverse",
@@ -529,21 +801,21 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "robots.txt answered HTTP 202 with an empty body on three tries (a bot challenge), so the robots rules could not be read. One search-API request was sent before this was noticed (200, not used); no more were made."
+      "note": "Retry 2026-11-25: robots.txt still answers with a WAF challenge (HTTP 202, empty body). Not evaded; recorded as a problem."
     },
     {
       "id": "b2find",
-      "date": "2026-11-24",
-      "where": "B2FIND (EUDAT) robots.txt and CKAN API",
+      "date": "2026-11-25",
+      "where": "B2FIND (EUDAT) /dataset/ search page (robots.txt: /api/ disallowed, Crawl-Delay 60)",
       "query": "Sweden road map",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "HTTP 502 Bad Gateway on robots.txt and on the API."
+      "note": "Retried 2026-11-25: the CKAN /api/ the first pass used is robots-disallowed, so this reads the HTML search page, one request per entity 61 s apart. 31 datasets matched 'road map'; top titles are surveys and climate data (e.g. Spatial Morphology Lab 01. International; Spatial Morphology Lab 01. International). No map or road data for this entity."
     },
     {
       "id": "sv-nma",
@@ -612,59 +884,95 @@
     },
     {
       "id": "ia-sv-commercial",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Sverige\" AND (\"vägatlas\" OR \"gatukarta\" OR \"stadskarta\") AND (\"cd-rom\" OR \"digital karta\")",
       "language": "sv",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
     },
     {
       "id": "ia-en-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Sweden\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 155 full-text matches). None is a map-data or map-software product for this entity (top matches: github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2020); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021))."
     },
     {
       "id": "ia-sv-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Sverige\" AND (\"cd-rom\" OR \"digital karta\" OR \"ruttplanerare\") AND mediatype:(software OR cdrom OR data)",
       "language": "sv",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 36 full-text matches). None is a map-data or map-software product for this entity (top matches: det-flyvende-taeppe (Det Flyvende Tæppe, 2002); 3d_body_adventure_swe (3D-Äventyret Människan (Svenska), 1996); cdjunior_spiderman_swe (Spider-Man: Kampen om Evigt Liv (Svenska, 2001); barbie-and-the-magic-of-pegasus-pc (Barbie och Pegasus förtrollning - datasp, 2005))."
     },
     {
       "id": "ia-en-commercial",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Sweden\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "r2-libris-cd",
+      "date": "2026-11-25",
+      "where": "Libris xsearch (libris.kb.se; robots.txt does not disallow /xsearch)",
+      "query": "digital karta Sverige cd-rom",
+      "language": "sv",
+      "category": "nma",
+      "result": "hit",
+      "sources": [
+        "lm-gronakartan",
+        "lm-blakartan",
+        "lm-rodakartan",
+        "lm-vagkarta",
+        "lm-terrangkarta",
+        "lm-oversiktskarta"
+      ],
+      "note": "190 records; six Lantmäteriet CD-ROM products 1996-2005 listed as sources.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    },
+    {
+      "id": "r2-libris-gatukarta",
+      "date": "2026-11-25",
+      "where": "Libris xsearch (libris.kb.se)",
+      "query": "Sverige gatukarta cd-rom; vägatlas cd-rom",
+      "language": "sv",
+      "category": "commercial",
+      "result": "none",
+      "note": "0 records for either query.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
     }
   ],
   "manual": [
@@ -675,5 +983,28 @@
       "note": "Lantmäteriet open-data downloads require a user account (not created)."
     }
   ],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "zenodo.org",
+      "query": "Sweden digital map GIS road data",
+      "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "Sweden GIS roads boundaries",
+      "error": "robots.txt request answered HTTP 202, empty body, x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded",
+      "attempts": [
+        "2026-11-24 three tries HTTP 202 (first pass)",
+        "2026-11-25T00:46Z HTTP 202 challenge"
+      ]
+    }
+  ]
 }

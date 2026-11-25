@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "290-POL",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "nc-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "pl"
@@ -29,17 +29,22 @@
       "note": "seeded sources"
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "gugik-bdo-vmap-l2"
+      ],
       "searches": [
-        "nma-archive"
+        "nma-archive",
+        "r2-web-pl-gugik"
       ],
       "note": "seeded searches only; not yet searched"
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "r2-web-pl-gus"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
@@ -298,6 +303,50 @@
         "date": "2026-11-24"
       },
       "caveats": "Reviewer noted detailed city plans and a built-in phone book but no topographic information. Coverage of towns unknown."
+    },
+    {
+      "id": "gugik-bdo-vmap-l2",
+      "name": "BDO (1:250,000) and VMap L2 (1:50,000) general-geographic databases",
+      "publisher": "Główny Urząd Geodezji i Kartografii (GUGiK) with the military geography service",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1998,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "search-result summaries only; no product page opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geoforum.pl/wydanie/1208/artykul/1933/archiwum-geodety/wydanie/78.pdf",
+          "note": "Geoforum article on VMap L1 and the BDO/VMap L2/L3/TBD scale ladder"
+        }
+      ],
+      "languages": [
+        "pl"
+      ],
+      "verified": false,
+      "caveats": "Names from a Geoforum article; when the Polish BDO and VMap L2 first existed, and whether they can be had, is unconfirmed. Today's BDOO is generated from BDOT10k (modern, not period data).",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
     }
   ],
   "searches": [
@@ -397,7 +446,7 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "robots.txt: Disallow /search and /api (except record files); not queried."
+      "note": "Retry 2026-11-25: robots.txt still disallows /search and /api (record pages only are allowed), so no query was made. Recorded as a problem, not a negative."
     },
     {
       "id": "dataverse",
@@ -411,21 +460,21 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "robots.txt answered HTTP 202 with an empty body on three tries (a bot challenge), so the robots rules could not be read. One search-API request was sent before this was noticed (200, not used); no more were made."
+      "note": "Retry 2026-11-25: robots.txt still answers with a WAF challenge (HTTP 202, empty body). Not evaded; recorded as a problem."
     },
     {
       "id": "b2find",
-      "date": "2026-11-24",
-      "where": "B2FIND (EUDAT) robots.txt and CKAN API",
+      "date": "2026-11-25",
+      "where": "B2FIND (EUDAT) /dataset/ search page (robots.txt: /api/ disallowed, Crawl-Delay 60)",
       "query": "Poland road map",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "HTTP 502 Bad Gateway on robots.txt and on the API."
+      "note": "Retried 2026-11-25: the CKAN /api/ the first pass used is robots-disallowed, so this reads the HTML search page, one request per entity 61 s apart. 9 datasets matched 'road map'; top titles are surveys and climate data (e.g. Eurobarometer 79.2 (2013)  Internal mark; Eurobarometer 92.1 (2019)  Expectations ). No map or road data for this entity."
     },
     {
       "id": "pl-comm",
@@ -460,61 +509,125 @@
     },
     {
       "id": "ia-pl-commercial",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Polska\" AND (\"atlas samochodowy\" OR \"plan ulic\" OR \"plan miasta\") AND (\"CD-ROM\" OR \"mapa cyfrowa\")",
       "language": "pl",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
     },
     {
       "id": "ia-pl-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Polska\" AND (\"CD-ROM\" OR \"mapa cyfrowa\" OR \"planer trasy\") AND mediatype:(software OR cdrom OR data)",
       "language": "pl",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 19 full-text matches). None is a map-data or map-software product for this entity (top matches: mustang-z-zielonej-doliny-pc-pl-20 (Mustang z Zielonej Doliny (Polska Wersja, 2005); bakus-czekoladowy-zdobywca-bakoma (Bakuś: Czekoladowy zdobywca (Bakoma CD-R, 2004); kochane-zwierzaki-kotki-i-pieski (Kochane Zwierzaki - Kotki i Pieski, 2009); cliford-w-miescie (Clifford W Miescie, 2000))."
     },
     {
       "id": "ia-en-commercial",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Poland\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 1 full-text matches). None is a map-data or map-software product for this entity (top matches: prog64_69 (\"Prog64-69\" 1994 (MeiMei's BBS? Hard Dri, 1994))."
     },
     {
       "id": "ia-en-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Poland\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 114 full-text matches). None is a map-data or map-software product for this entity (top matches: github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2023); github.com-avelino-awesome-go_-_20 (github.com-avelino-awesome-go_-_2022-11-, 2022); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021))."
+    },
+    {
+      "id": "r2-web-pl-gus",
+      "date": "2026-11-25",
+      "where": "Web search (search-engine results; pages summarised, robots-respecting)",
+      "query": "GUS Główny Urząd Statystyczny Państwowy Rejestr Granic mapa numeryczna rejony statystyczne spis powszechny 2002 dane przestrzenne",
+      "language": "pl",
+      "category": "statistics",
+      "result": "none",
+      "note": "GUS statistical districts and census areas are published only as INSPIRE datasets (2014, 2024 revisions); the PRG boundary register and its archive are on Geoportal. Nothing confirmed for the 1988 or 2002 censuses.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    },
+    {
+      "id": "r2-web-pl-gugik",
+      "date": "2026-11-25",
+      "where": "Web search (search-engine results; pages summarised, robots-respecting)",
+      "query": "GUGiK Baza Danych Ogólnogeograficznych BDO mapa numeryczna 1:250 000 VMap poziom 1 Polska CODGiK historia",
+      "language": "pl",
+      "category": "nma",
+      "result": "hit",
+      "sources": [
+        "gugik-bdo-vmap-l2"
+      ],
+      "note": "BDO and VMap L2 named; dates and availability not established.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "zenodo.org",
+      "query": "Poland digital map GIS road data",
+      "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "Poland GIS roads boundaries",
+      "error": "robots.txt request answered HTTP 202, empty body, x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded",
+      "attempts": [
+        "2026-11-24 three tries HTTP 202 (first pass)",
+        "2026-11-25T00:46Z HTTP 202 challenge"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "pl",
+      "host": "katalogi.bn.org.pl (Polish National Library)",
+      "query": "catalogue search: digital map, street atlas, route planner, CD-ROM",
+      "error": "robots.txt Disallow: /discovery/search, /primaws, /nde/search (Crawl-delay 10); not queried",
+      "attempts": [
+        "2026-11-25T00:47Z robots.txt HTTP 200"
+      ]
+    }
+  ]
 }

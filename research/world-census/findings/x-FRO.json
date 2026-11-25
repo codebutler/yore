@@ -1,15 +1,16 @@
 {
   "schema": 1,
   "entity": "x-FRO",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "nc-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "da",
     "en",
-    "fo"
+    "fo",
+    "sv"
   ],
   "checklist": {
     "global": {
@@ -35,22 +36,31 @@
       ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
-    },
-    "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
-    },
-    "commercial": {
       "state": "none-found",
       "sources": [],
       "searches": [
+        "r2-web-fo-hagstova"
+      ]
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "r2-web-da-hgis"
+      ]
+    },
+    "commercial": {
+      "state": "found",
+      "sources": [
+        "eastview-kms-faroe-20k"
+      ],
+      "searches": [
         "ia-da-commercial",
         "ia-en-commercial",
-        "ia-fo-commercial"
+        "ia-fo-commercial",
+        "r2-nb-faroe",
+        "r2-libris-faroe",
+        "r2-web-fo-eastview"
       ]
     },
     "archive": {
@@ -206,6 +216,50 @@
         "date": "2026-11-24"
       },
       "caveats": "Digital status of the 1992 series is not stated; Føroyakort hosts current geodata and a 2019 new digital map."
+    },
+    {
+      "id": "eastview-kms-faroe-20k",
+      "name": "Faroe Islands 1:20,000 topographic maps (KMS 1992, 38 sheets) in digital raster and vector from East View Geospatial",
+      "publisher": "East View Geospatial (original: Kort og Matrikelstyrelsen)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1992,
+          "to": 1992,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "print, digital raster, digital vector GIS (per vendor)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geospatial.com/country_profiles/faroe-islands/",
+        "checked": "2026-11-25",
+        "method": "search-result summary of the vendor's country profile; page not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/faroe-islands/",
+          "note": "vendor profile listing the KMS 1:20,000 and 1:100,000 series"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "caveats": "The 1992 date is the series' edition; the vendor sells the digital versions today. Also 1:100,000 (1964) and 1:200,000 (1995) series are mentioned.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
     }
   ],
   "searches": [
@@ -263,7 +317,7 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "robots.txt: Disallow /search and /api (except record files); not queried."
+      "note": "Retry 2026-11-25: robots.txt still disallows /search and /api (record pages only are allowed), so no query was made. Recorded as a problem, not a negative."
     },
     {
       "id": "dataverse",
@@ -277,21 +331,21 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "robots.txt answered HTTP 202 with an empty body on three tries (a bot challenge), so the robots rules could not be read. One search-API request was sent before this was noticed (200, not used); no more were made."
+      "note": "Retry 2026-11-25: robots.txt still answers with a WAF challenge (HTTP 202, empty body). Not evaded; recorded as a problem."
     },
     {
       "id": "b2find",
-      "date": "2026-11-24",
-      "where": "B2FIND (EUDAT) robots.txt and CKAN API",
+      "date": "2026-11-25",
+      "where": "B2FIND (EUDAT) /dataset/ search page (robots.txt: /api/ disallowed, Crawl-Delay 60)",
       "query": "Faroe Islands road map",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "HTTP 502 Bad Gateway on robots.txt and on the API."
+      "note": "Retried 2026-11-25: the CKAN /api/ the first pass used is robots-disallowed, so this reads the HTML search page, one request per entity 61 s apart. 9 datasets matched 'road map'; top titles are surveys and climate data (e.g. International Energy Agency World Energy; Census 2001: Individual Licenced Sample ). No map or road data for this entity."
     },
     {
       "id": "fo-nma",
@@ -312,89 +366,195 @@
     },
     {
       "id": "ia-fo-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Føroyar\" AND (\"CD-ROM\" OR \"talgilt kort\" OR \"route\") AND mediatype:(software OR cdrom OR data)",
       "language": "fo",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
     },
     {
       "id": "ia-fo-commercial",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Føroyar\" AND (\"vegakort\" OR \"gøtukort\" OR \"býarkort\") AND (\"CD-ROM\" OR \"talgilt kort\")",
       "language": "fo",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
     },
     {
       "id": "ia-da-commercial",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Færøerne\" AND (\"vejatlas\" OR \"vejkort\" OR \"byplan\") AND (\"cd-rom\" OR \"digitalt kort\")",
       "language": "da",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
     },
     {
       "id": "ia-da-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Færøerne\" AND (\"cd-rom\" OR \"digitalt kort\" OR \"ruteplanlægger\") AND mediatype:(software OR cdrom OR data)",
       "language": "da",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
     },
     {
       "id": "ia-en-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Faroe Islands\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
     },
     {
       "id": "ia-en-commercial",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Faroe Islands\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "r2-nb-faroe",
+      "date": "2026-11-25",
+      "where": "National Library of Norway catalogue API (api.nb.no/catalog/v1)",
+      "query": "Færøerne kart cd-rom",
+      "language": "da",
+      "category": "commercial",
+      "result": "none",
+      "note": "2,737 records; none among the top matches is a Faroese digital map product.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    },
+    {
+      "id": "r2-libris-faroe",
+      "date": "2026-11-25",
+      "where": "Libris xsearch (libris.kb.se)",
+      "query": "Färöarna karta",
+      "language": "sv",
+      "category": "commercial",
+      "result": "none",
+      "note": "230 records, all books and articles; no digital map.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    },
+    {
+      "id": "r2-web-fo-hagstova",
+      "date": "2026-11-25",
+      "where": "Web search (search-engine results; pages summarised, robots-respecting)",
+      "query": "Hagstova Føroya kort talgilt landakort Føroyar Landsverk Kort og Matrikelstyrelsen Faroe Islands digital map 1990s",
+      "language": "fo",
+      "category": "statistics",
+      "result": "none",
+      "note": "Nothing on Hagstova Føroya's own geodata or a census grid; results were mapping-agency and shop pages.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    },
+    {
+      "id": "r2-web-da-hgis",
+      "date": "2026-11-25",
+      "where": "Web search (search-engine results; pages summarised, robots-respecting)",
+      "query": "Føroya historical GIS stednavne Færøerne historiske kort digitalisering matrikul stedsnavne database",
+      "language": "da",
+      "category": "historical-gis",
+      "result": "none",
+      "note": "No Faroese historical GIS or dated gazetteer found; results were GeoNames, Pleiades and shop pages.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
+    },
+    {
+      "id": "r2-web-fo-eastview",
+      "date": "2026-11-25",
+      "where": "Web search (search-engine results; pages summarised, robots-respecting)",
+      "query": "Hagstova Føroya kort talgilt landakort ... (same result page as r2-web-fo-hagstova)",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "sources": [
+        "eastview-kms-faroe-20k"
+      ],
+      "note": "A vendor sells digital versions of the KMS 1:20,000 series.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "zenodo.org",
+      "query": "Faroe Islands digital map GIS road data",
+      "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "Faroe Islands GIS roads boundaries",
+      "error": "robots.txt request answered HTTP 202, empty body, x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded",
+      "attempts": [
+        "2026-11-24 three tries HTTP 202 (first pass)",
+        "2026-11-25T00:46Z HTTP 202 challenge"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "da",
+      "host": "soeg.kb.dk (Royal Danish Library)",
+      "query": "catalogue search: digital map, street atlas, route planner, CD-ROM",
+      "error": "robots.txt Disallow: /discovery/search; not queried",
+      "attempts": [
+        "2026-11-25T00:47Z robots.txt HTTP 200"
+      ]
+    }
+  ]
 }

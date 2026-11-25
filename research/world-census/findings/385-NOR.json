@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "385-NOR",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "nc-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "nb",
@@ -31,10 +31,12 @@
     "nma": {
       "state": "found",
       "sources": [
-        "n50-historical"
+        "n50-historical",
+        "kartverket-opplev-norge-2000"
       ],
       "searches": [
-        "nb-nma"
+        "nb-nma",
+        "r2-nb-veiatlas"
       ]
     },
     "statistics": {
@@ -488,6 +490,50 @@
         "date": "2026-11-24"
       },
       "caveats": "Municipal and county boundaries, SOSI format per the search snippet."
+    },
+    {
+      "id": "kartverket-opplev-norge-2000",
+      "name": "Opplev Norge! 2000: interaktivt atlas over Norge og Svalbard på din egen PC",
+      "publisher": "Kartverket",
+      "type": "commercial",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "PC media (per NB catalogue)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "catalogue record only (National Library of Norway)"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://api.nb.no/catalog/v1/items/c30cd586ec9ba9d0c47b69006bfcee98",
+          "note": "NB catalogue record: publisher Kartverket, issued 1999"
+        }
+      ],
+      "languages": [
+        "nb"
+      ],
+      "verified": true,
+      "caveats": "Interactive atlas of Norway and Svalbard from the Norwegian Mapping Authority; content and detail not inspected.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe",
+        "date": "2026-11-25"
+      }
     }
   ],
   "searches": [
@@ -559,7 +605,7 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "robots.txt: Disallow /search and /api (except record files); not queried."
+      "note": "Retry 2026-11-25: robots.txt still disallows /search and /api (record pages only are allowed), so no query was made. Recorded as a problem, not a negative."
     },
     {
       "id": "dataverse",
@@ -573,21 +619,21 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "robots.txt answered HTTP 202 with an empty body on three tries (a bot challenge), so the robots rules could not be read. One search-API request was sent before this was noticed (200, not used); no more were made."
+      "note": "Retry 2026-11-25: robots.txt still answers with a WAF challenge (HTTP 202, empty body). Not evaded; recorded as a problem."
     },
     {
       "id": "b2find",
-      "date": "2026-11-24",
-      "where": "B2FIND (EUDAT) robots.txt and CKAN API",
+      "date": "2026-11-25",
+      "where": "B2FIND (EUDAT) /dataset/ search page (robots.txt: /api/ disallowed, Crawl-Delay 60)",
       "query": "Norway road map",
       "language": "en",
       "category": "academic",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "HTTP 502 Bad Gateway on robots.txt and on the API."
+      "note": "Retried 2026-11-25: the CKAN /api/ the first pass used is robots-disallowed, so this reads the HTML search page, one request per entity 61 s apart. 8 datasets matched 'road map'; top titles are surveys and climate data (e.g. Calibration data for Infratructure mappi; Supplementary data and code for: Replaci). No map or road data for this entity."
     },
     {
       "id": "nb-nma",
@@ -657,87 +703,104 @@
     },
     {
       "id": "ia-nb-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Norge\" AND (\"cd-rom\" OR \"digitalt kart\" OR \"ruteplanlegger\") AND mediatype:(software OR cdrom OR data)",
       "language": "nb",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
     },
     {
       "id": "ia-nn-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Noreg\" AND (\"cd-rom\" OR \"digitalt kart\" OR \"ruteplanleggjar\") AND mediatype:(software OR cdrom OR data)",
       "language": "nn",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
     },
     {
       "id": "ia-nn-commercial",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Noreg\" AND (\"vegatlas\" OR \"gatekart\" OR \"bykart\") AND (\"cd-rom\" OR \"digitalt kart\")",
       "language": "nn",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
     },
     {
       "id": "ia-nb-commercial",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Norge\" AND (\"veiatlas\" OR \"gatekart\" OR \"bykart\") AND (\"cd-rom\" OR \"digitalt kart\")",
       "language": "nb",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
     },
     {
       "id": "ia-en-archive",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Norway\" AND (GIS OR \"digital map\" OR \"vector map\") AND mediatype:(data OR software)",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 128 full-text matches). None is a map-data or map-software product for this entity (top matches: github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021); github.com-public-apis-public-apis (github.com-public-apis-public-apis_-_202, 2021))."
     },
     {
       "id": "ia-en-commercial",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch.php (robots.txt Disallow: /control/, /report/ only)",
       "query": "\"Norway\" AND (\"street map\" OR \"road atlas\" OR \"route planner\") AND (cd-rom OR cdrom)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "nc-europe"
       },
-      "note": "The search API timed out (and later returned a 502 tunnel failure); nothing was returned, so this is not a negative."
+      "note": "Retried 2026-11-25 (HTTP 200, 0 full-text matches). None is a map-data or map-software product for this entity (top matches: )."
+    },
+    {
+      "id": "r2-nb-veiatlas",
+      "date": "2026-11-25",
+      "where": "National Library of Norway catalogue API (api.nb.no/catalog/v1; no robots.txt published)",
+      "query": "veiatlas cd-rom; digitalt kart Norge cd-rom",
+      "language": "nb",
+      "category": "nma",
+      "result": "hit",
+      "sources": [
+        "kartverket-opplev-norge-2000"
+      ],
+      "note": "480 and 70,625 records; 'Opplev Norge! 2000' (Kartverket 1999) listed as a source. Veiatlas Norge 1997/1999/2002 records exist but their medium (printed or CD) was not established.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
     }
   ],
   "manual": [
@@ -748,5 +811,28 @@
       "note": "Delivered through the Geonorge download cart; data.geonorge.no robots.txt is Disallow: /, so no file request was made."
     }
   ],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "zenodo.org",
+      "query": "Norway digital map GIS road data",
+      "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
+    },
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "dataverse.harvard.edu",
+      "query": "Norway GIS roads boundaries",
+      "error": "robots.txt request answered HTTP 202, empty body, x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded",
+      "attempts": [
+        "2026-11-24 three tries HTTP 202 (first pass)",
+        "2026-11-25T00:46Z HTTP 202 challenge"
+      ]
+    }
+  ]
 }

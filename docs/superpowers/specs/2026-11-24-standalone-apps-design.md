@@ -105,6 +105,20 @@ ScriptC executables inherit it once that compiler can build the apps.
 14. **Entitlements.** The bundle declares the camera (and microphone) usage so
     macOS asks on the app's behalf.
 
+15. **Explicit platforms.** Each platform is one composition root under
+    `shell/platforms/`: `yoreos.ts` (the browser and Bun desktop hosts) and
+    `macos-app/` (standalone apps, moved out of `scripts/`). Every host seam
+    (`bind*` in `sdk/platform/` and `sdk/system/`) is listed in one registry,
+    `shell/platforms/seams.ts`, with each platform's owner: shared, its own
+    implementation, or an explicit `unavailable(...)` that throws "… is not
+    available in a standalone app". A gate fails on a seam missing from the
+    registry or a platform that binds something other than what the registry
+    says. No seam is left unbound for a caller to fall back from: the Yore
+    file picker is the YoreOS root's explicit `FilePanelHost`, the native
+    panels the macOS root's. Mac-only native code lives in
+    `sdk/platform/native/macos/`; portable native code (SDL windows, real
+    files over `node:fs`) in `sdk/platform/native/`.
+
 ## Non-goals
 
 - A single file with every dylib inside. The `.app` bundle with signed
@@ -190,65 +204,8 @@ code and needs every manifest edited. Rejected.
 ## Plans
 
 1. Named folders (`docs/superpowers/plans/2026-11-24-named-folders.md`).
-2. Host-filesystem backend and native Open/Save panels.
-3. Native windows: borderless OS windows, frame hit-testing, focus, per-window
-   platform features, sheets and utility windows.
-4. Mac app integration: bundle identity and file types, the menu bar from
-   commands, open-while-running, quit with unsaved documents, entitlements.
-5. Single-app runtime and the shared settings store.
-
-## Builder calls (made while writing, open to correction)
-
-- **Window host:** SDL3 in `sdk/platform/native/skia/metal.mm`, grown from one
-  window to many; not the AppKit feasibility addon. If a physical titlebar
-  drag or live resize starves the Bun loop, work stops and that is reported:
-  no shipping a known stall, no in-process AppKit pump.
-- **Scope of the path removal:** `sdk/` and `shell/` too (about 100 more
-  files: the document library root, the Startup folder, dialog start folders,
-  Wren Help examples), not only `apps/`.
-- **Whole-filesystem uses** (Wine's `Z:`, Machines' 9p share, DOSBox mounts,
-  pickers rooted at `/Home`) use the `home` folder: `/Home` on the VFS, `~` on
-  the host.
-- **A Wrench app's own `.wap`** loads from the package's resources, not through
-  a catalog VFS.
-
-## Constraints and risks
-
-- **AppKit window tracking.** A titlebar drag or live resize enters AppKit's
-  tracking loop, which can starve the Bun event loop
-  (`sdk/platform/native/macos-host/README.md` leaves physical drag/resize as an
-  open gate). The window host must keep rendering and input sane during a drag,
-  and this must be measured with a real drag, not synthetic events.
-- **Shadows and rounded corners.** A borderless macOS window may lose the
-  system shadow. The Yore frame's own look decides; verify visually.
-- **Hit-test ownership.** Yore decides which pixels are titlebar, edges and
-  buttons (`buildWindowChrome`), so the hit-test answer must come from the
-  laid-out frame, not fixed sizes, and update when the frame look changes
-  (compact/utility titlebars, `noResize`).
-- **Window-system policy stays shared.** Activation order, modal parents,
-  owned windows (DockLayout floats, sheets) are shared policy; the native host
-  only realizes them (`.claude/rules/platform-layering.md`).
-- **Browser and desktop unchanged in behaviour.** Their Files backend is the
-  VFS; only the folder lookups replace literals.
-
-## Left to the builder
-
-- Exact Files API names for the folder lookup (`sdk/system/files.ts`, generated
-  into Wren too) and how "the calling app" is known (caller context).
-- How child surfaces (menus, popovers, tooltips) map to child OS windows and
-  how their positioning uses screen coordinates.
-- The bundle's Dock icon (from the app's manifest icon) and menu wording.
-- The order of work, measurements and tests, per the plan.
-
-## Verification
-
-- A packaged Calc and Glyphs: no macOS title bar; drag, resize, minimize, zoom
-  and close from the Yore frame act on the real window; clicking another Mac
-  app paints the frame inactive; ⌘Q and ⌘` work. Screenshots of each.
-- A multi-window app (a dialog, a menu hanging past the edge) shows separate OS
-  windows.
-- Text in a standalone package opens and saves a real file in `~/Documents`
-  through the native panels; its History shows as unavailable.
-- Module count and binary size for Calc and Glyphs before and after.
-- Browser and full desktop: existing tests plus a visual check that apps still
-  find their data under `/Home/Library/<app id>`.
+2. Platform roots and the seam registry (`2026-11-25-platform-roots.md`).
+3. Real files and native Open/Save panels (`2026-11-24-real-files-and-panels.md`).
+4. Native windows (`2026-11-24-native-windows.md`).
+5. Mac app integration (`2026-11-24-mac-app-integration.md`).
+6. Single-app runtime and the shared settings store (`2026-11-24-single-app-runtime.md`).

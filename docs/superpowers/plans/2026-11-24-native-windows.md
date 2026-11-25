@@ -8,9 +8,9 @@
 
 **Tech Stack:** Objective-C++ / SDL3 (`sdk/platform/native/skia/metal.mm`), Bun FFI + scriptc symbols, TypeScript (Skia renderer, window system).
 
-**Spec:** `docs/superpowers/specs/2026-11-24-standalone-apps-design.md` (Goals 1–3, 12, 13; plan 3 of 5).
+**Spec:** `docs/superpowers/specs/2026-11-24-standalone-apps-design.md` (Goals 1–3, 12, 13; plan 4 of 6).
 
-**Depends on:** the standalone launcher (PR #2463, `scripts/native/scriptc/standalone/`).
+**Depends on:** plan 2 (platform roots).
 
 ## Global Constraints
 
@@ -69,7 +69,7 @@
 
 **Files:**
 - Create: `sdk/platform/native/window-host/native-window-host.ts`, `sdk/platform/native/window-host/frame-hit-regions.ts`, `sdk/platform/native/window-host/native-window-host.test.ts`
-- Modify: `scripts/native/scriptc/standalone/window.ts` (render loop per OS window: a `SkiaWidgetRenderer` target per window, one shared `SkiaText`/scheduler), `scripts/native/scriptc/standalone/presentation.ts` (pass the host as `DesktopRuntimeOptions.root`)
+- Modify: `shell/platforms/macos-app/window.ts` (render loop per OS window: a `SkiaWidgetRenderer` target per window, one shared `SkiaText`/scheduler), `shell/platforms/macos-app/presentation.ts` (pass the host as `DesktopRuntimeOptions.root`)
 
 **Interfaces:**
 - Consumes: Task 2's `NativeSkiaApp`/`NativeSkiaWindow`; `DesktopRootHost` (`sdk/system/windows/internal/semantic-window-mounts.ts:37`); `windowSystem(win)` (`watchFrameState`, `applyFrameState`, `onFrameEvent`); `DesktopWindowSystem` (`bringToFront`, `deactivateDesktop`, `minimize`).
@@ -111,7 +111,7 @@
 
 ### Task 6: Per-window platform features and appearance
 
-**Files:** Modify `metal.mm` (peers per window: `YoreAccessibilityTree`, `YoreTextAccessibilityPeer`, `YoreFileDragPeer`, `YoreFilePromiseDestination`, `YorePrintPeer` created in `ys_window_create`), `native-window-host.ts` (IME caret per window via `ys_host_text_input`; accessibility tree per window; drag-and-drop events routed by window; print with the window's handle; `display-scale-changed` re-creates the render target at the new scale), `scripts/native/scriptc/standalone/window.ts` (replace the hard-coded `themePalette("light","blue")` and `"light"` preferences at :86/:125/:172 with `createAppearancePreferences` fed by `app.status()`), `sdk/platform/native/cursor/sdl.ts` (cursor follows the window under the pointer).
+**Files:** Modify `metal.mm` (peers per window: `YoreAccessibilityTree`, `YoreTextAccessibilityPeer`, `YoreFileDragPeer`, `YoreFilePromiseDestination`, `YorePrintPeer` created in `ys_window_create`), `native-window-host.ts` (IME caret per window via `ys_host_text_input`; accessibility tree per window; drag-and-drop events routed by window; print with the window's handle; `display-scale-changed` re-creates the render target at the new scale), `shell/platforms/macos-app/window.ts` (replace the hard-coded `themePalette("light","blue")` and `"light"` preferences at :86/:125/:172 with `createAppearancePreferences` fed by `app.status()`), `sdk/platform/native/cursor/sdl.ts` (cursor follows the window under the pointer).
 
 - [ ] **Step 1: Write the failing tests** (fake native): a `display-scale-changed` event re-renders the window at the new scale; `app.status().dark` true switches the palette to dark on the next pump; text input in window B places the IME area in B.
 - [ ] **Step 2: Run** — FAIL.

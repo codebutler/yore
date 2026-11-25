@@ -8,9 +8,9 @@
 
 **Tech Stack:** Bun, Objective-C++ (AppKit `NSMenu`, `NSApplicationDelegate`, Apple Events), `iconutil`, `codesign`.
 
-**Spec:** `docs/superpowers/specs/2026-11-24-standalone-apps-design.md` (Goals 3, 10, 11, 14; plan 4 of 5).
+**Spec:** `docs/superpowers/specs/2026-11-24-standalone-apps-design.md` (Goals 3, 10, 11, 14; plan 5 of 6).
 
-**Depends on:** plan 3 (`NativeSkiaApp`, focused-window tracking in `NativeWindowHost`); plan 2 for opening real files.
+**Depends on:** plan 4 (`NativeSkiaApp`, focused-window tracking in `NativeWindowHost`); plan 3 for opening real files.
 
 ## Global Constraints
 
@@ -51,8 +51,8 @@
 ### Task 2: Opened files and URLs
 
 **Files:**
-- Modify: `metal.mm` (app object: forward `application:openURLs:`/opened files — SDL3 delivers opened files as `SDL_EVENT_DROP_FILE` with window 0 — and a `kAEGetURL` Apple Event handler for URLs; app-wide events `open-file` and `open-url`), `objects.ts`, `abi.ts`, `symbols.ts`, `scripts/native/scriptc/standalone/presentation.ts`
-- Test: `scripts/native/scriptc/standalone/open-requests.test.ts`
+- Modify: `metal.mm` (app object: forward `application:openURLs:`/opened files — SDL3 delivers opened files as `SDL_EVENT_DROP_FILE` with window 0 — and a `kAEGetURL` Apple Event handler for URLs; app-wide events `open-file` and `open-url`), `objects.ts`, `abi.ts`, `symbols.ts`, `shell/platforms/macos-app/presentation.ts`
+- Test: `shell/platforms/macos-app/open-requests.test.ts`
 
 **Interfaces:** `export function createOpenRequests(open: { file(path: string): Promise<void>; url(url: string): Promise<void> }): { push(event: { kind: "file" | "url"; value: string }): void; ready(): void }` — queues until `ready()`, then delivers in order; files go to the app module's `openFile(path)` (via the app runtime's file opener for the running app), URLs to `dispatchUrl`.
 
@@ -64,7 +64,7 @@
 
 ### Task 3: Quit and logout with unsaved documents
 
-**Files:** Modify `metal.mm` (`applicationShouldTerminate:` → `NSTerminateLater` and an app-wide `terminate-request` event; `ys_app_reply_terminate(app, int allow)`), `objects.ts`, `presentation.ts`; Test: `scripts/native/scriptc/standalone/quit.test.ts`.
+**Files:** Modify `metal.mm` (`applicationShouldTerminate:` → `NSTerminateLater` and an app-wide `terminate-request` event; `ys_app_reply_terminate(app, int allow)`), `objects.ts`, `presentation.ts`; Test: `shell/platforms/macos-app/quit.test.ts`.
 
 **Interfaces:** `export async function quitAllWindows(windows: readonly Window[], close: (win: Window) => Promise<boolean>): Promise<boolean>` — closes front to back through the window system's close (which runs document prompts); stops at the first refusal and returns `false`.
 
@@ -77,7 +77,7 @@
 ### Task 4: The menu bar from commands
 
 **Files:**
-- Create: `sdk/platform/native/menu-bar.ts` (description type + native push), `scripts/native/scriptc/standalone/menu-bar-controller.ts`, `scripts/native/scriptc/standalone/menu-bar-controller.test.ts`
+- Create: `sdk/platform/native/macos/menu-bar.ts` (description type + native push), `shell/platforms/macos-app/menu-bar-controller.ts`, `shell/platforms/macos-app/menu-bar-controller.test.ts`
 - Modify: `metal.mm` (`ys_app_set_menu(app, const char* json)` builds the `NSMenu` tree; item selection posts an app-wide `menu-command` event with the command id; standard app-menu items handled natively), `objects.ts`, `abi.ts`, `symbols.ts`
 
 **Interfaces:**

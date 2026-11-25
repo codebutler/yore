@@ -4,13 +4,13 @@
 
 **Goal:** A packaged TypeScript app carries and boots only what it uses — the window system, its own app record, the real-file backend and the services its code imports — and all standalone apps share one Yore settings and identity store.
 
-**Architecture:** A new composition, `createSingleAppRuntime` (`shell/single-app-runtime.ts`), replaces `createDesktopRuntime` in the standalone launcher. It registers the package's one manifest as the app runtime's catalog (no app providers, no installed-apps scan, no Wren, no catalog VFS) and binds only the always-needed seams. Every other service seam stays unbound and throws its existing "not bound" error, rephrased "not available in a standalone app". The build computes which optional host bindings the app's import graph reaches and emits a `main.ts` that imports just those. A shared store in `~/Library/Application Support/Yore/` holds identity and system preferences; app state stays per app.
+**Architecture:** A new composition, `createSingleAppRuntime` (`shell/platforms/macos-app/runtime.ts`), replaces `createDesktopRuntime` in the standalone launcher. It registers the package's one manifest as the app runtime's catalog (no app providers, no installed-apps scan, no Wren, no catalog VFS) and binds only the always-needed seams. Every other service seam stays unbound and throws its existing "not bound" error, rephrased "not available in a standalone app". The build computes which optional host bindings the app's import graph reaches and emits a `main.ts` that imports just those. A shared store in `~/Library/Application Support/Yore/` holds identity and system preferences; app state stays per app.
 
 **Tech Stack:** TypeScript, Bun, the import-graph tools in `scripts/renderer/import-graph.mjs` and `scripts/native/scriptc/glyphs-graph.mjs`, SQLite (Bun).
 
-**Spec:** `docs/superpowers/specs/2026-11-24-standalone-apps-design.md` (Goals 4, 9; non-goal: Wrench packages stay full; plan 5 of 5).
+**Spec:** `docs/superpowers/specs/2026-11-24-standalone-apps-design.md` (Goals 4, 9; non-goal: Wrench packages stay full; plan 6 of 6).
 
-**Depends on:** plan 2 (real files), plan 3 (`NativeWindowHost` as the root host).
+**Depends on:** plan 2 (platform roots), plan 3 (real files), plan 4 (`NativeWindowHost` as the root host).
 
 ## Global Constraints
 
@@ -19,7 +19,7 @@
 - Unavailable services fail loudly with a message containing "not available in a standalone app" (renderer-boundary rule 3). No silent defaults; `sdk/system/prefs/app-state.ts`'s swallowing `safeGet` is fixed to throw when unbound.
 - Shared store: `~/Library/Application Support/Yore/settings.sqlite3` (system preferences: appearance, accent, speech, and the other Settings values read through `sdk/platform/preferences.ts`) and `~/Library/Application Support/Yore/identity.sqlite3` (the keypair). App state and drafts stay in `~/Library/Application Support/Yore/<app id>/`.
 - A change to a shared preference in one running app reaches other running apps within 2 s.
-- Wrench (`.wap`) packages keep the full bindings; their `.wap` loads from the package's resources (plan 2, Task 5).
+- Wrench (`.wap`) packages keep the full bindings; their `.wap` loads from the package's resources (plan 3, Task 5).
 - No app-specific branches.
 
 ## Review Focus
@@ -35,8 +35,8 @@
 ### Task 1: `createSingleAppRuntime`
 
 **Files:**
-- Create: `shell/single-app-runtime.ts`, `shell/single-app-runtime.test.ts`
-- Modify: `scripts/native/scriptc/standalone/session.ts` (`startPackagedSession` uses it), `sdk/system/prefs/app-state.ts` (`safeGet` throws when storage is unbound)
+- Create: `shell/platforms/macos-app/runtime.ts`, `shell/platforms/macos-app/runtime.test.ts`
+- Modify: `shell/platforms/macos-app/session.ts` (`startPackagedSession` uses it), `sdk/system/prefs/app-state.ts` (`safeGet` throws when storage is unbound)
 
 **Interfaces:**
 - `export interface SingleAppRuntimeOptions { readonly app: { id: string; manifest: AppManifest }; readonly environment: UiEnvironment; readonly root: DesktopRootHost; readonly files: FileSystemHost; readonly platform: DesktopRuntimeOptions["platform"]; readonly bindings: readonly SingleAppBinding[]; }`
@@ -44,7 +44,7 @@
 - `export async function createSingleAppRuntime(options: SingleAppRuntimeOptions): Promise<{ windows: DesktopWindowSystem; open(): Promise<void>; requestQuit(): Promise<boolean>; signal: AbortSignal; dispose(): Promise<void> }>` — binds files (`bindFileSystem`), host services `windows`, `widgetState`, `files`; window system + mounts with `options.root`; `createDesktopAppRuntime({ catalog: { [id]: manifest } })`; `bindAppRuntime`; then the `bindings`. It does not import `shell/app-providers.ts`, speech, media, magic, external-drop or file-export modules. `openApp` of any other id rejects with "<id> is not available in a standalone app".
 
 - [ ] **Step 1: Write the failing tests:** with a fake root host and the real-file backend on a temp dir, a minimal fixture app (a `toolkitApp` window) opens and its window registers; `openApp("other")` rejects with the message above; `dispose()` runs binding disposers in reverse order once; reading an app-state key with storage unbound throws.
-- [ ] **Step 2: Run** `bun test shell/single-app-runtime.test.ts` — FAIL.
+- [ ] **Step 2: Run** `bun test shell/platforms/macos-app/runtime.test.ts` — FAIL.
 - [ ] **Step 3: Implement**; switch `startPackagedSession` to it.
 - [ ] **Step 4: Run** — PASS; standalone Glyphs launches and filters (manual).
 - [ ] **Step 5: Commit** `feat(standalone): a single-app runtime`.
@@ -76,8 +76,8 @@
 ### Task 4: The shared Yore store
 
 **Files:**
-- Create: `scripts/native/scriptc/standalone/shared-store.ts`, `scripts/native/scriptc/standalone/shared-store.test.ts`
-- Modify: `scripts/native/scriptc/standalone/launch.ts` (system preferences and identity from the shared store; app storage stays per app), `scripts/native/scriptc/preferences.ts` and `scripts/native/scriptc/identity.ts` if their constructors need a path parameter
+- Create: `shell/platforms/macos-app/shared-store.ts`, `shell/platforms/macos-app/shared-store.test.ts`
+- Modify: `shell/platforms/macos-app/launch.ts` (system preferences and identity from the shared store; app storage stays per app), `scripts/native/scriptc/preferences.ts` and `scripts/native/scriptc/identity.ts` if their constructors need a path parameter
 
 **Interfaces:** `export function openSharedYoreStore(root: string): { preferences: StorageHost; identity: IdentityPersistence; watch(onChange: () => void): () => void; dispose(): void }` — SQLite in WAL mode with a busy timeout of 5 s; `watch` polls `PRAGMA data_version` every 500 ms and calls `onChange` when another process wrote.
 

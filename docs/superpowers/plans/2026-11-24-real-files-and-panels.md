@@ -8,9 +8,9 @@
 
 **Tech Stack:** TypeScript (strict), Bun (`node:fs`), Objective-C++ (`sdk/platform/native/skia/metal.mm`), Bun FFI and the scriptc static symbol table.
 
-**Spec:** `docs/superpowers/specs/2026-11-24-standalone-apps-design.md` (Goals 5, 7, 8; plan 2 of 5).
+**Spec:** `docs/superpowers/specs/2026-11-24-standalone-apps-design.md` (Goals 5, 7, 8; plan 3 of 6).
 
-**Depends on:** plan 1 (`folder`, `appDataFolder` on `FileSystemHost`); the standalone launcher from PR #2463 (`scripts/native/scriptc/standalone/`), which must be merged or this branch stacked on it.
+**Depends on:** plan 1 (`folder`, `appDataFolder` on `FileSystemHost`); plan 2 (platform roots: the macOS root and the seam registry these bindings are entered in).
 
 ## Global Constraints
 
@@ -36,7 +36,7 @@
 ### Task 1: The real-file seam and its Bun implementation
 
 **Files:**
-- Create: `sdk/platform/real-files.ts` (contract + `bindRealFileOperations`), `sdk/platform/native/real-files.ts` (Bun implementation), `sdk/platform/native/real-files.test.ts`
+- Create: `sdk/platform/real-files.ts` (contract + `bindRealFileOperations`), `sdk/platform/native/real-files.ts` (Bun implementation), `sdk/platform/native/macos/inode-path.ts`, `sdk/platform/native/real-files.test.ts`
 
 **Interfaces:**
 - Produces, in `sdk/platform/real-files.ts`:
@@ -60,7 +60,7 @@
   export function bindRealFileOperations(ops: RealFileOperations): () => void;
   export function realFileOperations(): RealFileOperations;  // throws "Real file operations are not bound" when unbound
   ```
-- Produces: `export const bunRealFileOperations: RealFileOperations` in `sdk/platform/native/real-files.ts`.
+- Produces: `export function bunRealFileOperations(inodePath: (device: number, inode: number) => Promise<string | null>): RealFileOperations` in `sdk/platform/native/real-files.ts` (portable `node:fs`), and `export function macInodePath(device: number, inode: number): Promise<string | null>` in `sdk/platform/native/macos/inode-path.ts` (`realpath("/.vol/<dev>/<ino>")`). The macOS root composes them; `RealFileOperations`, `FilePanelHost` and the Files backend enter `shell/platforms/seams.ts`.
 
 - [ ] **Step 1: Write the failing tests** in `real-files.test.ts` against a `mkdtemp` directory: write then read round-trips bytes; `write` over an existing file leaves no temp file in the directory; `stat` gives `kind`, `size` and a non-zero `inode`; after `move(a, b)`, `pathOfInode(stat(b).device, stat(b).inode)` is `b`'s realpath (skip on non-darwin); `remove` of a missing path rejects with `ENOENT`; `watch` reports a change to a file written inside the watched directory (await the callback, 2 s limit).
 - [ ] **Step 2: Run** `bun test sdk/platform/native/real-files.test.ts` — FAIL.
@@ -102,7 +102,7 @@
 ### Task 4: Native Open/Save panels and Move to Trash
 
 **Files:**
-- Create: `sdk/platform/file-panels.ts` (contract + bind), `sdk/platform/native/skia/file-panels.h`, `sdk/platform/native/skia/file-panels.mm`, `sdk/system/dialog/internal/native-panels.test.ts`
+- Create: `sdk/platform/file-panels.ts` (contract + bind), `sdk/platform/native/macos/file-panels.h`, `sdk/platform/native/macos/file-panels.mm`, `sdk/system/dialog/internal/native-panels.test.ts`
 - Modify: `sdk/platform/native/skia/metal.mm` (exports beside `ys_host_print_pdf`, ~line 1423), `sdk/platform/native/skia/abi.ts` (descriptors beside print, ~296), `sdk/platform/native/skia/objects.ts` (wrappers beside `printPdf`, ~1747), `scripts/native/scriptc/skia/symbols.ts`, `scripts/native/build-skia-ffi.mjs` (new source file), `sdk/system/dialog/internal/file-picker.ts` (`openFileDialog`, `openFilesDialog`, `saveFileDialog`, `openFolderDialog`, `pickPath`)
 
 **Interfaces:**
@@ -117,19 +117,19 @@
   export function bindFilePanelHost(host: FilePanelHost): () => void;
   export function filePanelHost(): FilePanelHost | null;
   ```
-  `pick` polls `ys_host_file_panel_status` every 50 ms; an abort cancels the sheet. `parent` is the native window handle the window host (plan 3) supplies for a `Window`; until plan 3, `null`.
-- Dialog routing: when `filePanelHost()` is non-null, the five functions build a `FilePanelRequest` from their options (`kinds`/`fileAccept`/`accept` → `types` as extensions/UTIs; `folder`/`startPath` → `startPath`; `name`/`defaultName` → `defaultName`) and return its answer in their existing shapes (`null` on cancel; `[]` for `openFilesDialog` cancel). Otherwise they run the Yore picker unchanged.
+  `pick` polls `ys_host_file_panel_status` every 50 ms; an abort cancels the sheet. `parent` is the native window handle the window host (plan 4) supplies for a `Window`; until plan 3, `null`.
+- Dialog routing: when `filePanelHost()` is non-null, the five functions build a `FilePanelRequest` from their options (`kinds`/`fileAccept`/`accept` → `types` as extensions/UTIs; `folder`/`startPath` → `startPath`; `name`/`defaultName` → `defaultName`) and return its answer in their existing shapes (`null` on cancel; `[]` for `openFilesDialog` cancel). The YoreOS root keeps binding the Yore picker as its `FilePanelHost` (plan 2); the macOS root binds `createNativeFilePanelHost`. Add both to `shell/platforms/seams.ts`.
 
-- [ ] **Step 1: Write the failing tests** in `native-panels.test.ts` with a fake `FilePanelHost`: `saveFileDialog({ name: "a.txt", folder: "/x" })` sends `{ mode: "save", defaultName: "a.txt", startPath: "/x" }` and returns the fake's path; a cancel returns `null`; `openFilesDialog` cancel returns `[]`; with no host bound, the Yore picker path is taken (assert via the existing picker test hook); two sequential picks both resolve.
+- [ ] **Step 1: Write the failing tests** in `native-panels.test.ts` with a fake `FilePanelHost`: `saveFileDialog({ name: "a.txt", folder: "/x" })` sends `{ mode: "save", defaultName: "a.txt", startPath: "/x" }` and returns the fake's path; a cancel returns `null`; `openFilesDialog` cancel returns `[]`; with the Yore picker host bound, the Yore picker runs (assert via the existing picker test hook); with none bound, the dialogs throw "File panels are not bound"; two sequential picks both resolve.
 - [ ] **Step 2: Run** — FAIL.
-- [ ] **Step 3: Implement** the native panel code, exports, descriptors, wrappers, symbol entries, the TS host over them (`createNativeFilePanelHost(native)` in `sdk/platform/native/file-panels.ts`), and the dialog routing.
+- [ ] **Step 3: Implement** the native panel code, exports, descriptors, wrappers, symbol entries, the TS host over them (`createNativeFilePanelHost(native)` in `sdk/platform/native/macos/file-panels.ts`), and the dialog routing.
 - [ ] **Step 4: Run** the test, `bun test sdk/system/dialog`, and rebuild the FFI library (`bun scripts/native/build-skia-ffi.mjs …`); a small Bun script calling `createNativeFilePanelHost(native).pick({ mode: "save", defaultName: "probe.txt" })` shows the macOS Save panel (manual, screenshot).
 - [ ] **Step 5: Commit** `feat(native): Open/Save panels and Move to Trash`.
 
 ### Task 5: The standalone app on real files
 
 **Files:**
-- Modify: `scripts/native/scriptc/standalone/presentation.ts` (drop `createCatalogVfs`/`openUserFs`; bind `createRealFileSystem` and `createNativeFilePanelHost`), `scripts/native/scriptc/standalone/session.ts` (no `files.init`/VFS), `scripts/native/scriptc/standalone/launch.ts` (no SQLite user FS; binds `bunRealFileOperations`), the package description in `scripts/native/scriptc/standalone/package.ts` if it lists the catalog for files
+- Modify: `shell/platforms/macos-app/presentation.ts` (drop `createCatalogVfs`/`openUserFs`; bind `createRealFileSystem` and `createNativeFilePanelHost`), `shell/platforms/macos-app/session.ts` (no `files.init`/VFS), `shell/platforms/macos-app/launch.ts` (no SQLite user FS; binds `bunRealFileOperations`), the package description in `scripts/native/scriptc/standalone/package.ts` if it lists the catalog for files
 - Modify: the Wrench app provider path the standalone launcher uses, so a packaged `.wap` is read from the package's resources (`readAsset`) instead of `/Apps` (spec "Builder calls")
 - Modify: the History panel host (`sdk/system/documents/internal/document-history.ts`) and the `doc.revert` / Name This Version commands so an `ENOTSUP` from `listVersionsById` shows "Version history isn't available for this file" and disables the commands, instead of an error
 

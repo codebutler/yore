@@ -1,0 +1,620 @@
+# Atlas: commercial street-atlas CD-ROMs, surveyed and ranked
+
+Status: survey (Phase A) done 2026-11-24. Phase B decoded MapPoint Europe
+2006, Streets & Trips 2005 and Expedia Streets 98, including the street
+labels' link to their roads (§ 5). No disc has been built yet. This document records what each disc holds, how that was established,
+and which source is worth decoding first.
+
+Atlas's US editions have no street map for 1993–1998 apart from the NHPN
+major-road years, and Atlas has no street map at all outside the US. The
+1990s–2000s commercial street atlases fill both gaps. Everything below was
+read from the discs themselves: ISO listings (`7z`), container headers, and
+the copyright strings in each product's own DLLs. Where the disc does not
+say something, the table says "not stated".
+
+## 1. The owner's NAS (`/Volumes/mediaz/Data/Phonebooks/Sources/`)
+
+**Every map disc on the NAS is one Microsoft format family.** That covers
+the 1996 Automap disc, Expedia Streets 98 and every Streets & Trips and
+MapPoint disc. `SEUSS5` is not Rand McNally: its setup tree is
+`acmsetup/Automap5/` and it ships `automap.exe`. It is *Microsoft Automap
+Streets Plus, 1997 Edition*. `TRIPPLAN.EXE` is Automap Trip Planner, a
+companion. The Internet Archive holds the same ISO twice (`seuss5`,
+`msautomap`).
+
+The data lives in `.mad` files. They are containers of named streams,
+read by Microsoft's map engine (`mapobj01.dll` in 1996, `mapobj03.dll` in
+1997, `Mobb200.dll` from 2004 on).
+
+| Disc (NAS path) | Container | `.mad` tag / data file date | Supplier (from the product's own credits) | Coverage | Streets? |
+|---|---|---|---|---|---|
+| `SEUSS5.iso`: Automap Streets Plus 1997 Ed. | MOBB 2.0, `USS_CD.mad` 500,959,159 B | file 1996-08-08; exe 1996-12-13 | not stated (credits read "Microsoft Corporation and/or its suppliers") | USA | yes |
+| `ExpediaStreets98.iso` | MOBB 3.0, `USS_CD.mad` 472,027,170 B | file 1997-06-25 | not stated (same wording) | USA | yes |
+| `Streets & Trips 2005/tda-st5{a,b}.bin` (MODE1/2352; disc B holds `USA_CD.mad`) | 0x2711, 22 streams, 508,619,578 B | `NA.US.CD.2505`, 2004-05-26 | © 2003 GDT, © 2004 NAVTEQ (`MSM10USA.dll`) | USA, Canada | yes |
+| `Microsoft.Streets.And.Trips.2007.iso` | 0x2711, 28 streams, 578,329,479 B | `NA.US.CD.1102`, 2006-02-12 | © 2005 NAVTEQ, © 2005 Tele Atlas North America (`MSM14USA.dll`) | USA, Canada, Puerto Rico | yes |
+| `…2008.DVD-SoSISO/sosstreets08.iso` (the `.MDS` is only a descriptor) | 0x2711, 28 streams, 600,513,950 B | `NA.US.CD.1503`, 2007-03-16 | © 2007 NAVTEQ, © 2007 Tele Atlas NA (`MSM15USA.dll`) | same | yes |
+| `Microsoft Streets and Trips 2009/` (folder and `.rar`), `MapPoint North American (2009).iso`, `Streets & Trips 2007_09.7z` | 0x2711, 28 streams, 618,320,396 B | `USA01.08.23.37`, 2008-01-09 | © 2008 NAVTEQ, © 2008 Tele Atlas NA, © 2008 Applied Geographic Systems (`MSM16USA.dll`) | same | yes |
+| `Microsoft.MapPoint.2006.Europe-XiSO/mp2k6eu-xiso.iso` | 0x2711, 134 streams, `EUR_CD.mad` 838,466,159 B + `EUR_HD.mad` 85,516,408 B | `EU.ZE.CD.0905`, 2006-05-10 | © 2005 NAVTEQ; © Crown Copyright 2005 (OS, licence 100025500) (`MSM13EUR.dll`) | Europe; streets in 16 countries (below) | yes |
+| `Microsoft.Map.Point.2009.European-STEALTH/mpe2009.iso` | 0x2711, 134 streams, 1,061,299,231 B | `EU.ZE.CD.1109`, 2008-09-11 | © 2008 NAVTEQ, © 1984–2008 Tele Atlas, OS postcodes, AGS (`MSM16EUR.dll`) | same 16 countries | yes |
+
+**The three "2009" US products are one dataset.** `USA_CD.mad` is 618,320,396
+bytes in all three, has the tag `USA01.08.23.37` and the date 2008-01-09, and
+its last MiB hashes the same (`8bc11fa1…6017`) in the Streets & Trips 2009
+folder and the MapPoint NA 2009 ISO. The `Streets & Trips 2007_09` 7z is the
+2007 program with that 2008 map swapped in.
+
+**The 16 street countries of MapPoint Europe 2006 and 2009** are named by
+per-country `GeoStCountryData<geoid>` streams. The ids are Windows GeoIDs:
+
+| GeoID | Country | GeoID | Country |
+|---|---|---|---|
+| 0x0e | Austria | 0x93 | Luxembourg |
+| 0x15 | Belgium | 0xb0 | Netherlands |
+| 0x3d | Denmark | 0xb1 | Norway |
+| 0x4d | Finland | 0xc1 | Portugal |
+| 0x54 | France | 0xd9 | Spain |
+| 0x5e | Germany | 0xdd | Sweden |
+| 0x62 | Greece | 0xdf | Switzerland |
+| 0x76 | Italy | 0xf2 | United Kingdom |
+
+The US discs carry 0x27 (Canada), 0xf4 (USA) and, from 2007, 0xca (Puerto
+Rico).
+
+### 1.1 The container, as far as read
+
+Every `.mad` opens with a stream directory.
+
+**MOBB 2.0 and 3.0 (1996, 1997).**
+- `u32 0x65`, then `u32 count`, then the text `MOBB - Version 2.0` (or `3.0`), then `0xabcd1234` at byte 0x1c.
+- At byte 0x40 the directory begins: `count` entries of 32 bytes each, `u32 offset, u32 size, u32 flags, char name[20]`.
+
+**Version 0x2711 (2004 on).**
+- `u32 0x2711`, then `u32 count`, then the data tag (`EU.ZE.CD.0905`).
+- At byte 0x40 the directory begins: 48-byte entries, `u32 offset, u32 size, char name[40]`. The name's trailing bytes carry further fields, not yet read.
+
+**The geometry streams are the same family throughout.**
+- `GeoGemGrid` (geometry), `GeoObjGrid` (objects), `GeoTag` and `GeoStreetFind` appear in 1996.
+- The 2004+ files add per-language `GeoObjGrid<lcid>` and `Find …<lcid>` streams, and per-country `GeoStreetBody`/`GeoStreetNP` grids.
+- The small `*_HD.mad` holds the indexes. `GeoGemLookup`, `GeoObjLookup<lcid>` and `GeoTagLookup` open with `INDX`, a count, and a table of increasing `u32` offsets into the matching grid.
+
+**The grid streams are compressed.**
+- 1996's `GeoGemGrid` has flags 2 and an entropy of 8.0 bits per byte.
+- The 1997 and 2006 `GeoGemGrid` blocks carry visible canonical-Huffman decode tables: rows of `(u32 left-aligned code limit, u32 base, u32 code length)` for lengths 15 down to 4, followed by the symbol order.
+- `flags = 0` therefore does not mean uncompressed.
+
+### 1.2 Other NAS discs
+
+- The phone-directory discs (PhoneDisc, ProPhone, Select Phone, ABI, BrUS) carry no street geometry. Atlas's Businesses work already covers them.
+- The PhoneDisc 1997 `STREETS.iso` is documented in `2026-11-24-atlas-nas-maps.md`.
+- `Data/GIS` holds TIGER 2007 FE, TIGER 2009, the 1980 DIME files and world-boundary shapefiles. All of these are public data, already covered or not needed.
+
+## 2. The Internet Archive
+
+`archive.org/robots.txt` disallows only `/control/` and `/report/`. Item
+metadata came from `advancedsearch.php` and `/metadata/<id>/files`, with a
+generic User-Agent. Nothing was bulk-downloaded.
+
+"Data present" means the item's original files include the disc image(s): every identifier written out in full below had its `/metadata/<id>/files` list fetched. Rows whose identifier is shortened with `…` were not fetched one by one; their "yes" comes from the search result's title and size. **Coverage comes from the titles**, not from opening the discs.
+For multi-disc products that means the run/map disc, not just setup.
+
+### 2.1 Microsoft (the same `.mad` family as the NAS)
+
+| Identifier | Title | Year | Size | Coverage | Data present |
+|---|---|---|---|---|---|
+| `microsoft-automap-streets-1995-microsoft-2-cd-set` | Automap Streets 1995 (2 CD) | 1995 | 1,195 MB 7z | USA | yes (7z of both CDs) |
+| `cdrinc_Automap_Streets_CD-ROM_Disc_Two` | Automap Streets, disc two | 1995? | 613 MB ISO | USA | one disc only |
+| `seuss5`, `msautomap`, `Microsoft_Automap_Streets_Plus_1997_-_Windows95_Eng` | Automap Streets Plus 1997 | 1996 | 638 MB | USA | yes (= NAS `SEUSS5`) |
+| `microsoft-automap-trip-planner-1997-edition` | Automap Trip Planner 1997 | 1996 | 618 MB | USA, roads | yes |
+| `02-jewel-case-back`, `1883274668417382` | Expedia Streets & Trips 2000 | 1999 | 711 MB run CD | USA | yes |
+| `GEO8NA-557`, `Microsoft_Streets_and_Trips_2001_…X05-38338` | Streets & Trips 2001 | 2000 | 669 / 686 MB | USA | yes |
+| `streets-and-trips-2002`, `3135521376_qq_CD1` | Streets & Trips 2002 | 2001 | 387 MB / 1.0 GB | USA | check per item |
+| `microsoft-streets-and-trips-2003`, `cd1_20200112` | Streets & Trips 2003 | 2002 | 4.3 GB dumps / 1.0 GB | USA | yes |
+| `microsoft_streetsandtrips2004`, `st04_thumb` | Streets & Trips 2004 | 2003 | 1.1 GB | USA | yes |
+| `microsoft-streets-trips-2005`, `ms-streets-and-trips-2005` | Streets & Trips 2005 | 2004 | 1.1–1.3 GB | USA | yes (= NAS) |
+| `MS_StreetsTrips-2006` | Streets & Trips 2006 | 2005 | 914 MB | USA | yes |
+| `X05-77751`, `X05-77753`, `X05-77755`, `microsoft-mappoint-2001-english-europe-select` | MapPoint 2001 Europe (GEO8EU) | 2000 | 633–678 MB | Europe | yes |
+| `X08-90757` + `X08-90758`, `MS_MapPoint-2002` | MapPoint 2002 Europe (GEO9EU) | 2001 | 311 + 564 MB; 663 MB 7z | Europe | yes |
+| `microsoft-map-point-2006` | MapPoint 2006 (2 CD) | 2005 | 645 + 640 MB | not stated in metadata | yes |
+| `MS_MapPoint-2009` | MapPoint Europe 2009 | 2008 | 1.4 GB 7z | Europe | yes (= NAS) |
+| `microsoft-autoroute-2001-x05-38624-x05-38625-2000-microsoft-cd` | AutoRoute 2001 | 2000 | 678 MB zip | Europe | yes |
+| `microsoft-auto-route-2003` | AutoRoute 2003 | 2002 | 287 + 629 MB | Europe | yes |
+| `MicrosoftAutoRoute2005ENG2004` | AutoRoute 2005 | 2004 | 523 + 614 MB | Europe | yes |
+| `microsoft_autoroute_2006_from_msdn`, `route66_1` | AutoRoute 2006 | 2005 | 1.1–1.3 GB | Europe | yes |
+| `hcg-ar07` | AutoRoute 2007 | 2006 | 1.4 GB | Europe | yes |
+| `autoroute-euro-2013` | AutoRoute 2013 | 2012 | 3.4 GB | Europe | yes (out of range) |
+| `arx-7-eur`, `auto-route-express-europe-98`, `microsoft-auto-route-express-europe-1997`, `msautoroute98.deu` | AutoRoute Express Europe 1997–2000 | 1996–2000 | 497–552 MB | Europe, roads and city plans (not verified) | yes |
+| `gbrarx5`, `microsoft-auto-route-express-great-britain-98` | AutoRoute Express GB 97/98 | 1997 | 78–88 MB | GB, major roads (size says no streets) | yes |
+
+### 2.2 DeLorme
+
+| Identifier | Title | Year | Size | Coverage | Data present |
+|---|---|---|---|---|---|
+| `DeLORME_Street_Atlas_USA_DeLorme_Publishing_1991`, `cdrinc_DeLome_…_1991` | Street Atlas USA 1.0 | 1991 | 596 MB | USA | yes |
+| `DeLorme_Street_Atlas_USA_v2.0_Win31_1993_Eng`, `Nova_StreetAtlasUSAv2_USA` | Street Atlas USA 2.0 | 1993 | 612 MB | USA | yes |
+| `street-atlas-usa`, `steet-atlas-usa-3.0` | Street Atlas USA 3.0 | 1995 | 611 MB | USA | yes |
+| `Street_Atlas_USA_4.0_DeLorme_1996` | Street Atlas USA 4.0 | 1996 | 648 MB | USA | yes |
+| `Street_Atlas_USA_5.0_DeLORME_V5.S_100000_Runtime` (+ `…_Setup`) | Street Atlas USA 5.0 | 1997 | 642 MB | USA | yes |
+| `street-atlas-usa-version-6.0-delorme-1998` | Street Atlas USA 6.0 | 1998 | 627 MB ISO (+ dumps) | USA | yes |
+| `streets-8.7z`, `street-atlas-deluxe-usa-2001` | Street Atlas USA 8.0 / Deluxe 2001 | 2000–01 | 0.7–1.1 GB | USA | yes |
+| `DL_StreetAtlas-USA-2004`, `sa2005install`, `DL_StreetAtlas-2006`, `sa2008plus`, `sa-2010-basic` | Street Atlas 2004–2010 | 2003–10 | 0.4–2.2 GB | USA | yes |
+| `DeLorme_MapnGo_v2.0_…_1996`, `DeLorme_MapnGo_v3.0_…_1997`, `AAAMapNGoV3`, `Map_N_Go_Version_7.0_…_2001` | Map'n'Go | 1996–2001 | 0.5–0.7 GB | North America, roads | yes |
+
+### 2.3 Rand McNally
+
+| Identifier | Title | Year | Size | Coverage | Data present |
+|---|---|---|---|---|---|
+| `StreetFinder1996`, `rand-mcnally-streetfinder-1996-edition` | StreetFinder 1996 | 1995 | 623 MB; 2 × 580 MB | USA | yes |
+| `strfindr-97-d-1` | StreetFinder 1997 | 1996 | 2 × 615 MB | USA | yes |
+| `rand-mcnally-street-finder-deluxe-1999-edition-1998-3-cd-set`, `strfindr-002` | StreetFinder Deluxe 1999 | 1998 | 3.3 GB / 1.3 GB | USA | yes |
+| `streetfinder-2000`, `streetfinder-tripmaker-deluxe-2002-…` | StreetFinder 2000, 2002 | 1999–2001 | 2.0 / 4.2 GB | USA | yes |
+| `TripMaker1996`, `TripMaker_1997_Edition_…`, `RandMcNallyTripMaker` (1998), `rand-mc-nally-trip-maker-deluxe-1999-edition`, `RandMcNallyTripMaker2000…` | TripMaker | 1995–2000 | 0.3–1.4 GB | USA, roads | yes |
+
+### 2.4 European publishers
+
+| Identifier | Title | Year | Size | Coverage | Data present |
+|---|---|---|---|---|---|
+| `citydisc-nl` | CityDisc Nederland | 1996 | 655 MB | Netherlands, streets | yes |
+| `980120-2139` | ROUTE 66 Streets Benelux v2.00 | 1997 | 721 MB | Benelux, streets | yes |
+| `route66_britain99_unoriginal` | ROUTE 66 Britain 99 | 1998 | 680 MB | GB | yes |
+| `route-66-router-planner-europe-from-city-to-city` | ROUTE 66 Route Planner Europe | 1999 | 745 MB bin | Europe, roads | yes |
+| `route-66_20230716`, `route-66_202605`, `route-66_202307` | ROUTE 66 Europe 2000, RouteBundle Europe 1999, Belgium 2000 | 1999–2000 | 0.1–0.6 GB | Europe / BE | yes |
+| `route-66_202509`, `route-66-disc-1` | ROUTE 66 Route 2005 Deutschland, Europa Professional 2005 | 2004–05 | 1.2–1.4 GB | DE / Europe | yes |
+| `cd-1-1151-v-2` | Blaupunkt Tele Atlas Benelux 2001 (nav CD) | 2001 | 1.2 GB | Benelux, streets | yes |
+| `routeplannerec`, `r-99-eur-1`, `androute-03` | AND Routeplanner 99 / 2003 | 1998–2003 | 0.1–0.6 GB | Europe, roads | yes |
+| `tomtom-routeplanner-europe` | TomTom Routeplanner Europe | n/a | 618 MB | Europe | yes |
+| `palmtoproutepm` | Palmtop Route Planner Millennium Europe | 1999 | 453 MB | Europe | yes |
+| `berlin_routing_cd` | Berlin Stadtplan CD Routing 1.1 | 2001 | 171 MB | Berlin | yes |
+| `falk-navigator-premium-edition-maps-cd`, `falk_20220324` | Falk Navigator maps / content | n/a | 0.5 / 2.2 GB | Germany, Europe | yes |
+
+### 2.5 Other
+
+| Identifier | Title | Year | Size | Coverage | Data present |
+|---|---|---|---|---|---|
+| `east_20210618` | ETAK SkyMap PC Navigation 1.0 | n/a | 1.5 GB | USA (Etak) | yes |
+| `SELATLAS` | Streetmap America, Edition 1 | 1997 | 467 MB | USA | yes |
+| `ListingsDeluxeSelectStreetAtlas10` | Select Street Atlas 1.0 | 1995 | 2 discs, 1.07 GB | USA | yes |
+| `sierra-stre` | Sierra Streets | 1998 | 484 MB | USA | yes |
+| `3d-explorer` | DeLorme 3-D Explorer USA | 1996 | 634 MB | USA | yes |
+
+**Searches that found nothing usable.**
+- Michelin: no route-planner CD.
+- `"tele atlas"` and `etak`: only the two items above.
+- `map&guide`: the search backend returned an error both times. As a phrase, `"map & guide"` matched only magazine cover discs.
+
+## 3. Ranking
+
+Value to Atlas weighs three things:
+- **New countries.** Atlas has no street map outside the US, so any European street disc is new.
+- **New years.** The US street gaps are 1993–1998 and 2004.
+- **Street-level detail and routing.**
+
+Against that sits decoding cost. The Microsoft family dominates because
+its stream names (`GeoGemGrid`, `GeoObjGrid`, `GeoTag`) run from 1996 to
+2009, so a decoder may carry across vintages. Only the 0x2711 container
+(2004–2009) was decoded first (§ 5). Expedia Streets 98 (MOBB 3.0, 1997)
+now decodes completely: geometry, objects, labels and the label-group
+table (§ 5.5). Its "compressed" streams (flags 2) are plain raw deflate per
+block. Automap 1996 (MOBB 2.0) inflates and its labels read, but its
+geometry and objects use `mapobj01.dll`'s own cell layouts, still unread.
+
+| Rank | Source | Coverage | Data vintage | Supplier | Why |
+|---|---|---|---|---|---|
+| 1 | MapPoint Europe 2006 (NAS) | 16 countries, all streets | `EU.ZE.CD.0905`, data 2005 (file 2006-05) | NAVTEQ 2005; OS for GB | First non-US street map. On the NAS, and the oldest Europe disc held there. Engine `Mobb200.dll` is a modern 32-bit DLL that decompiles cleanly. |
+| 2 | Automap Streets Plus 1997 Ed. (NAS `SEUSS5`) | USA streets | file 1996-08 | not stated | Fills the 1996 US gap. Oldest container variant (MOBB 2.0). |
+| 3 | Expedia Streets 98 (NAS) | USA streets | file 1997-06 | not stated | Fills 1997. MOBB 3.0. |
+| 4 | Streets & Trips 2005 (NAS) | USA, Canada streets | `NA.US.CD.2505`, 2004-05 | GDT 2003 + NAVTEQ 2004 | Fills 2004, a TIGER gap. Same 0x2711 container as rank 1. |
+| 5 | Automap Streets 1995 (Archive) | USA streets | 1995 | not stated | Fills 1995. Container version unknown until opened. |
+| 6 | MapPoint Europe 2009 (NAS) | 16 countries | `EU.ZE.CD.1109`, 2008 | NAVTEQ + Tele Atlas 2008 | Second Europe year; same container as rank 1. |
+| 7 | MapPoint 2001 / 2002 Europe (Archive) | Europe | 2000, 2001 | not checked | Earlier Europe years, same family. |
+| 8 | DeLorme Street Atlas USA 2.0–6.0 (Archive) | USA streets | 1993, 1995–98 | DeLorme (TIGER-derived) | Fills 1993–98 too, but a different format and engine. A second decode project. |
+| 9 | CityDisc NL 1996 / ROUTE 66 Streets Benelux 1997 (Archive) | Netherlands / Benelux streets | 1996–97 | not checked | A pre-2000 Dutch street map, checkable against NWB. A third format. |
+| 10 | Rand McNally StreetFinder 1996/97 (Archive) | USA streets | 1995–96 | not checked (Rand McNally/Etak era) | Fills 1995–96 as an independent source. Another format. |
+
+**Cross-check with the CD-ROM catalogue** (PR #2488, `docs/superpowers/specs/atlas-cdrom-catalogue/`, open at the time of writing). It lists about 445 products, about 195 of them with an open Internet Archive image. Its top obtainable picks for Europe are:
+- Garmin MapSource European City Select 2001;
+- MapPoint 2001/2002 Europe;
+- CityDisc Nederland 1996;
+- Route 66 Europe 2000;
+- Blaupunkt Tele Atlas Benelux 2001;
+- TomTom Citymaps 3.0.
+
+MapPoint 2001/2002 is rank 7 here; CityDisc and the Benelux discs are rank 9. Garmin and TomTom are further formats, outside this survey. The Archive item `streets-usa-1996.-7z` is ABI's Business America STREETS disc, already decoded and rejected (`2026-11-24-atlas-nas-maps.md`), and is left out.
+
+US Streets & Trips 2007–2009 add nothing Atlas lacks: TIGER covers 2006–2008.
+They remain useful as format variants. The AutoRoute series is the natural
+extension after rank 6. Those discs carry Europe from 2000 to 2007 in one
+format.
+
+## 4. What Atlas would need for a European edition
+
+Atlas today is US-only in every layer: its catalog, the timeline, TIGER
+datum handling, the address search and the place gazetteer. A European disc
+would need:
+
+1. **An edition kind with a region.** The catalog's editions are US years. A European edition needs a `region` (or a second catalog) so that Europe 2005 and US 2005 are separate rows and the timeline shows one region at a time.
+2. **A street-format disc** in the existing compact `street` layout (`streets.bin`, names, `meta.json`). The layout itself is datum- and country-agnostic in WGS84 degrees, so the same reader works once the street pass accepts non-TIGER input.
+3. **A non-US home view and coordinate bounds.** `meta.json`'s bounds, and an initial view centred on the chosen country.
+4. **Address search** is TIGER-shaped (house-number ranges by side). MapPoint's `GeoStreetFind`/`GeoStreetBody` may carry ranges, but until decoded, a European edition ships draw-only with street names, and Find limited to names.
+5. **Help and layer copy** naming the region and supplier, in the honest-gaps style of the US years.
+
+## 5. Phase B: decoding MapPoint Europe 2006
+
+**Outcome: geometry, named objects, search index, labels, street names
+and (outside the US 2005 grid) street pieces decode with certainty, in
+MapPoint Europe 2006, Streets & Trips 2005 and 2009, and Expedia Streets 98
+(1997) decodes completely, its address index included. Street labels reach
+street geometry through a table read from each disc's `GeoTagDirType`;
+every reference on all three discs lands inside its geometry, and the names
+match open data at 81–96%. The 1997 street edition is built (§ 5.8): names,
+road classes and address ranges, no directions (§ 5.10).**
+
+The reader is `scripts/atlas/mappoint/mad.ts`. Its header names the
+`Mobb200.dll` function behind each rule. The disc's own data files
+(`EUR_CD.mad` sha256 `a976941f…8ba3`, `EUR_HD.mad` `08767eee…f217`) were
+decoded statically: the engine DLL was decompiled with r2ghidra, and the
+format's own counts were checked. The berrry-wine runner was not needed
+and no fork change was made.
+
+### 5.1 What the format is
+
+| Piece | Where | Read by |
+|---|---|---|
+| Codebook at the head of every grid stream: canonical-Huffman tables (`{limit, base, length}` rows, u16 symbols) and descriptors (variants, post-filter mode, marker, modulus, table indexes, u16 phrases) | every `…Grid` stream | `0x6015969c` |
+| Huffman symbol over little-endian u32 words read MSB first; a cell's ragged tail is moved to the high end of its last word | — | `0x6013493d`, `0x60134a40` |
+| Section: `count` u16 (or byte) values from one descriptor, with 11/16-bit literals, runs, forward/backward copies, phrases, and running-sum or marker post-filters | — | `0x60134ab0`, `0x60134f10` |
+| `INDX` cell index: cumulative last-cell ids, then 2 KiB pages of byte codes (sizes, empty runs, shared runs) | `GeoGemLookup`, `GeoObjLookup<lcid>`, `Find Ndx<lcid>`, … | `0x60142b9e` |
+| Geometry cell: N geometries, object run codes (`object` = the cell that defines it, `sub` = its row there), parts per geometry, a type per part, vertex counts for flagged types, coordinates (interleaved or planar, second-order deltas) | `GeoGemGrid` | `0x6012e155` |
+| Feature types: 400 records of 62 bytes; byte 3 is the vertex-count flag, bytes 14–61 the name ("Street", "Motorway - toll", "POI ATM") | `PDCAttribute` | `0x6017caf6` |
+| Levels: 10 records `(max scale, min scale, shift)`; level k is 8 planes of 2^shift × 2^shift cells | `GeoFaceScale` | `0x60167800` |
+| Projection: a cell spans (π/2)/n of longitude and latitude; vertex = corner + (x, y)/1023 of that; planes 0–3 are the longitude quadrants 0/90E, 90E/180 (mirrored), 90W/0 (mirrored), 180/90W; planes 4–7 are the southern ones | — | `0x601354f0`, `0x6012d870` |
+| Named objects: K rows of u32 id, kind, u32 B (and C, D, E when B ≠ 0), and a UTF-16 name | `GeoObjGrid<lcid>` | `0x6013279c` |
+| Search index: K rows of u32 id, two u16, three bytes, and NUL-terminated text (places, POIs, postcodes) | `Find Grid<lcid>` | `0x6012cb68` |
+
+### 5.2 Verification
+
+**Counts** (`bun scripts/atlas/mappoint/verify.ts <dir> EUR`; every one must hold or it exits 1):
+- Every `INDX` page ends exactly on its declared last cell id.
+- The 136,893 geometry blocks are contiguous from the codebook's end (81,601) to the stream's size (401,162,291 bytes).
+- **Every one of the 136,893 geometry blocks decodes, and its bit stream ends inside its own last word.** That gives 28,031,396 parts and 363,482,529 vertices, 12,251,217 of them "Street" parts. Interleaved and planar coordinate sections and object run codes 0x100–0x107 all occur; 0x103 never does.
+- For each of the five languages (0809, 0407, 040a, 040c, 0410), all 41,062 `GeoObjGrid` blocks decode exactly, each to 3,300,984 named objects. All 1,944–2,191 `Find Grid` blocks decode exactly, to 3.98–4.49 M rows each.
+- **Every coordinate is cell-local (0..1023): none of the 363,482,529 is outside**, 45,678,533 of them in planar sections. This is the check that sees coordinate values; the exact-end check cannot tell interleaved from planar or a wrong delta rule, since both consume the same bits.
+- **The object join holds for every part.** A geometry's `(object, sub)` is row `sub` of the object cell `object`. All 41,062 object cells the geometry references exist, and every referenced `sub` is below the cell's row count, in all five languages. In central Amsterdam that gives "Centraal Station", "Huis Met de Hoofden" and "Ouderkerk aan de Amstel".
+
+**The same reader, unchanged, on the US** (Streets & Trips 2009, `USA01.08.23.37`, read straight off the NAS):
+- 401 types, 29 tables.
+- 581,060/581,060 geometry blocks decode exactly: 24.8 M parts, 307.1 M vertices.
+- The blocks are contiguous to the stream's 385,853,858 bytes.
+- 86,437 object blocks give 3,134,324 named objects.
+- 2,101 Find blocks give 4,302,841 rows.
+- No coordinate is outside 0..1023, and every referenced object row exists.
+
+**Projection, inside the format** (`edges.ts`):
+- Road parts clipped at a cell edge must meet their neighbour.
+- With the engine's 1023 divisor, 86.1% of 5,455 edge endpoints around Amsterdam meet a neighbour's to 1e-9°. With 1024, 0% do. The rest are the box's own border cells and roads that really end there.
+- Across the 0° seam (plane 0 against mirrored plane 2, London), 539 of 552 endpoints meet.
+- **Planar cells.** The Amsterdam and London boxes hold none, so a box near Cannes (6.85–7.10 E, 43.55–43.75 N) was checked: 7 of its 12 cells are planar. There, 850 of 1,146 edge endpoints (74.2%) meet. Read as interleaved instead, only 130 of 575 do.
+
+**Projection, against open data** (`nwb-check.ts`, NWB road sections from PDOK's WFS in EPSG:4326, so no RD conversion of ours is involved):
+
+The WFS silently caps a large box at about 1,000 sections; `startIndex` paging returns the same set. So every box below is 0.01° × 0.005°, small enough to come back whole (254–370 sections). Distances are to the nearest segment of the other set:
+
+| Box (E, N) | NWB sections | MapPoint → NWB: median, p90, ≤15 m | NWB → MapPoint: median, p90 | mean offset (E, N) |
+|---|---|---|---|---|
+| Amsterdam 4.890–4.900, 52.370–52.375 | 365 | 1.9 m, 5.3 m, 99.5% | 2.6 m, 10.0 m | −0.7 m, −0.1 m |
+| Amsterdam 4.880–4.890, 52.360–52.365 | 254 | 1.6 m, 3.9 m, 96.8% | 3.0 m, 12.6 m | −0.4 m, −0.3 m |
+| Amsterdam 4.910–4.920, 52.355–52.360 | 291 | 1.9 m, 5.1 m, 98.4% | 2.8 m, 7.3 m | −0.1 m, −0.8 m |
+| Utrecht 5.110–5.120, 52.090–52.095 | 370 | 2.4 m, 10.3 m, 94.9% | 3.3 m, 9.6 m | 0.1 m, −0.3 m |
+| Utrecht 5.120–5.130, 52.080–52.085 | 336 | 1.9 m, 4.6 m, 99.0% | 3.0 m, 11.0 m | −0.4 m, 0.1 m |
+
+- **The mean offset is under a metre in every box, and there is no west–east trend.** So the datum is WGS84-compatible and the projection is right.
+- The stored resolution at level 9 is 90°/1024/1023 ≈ 8.6e-5° (about 9.5 m of latitude), and the error is within that.
+- NWB → MapPoint's p90 is higher than the other direction because NWB (2025) has paths and streets that a 2005 map does not.
+
+### 5.3 Street names: in the street geometry's labels
+
+Street geometry carries no names itself. In an Amsterdam box (4.6–5.2 E,
+52.2–52.5 N), **every one of the 49,671 road parts points at a reserved
+object** ("{RESERVED}Anonymous Road – …"), across all 21 road types.
+`GeoObjGrid` names places, POIs and areas, but not roads.
+
+The names reach the streets through `GeoTag`, the map's label stream (read
+by `0x60125400`):
+- **All of it decodes exactly**, with 0 failures:
+  - Europe 2006: 77,252/77,252 blocks, 7,483,390 labels;
+  - Streets & Trips 2005: 148,557/148,557 blocks, 7,274,123 labels.
+- **A label** is its text (u16 characters; codes below 0x20 are route shields) with a list of references, grouped by a group number (`s3`).
+- **A reference is a part index inside one geometry of the same cell.** That geometry is the anonymous-road object of the group's road category: in Europe, group 8 is "minor road", 5 "major road", 9 "track/trail".
+- **Evidence** (`label-check.ts`): references are scored against every geometry in the cell, and a hit is an open-data road of the same name within 30 m of the referenced part.
+
+| Cell | Group → geometry | Labels | Match | Runner-up |
+|---|---|---|---|---|
+| Amsterdam 1169135 (NWB) | 8 → minor road | 1,878 | 93.1% | 0.1% |
+| | 5 → major road | 156 | 95.7% | 0.3% |
+| | 4 → primary road | 43 | 85.4% | 0.8% |
+| | 9 → track and trail | 451 | 81.0% | 0.2% |
+| | 2 → major highway | 21 | 88.7% | 3.8% |
+| | 10 → roundabout | 4 | 75.0% | 0.0% |
+| Utrecht 1166066 (NWB) | 8 → minor road | 1,969 | 90.5% | 0.0% |
+| | 5 → major road | 83 | 89.0% | 0.0% |
+| Middletown CT 3141106, S&T 2005 (TIGER 2003 base names, 60 m) | 5 → street | 502 | 81.0% | 0.0% |
+| | 4 → major road | 23 | 96.3% | 3.7% |
+
+- **The order of a group's references was found by elimination**, and it is plain part order within that one geometry. Taking all street-class parts in cell order scores 6%. The difference is a single "Street – closed" part that belongs to the access-ramp geometry: index offset +1 scores 95%. Taking the group's own geometry removes that part.
+- **The group → geometry table is read from the data, not fitted.** `GeoTagDirType` ends with a byte group count and one (u32 object, u16 sub) per group: the geometry whose parts that group's references index. It was found in Expedia 98's engine (`0x110206b4` reads it; `0x1102f32a` copies the 6 bytes into each group, § 5.5), and the 2004+ stream has the same tail after UTF-16 words (`readTagDirType`). The tables reproduce the fitted mapping above group for group:
+  - Europe 2006 (14 groups): 1 primary road with limited access, 2 major highway without limited access, 3 secondary road with limited access, 4 primary road without limited access, 5 major road, 6 access ramp, 7 high-speed access ramp, 8 minor road, 9 track and trail, 10 roundabout, plus ferries, tramways and car trains.
+  - US 2005 (12 groups): 3 primary road without limited access, 4 major road, 5 street, 7 access ramp (whose Middletown labels matched no TIGER name), plus interstates, highways, ramps, tracks, roundabouts and ferries.
+  - **Every reference lands inside its group's geometry in the same cell**, on every disc: Europe 2006 12,408,501/12,408,501, Streets & Trips 2005 9,578,955/9,578,955, Expedia 98 6,403,974/6,403,974 (`verify.ts`). As a control, shifting Expedia 98's table by one group puts only 2.7% of references in range.
+- US 2005 labels are base names only ("Main", not "Main St"). Expedia 98's labels carry the type and directions as indexes into `GeoTagDirType`'s word list (§ 5.5); whether the 2004+ label columns 5–7 do the same is unverified.
+
+Other per-country streams, decoded exactly:
+- `GeoStreetBodyGrid<geoid>` (`0x601334b5`) is a front-coded street-name dictionary: each name with the level-9 cells it occurs in, and per cell `(s7, s8)` u16 pairs. The pairs are not part indices; what they index is unverified.
+  - Europe: 2,204,595 names across 16 countries.
+  - US 2005: 1,880,120 names; Canada: 118,178.
+- `GeoStreetNPGrid<geoid>` (`0x60134390`) is street pieces with house-number ranges: hundreds plus units, zigzag offsets, and odd/even rules (`0x60133da0`, `0x60133e30`).
+  - Every European country decodes exactly: 945,714 pieces in the Netherlands, 4.38 M in Germany.
+  - Canada 2005 decodes exactly (1,205,624).
+  - **The US 2005 grid decodes in 0 of 4,875 blocks**: a different layout, undecoded.
+
+`Find Grid`'s framing is certain (every block exact), but its field meanings are not. Its rows look like front-coded fragments (" 8PB", "-le-Vieux", "Bank [10 Hart Street}").
+
+### 5.4 Streets & Trips 2005 (US, data 2004)
+
+The same reader opens it unchanged:
+- **Geometry:** 370,749/370,749 blocks, 20.7 M parts, 226.7 M vertices, no coordinate out of range; every object reference resolves.
+- **Objects and search:** 3,037,369 named objects; 2,011 Find blocks.
+- **Labels and names:** as in § 5.3.
+
+The group mapping is now read (§ 5.3). The vintage question is answered by
+geometry: the share of its road vertices near TIGER 2003 lines (a session
+script, not kept in the repo; level-9 road parts of 3×3 cells, the label-table
+geometries only, distance to the nearest TIGER 2003 line):
+
+| County | S&T 2005 → TIGER 2003, median | within 5 m | Expedia 98 → TIGER 1999, median | within 5 m |
+|---|---|---|---|---|
+| Travis TX (Austin) | 14.3 m | 19.0% | 2.5 m | 77.9% |
+| Middlesex CT (Middletown) | 13.4 m | 21.8% | 2.4 m | 83.2% |
+| Story IA (Ames, rural) | 2.1 m | 83.3% | 2.4 m | 83.6% |
+
+The 2005 disc's metropolitan streets are not TIGER-shaped: they sit a
+median 13–14 m from TIGER 2003, where Expedia 98's sit 2.4–2.5 m from
+TIGER 1999. Its rural streets in Iowa follow TIGER closely. So the US data
+is mixed: independently digitised (NAVTEQ, by the credits) in at least two
+metropolitan counties, TIGER-derived (GDT) in the rural one. A 2004 edition
+would not simply repeat TIGER 2003 in the cities. Its quantisation (one
+unit is about 9.5 m at level 9) limits a vertex-to-vertex comparison, so
+this rests on line distance, and three counties are a sample, not a map of
+which supplier covers where.
+
+### 5.5 Expedia Streets 98 (US, data 1997-06) and Automap 1996
+
+Expedia 98's engine (`mapobj03.dll`, 1997-07-02) has its own codecs, all
+now in `mad.ts` and checked by `verify.ts`:
+
+- **Geometry** (`readTables97`, `readGeometryCell97`, `toLonLat97`): four shared Huffman tables at the head of `GeoGemGrid`, with raw symbols and no descriptors. A cell is a byte count, byte-coded object runs, then a bit stream (part counts, types, vertex counts, coordinates) rounded up to a word. Latitude first; the in-cell x is divided by ceil(1023·cos lat)/1023 (`0x11007b90`; the two constants at `0x11037240` are 1023 and 1/1023, and the function sets the FPU to round up with `_controlfp(0x200, 0x300)` before its `frndint`).
+  - 180,642/180,642 blocks use exactly their bytes, contiguous to the stream's 257,817,685 bytes: 16.3 M parts, 164.8 M vertices, all x and y in 0..1023. The four copy codes (0x4ad–0x4b0) never fire in this data.
+- **Flag 2 is raw deflate, per lookup block** (`inflateBlock97`). `0x11003c91` passes a block over 0x8000 bytes through as is; anything else goes to a zlib-style inflate (`0x11021503`; fixed tables built in `0x110223df`). Its stored blocks carry LEN only, no NLEN (`0x11021a00`); Automap 1996's are standard. Every block of `GeoObjGrid` and `GeoTag` on both discs, and of 1996's `GeoGemGrid`, inflates and ends exactly at its last byte; starting one byte late fails on every block.
+- **Labels** (`readLabelCell97`, `0x1102f51c`): a name count and NUL-terminated names; per group a byte (the group) and a label count; per label a name index, a byte street type and a byte of prefix/suffix direction nibbles (each an index into `GeoTagDirType`'s words, joined with a space, `0x110205a4`), then its references, byte-coded as runs or skips (`0x1102f110`). 106,730/106,730 blocks exact, 5,301,821 labels.
+- **The label-group table** (`readTagDirType97`): `GeoTagDirType` is "LXIF", a u16 length of NUL-terminated words, then a byte group count and one (u32 object, u16 sub) per group. Every one of the 6,403,974 references is inside its group's geometry in the same cell (§ 5.3).
+- **Objects** (`readObjectCell97`, `0x11009b5b`/`0x110099cb`): a header of row count, names' byte total, ring and point counts; per row a length (or flag nibble then length), the name, a u32, then the flagged extras (a byte; a u16 and a point; rings of points). 43,602/43,602 blocks exact, 755,096 rows, every header count matching.
+- **Road classes are read, not fitted.** Every road part belongs to one of 21 "{RESERVED}Anonymous Road – …" objects ("US Other – minor road", "US State Highway – major road", "US Interstates of the World", "US Turnpikes", …), so a part's class is its geometry's object name. The other 4.9 M line parts belong to 8,460 objects, the largest of them rivers, coastlines, boundaries, time zones and railways.
+- **Names against TIGER 1999**, 30 m, base names, label table geometry (a session script, not kept in the repo; `verify.ts`'s reference check is the reproducible proof): streets 80.9–91.5% in Denver, Austin, Portland, Chicago, Ames and Middletown; major roads 84–97%. The same references on any other geometry of the cell score at most 1.4%. With the type and directions joined, 78–88%.
+- **Coverage.** 60.4% of level-9 road parts have a label (6.1 M of 10.1 M). The rest have none in `GeoTag`, and `GeoStreetFind` does not name them either (§ 5.9).
+- **Datum.** Road vertices sit a median 2.3–2.5 m from TIGER 1999 lines, with a mean offset under 0.7 m, in Portland, Denver, Austin and Middletown. NAD27 would put Portland about 90 m off, so the data is NAD83.
+- **Levels.** Level 9 holds 9.5 M minor-road parts to level 8's 50 k. Level 8's road parts lie near level-9 roads (a median 13–21 m from a level-9 vertex in Middletown, Denver and Austin), so they look like a coarser display copy, but that level 9 alone is complete is not proven.
+- **Seams.** Road endpoints meet their neighbour's across cell edges: north and south 97.5–100%, east and west 98.1–100% (Austin and Middletown, 5×5 cells). With round-to-nearest in place of the engine's round-up, half the east–west edges missed by exactly one unit (9.6 m); that is how the rounding mode was found.
+- **`GeoStreetFind`** (the address index) is read in § 5.9. **Not read:** `Find Grid` (USSF.mad).
+
+Automap Streets Plus 1996 (MOBB 2.0, `mapobj01.dll`): its flag-2 streams inflate exactly (all 177,520 `GeoGemGrid` blocks), and its labels decode with the 1997 reader (105,875/105,875 blocks). Its object rows (4,574 of 36,396 blocks parse with the 1997 layout) and geometry cells differ, and nothing places its label references yet.
+
+### 5.6 Next steps, in order
+
+1. ~~Build the 1997 street edition from Expedia 98~~ (done, § 5.8). Streets with names and road classes from the data above, and no addresses until `GeoStreetFind` is read; routing only if a graph built from the joined seams checks out, on the DIME build's template (`build-dime-edition.mjs`, `TigerDiscBuild.addAssembled`). It needs a class scheme for the 21 road objects in `apps/atlas/tiger/classes.ts` (as DIME has), a state for each chain (from the disc's own state areas), and a catalog year that does not collide with the NHPN 1997 edition.
+2. ~~Decode `GeoStreetFind`~~ (done, § 5.9; the edition has addresses, § 5.8; its roads do not route, § 5.10).
+3. **Read the US 2005 house-number grid** (0 of 4,875 blocks) from `Mobb200.dll`, then consider a 2004 edition (§ 5.4).
+4. **Automap 1996:** read `mapobj01.dll`'s object and geometry cells.
+
+### 5.8 The 1997 street edition (atlas-1997-streets)
+
+**Ruling (from the coordinator, 2026-11-24):** 1997's edition is the
+Expedia Streets 98 street map. Street level beats highways only, and its data
+dates from June 1997. The NHPN 1997 highway map stays reachable as 1997's
+alternate. The catalog now holds alternates per year generically
+(`ALTERNATE_EDITIONS`, `yearMaps`, `MapChoice.edition`). The Map drop-down
+shows "1997 Streets (Expedia)" (the default) and "1997 Highways (NHPN)". The
+package id is `atlas-1997-streets`; NHPN keeps `atlas-1997`.
+
+The build is `scripts/atlas/build-expedia-edition.mjs` over
+`scripts/atlas/mappoint/expedia.ts`:
+
+- **Roads:** every level-9 part of the 21 "Anonymous Road" objects.
+- **Classes:** `expediaRoadCode` turns the category names into draw codes. Interstates, turnpikes and any "primary road with limited access" are EXP-P; other primary roads EXP-S; major roads EXP-A; minor and local roads EXP (`apps/atlas/tiger/classes.ts` `EXPEDIA_DRAW_CODES`). Like DIME's codes, they set drawing only.
+- **Chains:** each road part is split at the first and last vertex of every `GeoStreetFind` run on it (§ 5.9), so a chain carries one block's numbers.
+- **Names:** from the labels through `GeoTagDirType` (§ 5.5); a chain with no label takes its run's street (with its type and directions). Other streets whose runs cover the chain are its alternate names (a route number on a named street), so Find finds the address under either. Parts with neither stay unnamed (§ 5.9).
+- **Addresses:** each covering run of the chain's own street gives a range per side; side 0 is the right of the vertex order (§ 5.9). A chain cut from the middle of a longer run gets the run's numbers interpolated by distance and marked approximate. The ZIP is the run's; the place is its town (an index into the towns list). A side one below a side that starts at 0 (−1 → n) is not a range and is left out.
+- **Towns:** each (state, town) the ranges name becomes a locality at the middle of its chains, so Find and the address search know the disc's towns.
+- **States:** the 2020 Census county polygon that holds each part's middle vertex (`tl_2020_us_county`). Boundaries only; no other year's roads.
+- **Alternates:** a year's alternates stand in for its default (in order) before an earlier year does, so a user with only NHPN 1997 installed, or with the street disc not yet published, keeps 1997's highways. Play and Compare see NHPN 1997 too.
+- **Find:** the disc's towns (above), and its addresses by town or ZIP ("500 Main St, Middletown").
+- **Routing:** none. The roads fail the topology measurement (§ 5.10), so the edition is non-routable, like 1980. NHPN 1997 keeps its directions.
+- **Volume label:** "Atlas Sts 1997". Joliet keeps 16 characters of a volume id and the mount is named by it, so "Atlas Data 1997 Streets" mounted as "Atlas Data 1997", NHPN's mount.
+- **The national disc:** `atlas-1997-streets.iso` is 361,496,576 bytes (345 MB), sha256 `3a3337b3013e35584d3f01f0a0b3e529e317b70b3302c38ffd8a64d98fad3157`.
+  - It holds 10,324,997 road parts in 50 states and DC, split into 16,364,319 chains.
+  - Named: 12,160,748 chains (74.3%); by road part the share is 59.3%, as before, because the named parts are the ones the address runs split. 5 chains are named by `GeoStreetFind` alone. Where a chain has a label and a run, the label's base name is a run's in 12,160,739 of 12,160,742.
+  - Addresses: 9,380,225 chains carry 18,383,636 ranges; 21,532 towns.
+  - By draw code: EXP-P 57,287; EXP-S 318,684; EXP-A 1,442,334; EXP 14,546,014.
+  - 85 chains lie in no county (offshore, or over the border) and are left out; the six misfit runs (§ 5.9) are dropped.
+  - The disc fits a CD. The build took 15 minutes and peaked at 8.7 GB (9.2 GB resident by `time -l`), so it runs locally, not on the 4.5 GB runners.
+- **Fixture and pin:** Connecticut, `test-fixtures/atlas-1997-streets-ct.iso` with `test-fixtures/tiger/pins/atlas-1997-streets-ct.json`. 3.4 MB; two builds are byte-identical. It holds 73,380 road parts as 149,686 chains, 140,682 named (94%), 131,497 with 260,484 ranges, and 238 towns. `expedia-fixture.test.ts` searches "500 Main St, Middletown" and "500 Main St 06457" on it.
+
+### 5.9 `GeoStreetFind` (1997): the address index
+
+Read statically from `mapobj03.dll` with r2ghidra; no emulator run and no
+fork change were needed. The readers are `readStreetFindLookup97`,
+`forEachStreetFindSub97`, `readStreetFindRecords97` and
+`readStreetFindChunk97` in `mad.ts`; `verify.ts` checks them on the whole
+disc.
+
+**`GeoStreetFindLookup`** (4,345,245 bytes, read by `fcn.1102c1a1`):
+- A 0x58-byte header of u32s: `0x0deadace`; offset 0x58 and size 120 of the
+  geometry table; the offsets of the street, place and state name lists; a
+  0; offset and size of the street types; offset and size of the
+  directions; then zeros.
+- **The geometry table** (`this+0x158`): 20 rows of (u32 object, u16 sub).
+  A record's geometry byte indexes it. They are 20 of the 22 geometries
+  `GeoTagDirType`'s label groups name: 19 of the 21 road categories and
+  the ferry routes.
+- Zero padding to 0x658, then the NUL-separated street types (`""`, "Aly",
+  "Anx", … 202 words) and directions (`""`, "N", "NE", … 9).
+- **Three front-coded name lists** ("FLNI", `fcn.11003e10`): a 32-byte
+  header (data offset, last id, block count, bytes of block-first prefixes),
+  a u32 last id per block, the blocks' first-name prefixes, then 4 KiB
+  blocks (`fcn.110041bf`). A block is a u32 and entries (`fcn.11003d78`): a
+  byte whose high nibble is the characters kept from the previous name and
+  whose low nibble is the new ones (15: the next byte), the new characters,
+  and, in the street list, a varint (`fcn.11009b1d`); 0xff ends the block.
+  - states: 52 (index 0 empty, then "AK" … "WY", DC included);
+  - places: 29,162 town names;
+  - **streets: 736,211 names in sorted order.**
+
+**Piece 1 — the chunk byte ranges.** A street's varint is the byte length
+of its chunk. `fcn.1102c2d0` adds the lengths up from each block's u32, and
+the chunks are contiguous in name order: every block's u32 equals the sum
+before it, and they end exactly at the stream's 129,700,789 bytes. There is
+no separate 6-byte category table: the 6-byte rows are the geometry table
+above.
+
+**Piece 2 — a street id's name.** The id is the street's position in the
+street list; its name is that entry (`fcn.11003eeb` walks the list by id).
+`fcn.1102c961`'s search looks a typed name up in the same list.
+
+**Piece 3 — a record's cell.** The running number a chunk's sub-chunks add
+up (`fcn.1102d234`) is the **level-9 cell id**, not a street id. Record +6,
+which the earlier notes took for a cell, is the **part index** inside the
+record's geometry in that cell, and +8/+10 are a **vertex run** in that part
+(first vertex, vertex count).
+
+**A street's chunk** (`fcn.1102d737`) is sub-chunks of a cell delta (top
+bits 01: four bytes & 0x3fffffff, else `fcn.11009b1d`), an `n15` byte length
+and that many bytes of records. The record state is zeroed at each
+sub-chunk (`fcn.1102ed40`). **A record** (`fcn.1102cf75`) is a flags byte,
+then:
+- a signed `n15` (low bit the sign) whose magnitude is the vertex count;
+  when positive a signed vertex offset follows, added to the previous
+  record's first + count − 1 unless flag 8 or 0x10 is set;
+- flag 4: an `n15`, high byte prefix × 10 + suffix direction, low byte the
+  street type;
+- flag 8: a byte, the geometry (part reset to 0); flag 0x10: an `n15` added
+  to the part;
+- flags 0xc0: house numbers as zigzag varints (`fcn.1102d1fd`): side 0's
+  from (relative to the previous side-0 midpoint, which flags 8 and 0x10
+  reset) and to; 0x80 makes side 1 = side 0 + 1, 0xc0 side 0 − 1, 0x40 reads
+  side 1;
+- flags 3: when 1 a byte (state), then an `n15` (place) and a zigzag ZIP
+  delta for side 0; flag 0x20 the same for side 1, else side 1 is side 0.
+
+**Checks** (`verify.ts`, whole disc):
+- All 5,002,695 sub-chunks and 13,510,334 records end exactly where their
+  lengths say.
+- Every sub-chunk's cell holds geometry, every record's geometry is in its
+  cell, and **13,510,328 of 13,510,334 vertex runs lie inside their part**.
+  The six that do not are named in `verify.ts`: each claims part 0 or 1 of
+  geometry 0 with more vertices than the part has, and the build drops them.
+- Control: the next geometry of the table fits 479,022 (3.5%).
+- On the roads, runs tile their parts: of 6,128,164 parts with runs, all but
+  10 are covered end to end, 912,037 with overlapping runs (a second name on
+  the same road).
+
+**Sides and numbers against TIGER 1999** (`address-check.ts`, 30 m, base
+names; side 0 taken as the right of the vertex order):
+
+| County | Runs near a named TIGER road | Same name | Side 0 = right | Numbers rise the same way | Range overlaps TIGER's side |
+|---|---|---|---|---|---|
+| Denver CO | 14,494 | 97.0% | 97.6% | 99.3% | 94.7% |
+| Multnomah OR (Portland) | 27,674 | 96.4% | 96.4% | 98.5% | 96.1% |
+| Cook IL (Chicago) | 103,897 | 93.5% | 95.6% | 97.0% | 95.2% |
+| Travis TX (Austin) | 25,502 | 90.2% | 92.6% | 93.9% | 92.8% |
+| Story IA (Ames) | 2,275 | 89.1% | 92.0% | 94.9% | 93.5% |
+| Middlesex CT (Middletown) | 8,747 | 88.3% | 61.8% | 79.1% | 68.8% |
+
+The numbers are the supplier's own, not TIGER's: Middletown's ranges are
+often whole blocks ("2–98") where TIGER files the houses' range, so in
+Connecticut the parity test is weak. The five other counties settle it.
+
+**Names.** GeoStreetFind's names cover the same parts the labels do: of
+10,331,804 road parts, 6,128,158 have a label and 6,128,164 have a run, and
+6,128,165 have either. Where a chain has both, the label's base name is one
+of its runs' names every time (140,682 of 140,682 in Connecticut). So
+GeoStreetFind adds addresses, towns, ZIPs and second names (a route number
+on a named street), not more named roads.
+
+**The roads still unnamed.** 4,203,639 road parts have neither a label nor
+a run, 4,202,445 of them "US Other – minor road" (the other 1,194: 614 major
+roads, 373 minor local roads, 105 limited-access and 91 other primary
+roads, 11 ferry routes). They are rural: spread across every state,
+densest in the southern Appalachians, the Piedmont and the Texas hill
+country, a few hundred per square degree. Against TIGER 1999 (the nearest
+TIGER road within 30 m of a part's middle vertex):
+
+| County | Unnamed parts | Near a TIGER road | That road is named |
+|---|---|---|---|
+| Middlesex CT | 982 | 402 | 28.9% |
+| Denver CO | 820 | 306 | 31.7% |
+| Travis TX | 3,847 | 1,227 | 26.5% |
+| Multnomah OR | 2,841 | 987 | 24.6% |
+| Cook IL | 4,231 | 2,422 | 40.4% |
+| Story IA | 621 | 576 | 68.9% |
+| Macon NC | 3,215 | 1,858 | 54.6% |
+| Kerr TX | 3,692 | 2,346 | 15.8% |
+
+Most unnamed parts lie on nothing TIGER files within 30 m, or on a road
+TIGER 1999 leaves unnamed too; but a quarter to two thirds of those that do
+meet a TIGER road meet a named one. Those names were in public data in
+1999 and are not in Expedia 98. The edition draws them unnamed rather than
+borrow another year's names.
+
+### 5.10 The 1997 roads as a network: not routable
+
+`expedia-topology.ts` measures the chains the build writes (road parts split
+at every GeoStreetFind run's ends) with the NHPN editions' bars
+(`scripts/atlas/nhpn/measure.ts`: 98% of km connected, 90% of freeway
+junctions within 300 m of a TIGER 1999 ramp) and one more, noding: where a
+chain ends on another chain, whether that is the other chain's end.
+
+| | CT | WY | CONUS |
+|---|---|---|---|
+| Chains | 149,684 | 151,131 | 16,273,662 |
+| Largest piece, share of km | 0.819 | 0.034 | 0.077 |
+| Freeway junctions near a TIGER ramp | 147/179 (82.1%; base rate 55.2%) | 42/64 (65.6%; base 25.6%) | — |
+| Freeway crossings with no node | 886 | 440 | — |
+| Chain ends on another chain's end | 80.5% | 48.3% | — |
+| Chain ends on another chain's inner vertex only | 4.9% | 30.2% | — |
+| Chain ends on no other chain | 14.6% | 21.5% | — |
+
+**Why it fails.** The parts are drawing lines. A part runs through
+crossings without ending (30% of Wyoming's chain ends meet a road between
+its ends), so the network falls apart into tens of thousands of pieces.
+Splitting at the run ends helps only where a road has addresses.
+
+**What repairs would give** (`--repair`, a what-if the build does not do):
+splitting every chain at each inner vertex another chain ends on, and
+joining ends within 3 µdeg across cell edges, raises the largest piece to
+0.945 in CT and 0.946 in WY, still under 0.98. Freeway junctions near a ramp
+fall to 80.4% and 75.6%: the new nodes include crossings that are not
+interchanges. Joining ends across cell edges changes nothing (the ends that
+meet no chain stay at 13%): the seams already meet exactly.
+
+**Other fields looked for.** The parts carry a drawing type and their
+vertices; the object rows a name, an external id and outline data. Neither
+carries a level (overpass) or a one-way flag, so there is nothing to tell an
+overpass from a crossing by.
+
+So the 1997 street edition stays non-routable (`routable: false`), and
+NHPN 1997 keeps 1997's directions.
+
+### 5.7 Earlier next steps (superseded by § 5.6)
+
+1. **Decode `GeoStreetBodyGrid00b0` (Netherlands, 869 KB) and `GeoStreetNPGrid00b0` (5.5 MB)** with their readers above, and look for the key that a street part or the routing graph shares with them.
+2. **If that join holds exactly,** for example every NWB `sttNaam` in the Amsterdam and Utrecht boxes matching the nearest MapPoint segment's name, build a `street`-format disc for the Netherlands. Its input would be level-9 road parts, rejoined across cell edges using the 1023-unit rule above.
+3. **What the app needs before any European disc ships:** the items in § 4. A disc can be staged as a `--prerelease` release then, but not published while the app cannot show it.
+4. **Streets & Trips 2009 already opens unchanged** (§ 5.2). MapPoint Europe 2009 (`EU.ZE.CD.1109`) and Streets & Trips 2005–2008 share the container and should too. They are untested. US 2005 (data 2004) fills a TIGER gap.
+

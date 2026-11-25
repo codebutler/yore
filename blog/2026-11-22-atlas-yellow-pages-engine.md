@@ -67,6 +67,12 @@ high bit set, ordered by frequency. The first entries are `ST`, `AVE`,
 record is mostly numbers pointing into tables, and 0x2C0000 is page 1408,
 where the dense pages began.
 
+The viewer next to it, `AYP.exe`, was never needed for the decode. Later,
+with its own DLLs from `_SETUP.1` (`ENGSVR.DLL` among them), it ran in
+wine-assembly's runner as far as its opening screen:
+
+![Yellow Pages USA 1999 Edition's opening screen in the wine-assembly runner: "Over 14 Million Yellow Page Listings!", what the database searches by, and a Continue button.](assets/atlas-yellow-pages-engine/yellow-pages-usa-1999-start.png)
+
 ## The engine knows how
 
 Guessing a varint record layout against a 1.6-million-word dictionary is
@@ -181,6 +187,11 @@ Being honest about the rest is part of the deliverable:
   only be done on the business-only `BUSNLITE.DBS`. Now that ABI fills
   1998, it would add nothing to the map.
 
+PhoneDisc's viewer does run in the wine-assembly runner, up to its licence
+agreement:
+
+![PhoneDisc's License Agreement dialog drawn by the wine-assembly runner, with "I accept the agreement" and "I don't accept the agreement" radio buttons and a disabled OK.](assets/atlas-yellow-pages-engine/phonedisc-licence.png)
+
 ## Lessons
 
 - **Look for the definition file before the data.** The `.dbd` turned a
@@ -273,11 +284,17 @@ about this program, so each of those went to the fork as a generic commit.
   (`f898a2e64`). Then came two advertising screens, a "Register Later",
   and the search form.
 
+![Business Credit Ratings USA's "Please Read..." acknowledgement in the runner: the text box, the field for typing YES, and OK, Cancel and Print.](assets/atlas-yellow-pages-engine/cdusa-acknowledgement.png)
+
+![The Business Credit Ratings USA 2.1 search form in the runner, maximized: a Company field holding SMITH, State, City, County and ZIP Code below it, and the GO button.](assets/atlas-yellow-pages-engine/cdusa-search.png)
+
 `GO` is an owner-drawn button, and clicking it did nothing. Posting its
 command id, 32815, ran the search: "Record 1 of 21595". A `--trace-at` on
 `CIuRecordSpec::Set` dumped the engine's output for each record, 33
 NUL-separated fields from name to phone. A second dump from the nybble
 buffer in EBP gave the raw record beside it.
+
+![The viewer's Matching Listings for SMITH, record 1 of 21,595: SMITH & ADAMSON, 5645 Waterbury Way #D201, Salt Lake City UT 84121, credit rating Satisfactory. This record was one of the first the trace captured.](assets/atlas-yellow-pages-engine/cdusa-matching-listings.png)
 
 To get more than one page of records, the result list had to scroll. Its
 scrollbar was created `WS_DISABLED`, and the app later called
@@ -330,8 +347,144 @@ all. The rebuilt disc holds 28,141,426 entries, 4.4 million more than
 before, in 725 MiB. The years mask appends a bit, so an installed v2 disc
 reads exactly as before.
 
+### Its own points, after all
+
+That first 2002 build ignored the disc's coordinates and put every listing
+through our own TIGER geocoder, like the ABI years. The owner ruled the
+other way, as for Select Phone 2000: a directory that knows where a business
+is should be believed.
+
+The viewer was no help in saying how far to believe it. It shows a record's
+coordinates, but no precision. The answer was in the record itself. A record
+either carries a coordinate correction, a flag and two signed deltas off its
+ZIP's point, or it does not. Measured on Connecticut against our own TIGER
+interpolation:
+
+- Corrected records lie a median 120 to 132 m from it, whether or not other
+  records share their ZIP+4. Select Phone 2000's address points lie 138 m
+  away by the same measure.
+- Uncorrected records lie a median 4.2 km away. They sit at their ZIP's
+  centre.
+
+So a corrected record keeps its own point as an address point, and an
+uncorrected one goes through TIGER as before. On Middlesex County the
+disc's points lie a median 122 m from our interpolation (6,867 records,
+90th percentile 753 m).
+
+Nationally 91.7% of 2002's listings now sit at the disc's own points. With
+TIGER placing the rest, 92.3% of the year lands at an address, 1.7% at a
+street's middle, 5.7% at a ZIP's centre, and 0.4% finds no place. That is
+up from 79.6% at an address when everything went through TIGER.
+
 **Lesson: an oracle needs plumbing, and the plumbing belongs in the
 emulator.** Each obstacle looked like this app's quirk. Each was a missing
 piece of USER that any program could hit. Fixing those generically, rather
 than poking the dialogs into submission, is also what made the run
 repeatable: one script now logs in, searches and dumps records unattended.
+
+## Later still: the ZIP+4 disc
+
+PhoneDisc 1997 came with a seventh disc, `9DIGIT`: "9-DIGIT ZIP CODE
+Directory", ABI's Mailer's+4 engine over the USPS ZIP+4 file of 1996. It
+holds no listings, only address ranges. A ZIP+4 is usually one side of one
+block, so a listing that knows its ZIP+4 knows roughly where it is, even when
+the street maps cannot find its street. About a fifth of the ZIP-centre
+fallbacks in Pro CD 1996 and PhoneDisc 1997–98 carry one, and so do Select
+Phone 2000's ZIP-level points.
+
+### A Win16 edit box that ate its own text
+
+The engine is a 16-bit Windows program, `ZIP.EXE`, and the fork's runner
+loads NE executables. It needed `CTL3D.DLL` from the disc's root and a
+`MAILERS.INI` in the Windows directory, and then it opened. Typing an
+address did not work. The state box kept only the last letter typed: "CT"
+became "T".
+
+The trace showed why. The app subclasses its edit boxes to upper-case what
+is typed. On each `WM_CHAR` it reads the text, inserts the letter, sets the
+text, then puts the caret back with `EM_SETSEL(1, 1)`. Win16 packs that
+range as `MAKELPARAM(start, end)` in lParam. Win32 moved it to
+wParam = start, lParam = end. The emulator renumbered the Win16 message to
+its Win32 one, but it did not repack the range. So the edit saw start 0, end
+0x00010001, clamped to the text's length. It selected everything, and the
+next letter replaced it. The fix repacks the range wherever a Win16 task's
+message reaches one of the emulator's own controls. It is in the fork as
+generic Win16 behaviour, with no app named in code. After it, the program
+answered "245 Dekoven Dr, Middletown" with 06457-3460, Middlesex County,
+carrier route C004, and listed whole streets' ranges on request.
+
+![The 9 Digit ZIP Code Directory in the runner: 245 Dekoven Dr, Middletown, CT typed in, with 06457 and the ZIP+4 add-on 3460 found, Middlesex County, area code 860, carrier route C004 and "Address Correct".](assets/atlas-yellow-pages-engine/zip-plus4-directory.png)
+
+### Eight opcode groups
+
+`NATIONAL.DAT` is 295 MB of what looked like noise: `c4 01 45 06 34 72 19`.
+The ZIP table in `MP4.DAT` was easier: 26 bytes per ZIP at ZIP × 26, with an
+offset into the street-name file and one into the data. The street-name
+file is a dictionary per block, each name high-bit terminated with a 14-bit
+id, then each street's offset into the data.
+
+Two routes into the data met in the middle. The viewer listed whole streets
+(Algonquin Road, Middlefield: six ranges, odd and even, 06455-1035 to -1066).
+Lined up against the bytes, the first guesses fell out: `c4` adds to the
+low number, `45` sets the high one from it, `34` means even, `72` adds to the
+ZIP+4. The rest came from `MP4-16.DLL`. With its NE relocations resolved,
+one function reads a byte, takes `byte & 0x70` and dispatches to eight
+handlers. Bit 7 starts a record. The handlers say everything: the range in
+an i8, i16, i32 or a front-coded string; the ZIP+4 as an absolute u16 or a
+signed byte delta; parity, record type (street, highrise, firm, PO box,
+rural route) and the directions. Every street starts from a default record
+stored after its block's names.
+
+The decoder matched the viewer on every range of eight streets, the PO
+boxes, and Main Street's four directions. Pro CD 1996, the directory nearest
+in time, settled the rest: of 147,065 Connecticut listings with a house
+number and a ZIP+4, 98.5% fall in a range that this decode gives their
+ZIP+4, on their street.
+
+### What it moved, and what it could not
+
+The rule is strict. Take the ranges of the listing's ZIP+4 that hold its
+house number. If they all name one street, interpolate the number on that
+street as the USPS spells it, and keep the point only if the street map
+interpolates it. It moved 352,259 listings off their ZIP's centre:
+
+| Year | Moved to ZIP+4 |
+|---|---:|
+| 1995 | 106,152 |
+| 1996 | 22,121 |
+| 1997 | 93,550 |
+| 1998 | 53,407 |
+| 1999 | 54,614 |
+| 2000 | 22,285 |
+| 2002 | 130 |
+
+The 2000 row is Select Phone's own ZIP-level points. Where both kinds of
+point exist, the new ones land where the directories' own address points
+do: a median 80 m from Select Phone 2000's and 85 m from Credit Ratings
+2002's. That is the accuracy of TIGER interpolation itself.
+
+It moved far fewer than hoped. In Connecticut, the ZIP+4 named one street
+for almost every 1996 listing left at a ZIP's centre. But that street, as
+the USPS spells it, was usually not on the street map: not in the state at
+all for 1,982 of them, elsewhere in the state for 1,461, and in the ZIP
+with no matching range for 707. Only 69 interpolated. Pro CD already spelled
+streets the USPS way. PhoneDisc's abbreviations are where it helped: 1,270
+of 1998's Connecticut ZIP-centre listings moved.
+
+The same rebuild gave Credit Ratings 2002's uncorrected records their disc's
+ZIP point when the street maps find nothing. That leaves no 2002 listing
+unplaced, down from 48,738.
+
+**Lesson: a range is not a place.** The ZIP+4 file says which street and
+which numbers. Only a street map can say where that is. So the ZIP+4 can
+correct a listing's street, but it cannot place a street the map does not
+have, and most of the listings it was meant to rescue are on exactly those
+streets.
+
+### 16 Million Businesses, again
+
+The 1996 disc has no ZIP+4 to look up. Its city table gives a five-digit
+ZIP (six characters, "06457 "; Canada's are "000000"), and its records
+carry a city, a phone, a fax and the text, with every byte accounted for.
+With no house numbers either, it cannot name a ZIP+4, so it still adds
+nothing.

@@ -1,0 +1,1143 @@
+{
+  "schema": 1,
+  "entity": "100-COL",
+  "status": "complete",
+  "researchedBy": ["latam"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "es"],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads", "global-map-co"],
+      "searches": ["dcw-original", "natural-earth", "gl-5", "gl-6"]
+    },
+    "nma": {
+      "state": "found",
+      "sources": ["igac-digital-100k", "topo-series-eastview"],
+      "searches": ["ws-2", "cdx-7", "wp-r-1", "co-ws-r2"]
+    },
+    "statistics": {
+      "state": "found",
+      "sources": ["dane-mgn-2005", "dane-census-1993-digital-base"],
+      "searches": ["ws-3", "cdx-8", "wp-r-2", "co-ws-r1"]
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "dv-10",
+        "dv-r-en-historical-boundaries-gis",
+        "dc-r-en-historical-boundaries-gis",
+        "dv-r-es-l-mites-hist-ricos-sig",
+        "dc-r-es-l-mites-hist-ricos-sig"
+      ]
+    },
+    "commercial": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "ws-1",
+        "ws-4",
+        "ia-13",
+        "ia-15",
+        "ia-r-en-a",
+        "ia-r-es-a",
+        "co-ws-r3",
+        "lib-catalogo-bibliotecanacional-go"
+      ]
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["ia-14", "ia-16", "ia-r-en-b", "ia-r-es-b"]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "dv-9",
+        "dv-11",
+        "fs-12",
+        "dv-r-en-roads-digital-map",
+        "dc-r-en-roads-digital-map",
+        "dv-r-en-street-map",
+        "dc-r-en-street-map",
+        "dv-r-es-cartograf-a-digital-red-vial",
+        "dc-r-es-cartograf-a-digital-red-vial"
+      ]
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-americas-shp.zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); the owner fetched it from SEDAC 2026-11-25"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "Measured on the local americas zip (sha256 c6b648444f82377c8b4f4ea1bd4540350ae1eaad5462c349d66cac11d8422399); per-country figures in research/world-census/groads-measurements.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 americas shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 47,730 km in 3,081 features. By source id: s034_0001 ITOS baseline (VMap0) 100%; s034_0006 ITOS baseline (VMap0) 0%; s003_0001 ITOS-compiled 0%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 100%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 5%.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS roads for Colombia (COL_rds)",
+      "publisher": "UC Davis / DIVA-GIS (a VMap0 cut)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/COL_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 471,572 B"
+      },
+      "licence": "free for non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/COL_rds.zip",
+          "note": "HEAD 200 on the per-country road file"
+        }
+      ],
+      "languages": ["en"],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country: the same data as the seeded vmap0 source, not a second independent source. 1:1M road class only.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "global-map-co",
+      "name": "Global Map Colombia 1.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping agency",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 2000
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (GitHub repo)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmco10",
+        "checked": "2026-11-24",
+        "method": "repo page 200 on github.com/globalmaps"
+      },
+      "licence": "ISCGM Global Map terms (attribution for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmco10",
+          "note": "repo exists; README credits the national agency"
+        }
+      ],
+      "languages": ["en"],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "1:1,000,000 Global Map v1.0 (roads, rail, built-up areas, boundaries, water). The repo states no content date; release year unconfirmed, so years are an unknown-basis guess for the v1 era.",
+      "globalId": "global-map"
+    },
+    {
+      "id": "igac-digital-100k",
+      "name": "IGAC basic digital cartography 1:100,000",
+      "publisher": "Instituto Geográfico Agustín Codazzi",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2006,
+          "basis": "unknown",
+          "from": 2002
+        }
+      ],
+      "detail": "roads",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "vector (current open download)",
+      "datum": "MAGNA-SIRGAS (current)",
+      "availability": {
+        "state": "unknown",
+        "url": "https://www.igac.gov.co/datos-abiertos/datos-abiertos-geoespaciales",
+        "checked": null,
+        "method": "HEAD 200 on the open-data page; legacy files not located"
+      },
+      "licence": "open since IGAC Resolution 0364 of 2012",
+      "evidence": [
+        {
+          "url": "https://www.igac.gov.co/el-igac/areas-estrategicas/direccion-de-gestion-de-informacion-geografica/cartografia/preguntas-frecuentes-cartografia",
+          "note": "IGAC FAQ: open downloads of 1:100,000 and 1:500,000"
+        }
+      ],
+      "languages": ["es"],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "A 2002-2006 report says digital 1:100,000 existed for about ten departments (51% of the country); the downloadable set is the current version, not a period snapshot. Years are the report's, not a content date.",
+      "extentNote": "about ten departments (51%) in 2002-2006"
+    },
+    {
+      "id": "dane-mgn-2005",
+      "name": "DANE Marco Geoestadístico Nacional (2005 census cartography)",
+      "publisher": "DANE",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "to": 2005,
+          "basis": "content",
+          "from": 2005
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "MAGNA-SIRGAS (current)",
+      "availability": {
+        "state": "unknown",
+        "url": "https://geoportal.dane.gov.co/",
+        "checked": null,
+        "method": "HEAD failed (TLS EOF); MGN 2017/2018 downloads seen in search results"
+      },
+      "licence": "DANE open data",
+      "evidence": [
+        {
+          "url": "https://www.dane.gov.co/files/images/MGN_Manual_Uso.pdf",
+          "note": "DANE MGN manual: the framework links statistics to geography"
+        }
+      ],
+      "languages": ["es"],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "The sample frame of the traditional GEIH corresponds to the 2005 framework; a downloadable 2005 edition was not found, only 2017/2018."
+    },
+    {
+      "id": "topo-series-eastview",
+      "name": "Colombia national topographic series (sold as print, raster and vector by East View Geospatial)",
+      "publisher": "Instituto Geográfico Agustín Codazzi (IGAC)",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2019,
+          "basis": "release",
+          "from": 1928
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "print / digital raster / digital vector (as sold)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geospatial.com/country_profiles/colombia/",
+        "checked": "2026-11-24",
+        "method": "East View Geospatial country profile read (series table)"
+      },
+      "licence": "commercial licence (East View Geospatial)",
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/colombia/",
+          "note": "Series table: 1:100,000 (DMA E671) DMA 1968-2009 (404 sheets); 1:10,000 IGAC 2008-2019 (3,028 sheets); 1:25,000 IGAC 1995-2018 (4,730 sheets); 1:50,000 IGAC 1959-1987 (403 sheets); 1:100,000 (Historical Series) IGAC 1959-1998 (198 sheets); 1:100,000 IGAC 2005-2016 (607 sheets); 1:200,000 IGAC 1928-1998 (100 sheets); 1:500,000 IGAC 2007-2007 (27 sheets)"
+        }
+      ],
+      "languages": ["en"],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Years are sheet dates from the vendor's catalogue (release dates), not necessarily digital capture dates. East View says these products are available in digital vector GIS format; scope and detail of the vector data were not seen. Buying is the only route found."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["es"],
+      "id": "dane-census-1993-digital-base",
+      "name": "DANE Censo 1993: SAIG digital census cartography (graphic base)",
+      "publisher": "DANE (Departamento Administrativo Nacional de Estadística)",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1993,
+          "to": 1993,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "WebSearch summaries 2026-11-24; the documents were not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://users.pop.umn.edu/~rmccaa/colipums/col93mem.pdf",
+          "note": "Census 1993 technical memory (via Col-IPUMS) describes the SAIG, a GIS used in the pre-census mapping, and a cartography digitising sub-project"
+        },
+        {
+          "url": "https://microdata.worldbank.org/catalog/489",
+          "note": "World Bank microdata catalogue lists municipality-level GIS geography for the 1993 census"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "A search summary says manzanas (blocks) for updated municipalities were incorporated into DANE's digitised census graphic base. Scale, format and whether street lines exist are not stated."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "ws-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Garmin City Navigator South America Navteq coverage Brazil Argentina Chile 2006 2007 map release",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Regional query. Garmin City Navigator South America NT listings (Argentina, Brazil, Chile, Colombia, Costa Rica, Panama, Uruguay, Venezuela, French Guiana) are undated or 2013; Navteq's first navigable Argentina map was Oct 2008 and Chile/Venezuela Feb 2009, all after 2007."
+    },
+    {
+      "id": "ws-2",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "IGAC Colombia cartografía digital vectorial 1:100.000 historia productos SIG años 1990 2000 descarga",
+      "language": "es",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": ["igac-digital-100k"],
+      "note": "IGAC says paper cartography pre-1990 covers about 45% of the country; a 2002-2006 report has digital 1:100,000 for about ten departments (51%); open download since Resolution 0364 of 2012."
+    },
+    {
+      "id": "ws-3",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "DANE Marco Geoestadístico Nacional censo 2005 cartografía digital manzanas Colombia 1993 cartografía censal",
+      "language": "es",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": ["dane-mgn-2005"],
+      "note": "DANE's MGN framework of 2005 (census cartography) is referenced; nothing found for 1993; downloads found are MGN 2017/2018."
+    },
+    {
+      "id": "ws-4",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Bogotá callejero digital CD-ROM Colombia guía de calles digital años 90 2000 mapa interactivo Bogotá disco compacto",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Only digitised historic maps and a 1973 IGAC print map; no street-guide CD-ROM."
+    },
+    {
+      "id": "gl-5",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (ISCGM Global Map repositories)",
+      "query": "gmco10 repository HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": ["global-map-co"],
+      "note": "Repository exists for Colombia."
+    },
+    {
+      "id": "gl-6",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS",
+      "query": "diva/rds/COL_rds.zip HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": ["diva-gis-roads"],
+      "note": "HEAD 200, 471,572 B (VMap0 cut)."
+    },
+    {
+      "id": "cdx-7",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=igac.gov.co (agency website)",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 1997 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "cdx-8",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=dane.gov.co (agency website)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 1998 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "dv-9",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Colombia roads",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 12337 result(s) (first request answered). None relevant to map data for this entity. Top: Ikeja Roads and Boundaries [doi:10.7910/DVN/2TRBWN]; Data for: Pavement Design for Local Roads and Streets [doi:10.7910/DVN/0BCWHA]; The Road Accident Fund v Mudawo and Others (Case no: 1185/20 [doi:10.7910/DVN/73JBFU]."
+    },
+    {
+      "id": "dv-10",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Colombia historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 25299 result(s) (first request answered). None relevant to map data for this entity. Top: Border Crossings of the World (V 1.1) [doi:10.7910/DVN/4SLP4H]; Border Crossings of the World V.2.0, 1993-2025 [doi:10.7910/DVN/1HVDEQ]; Geolocated International Border Wall Data [doi:10.7910/DVN/XOED3U]."
+    },
+    {
+      "id": "dv-11",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Colombia cartografía digital",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 37567 result(s) (first request answered). None relevant to map data for this entity. Top: Replication Data for Digital annexation: How geodata, traini [doi:10.7910/DVN/0IWOFY]; UAV based survey on portions of the Crocodile, Sabie, and Ol [doi:10.7910/DVN/GVR2BA]; Enviro-Champs Formshare Data Cleaning Tool [doi:10.7910/DVN/EA5MOI]."
+    },
+    {
+      "id": "fs-12",
+      "date": "2026-11-24",
+      "where": "figshare API (articles/search)",
+      "query": "Colombia road network",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "5 results, none relevant. Top: <p>Study location of the ECoMiD birth cohort in Esmeraldas P; Accessibility to public spaces: Boosting ecosystem services ; Data Sheet 1_Assessing probabilistic hazard and risk for bui"
+    },
+    {
+      "id": "ia-13",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Colombia street map CD-ROM",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 2 result(s) (first request answered). None relevant to map data for this entity. Top: VOA_Africa_20180809_060000 (2018); VOA_Africa_20180809_040000 (2018)."
+    },
+    {
+      "id": "ia-14",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Colombia digital map GIS data",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 81 result(s) (first request answered). None relevant to map data for this entity. Top: github.com-public-apis-public-apis_-_2022-03-21_12-57-08 (2022); github.com-public-apis-public-apis_-_2022-05-20_12-59-53 (2022); github.com-public-apis-public-apis_-_2022-12-19_15-15-28 (2022)."
+    },
+    {
+      "id": "ia-15",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Colombia callejero CD-ROM",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
+    },
+    {
+      "id": "ia-16",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Colombia mapa digital cartografía",
+      "language": "es",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 1 result(s) (first request answered). None relevant to map data for this entity. Top: tecladista-zonaganjah (2025)."
+    },
+    {
+      "id": "ia-r-en-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Colombia\") AND (\"street map\" OR \"street atlas\" OR \"CD-ROM\" OR \"route planner\" OR \"road atlas\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "21 result(s) at 2026-11-25T01:28Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-en-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Colombia\") AND (\"digital map\" OR \"GIS\" OR \"shapefile\" OR \"vector map\" OR \"road network\" OR \"gazetteer\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "189 result(s) at 2026-11-25T01:28Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-es-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Colombia\") AND (callejero OR \"guía de calles\" OR \"plano de la ciudad\" OR \"CD-ROM\" OR \"atlas de carreteras\" OR \"planificador de rutas\")",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "41 result(s) at 2026-11-25T01:28Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-es-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Colombia\") AND (\"mapa digital\" OR \"cartografía digital\" OR \"datos SIG\" OR \"red vial\" OR \"cartografía vectorial\")",
+      "language": "es",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "3 result(s) at 2026-11-25T01:28Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "dv-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Colombia roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "46081 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Colombia roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "4 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Colombia historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "28369 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Colombia historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "1 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Colombia street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "24287 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Colombia street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "9 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-es-cartograf-a-digital-red-vial",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Colombia cartografía digital red vial",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "38657 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-es-cartograf-a-digital-red-vial",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Colombia cartografía digital red vial",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "2 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-es-l-mites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Colombia límites históricos SIG",
+      "language": "es",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "2252 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-es-l-mites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Colombia límites históricos SIG",
+      "language": "es",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "2 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "wp-r-1",
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org (article read, not the API)",
+      "query": "Instituto Geográfico Agustín Codazzi",
+      "language": "es",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Article read (7075 chars of text). It gives the agency's history and role; no digital product, scale, data format or year of digitisation is stated."
+    },
+    {
+      "id": "wp-r-2",
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org (article read, not the API)",
+      "query": "Departamento Administrativo Nacional de Estadística",
+      "language": "es",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Article read (9283 chars of text). Article read. States that decree 1174 of 29 June 1999 attached the IGAC to the DANE; no map-data product detail."
+    },
+    {
+      "id": "co-ws-r1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "DANE cartografía digital censo 1993 manzanas SIG Colombia",
+      "language": "es",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": ["dane-census-1993-digital-base"],
+      "note": "Census 1993 technical memory (Col-IPUMS) describes the SAIG GIS and a digitised census graphic base; summary only, documents not opened."
+    },
+    {
+      "id": "co-ws-r2",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "IGAC cartografía básica digital 1:100.000 años 90 Colombia",
+      "language": "es",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": ["igac-digital-100k"],
+      "note": "No 1990s digital programme confirmed; a UN regional cartographic conference paper puts digital 1:100 000 coverage at about half of the national goal for 2002-2006 (supports the existing igac-digital-100k source)."
+    },
+    {
+      "id": "co-ws-r3",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Colombia mapa vial digital CD-ROM guía de calles Bogotá años 90 2000",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No CD-ROM street guide found; results are printed IGAC road maps (1975) and a 1979 Bogotá plan, Princeton library records and recent web maps."
+    },
+    {
+      "id": "lib-catalogo-bibliotecanacional-go",
+      "date": "2026-11-24",
+      "where": "catalogo.bibliotecanacional.gov.co (national library catalogue, host guessed)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "language": "es",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found"
+    }
+  ],
+  "manual": [
+    {
+      "source": "topo-series-eastview",
+      "url": "https://geospatial.com/country_profiles/colombia/",
+      "reason": "other",
+      "note": "Commercial vendor (East View Geospatial); purchase only. Profile read, data not fetched."
+    }
+  ],
+  "notes": "Retry pass 2026-11-24 (region latam). Searched: archive.org (advancedsearch and /metadata; one request at a time, at least 2.5 s apart, robots.txt re-read), Harvard Dataverse and DataCite APIs, es/pt/nl/fr Wikipedia article reads, WebSearch, and where reachable the BnF catalogue. National library catalogues were mostly not searchable: BN Argentina and Chile's catalogue disallow all crawlers, the FBN (Brazil) answers a Cloudflare challenge, and guessed catalogue hosts for several countries did not connect (see problems and the lib- searches); BNE's /discovery/search, WorldCat's /search and HathiTrust (challenge) were not used. Wikipedia reads are article pages only (the API is robots-disallowed), so titles were guessed from agency names; a 404 means the guess was wrong, not that no article exists. Zenodo's API was not queried (robots-disallowed). Most Dataverse/DataCite/archive.org hits are noise: the engines match the country name against unrelated records, so a 'none' means none relevant among the top results reviewed, not an exhaustive negative.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "es",
+      "host": "catalogo.bibliotecanacional.gov.co (national library catalogue, host guessed)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
+      "attempts": ["2026-11-24 GET /robots.txt -> curl 000 (no connection)"]
+    }
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Colombia\") OR subject:(\"Colombia\") OR description:(\"Colombia\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "7 items reviewed; none is a directory"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-pa",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"paginas amarillas\" OR \"páginas amarillas\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "10 items, all Argentine or Peruvian"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-guia",
+        "where": "archive.org advancedsearch",
+        "query": "(title:(\"guia telefonica\" OR \"guía telefónica\" OR \"guia telefónica\") OR subject:(\"guia telefonica\" OR \"guía telefónica\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "9 items, all Argentine or Uruguayan"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-bnf-sru",
+        "where": "BnF SRU (catalogue.bnf.fr/api/SRU)",
+        "query": "bib.title any \"amarillas amarelas\"; bib.title all \"guia telefonica\"; bib.title all \"lista telefonica\"; kompass + Latin American countries",
+        "result": "none",
+        "note": "no directory products"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-dnb-sru",
+        "where": "DNB SRU (services.dnb.de/sru/dnb)",
+        "query": "tit=kompass and Latin American countries; tit=\"paginas amarillas\"; directory/empresas CD-ROM queries",
+        "result": "none",
+        "note": "no directory products"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-telcos",
+        "where": "archive.org advancedsearch",
+        "query": "title:(cantv OR \"ctc chile\" OR \"guia ctc\" OR publiguias OR publicar OR etb OR \"listin telefonico\" OR \"listín telefónico\" OR andinatel OR pacifictel OR entel OR copaco OR hondutel OR \"telecom argentina\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "48 items: CANTV/ETB/Entel install CDs and unrelated, no directories"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-web-1",
+        "where": "WebSearch",
+        "query": "\"páginas amarillas\" CD-ROM Publicar Colombia OR Caveguías Venezuela OR \"Telefónica del Perú\" edición 1998…2001 directorio digital",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-web-2",
+        "where": "WebSearch",
+        "query": "\"guía telefónica\" \"en CD-ROM\" Chile OR Colombia OR Venezuela OR México 1996…2000 páginas amarillas",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-wp-1",
+        "where": "es.wikipedia: Publicar; Publicar_S.A.; Publicar_(empresa)",
+        "query": "Publicar directory publisher",
+        "result": "none",
+        "note": "disambiguation/404"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "latam-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Publicar (Páginas Amarillas Colombia) was named in WebSearch snippets only; no fetched page documents a digital product before 2008."
+  }
+}

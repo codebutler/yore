@@ -1,0 +1,803 @@
+{
+  "schema": 1,
+  "entity": "540-AGO",
+  "status": "complete",
+  "researchedBy": ["africa-es"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "pt"],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": ["vmap0", "cshapes", "groads"],
+      "searches": ["dcw-original", "natural-earth", "a001"]
+    },
+    "nma": {
+      "state": "found",
+      "sources": ["igca-250k"],
+      "searches": ["a002", "r005", "r006", "r007"]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["a021", "r003", "r004"]
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["a019", "a020"]
+    },
+    "commercial": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["a003", "a005"]
+    },
+    "archive": {
+      "state": "found",
+      "sources": ["ia-angola-map-scans"],
+      "searches": ["a004", "a006", "a007", "a008"]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "a009",
+        "a010",
+        "a011",
+        "a012",
+        "a013",
+        "a014",
+        "a015",
+        "a016",
+        "a017",
+        "a018",
+        "r001",
+        "r002"
+      ]
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-africa-shp.zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); the owner fetched it from SEDAC 2026-11-25"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "Measured on the local africa zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); per-country figures in research/world-census/groads-measurements.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 africa shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 65,650 km in 4,207 features. By source id: s034_0001 ITOS baseline (VMap0) 97%; s017_0004 ITOS-compiled 3%; s005_0003 ITOS-compiled 0%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 97%, national set with no stated date 3%. VMap0 lineage 97% of km (strict s034_0001 plus s035_0001: 97%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 2%.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "id": "igca-250k",
+      "name": "Angola 1:250,000 topographic series (IGCA)",
+      "publisher": "Instituto Geodesia e Cartografia de Angola (IGCA)",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1989,
+          "to": 1996,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "paper sheets; vector via East View (per vendor)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geospatial.com/country_profiles/angola/",
+        "checked": "2026-11-24",
+        "method": "vendor profile via search results"
+      },
+      "licence": "commercial",
+      "evidence": [
+        {
+          "url": "https://geospatial.com/?p=19519",
+          "note": "profile: 1:250,000 current series 1989-1996, 32 sheets"
+        },
+        {
+          "url": "https://openjicareport.jica.go.jp/pdf/11692019_01.PDF",
+          "note": "JICA report on IGCA digital mapping at 1:25,000 and 1:100,000"
+        }
+      ],
+      "languages": ["pt"],
+      "verified": false,
+      "caveats": "Paper-era series; no official digital vector release found.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "ia-angola-map-scans",
+      "name": "archive.org scanned topographic charts: Angola (ONC/TPC/JOG/AMS/GS series)",
+      "publisher": "scans of US/UK military topographic charts uploaded to the Internet Archive",
+      "type": "historical",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1977,
+          "to": 1987,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "scanned raster maps (JPEG/PDF), one item per chart",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "items seen in advancedsearch results (identifiers angola--<series>--<scale>--_<years>_); item pages not fetched, archive.org then returned 502"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/angola--maps",
+          "note": "collection item named in search results"
+        }
+      ],
+      "languages": ["en"],
+      "verified": true,
+      "caveats": "Raster scans of paper charts (gs 1980; onc 1977-1984; tpc 1985-1987), not vector digital data; useful as a georeferencing base, not as road or street data. Years are the years in the identifiers.",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es",
+        "date": "2026-11-24"
+      }
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "a001",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps organisation repository list + metadata.csv (GitHub API)",
+      "query": "Global Map repository for Angola (gm<cc>10/11/20)",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "No Global Map road layer repository found for this entity among the 144 repositories listed."
+    },
+    {
+      "id": "a002",
+      "date": "2026-11-24",
+      "where": "WebSearch (general web search)",
+      "query": "Angola Instituto Geográfico e Cadastral de Angola cartografia digital base de dados vectorial 1:250 000",
+      "language": "pt",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": ["igca-250k"],
+      "note": "Series listed; no official vector database found."
+    },
+    {
+      "id": "a003",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Angola\") OR subject:(\"Angola\")) AND (title:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR subject:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\") OR description:(\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\"))",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 title/subject matches, none a map product for this entity (e.g. China’s Food Production Strategy for the New Grand)"
+    },
+    {
+      "id": "a004",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Angola\") OR subject:(\"Angola\")) AND (title:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR subject:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\") OR description:(\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\" OR \"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\"))",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a005",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Angola\") OR subject:(\"Angola\")) AND (title:(\"mapa de ruas\" OR \"guia de ruas\" OR \"planta da cidade\" OR \"mapa da cidade\" OR \"atlas rodoviário\" OR \"mapa rodoviário\" OR \"planejador de rotas\" OR \"planeador de rotas\") OR subject:(\"mapa de ruas\" OR \"guia de ruas\" OR \"planta da cidade\" OR \"mapa da cidade\" OR \"atlas rodoviário\" OR \"mapa rodoviário\" OR \"planejador de rotas\" OR \"planeador de rotas\") OR description:(\"mapa de ruas\" OR \"guia de ruas\" OR \"planta da cidade\" OR \"mapa da cidade\" OR \"atlas rodoviário\" OR \"mapa rodoviário\" OR \"planejador de rotas\" OR \"planeador de rotas\"))",
+      "language": "pt",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a006",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "(title:(\"Angola\") OR subject:(\"Angola\")) AND (title:(\"CD-ROM\" OR \"mapa digital\" OR \"cartografia digital\" OR \"dados SIG\" OR \"dados geográficos\" OR \"malha viária\") OR subject:(\"CD-ROM\" OR \"mapa digital\" OR \"cartografia digital\" OR \"dados SIG\" OR \"dados geográficos\" OR \"malha viária\") OR description:(\"CD-ROM\" OR \"mapa digital\" OR \"cartografia digital\" OR \"dados SIG\" OR \"dados geográficos\" OR \"malha viária\"))",
+      "language": "pt",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 matches"
+    },
+    {
+      "id": "a007",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Angola\") AND mediatype:(software) AND (map OR maps OR atlas OR street OR streets OR GIS OR navigator OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 matches, none a map product for this entity (e.g. Confrontation - Angola)"
+    },
+    {
+      "id": "a008",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"Angola\") AND (map OR maps OR atlas OR GIS OR gazetteer) AND (cd OR cdrom OR cd-rom OR digital OR data OR shapefile)",
+      "language": "en",
+      "category": "archive",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "sources": ["ia-angola-map-scans"],
+      "note": "Country map-scan items found; raster paper charts."
+    },
+    {
+      "id": "a009",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Angola GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a010",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Angola GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a011",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Angola digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a012",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Angola digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "1 records, none a road/map dataset for this entity (e.g. Mapping digital health ecosystems in Africa in the)"
+    },
+    {
+      "id": "a013",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Angola dados SIG",
+      "language": "pt",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a014",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Angola dados SIG",
+      "language": "pt",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a015",
+      "date": "2026-11-25",
+      "where": "Dryad API",
+      "query": "Angola mapa digital",
+      "language": "pt",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "first pass: request failed: HTTP Error 429: Too Many Requests | RETRY 2026-11-25: datadryad.org/api/v2/search (robots: /api not disallowed, Crawl-delay 5 honoured, 6 s apart) HTTP 200: 0 dataset(s); none is map, boundary or road data"
+    },
+    {
+      "id": "a016",
+      "date": "2026-11-24",
+      "where": "Figshare API",
+      "query": "Angola mapa digital",
+      "language": "pt",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 records"
+    },
+    {
+      "id": "a017",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse (dataverse.harvard.edu)",
+      "query": "search for Angola map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt not served; the host answered a request with an AWS WAF challenge (x-amzn-waf-action: challenge). Not evaded. | RETRY 2026-11-25: search page retried 2026-11-25T01:55Z: HTTP 202 with x-amzn-waf-action: challenge (AWS WAF bot challenge); not evaded, not retried further"
+    },
+    {
+      "id": "a018",
+      "date": "2026-11-25",
+      "where": "Zenodo (zenodo.org)",
+      "query": "search for Angola map / GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "robots.txt: Disallow /search and /api; not fetched. | RETRY 2026-11-25: robots.txt re-read 2026-11-25T01:54Z: `Disallow: /search` and `Disallow: /api` still present; not fetched"
+    },
+    {
+      "id": "a019",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Angola historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a020",
+      "date": "2026-11-24",
+      "where": "GitHub repository search API",
+      "query": "Angola dados SIG",
+      "language": "pt",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "0 repositories"
+    },
+    {
+      "id": "a021",
+      "date": "2026-11-24",
+      "where": "https://www.ine.gov.ao (home page links)",
+      "query": "scan home page links for GIS / boundary / census map / cartography",
+      "language": "pt",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "page read (HTTP 200, robots none/err HTTP Error 404: Not Found); link texts matching GIS/boundary/map: Legislação -> /inicio/sen/legislacao; Legislação -> /inicio/sen/legislacao; &gt; Legislação -> /inicio/sen/legislacao"
+    },
+    {
+      "id": "r001",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Harvard Dataverse DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Angola AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "5 DOI record(s) matched, relevance-ranked; first: Angola (2009): MAP Study - Medicao de Cobertura de Preservat (2011); Agroclimatic Indices Dataset for Characterizing Crop Water R (2023); Angola (2013): Mapping of high risk areas (2013). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r002",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (client-id filter for Zenodo DOIs; replaces the blocked direct search)",
+      "query": "titles.title:Angola AND (map OR maps OR GIS OR boundaries OR roads OR shapefile OR spatial OR atlas OR census)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "291 DOI record(s) matched, relevance-ranked; first: FIGURE 5 in A new species of dung beetle genus Stiptopodius  (2026); FIGURE 5 in A new species of dung beetle genus Stiptopodius  (2026); Supplementary Data on Land-Cover Dynamics and Soil Fertility (2026). No map, boundary, road or GIS dataset for this entity in the first 15; DataCite indexes metadata only, so this is not a full repository search"
+    },
+    {
+      "id": "r003",
+      "date": "2026-11-25",
+      "where": "https://www.ine.gov.ao home page",
+      "query": "statistics office home page scan for GIS/census-map links",
+      "language": "pt",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "200 (150 KB), TLS certificate verification relaxed (curl -k) to read public pages; census pages are Censo 2014/2024 only."
+    },
+    {
+      "id": "r004",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary listings (gis_yrspecific_1st/2nd/3rd)",
+      "query": "Angola year-specific boundaries 1980-2007",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "not listed in the first-, second- or third-level year-specific tables"
+    },
+    {
+      "id": "r005",
+      "date": "2026-11-25",
+      "where": "Porbase (Biblioteca Nacional de Portugal)",
+      "query": "Angola mapa digital CD-ROM",
+      "language": "pt",
+      "category": "nma",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "porbase.bnportugal.gov.pt/robots.txt answers HTTP 403 'Request forbidden by administrative rules'; not attempted further"
+    },
+    {
+      "id": "r006",
+      "date": "2026-11-25",
+      "where": "pt.wikipedia.org (article read, no /w/api.php)",
+      "query": "Angola scanned for map/GIS/mapping-agency terms",
+      "language": "pt",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "country article read (5 term match(es) in 118,544 chars of text): matches are infobox map images, captions or reference text; no mapping-agency, national road-network or map-product article linked from it"
+    },
+    {
+      "id": "r007",
+      "date": "2026-11-25",
+      "where": "WebSearch (general web search)",
+      "query": "Angola mapa digital SIG base cartográfica Instituto Nacional de Geodesia e Cartografia 1:250 000 vetorial",
+      "language": "pt",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "No official vector base found; IGCA 1:250,000 printed series 1989-1996 (32 sheets) is a paper product; Toronto/East View 1:200,000 vector is later and restricted."
+    }
+  ],
+  "manual": [
+    {
+      "source": "igca-250k",
+      "url": "https://geospatial.com/country_profiles/angola/",
+      "reason": "other",
+      "note": "Vendor listing only."
+    }
+  ],
+  "notes": "africa-es regional pass 2026-11-24. The shared WebSearch budget ran out partway: category searches marked blocked/none reflect scripted catalogue/API queries (archive.org title/subject fields, Dryad, figshare, GitHub) and page reads, not a full library-catalogue sweep. Local-language catalogue searches (national libraries, local Wikipedias) were not run. Retry pass 2026-11-25: blocked searches retried (Dryad API recovered; Harvard Dataverse WAF challenge and Zenodo robots remain, listed in problems and replaced by DataCite searches); IPUMS-International boundaries, BnF catalogue, local-language Wikipedia and WebSearch added.",
+  "problems": [
+    {
+      "category": "academic",
+      "host": "dataverse.harvard.edu",
+      "query": "Angola map / GIS data (dataverse search page)",
+      "error": "AWS WAF bot challenge (HTTP 202, x-amzn-waf-action: challenge); robots.txt not served",
+      "attempts": [
+        "2026-11-24 first pass: robots.txt not served, WAF challenge",
+        "2026-11-25T01:55Z HTTP 202 WAF challenge"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "academic",
+      "host": "zenodo.org",
+      "query": "Angola map / GIS data (zenodo search)",
+      "error": "robots.txt disallows /search and /api; nothing to retry",
+      "attempts": [
+        "2026-11-24 first pass: robots Disallow /search, /api",
+        "2026-11-25T01:54Z robots.txt re-read: unchanged"
+      ],
+      "language": "en"
+    },
+    {
+      "category": "nma",
+      "host": "porbase.bnportugal.gov.pt",
+      "query": "Angola mapa digital CD-ROM (national library of the former colonial power)",
+      "error": "HTTP 403 forbidden by administrative rules",
+      "attempts": ["2026-11-25T01:36Z robots.txt HTTP 403"],
+      "language": "pt"
+    }
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Angola\") OR subject:(\"Angola\") OR description:(\"Angola\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"lista telefónica\" OR \"lista telefonica\" OR \"páginas amarelas\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"lista telefónica\" OR \"lista telefonica\" OR \"páginas amarelas\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "0 items; no directory product"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-mat-cnall",
+        "where": "MATRADE library catalogue: the MENA agent's full CD-ROM call-number list (/tmp/claude-501/mena/cnall.tsv), grepped for every entity name of this region",
+        "query": "Africa|Kenya|Zimbabwe|Namibia|Mauritius|Réunion|Madagascar|Ethiopia|Tanzania|Uganda|Botswana|Zambia|Malawi|Mozambique|Angola|Rwanda|Burundi|Djibouti|Comoros|Seychelles|Somalia|Eritrea|Lesotho|Swaziland|Transkei|Nairobi|Telkom|Trudon",
+        "result": "none",
+        "note": "CD-ROM hits: Kompass Southern Africa 2004 (South Africa), World trade atlas: South Africa edition (statistics), EIU Sub-Saharan Africa reports, Doing business in Namibia, Kenya: travellers"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-bnf-kompass",
+        "where": "BnF SRU",
+        "query": "bib.anywhere all \"Kompass ressource électronique\"; bib.anywhere all \"meakod\"; bib.anywhere all \"Africa directory ressource électronique\"",
+        "result": "none",
+        "note": "Kompass discs held: France, EKOD, East European, APKOD, Middle East-Africa Kompass on disc (cb402037892, editions 2001-2007; no country named in the records)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-es-dir"
+        },
+        "id": "dir-ws-kompass-sa-ea",
+        "where": "WebSearch",
+        "query": "Kompass \"Southern Africa\" OR \"East Africa\" CD-ROM business directory Zimbabwe Namibia Botswana Kenya",
+        "result": "none",
+        "note": "led to MATRADE 0000013478 (South Africa) and Information Today Apr 2000 (Graham & Whiteside, Major Companies of Africa South of the Sahara on CD-ROM, countries not listed)"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "africa-es-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No digital phone or business directory 1980-2007 found in archive.org (Portuguese and English directory terms). Leads not recorded: Graham & Whiteside's 'Major Companies of Africa South of the Sahara' on CD-ROM (5th ed. 2000, 6,200 companies in 43 countries; https://www.infotoday.com/it/apr00/news17.htm) does not list its countries; 'Middle East-Africa Kompass on disc' (BnF cb402037892, to no. 10 in 2007) names none either."
+  }
+}

@@ -1,0 +1,1246 @@
+{
+  "schema": 1,
+  "entity": "404-GNB",
+  "status": "complete",
+  "researchedBy": ["africa-wc"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "pt"],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": ["cshapes", "groads", "iscgm-gnb-v10", "iscgm-gnb-v20", "usgs-ds62b", "vmap0"],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "wc-glob-1",
+        "wc-glob-2",
+        "wc-glob-3",
+        "wc-glob-4",
+        "wc2-3"
+      ]
+    },
+    "nma": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["wc-nma-1", "wc-nma-2", "wc2-2", "wc2-7", "wc2-10"],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
+    },
+    "statistics": {
+      "state": "found",
+      "sources": ["hdx-guinea-bissau-roads"],
+      "searches": ["wc-stat-1", "wc-stat-2", "wc-stat-3", "wc2-8"]
+    },
+    "historical-gis": {
+      "state": "found",
+      "sources": ["michelin-africa-1980s", "michelin-africa-1990s"],
+      "searches": ["wc-hist-1", "wc-hist-2", "wc2-4", "wc2-5"]
+    },
+    "commercial": {
+      "state": "found",
+      "sources": ["atlas-lusofonia-gnb-cdrom"],
+      "searches": ["wc-comm-1", "wc-comm-2", "wc-comm-3", "wc2-1", "wc2-6"],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
+    },
+    "archive": {
+      "state": "found",
+      "sources": ["dcw-archive-org"],
+      "searches": ["wc-arch-1", "wc-arch-2", "wc-arch-3", "wc-arch-4", "wc-arch-5", "wc2-9"],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["wc-acad-1", "wc-acad-2", "wc-acad-3"],
+      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        }
+      ],
+      "verified": false,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "cshapes",
+      "globalId": "cshapes",
+      "name": "CShapes 2.0",
+      "publisher": "ETH Zürich, International Conflict Research",
+      "type": "historical",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "GeoJSON",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson",
+        "checked": "2026-11-24",
+        "method": "downloaded whole (26,344,671 B) for this census"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://icr.ethz.ch/data/cshapes/",
+          "note": "CShapes data page; rows for this gwcode are in entities.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "National outline and capital only, dated to the day. Its names and capitals are not always period-correct.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §4 CShapes 2.0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "read from /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/groads-v1-africa-shp.zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); the owner fetched it from SEDAC 2026-11-25"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "Measured on the local africa zip (sha256 c13ce0eb439ff32218f5d6267eb8aa69ff159f084a291612329ce3167efed290); per-country figures in research/world-census/groads-measurements.json"
+        }
+      ],
+      "verified": true,
+      "caveats": "Measured 2026-11-25 on the local gROADS v1 africa shapefile (country assigned from CShapes 2.0 polygons in force 2010-07-01 on a 0.05 degree raster, so border cells may fall either side): 14,000 km in 6,015 features. By source id: s034_0003 ITOS baseline (VMap0) 100%; s034_0006 ITOS baseline (VMap0) 0%. By vintage class: VMap0 lineage (s034 ITOS baseline, s035 VMAPO_AGI) 100%. VMap0 lineage 100% of km (strict s034_0001 plus s035_0001: 0%). The archive carries no per-feature date or source table (SOURCEID is an opaque code), so years come from the documented source, not the data. Named features 0%, functional class coded 69%.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "usgs-ds62b",
+      "globalId": "usgs-ds62b",
+      "name": "Global GIS database: Digital atlas of Africa (USGS Data Series 62-B)",
+      "publisher": "US Geological Survey",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "CD-ROM / GIS database",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "catalogue records seen in web-search results only; pubs.usgs.gov returned 403 to a page fetch"
+      },
+      "licence": "US government work (assumed public domain)",
+      "evidence": [
+        {
+          "url": "https://pubs.usgs.gov/publication/ds62B",
+          "note": "USGS publication record, DOI 10.3133/ds62B; catalogue records give scale 1:1,000,000 and the year 2001"
+        }
+      ],
+      "caveats": "CD-ROM digital atlas of Africa at a nominal 1:1,000,000, compiled from USGS and other data. Whether it holds a road layer, and for which countries, was not confirmed. Its separate Global GIS roads layer is documented as drawn from NIMA ONC sheets (the VMap0 family), so do not double-count."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "michelin-africa-1980s",
+      "globalId": "michelin-africa-1980s",
+      "name": "Africa road network, 1980s (Michelin 1:4,000,000 maps, digitised)",
+      "publisher": "Princeton University Library",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1985,
+          "to": 1986,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "manual",
+        "url": "https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75",
+        "checked": "2026-11-24",
+        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://geodiscovery.uwm.edu/catalog/princeton-kk91fw09g/metadata",
+          "note": "UWM GeoDiscovery mirror of the Princeton record: dates, sheets used, scale, licence"
+        }
+      ],
+      "caveats": "Continental layer traced from three Michelin sheets (Africa North and West 1985, North-East 1985, Central and South/Madagascar 1986), scale 1:4,000,000; attributes road category, surface, obstacles; georeferenced against 2015 GADM; tracks and railways included. Digitised 2015, published 2021. Coverage of this entity not checked (Cape Verde, Sao Tome and Saint Helena may fall off the sheets)."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "michelin-africa-1990s",
+      "globalId": "michelin-africa-1990s",
+      "name": "Africa road network, 1990s (Michelin 1:4,000,000 maps, digitised)",
+      "publisher": "Princeton University Library",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "from": 1993,
+          "to": 1995,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "manual",
+        "url": "https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6",
+        "checked": "2026-11-24",
+        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+      },
+      "licence": "CC BY-NC-SA 4.0",
+      "evidence": [
+        {
+          "url": "https://geodiscovery.uwm.edu/catalog/princeton-ft849114b/metadata",
+          "note": "UWM GeoDiscovery mirror of the Princeton record: dates, sheets used, scale, licence"
+        }
+      ],
+      "caveats": "Continental layer traced from three Michelin sheets (Africa North and West 1993, North-East 1995, Central and South/Madagascar 1995), scale 1:4,000,000; attributes road category, surface, obstacles; georeferenced against 2015 GADM; tracks and railways included. Digitised 2015, published 2021. Coverage of this entity not checked (Cape Verde, Sao Tome and Saint Helena may fall off the sheets)."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "no",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-24"
+      },
+      "id": "hdx-guinea-bissau-roads",
+      "name": "Guinea-Bissau - Roads (HDX)",
+      "publisher": "Instituto Nacional de Estatistica e Censos (INEC) via HDX",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2006,
+          "to": 2006,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://data.humdata.org/dataset/15b6469d-cee5-47bd-99d4-9a92da890bb2/resource/f8ba18f3-b9a8-4a0f-9d95-fa6e6c6e9592/download/gnb_roads_estradas_inec.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200 OK, 134090 B"
+      },
+      "licence": "Creative Commons Attribution for Intergovernmental Organisations (CC BY-IGO)",
+      "evidence": [
+        {
+          "url": "https://data.humdata.org/dataset/guinea-bissau-roads",
+          "note": "Guinea-Bissau roads ('estradas') from INEC, 1M. HDX dataset_date [2006-05-02T]; source field: Instituto Nacional de Estatística e Censos"
+        }
+      ],
+      "caveats": "907 arcs, attributes BIJGABROUT and TYPE only, no names (read from the sample .dbf); 1:1,000,000-class. HDX dataset_date 2006-05-02 is release; Esri metadata shows files made 2015."
+    },
+    {
+      "id": "atlas-lusofonia-gnb-cdrom",
+      "name": "Atlas da Lusofonia, 1º volume: Guiné-Bissau (book + CD-ROM, 2001)",
+      "publisher": "as catalogued by BnF",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM",
+      "datum": "unknown",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "not checked: known from a catalogue record or search summary only"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "http://catalogue.bnf.fr/ark:/12148/cb400462787",
+          "note": "BnF record: 79 p. + 1 CD-ROM, 2001"
+        }
+      ],
+      "languages": ["fr", "pt"],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-25"
+      },
+      "extentNote": "a single atlas or disc covering a region or theme, not a national base map",
+      "caveats": "BnF record only; a thematic atlas with a CD, not an examined map database."
+    },
+    {
+      "id": "iscgm-gnb-v10",
+      "name": "Global Map Guinea-Bissau version 1.0 (1:1,000,000)",
+      "publisher": "ISCGM / national mapping organisation (GitHub: globalmaps)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2008,
+          "to": 2008,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "WGS 84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://raw.githubusercontent.com/globalmaps/gmgw10/master/roadl.shp",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, roadl.shp 67124 bytes; gmgw10 repo lists roadl/railrdl/polbnd/builtupp/watrcrs shapefiles"
+      },
+      "licence": "ISCGM Global Map: attribution, non-commercial use only; commercial use not permitted (per the gmbf10 README badges; read for BFA only, the same template is used by every gm repo)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmgw10",
+          "note": "repo gmgw10: Global Map version 1.0, file listing"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/entries/master/entries.json",
+          "note": "ISCGM entries.json lists this country with version 10 (1.0)"
+        }
+      ],
+      "languages": ["en"],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-25"
+      },
+      "caveats": "Release years are the last-update date in the roadl.dbf header (BFA also: el.tif.xml CreaDate 2003-06-23, ModDate 2006-09-01), not a documented content date. Falls just outside the 1980-2007 frame. 1:1,000,000, so major roads only. A Version 2.0 file (2012+) also exists."
+    },
+    {
+      "id": "iscgm-gnb-v20",
+      "name": "Global Map Guinea-Bissau version 2.0 (1:1,000,000)",
+      "publisher": "ISCGM / national mapping organisation (GitHub: globalmaps)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2012,
+          "to": 2012,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "WGS 84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://raw.githubusercontent.com/globalmaps/gmgw20/master/roadl_gnb.dbf",
+        "checked": "2026-11-25",
+        "method": "byte-range read of the roadl dbf header (200/206); repo lists the full layer set"
+      },
+      "licence": "ISCGM Global Map: attribution, non-commercial use only; commercial use not permitted (per the gmbf10 README badges; read for BFA only, the same template is used by every gm repo)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmgw20",
+          "note": "repo gmgw20: Global Map version 2.0 file listing"
+        }
+      ],
+      "languages": ["en"],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-25"
+      },
+      "caveats": "Release year from the roadl dbf header (last update). Outside the 1980-2007 frame; kept because it is the national agency's own 1:1M data."
+    },
+    {
+      "id": "dcw-archive-org",
+      "name": "Digital Chart of the World, Edition 1 (4 optical discs, July 1992)",
+      "publisher": "DMA / ESRI (archive.org item)",
+      "type": "historical",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1992,
+          "to": 1992,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "other",
+      "datum": "unknown",
+      "availability": {
+        "state": "manual",
+        "url": "https://archive.org/details/digital-chart-of-the-world",
+        "checked": "2026-11-25",
+        "method": "archive.org metadata API: 16 files, 3.3 GB item, CC public-domain-mark"
+      },
+      "licence": "public domain mark (as set on the archive.org item)",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/digital-chart-of-the-world",
+          "note": "item description: 4 discs of vector maps, July 1992"
+        }
+      ],
+      "languages": ["en"],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc",
+        "date": "2026-11-25"
+      },
+      "caveats": "World product (VMap0 ancestor); coverage of this entity was not checked. 3.3 GB so not downloaded."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "wc-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia",
+      "query": "Guinea-Bissau survey department mapping agency",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Islam by country; Prostitution in Africa; Portugal"
+    },
+    {
+      "id": "wc-stat-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia",
+      "query": "Guinea-Bissau census enumeration area mapping",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Race and ethnicity in censuses; List of administrative divisions by country; Demographics of the United States"
+    },
+    {
+      "id": "wc-nma-2",
+      "date": "2026-11-24",
+      "where": "pt.wikipedia",
+      "query": "instituto geográfico Guiné-Bissau",
+      "language": "pt",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Guiné-Bissau; Guerra de Independência da Guiné-Bissau; Crioulo da Guiné-Bissau"
+    },
+    {
+      "id": "wc-stat-2",
+      "date": "2026-11-24",
+      "where": "pt.wikipedia",
+      "query": "recenseamento Guiné-Bissau cartografia",
+      "language": "pt",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "1 results, none a map product: Mapa"
+    },
+    {
+      "id": "wc-glob-1",
+      "date": "2026-11-24",
+      "where": "HDX",
+      "query": "roads Guinea-Bissau",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results (first: guinea-bissau-roads; hotosm_gnb_roads; guinea-bissau-road-surface-data); pre-2008 road datasets: guinea-bissau-roads. Package-level lookups below recorded the roads datasets."
+    },
+    {
+      "id": "wc-glob-2",
+      "date": "2026-11-24",
+      "where": "HDX",
+      "query": "Guinea-Bissau topographic map vector",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "10 results (first: hotosm_gnb_waterways; hotosm_gnb_roads; hotosm_gnb_buildings); pre-2008 road datasets: none. Package-level lookups below recorded the roads datasets."
+    },
+    {
+      "id": "wc-hist-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Guinea-Bissau historical GIS map",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Japan Tokugawa GIS; Developing Historical Geographic Information Systems for Jap; Savoy Historical Geographic Information System"
+    },
+    {
+      "id": "wc-acad-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Guinea-Bissau road network GIS",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "5 results, none a map product: Ikeja Roads and Boundaries; GUINEE (2013) : Pre-Test du spot Prudence Plus : l'ameliorat; Guinee (2010): Evaluation de l'utilisation  du condom chez l"
+    },
+    {
+      "id": "wc-comm-1",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Guinea-Bissau\" AND (\"street map\" OR \"street directory\" OR \"street atlas\" OR \"city plan\" OR \"town plan\" OR \"city map\" OR \"road atlas\" OR \"road map\" OR \"route planner\" OR \"trip planner\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "8 full-text matches, none a map, atlas or map CD (first: VOA [Voice of America] Africa : June 23, 2017 12:00AM-01:00A; VOA [Voice of America] Africa : June 23, 2017 02:00AM-03:00A; VOA [Voice of America] Africa : June 22, 2017 11:00PM-12:00A)"
+    },
+    {
+      "id": "wc-arch-1",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Guinea-Bissau\" AND (\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "1 full-text matches, none a map, atlas or map CD (first: Global development finance 2012 : external debt of developin)"
+    },
+    {
+      "id": "wc-arch-2",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Guinea-Bissau\" AND (\"digital map\" OR \"digital road map\" OR \"vector map\" OR \"GIS data\" OR \"shapefile\" OR \"road network data\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-comm-2",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Guiné-Bissau\" AND (\"mapa de ruas\" OR \"guia de ruas\" OR \"planta da cidade\" OR \"mapa da cidade\" OR \"atlas rodoviário\" OR \"mapa rodoviário\" OR \"planejador de rotas\" OR \"planeador de rotas\")",
+      "language": "pt",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-arch-3",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Guiné-Bissau\" AND (\"CD-ROM\")",
+      "language": "pt",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "1 full-text matches, none a map, atlas or map CD (first: Enciclopédia Digital MARKVISION (1995) [CDRM1-OEM])"
+    },
+    {
+      "id": "wc-arch-4",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Guiné-Bissau\" AND (\"mapa digital\" OR \"cartografia digital\" OR \"dados SIG\" OR \"dados geográficos\" OR \"malha viária\")",
+      "language": "pt",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-arch-5",
+      "date": "2026-11-24",
+      "where": "archive.org",
+      "query": "\"Guinea-Bissau\" AND (africover OR \"digital chart of the world\" OR vmap)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no results"
+    },
+    {
+      "id": "wc-acad-2",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Guinea-Bissau GIS roads shapefile",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "6 results, none a map product: Ikeja Roads and Boundaries; Palestine administrative boundaries 1843; Palestine administrative boundaries 1896"
+    },
+    {
+      "id": "wc-acad-3",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "Guiné-Bissau dados SIG",
+      "language": "pt",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "6 results, none a map product: Replication Data for: Banco de dados propaganda eleitoral (H; Replication Data for: Replicability at DADOS: Achievements, ; Replication Data for: \"senatebR:  coletando dados do Senado "
+    },
+    {
+      "id": "wc-stat-3",
+      "date": "2026-11-24",
+      "where": "HDX package_show (data.humdata.org API)",
+      "query": "guinea-bissau-roads",
+      "language": "en",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "dataset_date [2006-05-02T]",
+      "sources": ["hdx-guinea-bissau-roads"]
+    },
+    {
+      "id": "wc-glob-3",
+      "date": "2026-11-24",
+      "where": "HDX package_show (data.humdata.org API)",
+      "query": "guinea-bissau-road-network",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "no such dataset"
+    },
+    {
+      "id": "wc-glob-4",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "USGS Global GIS database Digital atlas of Africa Data Series 62B",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "USGS DS-62B CD-ROM (2001, 1:1M) found; roads layer unconfirmed.",
+      "sources": ["usgs-ds62b"]
+    },
+    {
+      "id": "wc-comm-3",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "Michelin Afrique CD-ROM OR Michelin Route Planner Africa digital 1990s OR Microsoft Encarta Atlas Africa street map CD",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "No Michelin or Encarta Africa street-map CD found; Michelin's Africa maps exist on paper and later digitised (Princeton)."
+    },
+    {
+      "id": "wc-hist-2",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "Princeton Africa road network 1980s 1990s Michelin 1:4,000,000 shapefile",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "Princeton's Michelin-derived continental road layers for the 1960s to 1990s found.",
+      "sources": ["michelin-africa-1980s", "michelin-africa-1990s"]
+    },
+    {
+      "id": "wc2-1",
+      "date": "2026-11-25",
+      "where": "BnF catalogue (SRU, 1 request / 6.5 s)",
+      "query": "bib.anywhere all \"Guinée-Bissau\" and (bib.anywhere all \"carte\" or bib.anywhere all \"cartographie\" or bib.anywhere all \"atlas\" or bib.anywhere all \"plan\") and (bib.anywhere all \"CD-ROM\" or bib.anywhere all \"cédérom\" or bib.anywhere all \"disque optique\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "hit",
+      "sources": ["atlas-lusofonia-gnb-cdrom"],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "2 record(s); relevant disc(s) kept as sources"
+    },
+    {
+      "id": "wc2-2",
+      "date": "2026-11-25",
+      "where": "BnF catalogue (SRU, 1 request / 6.5 s)",
+      "query": "bib.anywhere all \"Guinée-Bissau\" and (bib.anywhere all \"système d'information géographique\" or bib.anywhere all \"SIG\" or bib.anywhere all \"données géographiques numériques\" or bib.anywhere all \"cartographie numérique\")",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "2 record(s); Ziguinchor (Éd. 2) conception et réalisation Éditions Laure Kane, DTGC; Photography in Portuguese colonial Africa, 1860-1975 / Filipa Lowndes "
+    },
+    {
+      "id": "wc2-3",
+      "date": "2026-11-25",
+      "where": "ISCGM Global Map archive (github.com/globalmaps/entries + gm repos)",
+      "query": "entries.json: GNB versions",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "sources": ["iscgm-gnb-v10"],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "listed as version 1.0; roadl.shp HEAD-checked"
+    },
+    {
+      "id": "wc2-4",
+      "date": "2026-11-25",
+      "where": "figgy.princeton.edu (Michelin Africa road layers)",
+      "query": "robots.txt, then layer download",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "blocked",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "robots.txt Disallow: / ; moved to manual (robots)"
+    },
+    {
+      "id": "wc2-5",
+      "date": "2026-11-25",
+      "where": "IPUMS-International GIS boundary files (gis_yrspecific_1st/2nd/3rd)",
+      "query": "GNB",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "country not in the year-specific boundary tables"
+    },
+    {
+      "id": "wc2-6",
+      "date": "2026-11-25",
+      "where": "web search",
+      "query": "Michelin Africa road map digital CD-ROM 1990s / Michelin Afrique cartographie numérique CD (pan-African, run once)",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "only paper sheets and Princeton vector layers digitised from them; no Michelin Africa CD-ROM found"
+    },
+    {
+      "id": "wc2-7",
+      "date": "2026-11-25",
+      "where": "web search",
+      "query": "IGN France International BD Carto Afrique de l'Ouest produits numériques 1990s; BRGM (pan-African, run once)",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "IGN FI digital projects found are post-2007; BRGM digital Africa products not found for the period"
+    },
+    {
+      "id": "wc2-8",
+      "date": "2026-11-25",
+      "where": "web search",
+      "query": "recensement cartographie censitaire zones de dénombrement SIG base de données (pan-African, run once)",
+      "language": "fr",
+      "category": "statistics",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "methodological material only (AFRISTAT, UN workshops); no national EA map dataset named"
+    },
+    {
+      "id": "wc2-9",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch (1 request / 2.8 s)",
+      "query": "Michelin Africa; IRD 'cartes et notices'; Africover; Digital Atlas of Africa; encarta/streets Africa; Africa GIS CD-ROM 1990-2008 (pan-African, 7 queries)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "Michelin/IRD/Africover/DS-62B queries returned 0-2 unrelated items; Encarta Africana (1999, 2000, 2000; encyclopaedia, not map data) found"
+    },
+    {
+      "id": "wc2-10",
+      "date": "2026-11-25",
+      "where": "web search",
+      "query": "Guiné-Bissau cartografia numérica SIG anos 90",
+      "language": "pt",
+      "category": "nma",
+      "result": "none",
+      "sources": [],
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "geological mapping by IICT; a border project with GIS undated"
+    }
+  ],
+  "manual": [
+    {
+      "source": "michelin-africa-1980s",
+      "url": "https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75",
+      "reason": "robots",
+      "note": "figgy.princeton.edu/robots.txt is 'User-agent: * / Disallow: /' (read 2026-11-25), so the download is not fetched; a person must get it by hand. (Earlier note: host did not respond and maps.princeton.edu showed a bot-check.)"
+    },
+    {
+      "source": "michelin-africa-1990s",
+      "url": "https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6",
+      "reason": "robots",
+      "note": "figgy.princeton.edu/robots.txt is 'User-agent: * / Disallow: /' (read 2026-11-25), so the download is not fetched; a person must get it by hand. (Earlier note: host did not respond and maps.princeton.edu showed a bot-check.)"
+    },
+    {
+      "source": "dcw-archive-org",
+      "url": "https://archive.org/details/digital-chart-of-the-world",
+      "reason": "size",
+      "note": "3.3 GB item"
+    }
+  ],
+  "notes": "africa-wc, 2026-11-24. Sources recorded: continental Michelin-derived road layers (Princeton), USGS DS-62B, OCHA/HDX country road layers where the dataset date or lineage is pre-2008 or DCW-class. Searches were run through APIs (archive.org advancedsearch full text, Harvard Dataverse, HDX, Wikipedia full-text search in each language) and a handful of web searches; a national-library catalogue (KVK/WorldCat/BnF/Biblioteca Nacional), the agencies' own sites and a Wayback sweep were NOT reached, so the negatives for nma, statistics and commercial are real but shallow. archive.org found only noise (no map CD or atlas). | Retry pass 2026-11-25 (africa-wc): BnF SRU, ISCGM entries.json + gm repos, IPUMS-International boundary zips, archive.org advancedsearch, Wayback CDX, ~30 web searches. Princeton figgy is robots-disallowed (manual). KVK is behind a bot challenge, WorldCat /search is robots-disallowed, Gallica is Cloudflare-challenged: all in problems. Agency sites for most entities had no archived product pages; negatives remain shallow for statistics.",
+  "problems": [
+    {
+      "category": "commercial",
+      "host": "kvk.bibliothek.kit.edu",
+      "query": "Karlsruhe Virtual Catalog metasearch (carte/CD-ROM + country)",
+      "error": "robots.txt answered with a JavaScript bot challenge page (fast_challenge); not evaded",
+      "attempts": ["2026-11-25T03:20Z GET /robots.txt HTTP 200 challenge page"]
+    },
+    {
+      "category": "commercial",
+      "host": "search.worldcat.org",
+      "query": "WorldCat search (carte/CD-ROM + country)",
+      "error": "robots.txt: User-agent * Disallow: /search; not fetched",
+      "attempts": ["2026-11-25T03:20Z GET /robots.txt HTTP 200, Disallow /search"]
+    },
+    {
+      "category": "archive",
+      "host": "gallica.bnf.fr",
+      "query": "Gallica catalogue / robots.txt",
+      "error": "Cloudflare 'Attention Required' challenge HTTP 403; not evaded",
+      "attempts": ["2026-11-25T03:05Z GET /robots.txt HTTP 403"]
+    },
+    {
+      "category": "nma",
+      "host": "porbase.bnportugal.gov.pt",
+      "query": "Biblioteca Nacional de Portugal OPAC (cartografia digital + country)",
+      "error": "robots.txt returned 403 'Request forbidden by administrative rules'",
+      "attempts": ["2026-11-25T03:20Z GET /robots.txt HTTP 403"],
+      "language": "pt"
+    },
+    {
+      "category": "global",
+      "host": "www.iscgm.org",
+      "query": "ISCGM metadata.csv / site",
+      "error": "TLS certificate does not match host name (curl 60); metadata.csv not served. Used github.com/globalmaps/entries instead",
+      "attempts": ["2026-11-25T03:00Z GET /robots.txt TLS error"]
+    }
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Guiné-Bissau\" OR \"Guinea-Bissau\") OR subject:(\"Guiné-Bissau\" OR \"Guinea-Bissau\") OR description:(\"Guiné-Bissau\" OR \"Guinea-Bissau\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"lista telefónica\" OR \"lista telefonica\" OR \"páginas amarelas\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"lista telefónica\" OR \"lista telefonica\" OR \"páginas amarelas\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound=0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-ibi-2001",
+        "where": "infotoday.com IBI Directory ch. 7 (Sub-Saharan Africa web resources, book 2001)",
+        "query": "https://www.infotoday.com/ibi/ibi-chapter7.htm",
+        "result": "none",
+        "note": "Link list of yellow pages / company directories; for this region it lists only Ghana and Nigeria directories (plus chambers of commerce for Cameroon and Ghana)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-bnf-meakod",
+        "where": "BnF SRU (catalogue.bnf.fr/api/SRU)",
+        "query": "bib.anywhere all \"Middle East Africa Kompass on disc\"; bib.anywhere all \"meakod\"",
+        "result": "none",
+        "note": "3 records (MEAKOD serial cb402037892 and two issues); none names its countries, so not assigned."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-bnf-africa",
+        "where": "BnF SRU",
+        "query": "bib.anywhere all \"Kompass Afrique\" | \"pages jaunes Afrique\" | \"annuaire Afrique cédérom\" | \"annuaire Afrique de l Ouest CD-ROM\" | \"annuaire entreprises Afrique CD-ROM\" | \"Kompass Africa\" and \"électronique\"",
+        "result": "none",
+        "note": "Only print (Les pages jaunes Afrique 2004, E.P.I Afrique, 400 p.; Kompass South Africa) or other regions."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-matrade-cd",
+        "where": "MATRADE library (seal.matrade.gov.my VuFind): full CD-ROM call-number sweep made by the MENA agent (516 records), grepped",
+        "query": "Africa|Afrique|<country names>|Kompass|yellow|annuaire",
+        "result": "none",
+        "note": "No West/Central African disc; only Kompass Southern Africa and North African Kompass discs."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-matrade-africa",
+        "where": "MATRADE library VuFind search",
+        "query": "\"West Africa\"; \"Africa directory\"; \"Kompass Africa\"",
+        "result": "none",
+        "note": "Interdata 'International directory of importers: Africa' 2002-2010 (book call numbers), SADC directories; nothing digital for this region."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-wp-yellowpages",
+        "where": "en.wikipedia: Yellow pages; List of company registers",
+        "query": "grep Africa|Nigeria|Ghana|Senegal and this region's countries",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-ia-region",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "title:(\"yellow pages\" OR \"pages jaunes\" OR annuaire OR kompass OR directory OR \"telephone directory\" OR \"business directory\") AND title:(Africa OR Afrique OR African OR africaine OR Nigeria OR Ghana OR Senegal OR Cameroun OR Cameroon OR Ivoire OR Zaire OR Congo OR Gabon OR Abidjan OR Dakar OR Lagos OR Accra) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound=0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-datacite",
+        "where": "DataCite API (api.datacite.org/dois)",
+        "query": "(\"business register\" OR \"company register\" OR \"business directory\" OR \"répertoire des entreprises\" OR annuaire) AND (Nigeria OR Ghana OR Senegal OR … OR Gambia)",
+        "result": "none",
+        "note": "41 results, none a business register or directory dataset for 1980-2007."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "pt",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-ia-pt-es",
+        "where": "archive.org advancedsearch",
+        "query": "(title:(\"lista telefónica\" OR \"lista telefonica\" OR \"páginas amarelas\" OR \"guía telefónica\" OR \"páginas amarillas\")) AND (title:(\"Cabo Verde\" OR \"Guiné\" OR \"São Tomé\" OR \"Guinea Ecuatorial\") OR subject:(…))",
+        "result": "none",
+        "note": "numFound=0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "pt",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-bnf-pt",
+        "where": "BnF SRU",
+        "query": "bib.anywhere all \"lista telefónica Guiné-Bissau\"",
+        "result": "none",
+        "note": "0 records."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-wp-rccm",
+        "where": "fr.wikipedia: PagesJaunes; Registre du commerce et du crédit mobilier",
+        "query": "grep annuaire|pages jaunes|Afrique|registre",
+        "result": "none",
+        "note": "PagesJaunes article has no African edition; the RCCM (OHADA trade register) title is HTTP 404."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "africa-wc-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No digital phone or business directory 1980-2007 found in archive.org, BnF, MATRADE's CD-ROM holdings, DataCite or Wikipedia. Lead: 'Middle East-Africa Kompass on disc' (MEAKOD, Kompass International, CD-ROM, editions to no. 10 in 2007; BnF cb402037892, issues cb38634110p and cb386349895) may cover this country, but no fetched record lists its countries, so it is not recorded here. Lead: Graham & Whiteside's 'Major Companies of Africa South of the Sahara' was sold on CD-ROM ($911, 5th ed., 2000: 6,200 companies in 43 countries; https://www.infotoday.com/it/apr00/news17.htm) but the page does not list the countries, so it is not recorded here."
+  }
+}

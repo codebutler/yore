@@ -11,7 +11,7 @@ import {
 } from "./layers-tree.ts";
 
 const current: DiscStatus = { state: "current", bytes: 1, published: true };
-const missing: DiscStatus = { state: "missing", bytes: 41 * 1024 * 1024, published: true };
+const missing: DiscStatus = { state: "missing", bytes: 41_000_000, published: true };
 
 const allDiscs = (o: OverlayState): Record<DiscId, OverlayState> => ({
   "atlas-terrain": o,

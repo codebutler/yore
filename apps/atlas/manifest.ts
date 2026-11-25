@@ -1,4 +1,4 @@
-import { EDITIONS, editionDescription } from "./catalog.ts";
+import { ALL_EDITIONS, editionDescription } from "./catalog.ts";
 
 // The discs that serve every year, as the Setup wizard lists them.
 const EXTRAS = [
@@ -72,10 +72,10 @@ export const manifest = {
   // year under "Street maps", the discs for every year under "Extras".
   packages: [
     // One optional disc per catalog edition (catalog.ts), in year order.
-    ...EDITIONS.map((e) => ({
+    ...ALL_EDITIONS.map((e) => ({
       id: e.id,
       optional: true as const,
-      label: String(e.year),
+      label: e.mapLabel ?? String(e.year),
       group: "Street maps",
       description: editionDescription(e),
     })),

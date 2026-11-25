@@ -13,7 +13,9 @@
 // without addresses (the built-in map, Detailed) is `needTiger`, and a TIGER
 // disc built before routing (no address shards) is `noAddressData`. The
 // 1980 city maps (DIME) are searched the same way: their towns are the
-// metropolitan areas (scripts/atlas/tiger/dime-assemble.ts).
+// metropolitan areas (scripts/atlas/tiger/dime-assemble.ts). The 1994
+// ranges name no town, only a ZIP: its towns are the post office's names for
+// their ZIP codes (`Locality.zips`, scripts/atlas/tiger94/ctyst.ts).
 //
 // One address is one row. Ranges often meet at a number (one chain's range
 // ends at 100 and the next one's starts there, or two short chains each file
@@ -32,6 +34,7 @@ import {
   parseAddress,
   type AddressQuery,
   interpolate,
+  type TownCodes,
   looksLikeAddress,
 } from "./tiger/address.ts";
 import type { AddressEntry, AddressShard, Locality } from "./tiger/format.ts";
@@ -97,43 +100,70 @@ function statesFor(q: AddressQuery, src: TigerSource): string[] {
   return z ? [z] : [];
 }
 
-/** The town codes a query's town names in one state. */
-function townCodes(
-  q: AddressQuery,
-  src: TigerSource,
-  state: string,
-): { places: Set<string>; cousubs: Set<string> } {
+/**
+ * The towns a query names in one state: place and county subdivision codes,
+ * and the ZIP codes of towns known only by ZIP (`Locality.zips`, 1994).
+ */
+function townCodes(q: AddressQuery, src: TigerSource, state: string): TownCodes {
   const places = new Set<string>();
   const cousubs = new Set<string>();
-  if (q.place === undefined) return { places, cousubs };
+  const zips = new Set<string>();
+  if (q.place === undefined) return { places, cousubs, zips };
   for (const l of src.places.localities) {
     if (l.state !== state || foldWord(l.name) !== q.place) continue;
-    (l.kind === "place" ? places : cousubs).add(l.code);
+    if (l.zips) for (const z of l.zips) zips.add(z);
+    else (l.kind === "place" ? places : cousubs).add(l.code);
   }
-  return { places, cousubs };
+  return { places, cousubs, zips };
 }
 
-/** A state's localities by `kind:code`. */
-const localityIndex = new WeakMap<TigerSource, Map<string, Locality>>();
-function localityOf(src: TigerSource, state: string, kind: Locality["kind"], code: string) {
+/** A source's localities by `state:kind:code`, and its ZIP towns by `state:zip`. */
+interface LocalityIndex {
+  byCode: Map<string, Locality>;
+  byZip: Map<string, Locality[]>;
+}
+const localityIndex = new WeakMap<TigerSource, LocalityIndex>();
+function indexOf(src: TigerSource): LocalityIndex {
   let m = localityIndex.get(src);
   if (!m) {
-    m = new Map();
-    for (const l of src.places.localities) m.set(`${l.state}:${l.kind}:${l.code}`, l);
+    m = { byCode: new Map(), byZip: new Map() };
+    for (const l of src.places.localities) {
+      if (!l.zips) {
+        m.byCode.set(`${l.state}:${l.kind}:${l.code}`, l);
+        continue;
+      }
+      for (const z of l.zips) {
+        const k = `${l.state}:${z}`;
+        const list = m.byZip.get(k);
+        if (list) list.push(l);
+        else m.byZip.set(k, [l]);
+      }
+    }
     localityIndex.set(src, m);
   }
-  return code ? m.get(`${state}:${kind}:${code}`) : undefined;
+  return m;
+}
+function localityOf(src: TigerSource, state: string, kind: Locality["kind"], code: string) {
+  return code ? indexOf(src).byCode.get(`${state}:${kind}:${code}`) : undefined;
 }
 
-/** The town an entry is shown in: the one the query named, else its place, else its county subdivision. */
+/**
+ * The town an entry is shown in: the one the query named, else its place,
+ * else its county subdivision; on a disc whose ranges name no town, the
+ * town that holds the entry's ZIP when the post office files the ZIP under
+ * that one name only.
+ */
 function townName(src: TigerSource, state: string, e: AddressEntry, q: AddressQuery): string {
   const place = localityOf(src, state, "place", e.place);
   const cousub = localityOf(src, state, "cousub", e.cousub);
+  const byZip = e.zip ? (indexOf(src).byZip.get(`${state}:${e.zip}`) ?? []) : [];
   if (q.place !== undefined) {
     if (place && foldWord(place.name) === q.place) return place.name;
     if (cousub && foldWord(cousub.name) === q.place) return cousub.name;
+    const named = byZip.find((l) => foldWord(l.name) === q.place);
+    if (named) return named.name;
   }
-  return place?.name ?? cousub?.name ?? "";
+  return place?.name ?? cousub?.name ?? (byZip.length === 1 ? atIndex(byZip, 0).name : "");
 }
 
 /**
@@ -192,7 +222,7 @@ export async function searchAddress(
     const matched = matchEntries(parse.queries, entries, codes);
     t(
       `state ${state}: ${String(entries.length)} candidates over ${String(new Set(parse.queries.map((q) => q.core)).size)} cores;` +
-        ` town codes place ${[...codes.places].join(",") || "-"} cousub ${[...codes.cousubs].join(",") || "-"};` +
+        ` town codes place ${[...codes.places].join(",") || "-"} cousub ${[...codes.cousubs].join(",") || "-"} zip ${[...(codes.zips ?? [])].join(",") || "-"};` +
         ` ${String(matched.length)} in range`,
     );
     for (const e of matched) {

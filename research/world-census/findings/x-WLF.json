@@ -1,0 +1,755 @@
+{
+  "schema": 1,
+  "entity": "x-WLF",
+  "status": "complete",
+  "researchedBy": ["oceania"],
+  "updated": "2026-11-25",
+  "languagesSearched": ["en", "fr"],
+  "checklist": {
+    "global": {
+      "state": "found",
+      "sources": ["vmap0", "groads", "usgs-ds62-south-pacific"],
+      "searches": ["dcw-original", "natural-earth", "diva-rds", "gm-repos"]
+    },
+    "nma": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "web-ign-wlf",
+        "dc-nma-en-1",
+        "ia-digital-en-10",
+        "ia-gis-en-11",
+        "ia-digital-fr-17",
+        "ia-gis-fr-18"
+      ]
+    },
+    "statistics": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["dc-statistics-en-2", "ia-statistics-en-19"]
+    },
+    "historical-gis": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["dc-historical-gis-en-3", "ipums2"]
+    },
+    "commercial": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "ia-route-en-8",
+        "ia-cd-en-9",
+        "ia-route-fr-15",
+        "ia-cd-fr-16",
+        "ia-commercial-en-20"
+      ]
+    },
+    "archive": {
+      "state": "none-found",
+      "sources": [],
+      "searches": [
+        "ia-street-en-5",
+        "ia-city-en-6",
+        "ia-atlas-en-7",
+        "ia-street-fr-12",
+        "ia-city-fr-13",
+        "ia-atlas-fr-14",
+        "ia-archive-en-21",
+        "ia2-fr-wf",
+        "ia2-pacific",
+        "ia2-spc"
+      ]
+    },
+    "academic": {
+      "state": "none-found",
+      "sources": [],
+      "searches": ["dc-academic-en-4", "dc2-xwlf"]
+    }
+  },
+  "sources": [
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "vmap0",
+      "globalId": "vmap0",
+      "name": "Vector Map Level 0 (VMap0), Edition 5",
+      "publisher": "US NIMA / NGA (from the Digital Chart of the World)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "VPF (shapefile conversion on gis-lab)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://gis-lab.info/data/vmap0/vmap0.7z",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 77,685,942 B"
+      },
+      "licence": "US NGA public domain",
+      "evidence": [
+        {
+          "url": "https://gis-lab.info/qa/vmap0-eng.html",
+          "note": "gis-lab VMap0 index page"
+        },
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/WLF_rds.zip",
+          "note": "DIVA-GIS road+rail cut of VMap0 for this entity: 1,678 B (HEAD 2026-11-24)"
+        }
+      ],
+      "verified": true,
+      "caveats": "Published 1997, but the content is DCW (1992) from Operational Navigation Charts drawn mainly 1960s–80s: label by source currency, c. 1975–1990. 1:1M: road class only, no road names or numbers; place names on built-up areas. Edge–node topology. Coverage of this entity is assumed from the world extent, not checked; very small islands may be absent at 1:1M. DIVA-GIS's per-country road and rail files (geodata.ucdavis.edu/diva/rds/<ISO3>_rds.zip) are this data cut by country. Checked 2026-11-24: DIVA-GIS publishes a 1,678 B road+rail archive for this entity, so VMap0 does carry linework here (very sparse).",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §3 VMap0"
+      }
+    },
+    {
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "no",
+      "languages": ["en"],
+      "id": "groads",
+      "globalId": "groads",
+      "name": "Global Roads Open Access Data Set (gROADS) v1",
+      "publisher": "CIESIN / ITOS (SEDAC)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2010,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile / file geodatabase",
+      "datum": "WGS84",
+      "availability": {
+        "state": "local",
+        "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1/data-download",
+        "checked": "2026-11-25",
+        "method": "the six gROADS v1 regional zips are in /Volumes/mediaz/Data/GIS/manual/sedac-groads/v1/ (checked 2026-11-25); this entity could not be separated in them"
+      },
+      "licence": "CC BY 4.0",
+      "evidence": [
+        {
+          "url": "https://sedac.ciesin.columbia.edu/data/set/groads-global-roads-open-access-v1",
+          "note": "SEDAC landing page (timed out on 2026-11-24); Wayback CDX lists the regional zips captured 2014-05-10"
+        }
+      ],
+      "verified": false,
+      "caveats": "CShapes 2.0 has no polygon for this dependency, territory or microstate in force on 2010-07-01, so its gROADS features could not be separated by country (5,076 km across all six tiles fall outside every polygon: VMap0 about 79%, USGS via ISCGM about 21%, a little OpenStreetMap). Whether gROADS covers it is not established. Years stay 1980-2010 unknown. gROADS carries no per-feature dates.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
+      }
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": ["en"],
+      "type": "open",
+      "datum": null,
+      "licence": null,
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "oceania",
+        "date": "2026-11-25"
+      },
+      "id": "usgs-ds62-south-pacific",
+      "globalId": "usgs-ds62",
+      "name": "Global GIS Database: Digital Atlas of South Pacific (USGS Data Series 62, CD-ROM)",
+      "publisher": "U.S. Geological Survey",
+      "category": "global",
+      "years": [
+        {
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extentNote": "regional atlas of the South Pacific; coverage of this entity and its layers not established",
+      "format": "CD-ROM",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "University of Toronto Map & Data Library record read (CD #007); the USGS publication page returned HTTP 403, so layers and countries are unread"
+      },
+      "evidence": [
+        {
+          "url": "https://mdl-data.library.utoronto.ca/items/show/531",
+          "note": "'Global GIS Database: Digital Atlas of South Pacific', available on CD-ROM, CD #007 (the USGS citation gives 2001, Hearn et al., Data Series 62)"
+        }
+      ],
+      "caveats": "Same disc for every entity it covers: do not count twice. A regional GIS atlas, so layers (boundaries, roads, towns) are unconfirmed."
+    }
+  ],
+  "searches": [
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "dcw-original",
+      "where": "Penn State DCW server; Wayback",
+      "query": "Digital Chart of the World original distribution",
+      "category": "global",
+      "result": "none",
+      "note": "Gone; Wayback has pages from 1999–2006, not data. VMap0 and DIVA-GIS carry its content.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "date": "2026-11-24",
+      "language": "en",
+      "id": "natural-earth",
+      "where": "github.com/nvkelso/natural-earth-vector tags",
+      "query": "Natural Earth before 2009",
+      "category": "global",
+      "result": "none",
+      "note": "Natural Earth v1 dates from 2009 (content ≈2009, generalised): nothing for 1980–2007.",
+      "origin": {
+        "kind": "seed",
+        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
+      }
+    },
+    {
+      "id": "diva-rds",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu/diva/rds (DIVA-GIS roads+rail by country)",
+      "query": "HEAD diva/rds/WLF_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "1,678 B road+rail archive exists: a VMap0 cut, 1:1M, not counted separately from vmap0.",
+      "sources": ["vmap0"]
+    },
+    {
+      "id": "gm-repos",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps/projectmanagement REPOS.md (ISCGM Global Map national versions)",
+      "query": "list of national/regional Global Map repositories, Oceania section",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Oceania list names only gmau (at GA), gmnz10/20, gmpg10/20, gmws10: none for this entity."
+    },
+    {
+      "id": "web-ign-wlf",
+      "date": "2026-11-24",
+      "where": "web search",
+      "query": "IGN BD CARTO Nouvelle-Calédonie Polynésie française base de données cartographique années 1990 2000 DITTT",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "No hit for Wallis and Futuna in the results (they cover New Caledonia and French Polynesia only)."
+    },
+    {
+      "id": "dc-nma-en-1",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Wallis and Futuna\" AND (\"national mapping\" OR topographic OR \"survey department\" OR cadastre OR \"digital topographic\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "dc-statistics-en-2",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Wallis and Futuna\" AND (census OR \"statistical\") AND (boundaries OR \"enumeration area\" OR GIS)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "dc-historical-gis-en-3",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Wallis and Futuna\" AND (historical OR \"historical GIS\") AND (map OR GIS OR boundaries)",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "dc-academic-en-4",
+      "date": "2026-11-24",
+      "where": "DataCite API (indexes Zenodo, Dataverse, figshare, PANGAEA and university repositories)",
+      "query": "\"Wallis and Futuna\" AND (GIS OR shapefile OR \"road network\" OR \"digital map\")",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-street-en-5",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis and Futuna\" AND (\"street map\" OR \"street directory\" OR \"street atlas\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-city-en-6",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis and Futuna\" AND (\"city plan\" OR \"town plan\" OR \"city map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-atlas-en-7",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis and Futuna\" AND (\"road atlas\" OR \"road map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-route-en-8",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis and Futuna\" AND (\"route planner\" OR \"trip planner\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-cd-en-9",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis and Futuna\" AND (\"CD-ROM\" OR \"DVD-ROM\" OR \"navigation disc\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-digital-en-10",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis and Futuna\" AND (\"digital map\" OR \"digital road map\" OR \"vector map\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-gis-en-11",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis and Futuna\" AND (\"GIS data\" OR \"shapefile\" OR \"road network data\")",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-street-fr-12",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis-et-Futuna\" AND (\"plan des rues\" OR \"répertoire des rues\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-city-fr-13",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis-et-Futuna\" AND (\"plan de ville\" OR \"plan de la ville\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-atlas-fr-14",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis-et-Futuna\" AND (\"atlas routier\" OR \"carte routière\")",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-route-fr-15",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis-et-Futuna\" AND (\"calculateur d'itinéraire\" OR \"planificateur d'itinéraire\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-cd-fr-16",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis-et-Futuna\" AND (\"CD-ROM\" OR \"cédérom\")",
+      "language": "fr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-digital-fr-17",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis-et-Futuna\" AND (\"carte numérique\" OR \"cartographie numérique\")",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-gis-fr-18",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis-et-Futuna\" AND (\"données SIG\" OR \"base de données géographique\" OR \"réseau routier SIG\")",
+      "language": "fr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-statistics-en-19",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis and Futuna\" AND (census OR \"enumeration area\" OR \"statistical geography\")",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "4 results; none about map data for this entity. Top: CIA Reading Room cia-rdp08-00534r000100070001-5: THE WORLDFA; CIA Reading Room cia-rdp08-00534r000100180001-3: FACTBOOK 19; CIA Reading Room cia-rdp08-00534r000100030001-9: FACTBOOK CL"
+    },
+    {
+      "id": "ia-commercial-en-20",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "\"Wallis and Futuna\" AND (street OR navigation OR \"route planner\") AND mediatype:software",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "ia-archive-en-21",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "title:(\"Wallis and Futuna\") AND (map OR atlas OR gis OR \"street guide\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "0 results."
+    },
+    {
+      "id": "dc2-xwlf",
+      "date": "2026-11-25",
+      "where": "DataCite API (REST /dois, query as written)",
+      "query": "(\"Wallis and Futuna\" OR \"Wallis et Futuna\") AND (GIS OR shapefile OR \"digital map\" OR \"road network\" OR \"topographic\" OR \"base map\" OR cadastre OR \"administrative boundaries\") [page 1 of 8 read]",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "2 DOIs; none is a 1980-2007 map dataset. Top: 2025 Infrastructure Climate Resilience Assessment Data Starter Ki; 2025 Infrastructure Climate Resilience Assessment Data Starter Ki."
+    },
+    {
+      "id": "ipums2",
+      "date": "2026-11-25",
+      "where": "international.ipums.org GIS boundary list",
+      "query": "gis_yrspecific_2nd.shtml: row for this country",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "Listing of 101 countries read in full: no row for this entity (only Fiji and Papua New Guinea in Oceania). robots.txt of international.ipums.org has no active Disallow."
+    },
+    {
+      "id": "ia2-fr-wf",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"wallis et futuna\" OR \"wallis and futuna\" OR wallis) AND (carte OR map OR cartographie OR sig)",
+      "language": "fr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "685 hits, noise; nothing for Wallis and Futuna. (numFound 685; first 12 read)"
+    },
+    {
+      "id": "ia2-pacific",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(pacific OR oceania OR \"south pacific\") AND (gis OR \"digital map\" OR \"cd-rom\") AND (atlas OR map OR islands) AND mediatype:(software OR data OR texts)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "81 hits for the Pacific/Oceania GIS query, noise. (numFound 81; first 12 read)"
+    },
+    {
+      "id": "ia2-spc",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "(\"pacific community\" OR spc OR \"south pacific commission\" OR sopac) AND (gis OR atlas OR map OR \"digital\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      },
+      "note": "268 hits for the SPC/SOPAC query, noise (an SPC telephone-exchange book; SOPAC matched NCompass talk). (numFound 268; first 12 read)"
+    }
+  ],
+  "manual": [],
+  "notes": "Wallis and Futuna: IGN and local-service products not found; French Polynesia and New Caledonia have territory-run databases but none for Wallis and Futuna turned up. Small Pacific entity: beyond VMap0 (DIVA cut) and the searches recorded here, no national, commercial or academic digital map source was found for 1980–2007.",
+  "problems": [
+    {
+      "category": "academic",
+      "language": "en",
+      "host": "pacific-data.sprep.org",
+      "query": "Pacific Environment Data Portal (SPREP) record search for base maps/GIS layers",
+      "error": "robots.txt request answered with a Cloudflare managed challenge (HTTP 403, 'Just a moment...'); not evaded",
+      "attempts": ["2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"]
+    }
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Wallis-et-Futuna\" OR \"Wallis and Futuna\") OR subject:(\"Wallis-et-Futuna\" OR \"Wallis and Futuna\") OR description:(\"Wallis-et-Futuna\" OR \"Wallis and Futuna\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR annuaire OR \"pages jaunes\" OR minitel) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR annuaire OR \"pages jaunes\" OR minitel)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "1 items reviewed; none is a directory product (phone accessories, apps, unrelated)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-matrade-cd-sweep",
+        "where": "MATRADE library (seal.matrade.gov.my VuFind), full 'CD' call-number sweep made by the MENA agent (/tmp/claude-501/mena/cnall.tsv, 516 titles), grepped for this entity's names",
+        "query": "CallNumber:CD (all pages) | grep Australia/New Zealand/Pacific island names",
+        "result": "none",
+        "note": "MATRADE holds many directory CD-ROMs; reused dump, then each hit read as MARC (Details tab)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-bnf-1",
+        "where": "BnF SRU (catalogue.bnf.fr/api/SRU)",
+        "query": "bib.title all \"annuaire\" and bib.title any \"Nouvelle-Calédonie Polynésie\"; bib.anywhere any \"OPT\" and bib.title all \"annuaire\" and bib.anywhere any \"Nouméa Papeete\"; bib.anywhere all \"annuaire\" and bib.anywhere any \"Nouméa Papeete\" and bib.anywhere any \"téléphone abonnés\"; also \"pages jaunes\" and cédérom/minitel variants",
+        "result": "none",
+        "note": "Only print series: OPT Nouvelle-Calédonie 'Annuaire officiel des télécommunications' (ark:/12148/cb37578484j), OPT Polynésie 'Annuaire officiel' (cb375784836), SPT Wallis et Futuna 'Annuaire officiel' (cb375784898); no electronic edition"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-wp-fr",
+        "where": "fr.wikipedia: Minitel; Office des postes et télécommunications de Nouvelle-Calédonie; … de Polynésie française",
+        "query": "Minitel / OPT annuaire",
+        "result": "none",
+        "note": "OPT-NC publishes the directory and runs 1012 enquiries; no electronic-directory dates. Minitel article: the service was not available outside metropolitan France."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-web-fr",
+        "where": "WebSearch",
+        "query": "annuaire électronique OPT Nouvelle-Calédonie OR Polynésie minitel OR internet OR cédérom pages jaunes 1990s 2000s historique",
+        "result": "none",
+        "note": "only 2018+ OPT reports (1012.nc online directory)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-ia-pacific",
+        "where": "archive.org advancedsearch (all media)",
+        "query": "(Fiji OR \"Papua New Guinea\" OR Samoa OR Tonga OR Tahiti OR \"Nouvelle-Calédonie\" OR Guam OR Pacific) AND (\"telephone directory\" OR \"yellow pages\" OR annuaire OR \"phone book\")",
+        "result": "none",
+        "note": "195 items: US print directories, broadcasts; nothing Pacific-island"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-web-pacific",
+        "where": "WebSearch",
+        "query": "Pacific islands telephone directory online CD-ROM 1990s 2000s Fiji Directories OR \"PNG Telikom\" OR \"Guam phone book\" yellow pages history",
+        "result": "none",
+        "note": "only print: Cook Islands Telephone and Business Directory 2002 (TCI, SPREP library), Fiji first directory launch (Fiji Times history piece)"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "oceania-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Print 'Annuaire officiel' of the SPT Wallis et Futuna (printed in Nouméa) only (BnF)."
+  }
+}

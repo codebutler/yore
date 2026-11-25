@@ -199,10 +199,20 @@ export const BASE_DEG = 0.2;
 export const TILE_TARGET = 3000;
 export const MAX_LEVEL = 6;
 
-/** Where an entry's point came from: a street disc's year, or Select Phone 2000's own geocode. */
-export const SOURCES = [1992, 1999, 2000, "Select Phone 2000"] as const;
-/** Precision codes. */
-export const PRECISIONS = ["interpolated", "street", "zip"] as const;
+/** Where an entry's point came from: a street disc's year, or a directory's own geocode. */
+export const SOURCES = [
+  1992,
+  1999,
+  2000,
+  "Select Phone 2000",
+  "Business Credit Ratings 2002",
+] as const;
+/**
+ * Precision codes. "zip4" (the house number interpolated on the street its
+ * ZIP+4 names in the 1996 ZIP+4 file) sits between "street" and "zip" in
+ * quality, but was added last so older discs keep their codes.
+ */
+export const PRECISIONS = ["interpolated", "street", "zip", "zip4"] as const;
 export type BusinessPrecision = (typeof PRECISIONS)[number];
 
 /** One business as the builder hands it to the writer. */
@@ -224,7 +234,7 @@ export interface BusinessRow {
   prec: number;
   /** Index into SOURCES. */
   src: number;
-  /** Select Phone 2000's raw precision code, −1 when the point is ours. */
+  /** The directory's raw precision code (Select Phone 2000's, Credit Ratings 2002's), −1 when the point is ours. */
   spc: number;
   /** "MM/YYYY" or "". */
   since: string;

@@ -7,7 +7,7 @@ comic strips. Source: https://github.com/microsoft/comic-chat
 
 | File | Notes |
 |------|-------|
-| `chat.exe` | Classic PE32 Win32 build from `v1.0-pre/client/` (rup 206 "Beta 2"). Prefer this over the unofficial VS2022 modern builds — those pull FlsAlloc / GDI+ / uxtheme that Wine Assembly doesn't implement. |
+| `chat.exe` | Classic PE32 Win32 build from `v1.0-pre/client/` (rup 206 "Beta 2"). Prefer this over the unofficial VS2022 modern builds — those pull FlsAlloc / GDI+ / uxtheme that berrry-wine doesn't implement. |
 | `ComicArt/` | Avatars (`.avb`) + backdrops shipped beside the exe (`ComicArt\Avatars`, `ComicArt\Backdrop`). |
 | `lhwrap.dll` | Tiny no-op stub for the Lernout & Hauspie TTS hard-imports (`?initproc@@YAXXZ` / `?ttsproc@@YAXPAD@Z`). Source under `src/`. |
 | `profile.txt`, `titles.txt` | Original companion text files from the client folder. |

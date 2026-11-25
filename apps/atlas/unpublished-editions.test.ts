@@ -10,7 +10,7 @@ import { expect, test } from "bun:test";
 import { getPackage } from "../../sdk/system/packages/internal/registry.ts";
 import { resolvePackageEntry } from "../../sdk/system/packages/internal/channel.ts";
 import { publishedOf } from "../../sdk/system/packages/internal/status.ts";
-import { EDITIONS } from "./catalog.ts";
+import { ALL_EDITIONS } from "./catalog.ts";
 import { createDiscStatuses, type CatalogRow } from "./disc-status.ts";
 import { editionInEffect, shownEdition } from "./map-choice.ts";
 import { discPlayable, playableYears, playYears } from "./play.ts";
@@ -47,7 +47,7 @@ const host = ((url: string): Promise<Response> => {
  *  then its state from the installed disc's recorded version (status.ts). */
 async function catalog(installed: Record<string, number>): Promise<CatalogRow[]> {
   return Promise.all(
-    EDITIONS.map(async (e) => {
+    ALL_EDITIONS.map(async (e) => {
       const entry = await resolvePackageEntry(e.id, {
         getPackage,
         fetchImpl: host,
@@ -80,7 +80,7 @@ test("unpublished phase 1 editions never take effect, are never written, and nev
     release = r;
   });
   const discs = createDiscStatuses({
-    ids: EDITIONS.map((e) => e.id),
+    ids: ALL_EDITIONS.map((e) => e.id),
     list: async () => {
       await gate;
       return rows;
@@ -152,7 +152,7 @@ test("published but not installed before it: the card is that edition's, with it
   // row itself offers nothing, and the map has no roads.
   const rows = await catalog({});
   const discs = createDiscStatuses({
-    ids: EDITIONS.map((e) => e.id),
+    ids: ALL_EDITIONS.map((e) => e.id),
     list: () => Promise.resolve(rows),
   });
   await discs.loaded;
@@ -160,7 +160,7 @@ test("published but not installed before it: the card is that edition's, with it
     heading: "2000 Edition — TIGER/Line 2000 (Census)",
     cursor: "2002 Edition — not published yet; showing the 2000 Edition",
     supports: "Streets, addresses and directions",
-    size: "2.2 GB",
+    size: "2.3 GB",
     action: "Install",
     unavailable: null,
     note: null,
@@ -173,7 +173,7 @@ test("published but not installed before it: the card is that edition's, with it
   // A disc for an unpublished row that is already here counts as published.
   const sideloaded = await catalog({ "atlas-2002": 1 });
   const withDisc = createDiscStatuses({
-    ids: EDITIONS.map((e) => e.id),
+    ids: ALL_EDITIONS.map((e) => e.id),
     list: () => Promise.resolve(sideloaded),
   });
   await withDisc.loaded;
@@ -186,7 +186,7 @@ test("published but not installed before it: the card is that edition's, with it
 /** Every row resolved against one host, nothing installed. */
 async function missingRows(fetchImpl: typeof fetch): Promise<CatalogRow[]> {
   return Promise.all(
-    EDITIONS.map(async (e): Promise<CatalogRow> => {
+    ALL_EDITIONS.map(async (e): Promise<CatalogRow> => {
       const entry = await resolvePackageEntry(e.id, { getPackage, fetchImpl });
       return {
         id: e.id,
@@ -203,7 +203,7 @@ test("nothing published and nothing installed: the slot reads Not published yet,
   const empty = (() => Promise.resolve(new Response("Not found", { status: 404 }))) as typeof fetch;
   const rows = await missingRows(empty);
   const discs = createDiscStatuses({
-    ids: EDITIONS.map((e) => e.id),
+    ids: ALL_EDITIONS.map((e) => e.id),
     list: () => Promise.resolve(rows),
   });
   await discs.loaded;
@@ -222,7 +222,7 @@ test("offline with nothing installed: nothing takes effect, nothing written, no 
   const rows = await missingRows(offline);
   for (const r of rows) expect(r.published).toBeNull();
   const discs = createDiscStatuses({
-    ids: EDITIONS.map((e) => e.id),
+    ids: ALL_EDITIONS.map((e) => e.id),
     list: () => Promise.resolve(rows),
   });
   await discs.loaded;
@@ -245,7 +245,7 @@ test("today's host before the Worker deploy: the new years are skipped like unpu
       : Promise.reject(new TypeError("Failed to fetch"))) as typeof fetch;
   const rows = await missingRows(corsless);
   const discs = createDiscStatuses({
-    ids: EDITIONS.map((e) => e.id),
+    ids: ALL_EDITIONS.map((e) => e.id),
     list: () => Promise.resolve(rows),
   });
   await discs.loaded;

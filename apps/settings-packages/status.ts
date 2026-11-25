@@ -2,14 +2,12 @@
 // What one package's row says and offers, from its PackageInfo. Pure, so it
 // runs under bun test; view.ts draws it.
 
+import { byteSize } from "../../sdk/std/number-format.ts";
 import type { PackageInfo } from "../../sdk/system/packages.ts";
 
+/** A package's size as the Setup wizard and every catalog say it ("491 MB"); "" when unknown. */
 export function fmtSize(bytes?: number): string {
-  if (!bytes) return "";
-  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
-  return bytes < 1e6
-    ? `${String(Math.round(bytes / 1e3))} KB`
-    : `${String(Math.round(bytes / 1e6))} MB`;
+  return bytes ? byteSize(bytes) : "";
 }
 
 // Channel versions are small ints for in-repo discs and a 64-hex content hash

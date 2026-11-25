@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { root } from "../../sdk/std/signal.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
+import { byteSize } from "../../sdk/std/number-format.ts";
 import {
   DEFAULT_LAYERS,
   historyLayersOn,
@@ -154,9 +155,13 @@ describe("edition lines", () => {
     expect(asksDirections("base")).toBe(false);
   });
 
-  test("bytes read as MB or GB", () => {
-    expect(formatBytes(41 * 1024 * 1024)).toBe("41 MB");
-    expect(formatBytes(2.5 * 1024 ** 3)).toBe("2.5 GB");
+  test("bytes read in the decimal units the Setup wizard and Packages use", () => {
+    expect(formatBytes(41_000_000)).toBe("41 MB");
+    expect(formatBytes(2_500_000_000)).toBe("2.5 GB");
+    // The 1992 national disc: the card once said 468 MB (2^20) beside the
+    // wizard's and Packages' 491 MB for the same bytes.
+    expect(formatBytes(491_192_320)).toBe("491 MB");
+    expect(formatBytes(491_192_320)).toBe(byteSize(491_192_320));
     expect(formatBytes(0)).toBe("…");
   });
 });

@@ -29,7 +29,7 @@ test("cards at the edges and holes", () => {
     cursor: "1993 — no edition that year; showing the 1992 Edition",
     supports: "Streets, addresses and directions",
     action: "Install",
-    size: "4.5 GB",
+    size: "4.8 GB",
     note: "Hawaii is drawn as filed and may sit a little off.",
   });
   // 2005 has its Second Edition; the First Edition's reason is the card's note.
@@ -185,7 +185,7 @@ test("base and Detailed cards", () => {
   expect(
     editionCard({ map: "detailed", year: 1993 }, () => ({
       state: "missing",
-      bytes: 41 * 2 ** 20,
+      bytes: 41_000_000,
       published: true,
     })),
   ).toMatchObject({ heading: "Detailed — Natural Earth", size: "41 MB", action: "Install" });

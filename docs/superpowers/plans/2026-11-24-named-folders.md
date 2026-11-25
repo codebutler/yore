@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript (strict), Bun tests, the Wren bindings generator (`bun run build:wren-bindings`), oxlint/oxfmt.
 
-**Spec:** `docs/superpowers/specs/2026-11-24-standalone-apps-design.md` (Goals 5, 6, 8; "Builder calls"). This is plan 1 of 4; plans 2–4 (host filesystem + native panels, native windows, single-app runtime) follow.
+**Spec:** `docs/superpowers/specs/2026-11-24-standalone-apps-design.md` (Goals 5, 6, 8; "Builder calls"). This is plan 1 of 5; the spec's "Plans" section lists the rest.
 
 ## Global Constraints
 

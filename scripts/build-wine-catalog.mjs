@@ -24,6 +24,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 /** The asset host the registry's relative paths resolve against. */
@@ -178,7 +180,7 @@ const FileSchema = z.union([
       vfsPaths: z.array(z.string()).optional(),
       decodeImage: z.boolean().optional(),
     })
-    .passthrough(),
+    .loose(),
 ]);
 const RegSchema = z.object({
   keyPath: z.string(),
@@ -209,7 +211,7 @@ const AppSchema = z
     ansiCodePage: z.number().optional(),
     iconFile: z.string().optional(),
   })
-  .passthrough();
+  .loose();
 const ManifestSchema = z.object({
   schemaVersion: z.literal(1),
   files: z.array(
@@ -220,7 +222,7 @@ const ManifestSchema = z.object({
         vfsPaths: z.array(z.string()).optional(),
         decodeImage: z.boolean().optional(),
       })
-      .passthrough(),
+      .loose(),
   ),
   registry: z.record(z.string(), z.string()).optional(),
 });
@@ -364,7 +366,10 @@ function engineHelper(file, name) {
   /** @type {unknown} */ const mod = require(path.resolve(FORK, file));
   /** @type {unknown} */ const fn = mod && typeof mod === "object" ? Reflect.get(mod, name) : null;
   if (typeof fn !== "function") throw new Error(`${file} has no ${name}`);
-  return (arg) => Reflect.apply(fn, mod, [arg]);
+  return (arg) => {
+    /** @type {unknown} */ const out = Reflect.apply(fn, mod, [arg]);
+    return out;
+  };
 }
 const win16StageableModules = engineHelper("lib/dll-loader.js", "win16StageableModules");
 const win16FileCandidates = engineHelper("lib/vfs-seed.js", "win16FileCandidates");
@@ -414,9 +419,9 @@ const unserved = [];
 // registry entry points at files the host no longer serves keeps the entry
 // that worked.
 const previous = new Map(
-  /** @type {{ WINE_DEMOS: WineDemo[] }} */ (await import("../apps/wine/catalog.ts")).WINE_DEMOS.map(
-    (d) => [d.id, d],
-  ),
+  /** @type {{ WINE_DEMOS: WineDemo[] }} */ (
+    await import("../apps/wine/catalog.ts")
+  ).WINE_DEMOS.map((d) => [d.id, d]),
 );
 for (const [id, label, group] of wanted) {
   const entry = await entryFor(id, label, group);
@@ -424,8 +429,7 @@ for (const [id, label, group] of wanted) {
   if (await served(entry.exe)) {
     await addWin16Modules(entry);
     entries.push(entry);
-  }
-  else if (prior && (await served(prior.exe))) entries.push({ ...prior, label, group });
+  } else if (prior && (await served(prior.exe))) entries.push({ ...prior, label, group });
   else unserved.push(`${id} (${entry.exe})`);
 }
 if (unserved.length) {
@@ -512,4 +516,12 @@ export const WINE_DEMOS: WineDemo[] = ${JSON.stringify(entries, null, 2)};
 export const WINE_DEMO_GROUPS: string[] = [...new Set(WINE_DEMOS.map((d) => d.group))];
 `;
 fs.writeFileSync(OUT, ts);
+// The repository's formatter owns the layout of the generated file.
+spawnSync(
+  fileURLToPath(new URL("../node_modules/.bin/oxfmt", import.meta.url)),
+  ["--write", fileURLToPath(OUT)],
+  {
+    stdio: "inherit",
+  },
+);
 console.log(`wrote ${String(entries.length)} programs`);

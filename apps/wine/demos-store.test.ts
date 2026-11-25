@@ -45,7 +45,10 @@ describe("planFiles", () => {
         { url: "a", vfsPaths: ["c:\\x.dat", "c:\\sub\\x.dat"] },
       ],
     });
-    expect(plans.find((p) => p.rel === "x.dat")?.guestPaths).toEqual(["c:\\x.dat", "c:\\sub\\x.dat"]);
+    expect(plans.find((p) => p.rel === "x.dat")?.guestPaths).toEqual([
+      "c:\\x.dat",
+      "c:\\sub\\x.dat",
+    ]);
   });
 });
 
@@ -67,7 +70,7 @@ describe("the generated catalog", () => {
 
   test("lists berrry.wine's desktop programs and the Plus! 98 screen savers", () => {
     const ids = new Set(WINE_DEMOS.map((d) => d.id));
-    for (const id of ["wep16_rodent", "dxball", "winamp", "quake2_demo", "gta2_demo", "scr_corbis"]) {
+    for (const id of ["wep16_rodent", "dxball", "winamp", "quake2_demo", "aoe1", "scr_corbis"]) {
       expect(ids.has(id)).toBe(true);
     }
   });

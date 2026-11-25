@@ -224,7 +224,10 @@ interface WineInstance {
     opts: { bytes: Uint8Array; args?: string; win16Modules?: string[] },
   ): Promise<number>;
   /** Mount files at their guest paths (aliases, decoded images, fonts). */
-  loadFiles(items: MountItem[], options: { transfer: { retained: Map<string, Uint8Array> } }): Promise<unknown>;
+  loadFiles(
+    items: MountItem[],
+    options: { transfer: { retained: Map<string, Uint8Array> } },
+  ): Promise<unknown>;
   /** The process ANSI code page, read by init(). */
   ansiCodePage?: number;
   /** The desktop's colour depth (8 or 32), read by init(). */

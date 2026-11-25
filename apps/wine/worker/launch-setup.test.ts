@@ -42,7 +42,10 @@ describe("mountRequest", () => {
         mounts: [
           {
             rel: "CP_SCN01.JPG",
-            guestPaths: ["c:\\CP_SCN01.JPG", "c:\\program files\\plus!\\themes\\corbis\\CP_SCN01.JPG"],
+            guestPaths: [
+              "c:\\CP_SCN01.JPG",
+              "c:\\program files\\plus!\\themes\\corbis\\CP_SCN01.JPG",
+            ],
             decodeImage: true,
           },
         ],
@@ -61,7 +64,10 @@ describe("mountRequest", () => {
 
   test("a mount whose file was not imported is left out", () => {
     expect(
-      mountRequest({ mounts: [{ rel: "big.dat", guestPaths: ["c:\\big.dat", "c:\\d\\big.dat"] }] }, []),
+      mountRequest(
+        { mounts: [{ rel: "big.dat", guestPaths: ["c:\\big.dat", "c:\\d\\big.dat"] }] },
+        [],
+      ),
     ).toBeNull();
   });
 });

@@ -54,7 +54,8 @@ async function remote(path) {
   /** @param {string} p */
   const url = (p) => previewBase + p.split("/").map(encodeURIComponent).join("/");
   let response = await fetch(url(path));
-  if (response.status === 404 && path.includes(" ")) response = await fetch(url(path.replace(/ /g, "_")));
+  if (response.status === 404 && path.includes(" "))
+    response = await fetch(url(path.replace(/ /g, "_")));
   if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
   return new Uint8Array(await response.arrayBuffer());
 }

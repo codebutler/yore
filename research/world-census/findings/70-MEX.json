@@ -1,56 +1,127 @@
 {
   "schema": 1,
   "entity": "70-MEX",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "latam"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "es"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-gis-roads",
+        "global-map-mx"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "gl-9",
+        "gl-10"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "carr2000",
+        "inegi-topo-50k",
+        "topo-series-eastview",
+        "inegi-topo-250k-2004",
+        "inegi-topo-1m-2000"
+      ],
+      "searches": [
+        "ws-1",
+        "ws-8",
+        "cdx-11",
+        "wp-r-1",
+        "mx-r-50k",
+        "mx-r-spec"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "inegi"
+      "state": "found",
+      "sources": [
+        "inegi-marco-geoestadistico",
+        "inegi-urban-cartography"
       ],
-      "note": "seeded searches only; not yet searched"
+      "searches": [
+        "inegi",
+        "cdx-12",
+        "wp-r-2",
+        "mx-ws-r1",
+        "mx-r-urban"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "ipums-geo2-mx",
+        "geo-mex-1990"
+      ],
+      "searches": [
+        "ws-4",
+        "ws-5",
+        "dv-14",
+        "dv-r-en-historical-boundaries-gis",
+        "dc-r-en-historical-boundaries-gis",
+        "dv-r-es-l-mites-hist-ricos-sig",
+        "dc-r-es-l-mites-hist-ricos-sig"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "guia-roji-cd-2002",
+        "ms-streets-trips-2000",
+        "navteq-mexico-2007",
+        "tele-atlas-mexico-2006",
+        "tripmaker-1996"
+      ],
+      "searches": [
+        "ws-2",
+        "ws-3",
+        "ws-7",
+        "ia-17",
+        "ia-19",
+        "ia-r-en-a",
+        "ia-r-es-a",
+        "lib-catalogo-bnm-unam-mx-national-"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-18",
+        "ia-20",
+        "ia-r-en-b",
+        "ia-r-es-b"
+      ]
     },
     "academic": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "macon95-mex"
+      ],
+      "searches": [
+        "ws-6",
+        "dv-13",
+        "dv-15",
+        "fs-16",
+        "dv-r-en-roads-digital-map",
+        "dc-r-en-roads-digital-map",
+        "dv-r-en-street-map",
+        "dc-r-en-street-map",
+        "dv-r-es-cartograf-a-digital-red-vial",
+        "dc-r-es-cartograf-a-digital-red-vial"
+      ]
     }
   },
   "sources": [
@@ -185,22 +256,814 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS roads for Mexico (MEX_rds)",
+      "publisher": "UC Davis / DIVA-GIS (a VMap0 cut)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/MEX_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 1,506,928 B"
+      },
+      "licence": "free for non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/MEX_rds.zip",
+          "note": "HEAD 200 on the per-country road file"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country: the same data as the seeded vmap0 source, not a second independent source. 1:1M road class only.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "global-map-mx",
+      "name": "Global Map Mexico 1.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping agency",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2003,
+          "to": 2003,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (GitHub repo)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmmx10",
+        "checked": "2026-11-24",
+        "method": "repo page 200 on github.com/globalmaps"
+      },
+      "licence": "ISCGM Global Map terms (attribution for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmmx10",
+          "note": "repo exists; README credits the national agency"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Release 2003-07-12 (gmmx10) per the Canada/Mexico survey: roadl 19,117 segments, class only (VMap attributes), rail, built-up areas with names; about 140 MB of files.",
+      "globalId": "global-map"
+    },
+    {
+      "id": "ipums-geo2-mx",
+      "name": "IPUMS-International GEO2_MX municipalities 1960-2020",
+      "publisher": "IPUMS / University of Minnesota",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "content",
+          "from": 1960
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "unknown",
+      "availability": {
+        "state": "unknown",
+        "url": "https://international.ipums.org/international-action/variables/GEO2_MX",
+        "checked": null,
+        "method": "listed in search results; not fetched"
+      },
+      "licence": "IPUMS terms",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international-action/variables/GEO2_MX",
+          "note": "GEO2_MX: municipalities with consistent boundaries and GIS support"
+        }
+      ],
+      "languages": [
+        "en",
+        "es"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Harmonized units; boundary-change notes per municipality. Download terms not confirmed."
+    },
+    {
+      "id": "geo-mex-1990",
+      "name": "GEO-MEX: GIS of Mexican States, Municipalities and Islands (1990)",
+      "publisher": "SEDAC / CIESIN",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1990
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "unknown",
+      "availability": {
+        "state": "unknown",
+        "url": "https://sedac.ciesin.columbia.edu/downloads/metadata/geo-mex-mexico-urban-place-gis.html",
+        "checked": null,
+        "method": "HEAD timed out; catalogue records seen only in search results"
+      },
+      "licence": "SEDAC open data policy",
+      "evidence": [
+        {
+          "url": "https://catalog.data.gov/dataset/georeferenced-population-datasets-of-mexico-geo-mex-gis-of-mexican-states-municipalities-a",
+          "note": "data.gov record for the 1990 states/municipalities GIS"
+        }
+      ],
+      "languages": [
+        "en",
+        "es"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "The URL given is the sibling urban-place record; the municipalities record sits under the same GEO-MEX collection."
+    },
+    {
+      "id": "macon95-mex",
+      "name": "GfK MACON Mexico municipality boundaries 1995 and major highways 1997",
+      "publisher": "GfK MACON (Germany), held at Princeton",
+      "type": "commercial",
+      "category": "academic",
+      "years": [
+        {
+          "to": 1997,
+          "basis": "release",
+          "from": 1995
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "unknown",
+      "availability": {
+        "state": "account",
+        "url": "https://maps.princeton.edu/catalog/princeton-qv33rz392",
+        "checked": "2026-11-24",
+        "method": "record seen in search results (UWM mirror of the Princeton record); portal not fetched"
+      },
+      "licence": "restricted to Princeton affiliates per the record",
+      "evidence": [
+        {
+          "url": "https://geodiscovery.uwm.edu/catalog/princeton-qv33rz392/metadata",
+          "note": "metadata page listed for the GfK MACON search"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Which of the Princeton records is the highways layer was not opened. Access appears restricted."
+    },
+    {
+      "id": "carr2000",
+      "name": "INEGI roads layer 'carr2000' (derived from 1:250,000 topographic series II)",
+      "publisher": "INEGI via CentroGeo IDEGeo",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2000,
+          "basis": "unknown",
+          "from": 2000
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "GeoNode layer",
+      "datum": "unknown",
+      "availability": {
+        "state": "unknown",
+        "url": "https://idegeo.centrogeo.org/layers/geonode%3Acarr2000/pdf_metadata_layer",
+        "checked": null,
+        "method": "HEAD gave 502 from the sandbox proxy; record seen in search results"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://idegeo.centrogeo.org/layers/geonode%3Acarr2000/pdf_metadata_layer",
+          "note": "Metadata: information derived from the 1:250,000 topographic data sets, series II, updated"
+        }
+      ],
+      "languages": [
+        "es"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "The layer name suggests 2000, but the record's date was not read; treat the year as unknown. Whether it carries names or routing is unknown."
+    },
+    {
+      "id": "inegi-topo-50k",
+      "name": "INEGI 1:50 000 topographic vector data, serie II (2,328 sheets, editions 1991-2007)",
+      "publisher": "INEGI",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1991,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "no",
+      "addressRanges": "no",
+      "format": "shapefile per sheet",
+      "datum": "ITRF92 (época 1988.0), UTM",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/geografia/imagen_cartografica/1_50_000/702825628321_s.zip",
+        "checked": "2026-11-24",
+        "method": "ranged GET 206, Content-Range 0-3/6,509,743 (Guadalajara Oeste, 1995 edition); about 12 GB for all sheets up to 2007 per the survey"
+      },
+      "licence": "INEGI Términos de Libre Uso de la Información",
+      "evidence": [
+        {
+          "url": "https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/geografia/imagen_cartografica/1_50_000/702825628321_s.zip",
+          "note": "Guadalajara Oeste sheet zip, reachable"
+        }
+      ],
+      "languages": [
+        "es"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Per the Canada/Mexico survey, which opened a sheet: calle50_l holds every urban street as a centreline with a class and NO names (0 of 33,574 in Guadalajara Oeste); carretera50_l has road numbers, surface, lanes, federal/state. Serie I (1970-1992) is PDF scans only, with no vectors."
+    },
+    {
+      "id": "guia-roji-cd-2002",
+      "name": "Guía Roji CD-ROM (Mexico City, 2002)",
+      "publisher": "Guía Roji",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "to": 2002,
+          "basis": "release",
+          "from": 2002
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (Windows 95-XP, with security-key disk)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://libcat.library.tamu.edu/Record/in00002049640/Description",
+        "checked": "2026-11-24",
+        "method": "Texas A&M catalogue record is behind a Cloudflare challenge; seen only in search results"
+      },
+      "licence": "commercial (pirated copies also circulated)",
+      "evidence": [
+        {
+          "url": "https://libcat.library.tamu.edu/Record/in00002049640/Description",
+          "note": "Texas A&M catalogue record described as a Guía Roji CD-ROM, Mexico City, 2002"
+        },
+        {
+          "url": "https://www.chilango.com/noticias/historia-de-la-guia-roji/",
+          "note": "Chilango: the sons finished digitising the maps in 2005 and sold them on CD"
+        }
+      ],
+      "languages": [
+        "es"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Which of the two TAMU records is the CD was not opened (the second, in00002047367, was also returned). Coverage (Mexico City metropolitan area only, or more) not seen. Disc not located on archive.org.",
+      "extentNote": "Mexico City street guide; wider coverage not established"
+    },
+    {
+      "id": "ms-streets-trips-2000",
+      "name": "Microsoft Expedia Streets & Trips 2000 (US, Canada and Mexico)",
+      "publisher": "Microsoft",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "to": 1999,
+          "basis": "release",
+          "from": 1999
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://news.microsoft.com/1999/03/25/new-microsoft-expedia-streets-trips-2000-offers-all-in-one-mapping-solution/",
+        "checked": null,
+        "method": "HEAD 200 on the 1999 press release"
+      },
+      "licence": "commercial",
+      "evidence": [
+        {
+          "url": "https://news.microsoft.com/1999/03/25/new-microsoft-expedia-streets-trips-2000-offers-all-in-one-mapping-solution/",
+          "note": "Release: more than 6 million miles of roads across the US, Canada and Mexico"
+        },
+        {
+          "url": "https://philip.greenspun.com/blog/2003/11/13/worldwide-equivalent-of-microsoft-streets-and-trips/",
+          "note": "2003 post: Mexico coverage is thin"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Mexican coverage is thin (2003 comment) and probably roads between towns, not streets; detail not verified. Later editions (2003-2007) are the same family; see the CD-ROM catalogue branch for US editions."
+    },
+    {
+      "id": "navteq-mexico-2007",
+      "name": "NAVTEQ Mexico navigable map (chosen by Microsoft, Sept 2007)",
+      "publisher": "NAVTEQ",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "release",
+          "from": 2007
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "vendor database",
+      "datum": "unknown",
+      "availability": {
+        "state": "unknown",
+        "url": "https://mundogeo.com/en/2007/09/04/mexico-navteq-selected-by-microsoft-to-provide-navigable-map-data",
+        "checked": null,
+        "method": "HEAD 200 on the press item"
+      },
+      "licence": "commercial licence",
+      "evidence": [
+        {
+          "url": "https://mundogeo.com/en/2007/09/04/mexico-navteq-selected-by-microsoft-to-provide-navigable-map-data",
+          "note": "Covers the whole population (about 100 million) with detailed coverage in Mexico City, Monterrey and Guadalajara"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Streets & Trips and MapPoint relied on Navteq data per the release. Disc-level availability not established.",
+      "extentNote": "detailed in three metropolitan areas; elsewhere less"
+    },
+    {
+      "id": "tele-atlas-mexico-2006",
+      "name": "Tele Atlas Mexico map data (acquired May 2006)",
+      "publisher": "Tele Atlas",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "to": 2006,
+          "basis": "release",
+          "from": 2006
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "vendor database",
+      "datum": "unknown",
+      "availability": {
+        "state": "unknown",
+        "url": "https://www.gim-international.com/content/news/tele-atlas-acquires-digital-map-data-of-mexico",
+        "checked": null,
+        "method": "HEAD 200"
+      },
+      "licence": "commercial licence",
+      "evidence": [
+        {
+          "url": "https://www.gim-international.com/content/news/tele-atlas-acquires-digital-map-data-of-mexico",
+          "note": "Tele Atlas acquired detailed source data of Mexico's highway and street network, May 2006"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Source data purchased; a product followed in 3-6 months. Level of street detail not stated."
+    },
+    {
+      "id": "inegi-marco-geoestadistico",
+      "name": "INEGI Marco Geoestadístico (1995, 2000, 2005, 2007 editions; census geography)",
+      "publisher": "INEGI",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1995,
+          "basis": "release"
+        },
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        },
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        },
+        {
+          "from": 2007,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "unknown",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/geografia/marc_geo/702825292836_s.zip",
+        "checked": "2026-11-24",
+        "method": "ranged GET 0-3 of each zip, 206 and PK header: 1995 37,154,713 B; 2000 36,682,851 B; 2005 65,733,565 B; 2007 142,364,201 B (HEAD returns an HTML page)"
+      },
+      "licence": "INEGI Términos de Libre Uso de la Información",
+      "evidence": [
+        {
+          "url": "https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/geografia/marc_geo/702825292836_s.zip",
+          "note": "1995 edition zip (also ...92843 2000, ...92850 2005, ...92867 2007 under the same folder)"
+        },
+        {
+          "url": "https://www.inegi.org.mx/temas/mg/default.html#Descargas",
+          "note": "INEGI Marco Geoestadístico downloads section (per a web search summary); AGEM counts by edition 1990-2010 are in an INEGI 2015 presentation"
+        }
+      ],
+      "languages": [
+        "es"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "State, municipal and urban-locality boundaries (mge, mgm, mgau); no streets. Zip dates of upload (2015, 2021) are not content dates. Product numbers and sizes from the Canada/Mexico survey (atlas-canada-mexico-sources) were re-checked here."
+    },
+    {
+      "id": "topo-series-eastview",
+      "name": "Mexico national topographic series (sold as print, raster and vector by East View Geospatial)",
+      "publisher": "INEGI",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2021,
+          "basis": "release",
+          "from": 1982
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "print / digital raster / digital vector (as sold)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geospatial.com/country_profiles/mexico/",
+        "checked": "2026-11-24",
+        "method": "East View Geospatial country profile read (series table)"
+      },
+      "licence": "commercial licence (East View Geospatial)",
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/mexico/",
+          "note": "Series table: 1:20,000 INEGI 2007-2017 (2,378 sheets); 1:50,000 INEGI 1983-2021 (2,293 sheets); 1:250,000 INEGI 1982-2020 (443 sheets); 1:500,000 INEGI 2012-2021 (4 sheets)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Years are sheet dates from the vendor's catalogue (release dates), not necessarily digital capture dates. East View says these products are available in digital vector GIS format; scope and detail of the vector data were not seen. Buying is the only route found."
+    },
+    {
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "tripmaker-1996",
+      "name": "TripMaker 1996 (US, Canada and Mexico road atlas)",
+      "publisher": "Rand McNally",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1996,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "ISO 9660 CD-ROM image",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/TripMaker1996",
+        "checked": "2026-11-24",
+        "method": "archive.org metadata API read 2026-11-24; TRIPMAKER.ISO 392,857,600 B"
+      },
+      "licence": "not stated",
+      "evidence": [
+        {
+          "url": "https://archive.org/metadata/TripMaker1996",
+          "note": "item metadata record"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "extentNote": "A trip-planning road atlas of the US, Canada and Mexico; the depth of Mexico is not stated",
+      "caveats": "Windows 95 software; Mexico coverage is probably major roads only. Image not opened."
+    },
+    {
+      "extent": "national",
+      "routing": "no",
+      "names": "yes",
+      "addressRanges": "no",
+      "languages": [
+        "es"
+      ],
+      "id": "inegi-urban-cartography",
+      "name": "INEGI Cartografía censal urbana 2000 and Cartografía geoestadística urbana 2004/2005",
+      "publisher": "INEGI",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        },
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "release"
+        },
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "format": "shapefile (+DXF for 2000)",
+      "datum": "NAD27 (2000), ITRF92 (2004-05)",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "folded from the Canada/Mexico survey; file URLs not re-probed in this pass"
+      },
+      "licence": "INEGI Términos de Libre Uso de la Información",
+      "evidence": [
+        {
+          "url": "https://www.inegi.org.mx/temas/mg/",
+          "note": "INEGI Marco Geoestadístico theme page (the downloads section lists the editions)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-canada-mexico-sources docs/superpowers/specs/2026-11-24-atlas-world-sources.md § Canada and Mexico"
+      },
+      "caveats": "Per the survey: 4,028 (2000) and 4,201 (2005) urban localities; blocks (manzanas) and AGEB polygons with keys; street names are placed text labels (a `t` layer, 6,872 in Aguascalientes city in 2005), not attributes of the street lines. 2000: 2,475 municipal zips, 1.7 GB; 2004: 520 MB; 2005: 2,453 zips, 1.9 GB."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "languages": [
+        "es"
+      ],
+      "id": "inegi-topo-250k-2004",
+      "name": "INEGI topographic vector data 1:250 000 (2004, 32 state files)",
+      "publisher": "INEGI",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2004,
+          "to": 2004,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "ITRF92, Lambert conformal conic",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "folded from the Canada/Mexico survey; not re-probed"
+      },
+      "licence": "INEGI Términos de Libre Uso de la Información",
+      "evidence": [
+        {
+          "url": "https://www.inegi.org.mx/app/mapas/",
+          "note": "INEGI maps product search (its API lists the 2004 state files; URLs come back with backslashes)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-canada-mexico-sources docs/superpowers/specs/2026-11-24-atlas-world-sources.md § Canada and Mexico"
+      },
+      "caveats": "Per the survey: roads with number, surface, lanes and jurisdiction; `calle` with names in large towns (102 in Aguascalientes); camino, rail, localities with population, toponyms. 479 MB for the 32 files."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "es"
+      ],
+      "id": "inegi-topo-1m-2000",
+      "name": "INEGI serie topográfica 1:1 000 000 (2000)",
+      "publisher": "INEGI",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile",
+      "datum": "ITRF92",
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "folded from the Canada/Mexico survey; not re-probed"
+      },
+      "licence": "INEGI Términos de Libre Uso de la Información",
+      "evidence": [
+        {
+          "url": "https://www.inegi.org.mx/app/mapas/",
+          "note": "INEGI maps product search"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "seed",
+        "ref": "atlas-canada-mexico-sources docs/superpowers/specs/2026-11-24-atlas-world-sources.md § Canada and Mexico"
+      },
+      "caveats": "Per the survey: 22 layers incl. carretera (8 MB), vía férrea, urban localities, toponyms; 101 MB."
     }
   ],
   "searches": [
     {
-      "date": "2026-11-24",
-      "language": "es",
       "id": "inegi",
-      "where": "inegi.org.mx",
+      "date": "2026-11-24",
+      "where": "inegi.org.mx (ranged GETs of product zips) and WebSearch",
       "query": "Marco Geoestadístico 1995/2000/2005, Red de Carreteras 2000",
+      "language": "es",
       "category": "statistics",
-      "result": "blocked",
-      "note": "JavaScript app; a guessed product zip returned an HTML soft 404 (WS, 'Looked for'). Global Map gmmx10 exists (not seeded: release date not recorded).",
+      "result": "hit",
       "origin": {
-        "kind": "seed",
-        "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
-      }
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "inegi-marco-geoestadistico"
+      ],
+      "note": "Recovered. The seeded record was blocked (HTML soft 404 on a guessed zip). The four Marco Geoestadístico editions 1995, 2000, 2005 and 2007 answer with real zips (sizes in the source). Red de Carreteras: INEGI's Red Nacional de Caminos has editions only from 2014, so none for 2000 apart from the carr2000 layer already listed."
     },
     {
       "date": "2026-11-24",
@@ -229,8 +1092,664 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "ws-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "INEGI red nacional de caminos 2000 cartografía digital 1:250,000 historia productos vectoriales",
+      "language": "es",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "carr2000"
+      ],
+      "note": "CentroGeo IDEGeo record 'carr2000' says roads were derived from the 1:250,000 topographic data sets, series II; INEGI's own RNC dates from 2010+."
+    },
+    {
+      "id": "ws-2",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Guía Roji CD-ROM digital México callejero edición 1990s 2000s",
+      "language": "es",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "guia-roji-cd-2002"
+      ],
+      "note": "Texas A&M library catalogue records a Guía Roji CD-ROM, Mexico City 2002 (Windows 95-XP, with a security-key disk). Chilango reports the founders' sons finished digitising the maps in 2005 and sold CDs."
+    },
+    {
+      "id": "ws-3",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Navteq Tele Atlas Latin America street data coverage launch Mexico Brazil Argentina 2005 2006",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "guia-roji-cd-2002",
+        "ms-streets-trips-2000"
+      ],
+      "note": "Regional query; per-entity hits listed in the sources. Tele Atlas bought Mexico data in May 2006 and already had Brazil and Argentina; Microsoft chose Navteq Mexico in Sept 2007."
+    },
+    {
+      "id": "ws-4",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "historical GIS Mexico municipal boundaries 1990 2000 historical dataset México límites municipales históricos SIG proyecto",
+      "language": "es",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "geo-mex-1990",
+        "ipums-geo2-mx",
+        "macon95-mex"
+      ],
+      "note": "SEDAC GEO-MEX (1990 states, municipalities, islands); IPUMS-International GEO2_MX municipalities 1960-2020; GfK MACON 1995 municipalities and 1997 highways at Princeton."
+    },
+    {
+      "id": "ws-5",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "IPUMS International GIS boundary files Latin America first-level second-level geography harmonized Argentina Brazil Chile Colombia Peru census boundaries download registration",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "ipums-geo2-mx",
+        "geo-mex-1990"
+      ],
+      "note": "IPUMS-International GIS boundary files (harmonized first level; Argentina GEO1_AR 1970-2010; Chile has two harmonized sets); access terms not confirmed."
+    },
+    {
+      "id": "ws-6",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "GfK MACON 1995 digital map data Latin America roads cities municipalities vector Princeton library Argentina Chile Colombia Venezuela",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "macon95-mex"
+      ],
+      "note": "Princeton holds GfK MACON 1995 layers for Chile (municipalities, provinces, lakes, cities by population band; restricted), Belize major roads, Mexico municipalities (1995) and highways (1997), Nicaragua cities. None found for Argentina, Colombia or Venezuela."
+    },
+    {
+      "id": "ws-7",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Microsoft Streets Trips Mexico OR Latin America MapPoint coverage Mexico streets Brazil Argentina 2005 2006 2007 software",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "guia-roji-cd-2002",
+        "ms-streets-trips-2000"
+      ],
+      "note": "Regional query. Streets & Trips 2000 (1999) covers the US, Canada and Mexico (6 million miles; Mexico thin per a 2003 post); Navteq Mexico chosen for Microsoft products Sept 2007; no Brazil or Argentina coverage found."
+    },
+    {
+      "id": "ws-8",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "INEGI cartografía topográfica digital escala 1:50,000 serie I serie II datos vectoriales desde 1990s historia conjunto de datos vectoriales",
+      "language": "es",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "inegi-topo-50k"
+      ],
+      "note": "INEGI 1:50,000 topographic chart started 1968; Series I converted to digital (1994-1999 per INEGI dictionary; a paper says 212 sheets 1994-95, 1089 sheets 1997-2001, 988 sheets 2001-2004) yielding Series II."
+    },
+    {
+      "id": "gl-9",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (ISCGM Global Map repositories)",
+      "query": "gmmx10 repository HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "global-map-mx"
+      ],
+      "note": "Repository exists for Mexico."
+    },
+    {
+      "id": "gl-10",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS",
+      "query": "diva/rds/MEX_rds.zip HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 1,506,928 B (VMap0 cut)."
+    },
+    {
+      "id": "cdx-11",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=sct.gob.mx (agency website)",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 1996 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "cdx-12",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=inegi.org.mx (agency website)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 2005 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "dv-13",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Mexico roads",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 14157 result(s) (first request answered). None relevant to map data for this entity. Top: Ikeja Roads and Boundaries [doi:10.7910/DVN/2TRBWN]; Data for: Pavement Design for Local Roads and Streets [doi:10.7910/DVN/0BCWHA]; The Road Accident Fund v Mudawo and Others (Case no: 1185/20 [doi:10.7910/DVN/73JBFU]."
+    },
+    {
+      "id": "dv-14",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Mexico historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 26918 result(s) (first request answered). None relevant to map data for this entity. Top: Border Crossings of the World (V 1.1) [doi:10.7910/DVN/4SLP4H]; Border Crossings of the World V.2.0, 1993-2025 [doi:10.7910/DVN/1HVDEQ]; Geolocated International Border Wall Data [doi:10.7910/DVN/XOED3U]."
+    },
+    {
+      "id": "dv-15",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Mexico cartografía digital",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 39154 result(s) (first request answered). None relevant to map data for this entity. Top: Replication Data for Digital annexation: How geodata, traini [doi:10.7910/DVN/0IWOFY]; UAV based survey on portions of the Crocodile, Sabie, and Ol [doi:10.7910/DVN/GVR2BA]; Enviro-Champs Formshare Data Cleaning Tool [doi:10.7910/DVN/EA5MOI]."
+    },
+    {
+      "id": "fs-16",
+      "date": "2026-11-24",
+      "where": "figshare API (articles/search)",
+      "query": "Mexico road network",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "5 results, none relevant. Top: Two Thousand Years of Garden Urbanism in the Upper Amazon; <p>Regional distribution of placental leishmaniasis (PCR-pos; Future of autonomous vehicles: spatiotemporal insights from "
+    },
+    {
+      "id": "ia-17",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "México street map CD-ROM",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 2 result(s) (first request answered). None relevant to map data for this entity. Top: cia-readingroom-document-cia-rdp13x00001r000100420001-7 (1944); cia-readingroom-document-cia-rdp08c01297r000300180009-3 (2012)."
+    },
+    {
+      "id": "ia-18",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "México digital map GIS data",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 131 result(s) (first request answered). None relevant to map data for this entity. Top: github.com-public-apis-public-apis_-_2022-03-21_12-57-08 (2022); github.com-public-apis-public-apis_-_2022-05-20_12-59-53 (2022); github.com-public-apis-public-apis_-_2022-12-19_15-15-28 (2022)."
+    },
+    {
+      "id": "ia-19",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "México callejero CD-ROM",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
+    },
+    {
+      "id": "ia-20",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "México mapa digital cartografía",
+      "language": "es",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 4 result(s) (first request answered). None relevant to map data for this entity. Top: cart520031 (1913); 17909701148888bsb-11448794 (1707); cart71701 (1897)."
+    },
+    {
+      "id": "ia-r-en-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Mexico\" OR \"México\") AND (\"street map\" OR \"street atlas\" OR \"CD-ROM\" OR \"route planner\" OR \"road atlas\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "453 result(s) at 2026-11-25T01:26Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-en-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Mexico\" OR \"México\") AND (\"digital map\" OR \"GIS\" OR \"shapefile\" OR \"vector map\" OR \"road network\" OR \"gazetteer\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "461 result(s) at 2026-11-25T01:26Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-es-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Mexico\" OR \"México\") AND (callejero OR \"guía de calles\" OR \"plano de la ciudad\" OR \"CD-ROM\" OR \"atlas de carreteras\" OR \"planificador de rutas\")",
+      "language": "es",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "tripmaker-1996"
+      ],
+      "note": "291 result(s) at 2026-11-25T01:26Z; first 12 reviewed. Found 'TripMaker 1996' (Rand McNally), a Windows 95 road-atlas CD-ROM image covering the United States, Canada and Mexico (item metadata read). Other matches are the printed AAA atlas and games."
+    },
+    {
+      "id": "ia-r-es-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Mexico\" OR \"México\") AND (\"mapa digital\" OR \"cartografía digital\" OR \"datos SIG\" OR \"red vial\" OR \"cartografía vectorial\")",
+      "language": "es",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "4 result(s) at 2026-11-25T01:26Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "dv-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Mexico roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "47567 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Mexico roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "7 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Mexico historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "29931 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Mexico historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "2 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Mexico street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "25906 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Mexico street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "57 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-es-cartograf-a-digital-red-vial",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "México cartografía digital red vial",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "36949 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-es-cartograf-a-digital-red-vial",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "México cartografía digital red vial",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "4 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-es-l-mites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "México límites históricos SIG",
+      "language": "es",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "503 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-es-l-mites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "México límites históricos SIG",
+      "language": "es",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "2 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "wp-r-1",
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org (article read, not the API)",
+      "query": "Instituto Nacional de Estadística y Geografía",
+      "language": "es",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Article read (20442 chars of text). It gives the agency's history and role; no digital product, scale, data format or year of digitisation is stated."
+    },
+    {
+      "id": "wp-r-2",
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org (article read, not the API)",
+      "query": "Carreteras de México",
+      "language": "es",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Article read (27030 chars of text). It gives the agency's history and role; no digital product, scale, data format or year of digitisation is stated."
+    },
+    {
+      "id": "mx-ws-r1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "INEGI Marco Geoestadístico 1995 2000 2005 histórico descarga",
+      "language": "es",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "inegi-marco-geoestadistico"
+      ],
+      "note": "Summary says INEGI's downloads section holds the editions; the 1990, 1995, 2000, 2005 and 2010 municipal counts are in an INEGI 2015 presentation. The editions were then confirmed directly by ranged GET (see source)."
+    },
+    {
+      "id": "mx-r-50k",
+      "date": "2026-11-24",
+      "where": "inegi.org.mx (ranged GET of a 1:50 000 sheet zip)",
+      "query": "Guadalajara Oeste 1995 serie II sheet 702825628321",
+      "language": "es",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "inegi-topo-50k"
+      ],
+      "note": "Sheet zip reachable (6,509,743 B); layers per the Canada/Mexico survey."
+    },
+    {
+      "id": "mx-r-spec",
+      "date": "2026-11-24",
+      "where": "Canada/Mexico survey (atlas-canada-mexico-sources), INEGI product API",
+      "query": "Mexico road and street vectors before 2008 (urban cartography, 1:250k, 1:1M, serie I)",
+      "language": "es",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "inegi-topo-250k-2004",
+        "inegi-topo-1m-2000"
+      ],
+      "note": "Folded in from the survey: 1:250 000 (2004), 1:1 000 000 (2000), urban cartography 2000/2004/2005 are period vector sources. Serie I (1970-1992) is PDF scans only; Red Nacional de Caminos starts 2014; no period source has named, addressed street centrelines."
+    },
+    {
+      "id": "mx-r-urban",
+      "date": "2026-11-24",
+      "where": "Canada/Mexico survey (atlas-canada-mexico-sources), INEGI product API",
+      "query": "Mexico urban street cartography 2000-2005",
+      "language": "es",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "inegi-urban-cartography"
+      ],
+      "note": "Cartografía censal urbana 2000 and geoestadística urbana 2004/2005 (blocks, AGEBs, street labels)."
+    },
+    {
+      "id": "lib-catalogo-bnm-unam-mx-national-",
+      "date": "2026-11-24",
+      "where": "catalogo.bnm.unam.mx (national library catalogue, host guessed)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "language": "es",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found"
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "macon95-mex",
+      "url": "https://maps.princeton.edu/catalog/princeton-qv33rz392",
+      "reason": "account",
+      "note": "Princeton records for GfK MACON layers are marked restricted/in copyright; not fetched."
+    },
+    {
+      "source": "guia-roji-cd-2002",
+      "url": "https://libcat.library.tamu.edu/Record/in00002049640/Description",
+      "reason": "bot-challenge",
+      "note": "Texas A&M catalogue answers with a Cloudflare challenge; not retried or evaded."
+    },
+    {
+      "source": "topo-series-eastview",
+      "url": "https://geospatial.com/country_profiles/mexico/",
+      "reason": "other",
+      "note": "Commercial vendor (East View Geospatial); purchase only. Profile read, data not fetched."
+    }
+  ],
+  "notes": "Best period sources: Guía Roji CD-ROM (2002) and Microsoft Streets & Trips 2000 (Mexico thin) as discs; Tele Atlas (2006) and Navteq (2007) as commercial street data; INEGI 1:50,000 Series II (digitised 1994-2004). The atlas-canada-mexico-sources branch was not on origin when this was written; a local worktree (/tmp/claude/atlas-camx) held only manual-download drafts, not Mexico findings, so nothing was folded in. Retry pass 2026-11-24 (region latam). Searched: archive.org (advancedsearch and /metadata; one request at a time, at least 2.5 s apart, robots.txt re-read), Harvard Dataverse and DataCite APIs, es/pt/nl/fr Wikipedia article reads, WebSearch, and where reachable the BnF catalogue. National library catalogues were mostly not searchable: BN Argentina and Chile's catalogue disallow all crawlers, the FBN (Brazil) answers a Cloudflare challenge, and guessed catalogue hosts for several countries did not connect (see problems and the lib- searches); BNE's /discovery/search, WorldCat's /search and HathiTrust (challenge) were not used. Wikipedia reads are article pages only (the API is robots-disallowed), so titles were guessed from agency names; a 404 means the guess was wrong, not that no article exists. Zenodo's API was not queried (robots-disallowed). Most Dataverse/DataCite/archive.org hits are noise: the engines match the country name against unrelated records, so a 'none' means none relevant among the top results reviewed, not an exhaustive negative.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "es",
+      "host": "catalogo.bnm.unam.mx (national library catalogue, host guessed)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
+      "attempts": [
+        "2026-11-24 GET /robots.txt -> curl 000 (no connection)"
+      ]
+    }
+  ]
 }

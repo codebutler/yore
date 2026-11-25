@@ -1,53 +1,114 @@
 {
   "schema": 1,
   "entity": "155-CHL",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "latam"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "es"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "cshapes",
-        "groads"
+        "groads",
+        "diva-gis-roads",
+        "global-map-cl"
       ],
       "searches": [
         "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "natural-earth",
+        "gl-9",
+        "gl-10"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "igm-chile-digital",
+        "topo-series-eastview"
+      ],
+      "searches": [
+        "ws-4",
+        "cdx-11",
+        "cdx-12",
+        "wp-r-1"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "ine-chile-cartografia"
+      ],
+      "searches": [
+        "ws-5",
+        "cdx-13",
+        "wp-r-2"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "ipums-geo"
+      ],
+      "searches": [
+        "ws-6",
+        "dv-15",
+        "dv-r-en-historical-boundaries-gis",
+        "dc-r-en-historical-boundaries-gis",
+        "dv-r-es-l-mites-hist-ricos-sig",
+        "dc-r-es-l-mites-hist-ricos-sig"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "igm-zigzag-chile-digital-1997"
+      ],
+      "searches": [
+        "ws-1",
+        "ws-2",
+        "ws-3",
+        "ws-8",
+        "ia-18",
+        "ia-20",
+        "ia-r-en-a",
+        "ia-r-es-a",
+        "lib-bncatalogo-cl-biblioteca-nacio"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-19",
+        "ia-21",
+        "ia-r-en-b",
+        "ia-r-es-b"
+      ]
     },
     "academic": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "macon95-chl"
+      ],
+      "searches": [
+        "ws-7",
+        "dv-14",
+        "dv-16",
+        "fs-17",
+        "dv-r-en-roads-digital-map",
+        "dc-r-en-roads-digital-map",
+        "dv-r-en-street-map",
+        "dc-r-en-street-map",
+        "dv-r-es-cartograf-a-digital-red-vial",
+        "dc-r-es-cartograf-a-digital-red-vial"
+      ]
     }
   },
   "sources": [
@@ -182,6 +243,366 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "diva-gis-roads",
+      "name": "DIVA-GIS roads for Chile (CHL_rds)",
+      "publisher": "UC Davis / DIVA-GIS (a VMap0 cut)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 1990,
+          "basis": "content",
+          "from": 1975
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/CHL_rds.zip",
+        "checked": "2026-11-24",
+        "method": "HEAD 200, 454,890 B"
+      },
+      "licence": "free for non-commercial use (DIVA-GIS terms)",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/CHL_rds.zip",
+          "note": "HEAD 200 on the per-country road file"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "A VMap0 (DCW) cut by country: the same data as the seeded vmap0 source, not a second independent source. 1:1M road class only.",
+      "globalId": "diva-gis"
+    },
+    {
+      "id": "global-map-cl",
+      "name": "Global Map Chile 1.0 (ISCGM)",
+      "publisher": "ISCGM / national mapping agency",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 2000
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (GitHub repo)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmcl10",
+        "checked": "2026-11-24",
+        "method": "repo page 200 on github.com/globalmaps"
+      },
+      "licence": "ISCGM Global Map terms (attribution for non-commercial use; see repo LICENSE)",
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmcl10",
+          "note": "repo exists; README credits the national agency"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "1:1,000,000 Global Map v1.0 (roads, rail, built-up areas, boundaries, water). The repo states no content date; release year unconfirmed, so years are an unknown-basis guess for the v1 era.",
+      "globalId": "global-map"
+    },
+    {
+      "id": "ipums-geo",
+      "name": "IPUMS-International GIS boundary files (Chile)",
+      "publisher": "IPUMS / University of Minnesota",
+      "type": "historical",
+      "category": "historical-gis",
+      "years": [
+        {
+          "to": 2002,
+          "basis": "content",
+          "from": 1970
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "unknown",
+      "availability": {
+        "state": "unknown",
+        "url": "https://international.ipums.org/international/gis.shtml",
+        "checked": null,
+        "method": "listed in search results; not fetched"
+      },
+      "licence": "IPUMS terms",
+      "evidence": [
+        {
+          "url": "https://international.ipums.org/international/gis.shtml",
+          "note": "IPUMS notes Chile has two sets of spatially harmonized geography because of boundary reorganization"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Download terms not confirmed.",
+      "globalId": "ipums-geo"
+    },
+    {
+      "id": "ine-chile-cartografia",
+      "name": "INE Chile digital census cartography (urban manzanas), censuses 1992 and 2002",
+      "publisher": "INE Chile",
+      "type": "open",
+      "category": "statistics",
+      "years": [
+        {
+          "to": 2002,
+          "basis": "content",
+          "from": 1992
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "SHAPE",
+      "datum": "unknown",
+      "availability": {
+        "state": "manual",
+        "url": "https://www.ine.gob.cl/ine-educa/participacion-ciudadana/acceso-a-la-informacion-relevante",
+        "checked": "2026-11-24",
+        "method": "INE page listing 'Cartografía digital urbana, Censo 1992-2002 (SHAPE)' answers 200; request route not tried"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://www.ine.gob.cl/ine-educa/participacion-ciudadana/acceso-a-la-informacion-relevante",
+          "note": "INE page listing the digital urban cartography 1992-2002"
+        },
+        {
+          "url": "https://geospatial.com/chile_2002census_factsheet_evg",
+          "note": "East View factsheet: manzana-level boundaries, 150,930 census units (restricted at Princeton)"
+        }
+      ],
+      "languages": [
+        "es"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Block (manzana) polygons for urban areas; no street names or ranges seen.",
+      "extentNote": "urban areas"
+    },
+    {
+      "id": "macon95-chl",
+      "name": "GfK MACON Chile layers 1995 (municipalities, provinces, lakes, cities by population)",
+      "publisher": "GfK MACON, held at Princeton",
+      "type": "commercial",
+      "category": "academic",
+      "years": [
+        {
+          "to": 1995,
+          "basis": "release",
+          "from": 1995
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile",
+      "datum": "unknown",
+      "availability": {
+        "state": "account",
+        "url": "https://maps.princeton.edu/catalog/princeton-zp38wm78s",
+        "checked": "2026-11-24",
+        "method": "record seen in search results; Princeton marks it restricted / in copyright; portal not fetched"
+      },
+      "licence": "restricted",
+      "evidence": [
+        {
+          "url": "https://geodiscovery.uwm.edu/catalog/princeton-zp38wm78s/metadata",
+          "note": "UWM mirror of the Princeton record for a Chile INE/GfK layer"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Which record is the municipality layer was not opened."
+    },
+    {
+      "id": "igm-chile-digital",
+      "name": "IGM Chile digital cartography (1:50,000, 1:25,000)",
+      "publisher": "Instituto Geográfico Militar de Chile",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2007,
+          "basis": "unknown",
+          "from": 2007
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "digital and paper",
+      "datum": "unknown",
+      "availability": {
+        "state": "unknown",
+        "url": "https://www.dipres.gob.cl/597/articles-36911_doc_pdf.pdf",
+        "checked": null,
+        "method": "listed in search results; not fetched"
+      },
+      "licence": "unknown",
+      "evidence": [
+        {
+          "url": "https://www.dipres.gob.cl/597/articles-36911_doc_pdf.pdf",
+          "note": "Budget document (c.2007) listing 1:50,000 digital and paper, 1:25,000 digital"
+        }
+      ],
+      "languages": [
+        "es"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Only a budget-document mention; no catalogue or release date. East View lists IGMC 1:250,000 1985-1995 (96 sheets)."
+    },
+    {
+      "id": "topo-series-eastview",
+      "name": "Chile national topographic series (sold as print, raster and vector by East View Geospatial)",
+      "publisher": "Instituto Geográfico Militar (IGM)",
+      "type": "historical",
+      "category": "nma",
+      "years": [
+        {
+          "to": 2014,
+          "basis": "release",
+          "from": 1971
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "print / digital raster / digital vector (as sold)",
+      "datum": null,
+      "availability": {
+        "state": "manual",
+        "url": "https://geospatial.com/country_profiles/chile/",
+        "checked": "2026-11-24",
+        "method": "East View Geospatial country profile read (series table)"
+      },
+      "licence": "commercial licence (East View Geospatial)",
+      "evidence": [
+        {
+          "url": "https://geospatial.com/country_profiles/chile/",
+          "note": "Series table: 1:25,000 IGMC 1975-1981 (2 sheets); 1:50,000 IGMC 1971-2014 (1,146 sheets); 1:100,000 IGMC 1:100,000 43 Chile 1:250,000 Scale Topographic Maps IGMC 1985-1995 (96 sheets)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Years are sheet dates from the vendor's catalogue (release dates), not necessarily digital capture dates. East View says these products are available in digital vector GIS format; scope and detail of the vector data were not seen. Buying is the only route found."
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "es"
+      ],
+      "id": "igm-zigzag-chile-digital-1997",
+      "name": "Chile Digital: Todo Chile en Multimedia (2 CD-ROM)",
+      "publisher": "Editorial Zig-Zag S.A. with the Instituto Geográfico Militar de Chile",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1997,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "format": "ISO 9660 CD-ROM images (2)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/igm_zigzag_chiledigital",
+        "checked": "2026-11-24",
+        "method": "archive.org metadata API read 2026-11-24; chiledigital1.iso + chiledigital2.iso 959,092,736 B"
+      },
+      "licence": "not stated",
+      "evidence": [
+        {
+          "url": "https://archive.org/metadata/igm_zigzag_chiledigital",
+          "note": "item metadata record"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "latam",
+        "date": "2026-11-24"
+      },
+      "caveats": "Archive.org describes 3D aerial views of the country plus text and audio; whether it holds vector roads or street data is not stated and the images were not opened. Combined size of the two images shown. A physical copy is said to be in the CEDOC library of CIREN."
     }
   ],
   "searches": [
@@ -212,8 +633,586 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "ws-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "callejero digital CD-ROM Chile 1990s guía de calles Santiago mapa digital",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "No street-guide CD-ROM. Closest: a CD-ROM atlas of the colonial Kingdom of Chile attributed to IGM Chile (historical atlas, not street data) and paper Santiago plans."
+    },
+    {
+      "id": "ws-2",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Garmin City Navigator South America Navteq coverage Brazil Argentina Chile 2006 2007 map release",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Regional query. Garmin City Navigator South America NT listings (Argentina, Brazil, Chile, Colombia, Costa Rica, Panama, Uruguay, Venezuela, French Guiana) are undated or 2013; Navteq's first navigable Argentina map was Oct 2008 and Chile/Venezuela Feb 2009, all after 2007."
+    },
+    {
+      "id": "ws-3",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Navteq Tele Atlas Latin America street data coverage launch Mexico Brazil Argentina 2005 2006",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Regional query; per-entity hits listed in the sources. Tele Atlas bought Mexico data in May 2006 and already had Brazil and Argentina; Microsoft chose Navteq Mexico in Sept 2007."
+    },
+    {
+      "id": "ws-4",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Instituto Geográfico Militar Chile cartografía digital 1:50.000 1:250.000 vectorial años 1990 2000 historia",
+      "language": "es",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "igm-chile-digital"
+      ],
+      "note": "A c.2007 budget document lists 1:50,000 in digital and paper formats and 1:25,000 digital; no dated vector release found."
+    },
+    {
+      "id": "ws-5",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "INE Chile cartografía censo 2002 manzanas digital cartografía censal vectorial",
+      "language": "es",
+      "category": "statistics",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "ine-chile-cartografia"
+      ],
+      "note": "INE lists 'Cartografía digital: cartografía urbana/digital, Censo 1992-2002' in SHAPE; East View describes manzana-level boundaries (150,930 units)."
+    },
+    {
+      "id": "ws-6",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "IPUMS International GIS boundary files Latin America first-level second-level geography harmonized Argentina Brazil Chile Colombia Peru census boundaries download registration",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "ipums-geo"
+      ],
+      "note": "IPUMS-International GIS boundary files (harmonized first level; Argentina GEO1_AR 1970-2010; Chile has two harmonized sets); access terms not confirmed."
+    },
+    {
+      "id": "ws-7",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "GfK MACON 1995 digital map data Latin America roads cities municipalities vector Princeton library Argentina Chile Colombia Venezuela",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "macon95-chl"
+      ],
+      "note": "Princeton holds GfK MACON 1995 layers for Chile (municipalities, provinces, lakes, cities by population band; restricted), Belize major roads, Mexico municipalities (1995) and highways (1997), Nicaragua cities. None found for Argentina, Colombia or Venezuela."
+    },
+    {
+      "id": "ws-8",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Turistel Chile mapas digitales CD-ROM Copec guía de rutas digital Chile 2000s callejero Santiago Mapcity",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Turistel guides (1982-83 Banco de Osorno; 1986 Publiguías; 2009 Copec) were printed; no digital edition found."
+    },
+    {
+      "id": "gl-9",
+      "date": "2026-11-24",
+      "where": "github.com/globalmaps (ISCGM Global Map repositories)",
+      "query": "gmcl10 repository HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "global-map-cl"
+      ],
+      "note": "Repository exists for Chile."
+    },
+    {
+      "id": "gl-10",
+      "date": "2026-11-24",
+      "where": "geodata.ucdavis.edu DIVA-GIS",
+      "query": "diva/rds/CHL_rds.zip HEAD",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "diva-gis-roads"
+      ],
+      "note": "HEAD 200, 454,890 B (VMap0 cut)."
+    },
+    {
+      "id": "cdx-11",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=igm.cl (agency website)",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 1999 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "cdx-12",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=bcn.cl (agency website)",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 2001 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "cdx-13",
+      "date": "2026-11-24",
+      "where": "Wayback Machine CDX (web.archive.org/cdx)",
+      "query": "url=ine.cl (agency website)",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Wayback CDX: earliest capture 1998 (HTTP 200); the site is archived, but no period dataset or catalogue was identified from it."
+    },
+    {
+      "id": "dv-14",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Chile roads",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 11513 result(s) (first request answered). None relevant to map data for this entity. Top: Ikeja Roads and Boundaries [doi:10.7910/DVN/2TRBWN]; Base de datos Encuesta Candidaturas Chile 2017 [doi:10.7910/DVN/JYYGRW]; Candidaturas Chile: Datos Candidaturas al Congreso Chile v.1 [doi:10.7910/DVN/MIRQMB]."
+    },
+    {
+      "id": "dv-15",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Chile historical boundaries",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 24452 result(s) (first request answered). None relevant to map data for this entity. Top: Border Crossings of the World (V 1.1) [doi:10.7910/DVN/4SLP4H]; Border Crossings of the World V.2.0, 1993-2025 [doi:10.7910/DVN/1HVDEQ]; Geolocated International Border Wall Data [doi:10.7910/DVN/XOED3U]."
+    },
+    {
+      "id": "dv-16",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Chile cartografía digital",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 36751 result(s) (first request answered). None relevant to map data for this entity. Top: Base de datos Encuesta Candidaturas Chile 2017 [doi:10.7910/DVN/JYYGRW]; Candidaturas Chile: Datos Candidaturas al Congreso Chile v.1 [doi:10.7910/DVN/MIRQMB]; Replication Data for Digital annexation: How geodata, traini [doi:10.7910/DVN/0IWOFY]."
+    },
+    {
+      "id": "fs-17",
+      "date": "2026-11-24",
+      "where": "figshare API (articles/search)",
+      "query": "Chile road network",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "5 results, none relevant. Top: Accessibility to public spaces: Boosting ecosystem services ; Learning about Post-Disaster Phases by Playing Serious Games; <p>Map of La Serena/Coquimbo conurbation showing the distrib"
+    },
+    {
+      "id": "ia-18",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Chile street map CD-ROM",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 3 result(s) (first request answered). None relevant to map data for this entity. Top: cia-readingroom-document-cia-rdp08c01297r000300180009-3 (2012); cia-readingroom-document-cia-rdp13x00001r000100180006-9 (1943); 003b_KLEINSCHMIDT_Basic_Programs (None)."
+    },
+    {
+      "id": "ia-19",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Chile digital map GIS data",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
+    },
+    {
+      "id": "ia-20",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Chile callejero CD-ROM",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
+    },
+    {
+      "id": "ia-21",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "Chile mapa digital cartografía",
+      "language": "es",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Retried 2026-11-25: HTTP 200, 0 result(s) (first request answered). No results."
+    },
+    {
+      "id": "ia-r-en-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Chile\") AND (\"street map\" OR \"street atlas\" OR \"CD-ROM\" OR \"route planner\" OR \"road atlas\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "sources": [
+        "igm-zigzag-chile-digital-1997"
+      ],
+      "note": "39 result(s) at 2026-11-25T01:29Z; first 12 reviewed. Found 'Chile Digital' (1997), two CD-ROM images by Editorial Zig-Zag and the Instituto Geográfico Militar de Chile (item metadata read)."
+    },
+    {
+      "id": "ia-r-en-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Chile\") AND (\"digital map\" OR \"GIS\" OR \"shapefile\" OR \"vector map\" OR \"road network\" OR \"gazetteer\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "109 result(s) at 2026-11-25T01:29Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-es-a",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Chile\") AND (callejero OR \"guía de calles\" OR \"plano de la ciudad\" OR \"CD-ROM\" OR \"atlas de carreteras\" OR \"planificador de rutas\")",
+      "language": "es",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "67 result(s) at 2026-11-25T01:29Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "ia-r-es-b",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Chile\") AND (\"mapa digital\" OR \"cartografía digital\" OR \"datos SIG\" OR \"red vial\" OR \"cartografía vectorial\")",
+      "language": "es",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "6 result(s) at 2026-11-25T01:29Z; first 12 reviewed. None is a map, street, GIS or navigation product for this entity (matches are generic CD-ROMs, magazines, games, or the US/Canada road maps that mention it)."
+    },
+    {
+      "id": "dv-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Chile roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "45318 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-roads-digital-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Chile roads digital map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "4 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Chile historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "27529 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-historical-boundaries-gis",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Chile historical boundaries GIS",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "0 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Chile street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "23513 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-en-street-map",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Chile street map",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "12 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-es-cartograf-a-digital-red-vial",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Chile cartografía digital red vial",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "37848 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-es-cartograf-a-digital-red-vial",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Chile cartografía digital red vial",
+      "language": "es",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "2 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dv-r-es-l-mites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Chile límites históricos SIG",
+      "language": "es",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "1437 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "dc-r-es-l-mites-hist-ricos-sig",
+      "date": "2026-11-24",
+      "where": "DataCite REST API (api.datacite.org/dois)",
+      "query": "Chile límites históricos SIG",
+      "language": "es",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "2 record(s); first 8 reviewed. No dataset of map, road, boundary or GIS data for this entity (results are survey, health, ecology or unrelated records)."
+    },
+    {
+      "id": "wp-r-1",
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org (article read, not the API)",
+      "query": "Instituto Geográfico Militar (Chile)",
+      "language": "es",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Article read (6998 chars of text). It gives the agency's history and role; no digital product, scale, data format or year of digitisation is stated."
+    },
+    {
+      "id": "wp-r-2",
+      "date": "2026-11-24",
+      "where": "es.wikipedia.org (article read, not the API)",
+      "query": "Instituto Nacional de Estadísticas (Chile)",
+      "language": "es",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "Article read (23607 chars of text). It gives the agency's history and role; no digital product, scale, data format or year of digitisation is stated."
+    },
+    {
+      "id": "lib-bncatalogo-cl-biblioteca-nacio",
+      "date": "2026-11-24",
+      "where": "bncatalogo.cl (Biblioteca Nacional de Chile)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "language": "es",
+      "category": "commercial",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "latam"
+      },
+      "note": "robots.txt disallows everything for all agents; the catalogue was not requested"
     }
   ],
-  "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "manual": [
+    {
+      "source": "macon95-chl",
+      "url": "https://maps.princeton.edu/catalog/princeton-zp38wm78s",
+      "reason": "account",
+      "note": "Princeton GfK MACON Chile layers restricted; not fetched."
+    },
+    {
+      "source": "topo-series-eastview",
+      "url": "https://geospatial.com/country_profiles/chile/",
+      "reason": "other",
+      "note": "Commercial vendor (East View Geospatial); purchase only. Profile read, data not fetched."
+    }
+  ],
+  "notes": "Retry pass 2026-11-24 (region latam). Searched: archive.org (advancedsearch and /metadata; one request at a time, at least 2.5 s apart, robots.txt re-read), Harvard Dataverse and DataCite APIs, es/pt/nl/fr Wikipedia article reads, WebSearch, and where reachable the BnF catalogue. National library catalogues were mostly not searchable: BN Argentina and Chile's catalogue disallow all crawlers, the FBN (Brazil) answers a Cloudflare challenge, and guessed catalogue hosts for several countries did not connect (see problems and the lib- searches); BNE's /discovery/search, WorldCat's /search and HathiTrust (challenge) were not used. Wikipedia reads are article pages only (the API is robots-disallowed), so titles were guessed from agency names; a 404 means the guess was wrong, not that no article exists. Zenodo's API was not queried (robots-disallowed). Most Dataverse/DataCite/archive.org hits are noise: the engines match the country name against unrelated records, so a 'none' means none relevant among the top results reviewed, not an exhaustive negative.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "es",
+      "host": "bncatalogo.cl (Biblioteca Nacional de Chile)",
+      "query": "map CD-ROM / digital map catalogue search",
+      "error": "robots.txt disallows everything for all agents; the catalogue was not requested",
+      "attempts": [
+        "2026-11-24 robots.txt read: User-agent * Disallow: /"
+      ]
+    }
+  ]
 }

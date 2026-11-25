@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "701-TKM",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "e-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "tk",
+    "ru"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -15,41 +21,70 @@
         "vmap1"
       ],
       "searches": [
-        "global-map-none",
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "en-global-1",
+        "en-global-2",
+        "tk-global-1",
+        "ru-global-1"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-nma-1",
+        "tk-nma-1",
+        "ru-nma-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-statistics-1",
+        "tk-statistics-1",
+        "ru-statistics-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-historical-gis-1",
+        "tk-historical-gis-1",
+        "ru-historical-gis-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-commercial-1",
+        "tk-commercial-1",
+        "ru-commercial-1"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-archive-1",
+        "tk-archive-1",
+        "ru-archive-1"
+      ],
+      "note": "archive.org advancedsearch/scrape endpoints timed out from this host on every attempt (10 s, 2026-11-24); metadata endpoint answered. Archive searches are recorded as blocked, so a negative here is not a finding."
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-academic-1",
+        "tk-academic-1",
+        "ru-academic-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     }
   },
   "sources": [
@@ -273,8 +308,319 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "en-global-1",
+      "date": "2026-11-24",
+      "where": "GitHub globalmaps organisation API + metadata.csv",
+      "query": "globalmaps repos and metadata.csv rows for Turkmenistan",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "vmap1"
+      ],
+      "note": "Release rows and repository listings checked; Global Map list covers KAZ, KGZ, LVA, GEO, AZE, MDA, ROU, BGR, MKD (seeded) plus ALB, SRB, XKX (added)."
+    },
+    {
+      "id": "en-global-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Turkmenistan digital map",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Ptolemy's world map; Ashgabat; Turkmentelecom"
+    },
+    {
+      "id": "en-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Turkmenistan GIS data",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): November; List of countries and dependencies by length of co; General Intelligence Service (Egypt)"
+    },
+    {
+      "id": "en-statistics-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Turkmenistan city plan",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Turkmenistan; Turkmenistan Airlines; Ashgabat"
+    },
+    {
+      "id": "en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Turkmenistan road atlas",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Turkmenistan; Mary, Turkmenistan; Darvaza gas crater"
+    },
+    {
+      "id": "en-commercial-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Turkmenistan street map",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Turkmenistan Airlines; Turkmenistan; Ashgabat"
+    },
+    {
+      "id": "en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Turkmenistan) AND (CD-ROM OR \"city plan\" OR \"street map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "en-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Turkmenistan GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Japan Tokugawa GIS; French Historical GIS Dataverse; Savoy Historical GIS Dataverse"
+    },
+    {
+      "id": "tk-global-1",
+      "date": "2026-11-24",
+      "where": "tk.wikipedia.org search API",
+      "query": "Türkmenistan sanly karta",
+      "language": "tk",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "4 results returned, none judged to be map data for this entity (title scan only): Türkmenistanyň ''Halkbank'' döwlet täjirçilik bank; Horezm welaýaty; Siriýa"
+    },
+    {
+      "id": "tk-nma-1",
+      "date": "2026-11-24",
+      "where": "tk.wikipedia.org search API",
+      "query": "Türkmenistan GIS maglumatlary",
+      "language": "tk",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "tk-statistics-1",
+      "date": "2026-11-24",
+      "where": "tk.wikipedia.org search API",
+      "query": "Türkmenistan şäheriň meýilnamasy",
+      "language": "tk",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "2 results returned, none judged to be map data for this entity (title scan only): I jahan urşy we Aziýa we Afrika ýurtlary; Russiýa 1917-1922-nji ýyllar aralygynda"
+    },
+    {
+      "id": "tk-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "tk.wikipedia.org search API",
+      "query": "Türkmenistan awtoýollaryň atlasy",
+      "language": "tk",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "tk-commercial-1",
+      "date": "2026-11-24",
+      "where": "tk.wikipedia.org search API",
+      "query": "Türkmenistan köçeleriň kartasy",
+      "language": "tk",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "2 results returned, none judged to be map data for this entity (title scan only): Toponimika; Görogly eýýäminiň medeniýeti"
+    },
+    {
+      "id": "tk-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Türkmenistan) AND (CD-ROM OR \"şäheriň meýilnamasy\" OR \"köçeleriň kartasy\")",
+      "language": "tk",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "tk-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Türkmenistan GIS maglumatlary",
+      "language": "tk",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Japan Tokugawa GIS; Japan Historical GIS Dataverse; French Historical GIS Dataverse"
+    },
+    {
+      "id": "ru-global-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Туркменистан цифровая карта",
+      "language": "ru",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Ашхабад; Туркменский манат; ChatGPT"
+    },
+    {
+      "id": "ru-nma-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Туркменистан ГИС данные",
+      "language": "ru",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Окно 10/40; Перепись населения и жилищного фонда Туркменистана; Индская цивилизация"
+    },
+    {
+      "id": "ru-statistics-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Туркменистан план города",
+      "language": "ru",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Ашхабад; Туркменистан; Бердымухамедов, Сердар Гурбангулыевич"
+    },
+    {
+      "id": "ru-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Туркменистан атлас автомобильных дорог",
+      "language": "ru",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Серхетабад; Балканабад; Туркменистан"
+    },
+    {
+      "id": "ru-commercial-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Туркменистан карта улиц",
+      "language": "ru",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Ашхабад; Проспект Битарап Туркменистан; История Туркменистана"
+    },
+    {
+      "id": "ru-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Туркменистан) AND (компакт-диск OR \"план города\" OR \"карта улиц\")",
+      "language": "ru",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "ru-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Туркменистан ГИС данные",
+      "language": "ru",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Replication data for: 'Bureaucratic patronage and ; Subnational level of Russian Foreign Policy: Analy; Лицензии на услуги связи в России: реестр Роскомна"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven."
 }

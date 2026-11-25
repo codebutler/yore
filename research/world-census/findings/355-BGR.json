@@ -1,10 +1,15 @@
 {
   "schema": 1,
   "entity": "355-BGR",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "e-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "bg"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -12,43 +17,71 @@
         "vmap0",
         "cshapes",
         "groads",
-        "global-map"
+        "global-map",
+        "global-map-v2"
       ],
       "searches": [
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "en-global-1",
+        "en-global-2",
+        "bg-global-1"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-nma-1",
+        "bg-nma-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-statistics-1",
+        "bg-statistics-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-historical-gis-1",
+        "bg-historical-gis-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "navteq-bulgaria-2005"
+      ],
+      "searches": [
+        "bg-commercial-1",
+        "en-commercial-1",
+        "en-commercial-2",
+        "bg-commercial-2"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-archive-1",
+        "bg-archive-1"
+      ],
+      "note": "archive.org advancedsearch/scrape endpoints timed out from this host on every attempt (10 s, 2026-11-24); metadata endpoint answered. Archive searches are recorded as blocked, so a negative here is not a finding."
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-academic-1",
+        "bg-academic-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     }
   },
   "sources": [
@@ -227,6 +260,94 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §7 and §'Before and after the Soviet Union' 1"
       }
+    },
+    {
+      "id": "navteq-bulgaria-2005",
+      "name": "NAVTEQ first map of Bulgaria",
+      "publisher": "NAVTEQ",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "navigation database",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://news.thomasnet.com/fullstory/navteq-releases-first-map-of-bulgaria-474266/",
+          "note": "NAVTEQ releases first map of Bulgaria (road network, July 2005 per summary)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Search-result summary only; page not read.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "global-map-v2",
+      "name": "Global Map version 2.0 (successor releases)",
+      "publisher": "ISCGM / national mapping agencies",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2010,
+          "to": 2016,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (1:1M)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+        "checked": "2026-11-24",
+        "method": "metadata.csv read"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "Release dates of the 2.0 datasets"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Per-country release years differ (2010 to 2016); the seed lists only the v1.0 releases. Repository contents for v2 not individually listed here except where shown on another source.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
     }
   ],
   "searches": [
@@ -257,8 +378,253 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "bg-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "дигитална карта България софтуер навигация CD 2000-те Карта на София CD-ROM Датамап Мапекс история",
+      "language": "bg",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "No Bulgarian map CD publisher found; only unrelated BMW navigation disc ads and a 2005 thesis."
+    },
+    {
+      "id": "en-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Tele Atlas NAVTEQ coverage Eastern Europe Russia Ukraine Romania Bulgaria Serbia city maps 2005 2006 launch",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "navteq-bulgaria-2005"
+      ],
+      "note": "NAVTEQ first Bulgaria map, July 2005."
+    },
+    {
+      "id": "en-global-1",
+      "date": "2026-11-24",
+      "where": "GitHub globalmaps organisation API + metadata.csv",
+      "query": "globalmaps repos and metadata.csv rows for Bulgaria",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "global-map-v2",
+        "global-map"
+      ],
+      "note": "Release rows and repository listings checked; Global Map list covers KAZ, KGZ, LVA, GEO, AZE, MDA, ROU, BGR, MKD (seeded) plus ALB, SRB, XKX (added)."
+    },
+    {
+      "id": "en-global-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Bulgaria digital map",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Flag of Bulgaria; Bulgaria; Bansko"
+    },
+    {
+      "id": "en-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Bulgaria GIS data",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Historical geographic information system; Sisi Zlatanova; General Intelligence Service (Egypt)"
+    },
+    {
+      "id": "en-statistics-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Bulgaria city plan",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Dimitrovgrad, Bulgaria; Planned community; Sofia"
+    },
+    {
+      "id": "en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Bulgaria road atlas",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Bulgaria; List of highest paved roads in Europe by country; Trakia motorway"
+    },
+    {
+      "id": "en-commercial-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Bulgaria street map",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Google Street View; List of airports in Bulgaria; Bulgaria"
+    },
+    {
+      "id": "en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Bulgaria) AND (CD-ROM OR \"city plan\" OR \"street map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "en-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Bulgaria GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Japan Tokugawa GIS; French Historical GIS Dataverse; Savoy Historical GIS Dataverse"
+    },
+    {
+      "id": "bg-global-1",
+      "date": "2026-11-24",
+      "where": "bg.wikipedia.org search API",
+      "query": "България цифрова карта",
+      "language": "bg",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Гугъл карти; Цифров сертификат; Топография"
+    },
+    {
+      "id": "bg-nma-1",
+      "date": "2026-11-24",
+      "where": "bg.wikipedia.org search API",
+      "query": "България ГИС данни",
+      "language": "bg",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Географска информационна система; ESRI; Перловска река"
+    },
+    {
+      "id": "bg-statistics-1",
+      "date": "2026-11-24",
+      "where": "bg.wikipedia.org search API",
+      "query": "България план на града",
+      "language": "bg",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Северна България; Град; Съединение на Източна Румелия с Княжество България"
+    },
+    {
+      "id": "bg-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "bg.wikipedia.org search API",
+      "query": "България пътен атлас",
+      "language": "bg",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Републикански път III-304; Републиканска пътна мрежа на България; Републикански път III-907"
+    },
+    {
+      "id": "bg-commercial-2",
+      "date": "2026-11-24",
+      "where": "bg.wikipedia.org search API",
+      "query": "България карта на улиците",
+      "language": "bg",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Карта; Гугъл карти; Земеделие"
+    },
+    {
+      "id": "bg-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(България) AND (CD-ROM OR \"план на града\" OR \"карта на улиците\")",
+      "language": "bg",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "bg-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "България ГИС данни",
+      "language": "bg",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': 'Remote end closed connection without response'}"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven."
 }

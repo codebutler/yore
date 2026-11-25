@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "371-ARM",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "e-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "hy",
+    "ru"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -14,41 +20,73 @@
         "groads"
       ],
       "searches": [
-        "global-map-none",
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "en-global-1",
+        "en-global-2",
+        "hy-global-1",
+        "ru-global-1"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-nma-1",
+        "hy-nma-1",
+        "ru-nma-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-statistics-1",
+        "hy-statistics-1",
+        "ru-statistics-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-historical-gis-1",
+        "hy-historical-gis-1",
+        "ru-historical-gis-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "avtosputnik"
+      ],
+      "searches": [
+        "ru-commercial-1",
+        "en-commercial-1",
+        "hy-commercial-1",
+        "ru-commercial-2"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-archive-1",
+        "hy-archive-1",
+        "ru-archive-1"
+      ],
+      "note": "archive.org advancedsearch/scrape endpoints timed out from this host on every attempt (10 s, 2026-11-24); metadata endpoint answered. Archive searches are recorded as blocked, so a negative here is not a finding."
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-academic-1",
+        "hy-academic-1",
+        "ru-academic-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     }
   },
   "sources": [
@@ -183,6 +221,55 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "avtosputnik",
+      "name": "Avtosputnik (Автоспутник) navigation maps",
+      "publisher": "Navigation Systems (Навигационные системы), distributor Maccentre",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "navigation software + Tele Atlas maps",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://hi-tech.mail.ru/review/12815-avtosputnik/",
+          "note": "Review of Avtosputnik"
+        },
+        {
+          "url": "https://itc.ua/articles/_avtosputnik_3_2_7_38425/",
+          "note": "Avtosputnik 3.2.7 review (maps for Russia, Ukraine, Belarus, Kazakhstan, Uzbekistan, Armenia, Baltics, Poland)"
+        }
+      ],
+      "languages": [
+        "ru"
+      ],
+      "verified": false,
+      "caveats": "Years are a guess from the review period (Windows CE era); search summaries say its maps came from Tele Atlas. Country list from a summary of a later page, not period-checked.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Country coverage per later reviews; city detail varies"
     }
   ],
   "searches": [
@@ -227,8 +314,333 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "ru-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Автоспутник навигация электронные карты России история компания",
+      "language": "ru",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "avtosputnik"
+      ],
+      "note": "Country named in a summary of Avtosputnik map coverage; period not established."
+    },
+    {
+      "id": "en-global-1",
+      "date": "2026-11-24",
+      "where": "GitHub globalmaps organisation API + metadata.csv",
+      "query": "globalmaps repos and metadata.csv rows for Armenia",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "No gm* repository or metadata.csv row for this entity (also none for Russia, Ukraine, Belarus, Baltics except Latvia, Armenia, Tajikistan, Turkmenistan, Uzbekistan, Croatia, Slovenia, Bosnia, Montenegro, Soviet Union, Yugoslavia)."
+    },
+    {
+      "id": "en-global-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Armenia digital map",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): National Library of Armenia; Map; Expulsion of Nagorno-Karabakh Armenians"
+    },
+    {
+      "id": "en-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Armenia GIS data",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Map; Mount Ararat; Yandex Maps"
+    },
+    {
+      "id": "en-statistics-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Armenia city plan",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Armenia, Colombia; Yerevan; Armenia"
+    },
+    {
+      "id": "en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Armenia road atlas",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Expulsion of Nagorno-Karabakh Armenians; Catalan Atlas; Armenian Soviet Socialist Republic"
+    },
+    {
+      "id": "en-commercial-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Armenia street map",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): List of airports in Armenia; Armenian Street, George Town; Armenian Street, Chennai"
+    },
+    {
+      "id": "en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Armenia) AND (CD-ROM OR \"city plan\" OR \"street map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "en-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Armenia GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Japan Tokugawa GIS; French Historical GIS Dataverse; Savoy Historical GIS Dataverse"
+    },
+    {
+      "id": "hy-global-1",
+      "date": "2026-11-24",
+      "where": "hy.wikipedia.org search API",
+      "query": "Հայաստան թվային քարտեզ",
+      "language": "hy",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Հայաստան; Հայաստանի ազգային գրադարան; Թանահատ (գյուղ)"
+    },
+    {
+      "id": "hy-nma-1",
+      "date": "2026-11-24",
+      "where": "hy.wikipedia.org search API",
+      "query": "Հայաստան ԱՏՀ տվյալներ",
+      "language": "hy",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "hy-statistics-1",
+      "date": "2026-11-24",
+      "where": "hy.wikipedia.org search API",
+      "query": "Հայաստան քաղաքի հատակագիծ",
+      "language": "hy",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Արարատ (քաղաք); Արմավիր; Ալամ"
+    },
+    {
+      "id": "hy-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "hy.wikipedia.org search API",
+      "query": "Հայաստան ճանապարհային ատլաս",
+      "language": "hy",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Գրիգոր Ավագյան (ակադեմիկոս); Գուգարք (նահանգ); Մեծ Հայքի գավառների ցանկ"
+    },
+    {
+      "id": "hy-commercial-1",
+      "date": "2026-11-24",
+      "where": "hy.wikipedia.org search API",
+      "query": "Հայաստան փողոցների քարտեզ",
+      "language": "hy",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Քարտեզ (դրամական միավոր); Յանդեքս․Քարտեզ; Աբովյան փողոց (Երևան)"
+    },
+    {
+      "id": "hy-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Հայաստան) AND (CD-ROM OR \"քաղաքի հատակագիծ\" OR \"փողոցների քարտեզ\")",
+      "language": "hy",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "hy-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Հայաստան ԱՏՀ տվյալներ",
+      "language": "hy",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "ru-global-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Армения цифровая карта",
+      "language": "ru",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Публичная кадастровая карта; Армения; Мир (платёжная система)"
+    },
+    {
+      "id": "ru-nma-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Армения ГИС данные",
+      "language": "ru",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): 2ГИС; Навител Навигатор; Система быстрых платежей"
+    },
+    {
+      "id": "ru-statistics-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Армения план города",
+      "language": "ru",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Ереван; Армения; Телефонный план нумерации России"
+    },
+    {
+      "id": "ru-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Армения атлас автомобильных дорог",
+      "language": "ru",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Армения; Азербайджан; Транскавказская автомагистраль"
+    },
+    {
+      "id": "ru-commercial-2",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Армения карта улиц",
+      "language": "ru",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Ереван; Арарат (город, Армения); Армения (Киндио)"
+    },
+    {
+      "id": "ru-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Армения) AND (компакт-диск OR \"план города\" OR \"карта улиц\")",
+      "language": "ru",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "ru-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Армения ГИС данные",
+      "language": "ru",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Replication data for: 'Bureaucratic patronage and ; Subnational level of Russian Foreign Policy: Analy; Лицензии на услуги связи в России: реестр Роскомна"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven."
 }

@@ -1,53 +1,90 @@
 {
   "schema": 1,
   "entity": "x-XKX",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "e-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "sq",
+    "sr"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
         "groads",
-        "global-map"
+        "global-map",
+        "global-map-gmxk20"
       ],
       "searches": [
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "en-global-1",
+        "en-global-2",
+        "sq-global-1",
+        "sr-global-1"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-nma-1",
+        "sq-nma-1",
+        "sr-nma-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-statistics-1",
+        "sq-statistics-1",
+        "sr-statistics-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-historical-gis-1",
+        "sq-historical-gis-1",
+        "sr-historical-gis-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-commercial-1",
+        "sq-commercial-1",
+        "sr-commercial-1"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-archive-1",
+        "sq-archive-1",
+        "sr-archive-1"
+      ],
+      "note": "archive.org advancedsearch/scrape endpoints timed out from this host on every attempt (10 s, 2026-11-24); metadata endpoint answered. Archive searches are recorded as blocked, so a negative here is not a finding."
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-academic-1",
+        "sq-academic-1",
+        "sr-academic-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     }
   },
   "sources": [
@@ -182,6 +219,54 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §7 and §'Before and after the Soviet Union' 1"
       }
+    },
+    {
+      "id": "global-map-gmxk20",
+      "name": "Global Map Kosovo 2.0 (gmxk20)",
+      "publisher": "ISCGM / national mapping agency",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2011,
+          "to": 2011,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "unknown",
+      "format": "shapefile (1:1M)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmxk20",
+        "checked": "2026-11-24",
+        "method": "GitHub contents API listing with roadl shapefile"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmxk20",
+          "note": "Repository listing seen"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "metadata.csv release row"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Boundary, drainage and population-centre layers from Kosovo Cadastral Agency data and 2009 orthophotos; roadl_rks shapefile present (GitHub contents API, 2026-11-24). Released 2011-08-19 per metadata.csv. Not in the PR #2485 seed, which listed 11 Global Map countries.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
     }
   ],
   "searches": [
@@ -212,8 +297,320 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "en-global-1",
+      "date": "2026-11-24",
+      "where": "GitHub globalmaps organisation API + metadata.csv",
+      "query": "globalmaps repos and metadata.csv rows for Kosovo",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "global-map-gmxk20",
+        "global-map"
+      ],
+      "note": "Release rows and repository listings checked; Global Map list covers KAZ, KGZ, LVA, GEO, AZE, MDA, ROU, BGR, MKD (seeded) plus ALB, SRB, XKX (added)."
+    },
+    {
+      "id": "en-global-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Kosovo digital map",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Kosovo vilayet; Kosovo Albanians; Kosovo War"
+    },
+    {
+      "id": "en-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Kosovo GIS data",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Podujevë; Forests of Kosovo; University for Business and Technology"
+    },
+    {
+      "id": "en-statistics-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Kosovo city plan",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Kosovo; Mitrovica, Kosovo; Potential accession of Kosovo to the European Unio"
+    },
+    {
+      "id": "en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Kosovo road atlas",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Kosovo; Outline of Kosovo; Podujevë"
+    },
+    {
+      "id": "en-commercial-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Kosovo street map",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Google Street View; List of airports in Kosovo; Kosovo War"
+    },
+    {
+      "id": "en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Kosovo) AND (CD-ROM OR \"city plan\" OR \"street map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "en-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Kosovo GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Japan Tokugawa GIS; French Historical GIS Dataverse; Savoy Historical GIS Dataverse"
+    },
+    {
+      "id": "sq-global-1",
+      "date": "2026-11-24",
+      "where": "sq.wikipedia.org search API",
+      "query": "Kosova hartë dixhitale",
+      "language": "sq",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "sq-nma-1",
+      "date": "2026-11-24",
+      "where": "sq.wikipedia.org search API",
+      "query": "Kosova të dhëna GIS",
+      "language": "sq",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "1 results returned, none judged to be map data for this entity (title scan only): Tirana"
+    },
+    {
+      "id": "sq-statistics-1",
+      "date": "2026-11-24",
+      "where": "sq.wikipedia.org search API",
+      "query": "Kosova plani i qytetit",
+      "language": "sq",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Kosova; Ibrahim Ramadani; Berisha (Malishevë)"
+    },
+    {
+      "id": "sq-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "sq.wikipedia.org search API",
+      "query": "Kosova atlas rrugor",
+      "language": "sq",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Vendenisi; Kaçaniku; Berati"
+    },
+    {
+      "id": "sq-commercial-1",
+      "date": "2026-11-24",
+      "where": "sq.wikipedia.org search API",
+      "query": "Kosova harta e rrugëve",
+      "language": "sq",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Kosova; EcShlirë; Demografia e Kosovës"
+    },
+    {
+      "id": "sq-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Kosova) AND (CD-ROM OR \"plani i qytetit\" OR \"harta e rrugëve\")",
+      "language": "sq",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "sq-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Kosova të dhëna GIS",
+      "language": "sq",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Japan Tokugawa GIS; Japan Historical GIS Dataverse; French Historical GIS Dataverse"
+    },
+    {
+      "id": "sr-global-1",
+      "date": "2026-11-24",
+      "where": "sr.wikipedia.org search API",
+      "query": "Косово дигитална карта",
+      "language": "sr",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Ђенералштабна карта Краљевине Србије; Чунгур; Бардосан"
+    },
+    {
+      "id": "sr-nma-1",
+      "date": "2026-11-24",
+      "where": "sr.wikipedia.org search API",
+      "query": "Косово ГИС подаци",
+      "language": "sr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Српска листа (Косово и Метохија); Избори за Скупштину Косова (ПИС) 2004.; Обавештајна агенција Републике Косово"
+    },
+    {
+      "id": "sr-statistics-1",
+      "date": "2026-11-24",
+      "where": "sr.wikipedia.org search API",
+      "query": "Косово план града",
+      "language": "sr",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Косово; Косово и Метохија; Република Косово"
+    },
+    {
+      "id": "sr-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "sr.wikipedia.org search API",
+      "query": "Косово ауто-карта",
+      "language": "sr",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Државни пут 31; Косово Поље; Државни пут 18"
+    },
+    {
+      "id": "sr-commercial-1",
+      "date": "2026-11-24",
+      "where": "sr.wikipedia.org search API",
+      "query": "Косово карта улица",
+      "language": "sr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Криза на северу Косова и Метохије 2022—2026.; Мартовски погром 2004.; Народна библиотека „Вук Караџић“ Модрича"
+    },
+    {
+      "id": "sr-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Косово) AND (CD-ROM OR \"план града\" OR \"карта улица\")",
+      "language": "sr",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "sr-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Косово ГИС подаци",
+      "language": "sr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "0 results"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven."
 }

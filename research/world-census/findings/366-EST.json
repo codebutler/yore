@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "366-EST",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "e-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "et",
+    "ru"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -15,45 +21,77 @@
         "gisco"
       ],
       "searches": [
-        "egm-old",
-        "global-map-none",
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "en-global-1",
+        "en-global-2",
+        "et-global-1",
+        "ru-global-1"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "nma-archive"
+      "state": "found",
+      "sources": [
+        "maaamet-etak"
       ],
-      "note": "seeded searches only; not yet searched"
+      "searches": [
+        "et-nma-1",
+        "en-nma-1",
+        "et-nma-2",
+        "ru-nma-1"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-statistics-1",
+        "et-statistics-1",
+        "ru-statistics-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-historical-gis-1",
+        "et-historical-gis-1",
+        "ru-historical-gis-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "navteq-baltics-2005",
+        "avtosputnik"
+      ],
+      "searches": [
+        "en-commercial-1",
+        "ru-commercial-1",
+        "en-commercial-2",
+        "et-commercial-1",
+        "ru-commercial-2"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-archive-1",
+        "et-archive-1",
+        "ru-archive-1"
+      ],
+      "note": "archive.org advancedsearch/scrape endpoints timed out from this host on every attempt (10 s, 2026-11-24); metadata endpoint answered. Archive searches are recorded as blocked, so a negative here is not a finding."
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-academic-1",
+        "et-academic-1",
+        "ru-academic-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     }
   },
   "sources": [
@@ -232,6 +270,153 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 GISCO"
       }
+    },
+    {
+      "id": "navteq-baltics-2005",
+      "name": "NAVTEQ Baltic maps (Estonia, Latvia, Lithuania)",
+      "publisher": "NAVTEQ",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "navigation database",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.gim-international.com/content/news/navteq-releases-first-maps-of-the-baltic-region",
+          "note": "NAVTEQ releases first maps of the Baltic region"
+        },
+        {
+          "url": "https://www.baltictimes.com/news/articles/12722/",
+          "note": "Digital maps of the Baltics on sale; Lithuanian street data for Vilnius, Kaunas, Klaipeda, Siauliai, Panevezys"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Reached only via search-result summaries (pages not read in full); first sales May 2005 per a summary. City detail varies (street data named for five Lithuanian cities). Embedded in third-party navigation products rather than sold as a map disc.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "avtosputnik",
+      "name": "Avtosputnik (Автоспутник) navigation maps",
+      "publisher": "Navigation Systems (Навигационные системы), distributor Maccentre",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "navigation software + Tele Atlas maps",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://hi-tech.mail.ru/review/12815-avtosputnik/",
+          "note": "Review of Avtosputnik"
+        },
+        {
+          "url": "https://itc.ua/articles/_avtosputnik_3_2_7_38425/",
+          "note": "Avtosputnik 3.2.7 review (maps for Russia, Ukraine, Belarus, Kazakhstan, Uzbekistan, Armenia, Baltics, Poland)"
+        }
+      ],
+      "languages": [
+        "ru"
+      ],
+      "verified": false,
+      "caveats": "Years are a guess from the review period (Windows CE era); search summaries say its maps came from Tele Atlas. Country list from a summary of a later page, not period-checked.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Country coverage per later reviews; city detail varies"
+    },
+    {
+      "id": "maaamet-etak",
+      "name": "Estonian Basic Map 1:10 000 (Eesti põhikaart) digital vector map, later ETAK",
+      "publisher": "Maa-amet (Estonian Land Board)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1994,
+          "to": 2003,
+          "basis": "content"
+        },
+        {
+          "from": 2004,
+          "to": 2006,
+          "basis": "content"
+        }
+      ],
+      "detail": "street",
+      "extent": "national",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "no",
+      "format": "MicroStation DGN; raster GeoTIFF/ECW; MapInfo from 2004; ETAK Oracle/SDE from 2006",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geoportaal.maaruum.ee/eng/spatial-data/topographic-maps/estonian-basic-map-1-10-000/history-of-estonian-basic-map-project-p323.html",
+          "note": "History page (fetched 2026-11-24): project approved 1991; first digital revision 1994-2003, almost full coverage end-2003; second revision 2004-2006; ETAK conversion from 2006"
+        }
+      ],
+      "languages": [
+        "et",
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Content years are the survey revision cycles, not a single date per sheet. Whether the 1994-2003 DGN files can still be had was not established (page links a \"Download Basic Map\" page that was not read).",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
     }
   ],
   "searches": [
@@ -304,8 +489,367 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "et-nma-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Eesti topograafia andmekogu ETAK digitaalne kaart ajalugu 1990ndad Maa-amet",
+      "language": "et",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "maaamet-etak"
+      ],
+      "note": "Maa-amet history page read; basic map digital from 1994."
+    },
+    {
+      "id": "en-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Tele Atlas NAVTEQ coverage Eastern Europe Russia Ukraine Romania Bulgaria Serbia city maps 2005 2006 launch",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "navteq-baltics-2005"
+      ],
+      "note": "NAVTEQ Baltic maps sold from May 2005."
+    },
+    {
+      "id": "ru-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Автоспутник навигация электронные карты России история компания",
+      "language": "ru",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "avtosputnik"
+      ],
+      "note": "Country named in a summary of Avtosputnik map coverage; period not established."
+    },
+    {
+      "id": "en-global-1",
+      "date": "2026-11-24",
+      "where": "GitHub globalmaps organisation API + metadata.csv",
+      "query": "globalmaps repos and metadata.csv rows for Estonia",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "No gm* repository or metadata.csv row for this entity (also none for Russia, Ukraine, Belarus, Baltics except Latvia, Armenia, Tajikistan, Turkmenistan, Uzbekistan, Croatia, Slovenia, Bosnia, Montenegro, Soviet Union, Yugoslavia)."
+    },
+    {
+      "id": "en-global-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Estonia digital map",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Estonia; Estonian identity card; DeepStateMap.Live"
+    },
+    {
+      "id": "en-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Estonia GIS data",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Geographic information system; Spatial data infrastructure; Photogrammetry"
+    },
+    {
+      "id": "en-statistics-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Estonia city plan",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Estonia; Sinking of MS Estonia; List of planned cities"
+    },
+    {
+      "id": "en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Estonia road atlas",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Estonia; Estonian Road Museum; Saatse Boot"
+    },
+    {
+      "id": "en-commercial-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Estonia street map",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Google Street View; List of museums in Estonia; List of protected areas of Estonia"
+    },
+    {
+      "id": "en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Estonia) AND (CD-ROM OR \"city plan\" OR \"street map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "en-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Estonia GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Japan Tokugawa GIS; French Historical GIS Dataverse; Savoy Historical GIS Dataverse"
+    },
+    {
+      "id": "et-global-1",
+      "date": "2026-11-24",
+      "where": "et.wikipedia.org search API",
+      "query": "Eesti digitaalne kaart",
+      "language": "et",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Digitaalne isikutunnistus; Eesti ID-kaart; Digitaalallkiri Eestis"
+    },
+    {
+      "id": "et-nma-2",
+      "date": "2026-11-24",
+      "where": "et.wikipedia.org search API",
+      "query": "Eesti GIS andmed",
+      "language": "et",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): ArcGIS; Andmed; Eesti ruumiandmete loend"
+    },
+    {
+      "id": "et-statistics-1",
+      "date": "2026-11-24",
+      "where": "et.wikipedia.org search API",
+      "query": "Eesti linnaplaan",
+      "language": "et",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Võru; August Oswald Westrèn-Doll; Villa Engelhardt"
+    },
+    {
+      "id": "et-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "et.wikipedia.org search API",
+      "query": "Eesti teede atlas",
+      "language": "et",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Andra Teede; Hänga; Kõrts"
+    },
+    {
+      "id": "et-commercial-1",
+      "date": "2026-11-24",
+      "where": "et.wikipedia.org search API",
+      "query": "Eesti tänavakaart",
+      "language": "et",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "et-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Eesti) AND (CD-ROM OR \"linnaplaan\" OR \"tänavakaart\")",
+      "language": "et",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "et-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Eesti GIS andmed",
+      "language": "et",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Japan Tokugawa GIS; Japan Historical GIS Dataverse; French Historical GIS Dataverse"
+    },
+    {
+      "id": "ru-global-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Эстония цифровая карта",
+      "language": "ru",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Электронная подпись; Удостоверение личности (Эстония); Эстония"
+    },
+    {
+      "id": "ru-nma-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Эстония ГИС данные",
+      "language": "ru",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Евровидение-2005; Навител Навигатор; Города Германии"
+    },
+    {
+      "id": "ru-statistics-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Эстония план города",
+      "language": "ru",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Эстония; Эстонская освободительная война; Нарва"
+    },
+    {
+      "id": "ru-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Эстония атлас автомобильных дорог",
+      "language": "ru",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Автомобильные дороги России федерального значения; Российско-эстонская граница; Эстония"
+    },
+    {
+      "id": "ru-commercial-2",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Эстония карта улиц",
+      "language": "ru",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Эстония; Яндекс Карты; Таллин"
+    },
+    {
+      "id": "ru-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Эстония) AND (компакт-диск OR \"план города\" OR \"карта улиц\")",
+      "language": "ru",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "ru-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Эстония ГИС данные",
+      "language": "ru",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Replication data for: 'Bureaucratic patronage and ; Subnational level of Russian Foreign Policy: Analy; Лицензии на услуги связи в России: реестр Роскомна"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven."
 }

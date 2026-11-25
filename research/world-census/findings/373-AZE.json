@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "373-AZE",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "e-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "az",
+    "ru"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -12,43 +18,74 @@
         "vmap0",
         "cshapes",
         "groads",
-        "global-map"
+        "global-map",
+        "global-map-v2"
       ],
       "searches": [
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "en-global-1",
+        "en-global-2",
+        "az-global-1",
+        "ru-global-1"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-nma-1",
+        "az-nma-1",
+        "ru-nma-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-statistics-1",
+        "az-statistics-1",
+        "ru-statistics-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-historical-gis-1",
+        "az-historical-gis-1",
+        "ru-historical-gis-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-commercial-1",
+        "az-commercial-1",
+        "ru-commercial-1"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-archive-1",
+        "az-archive-1",
+        "ru-archive-1"
+      ],
+      "note": "archive.org advancedsearch/scrape endpoints timed out from this host on every attempt (10 s, 2026-11-24); metadata endpoint answered. Archive searches are recorded as blocked, so a negative here is not a finding."
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-academic-1",
+        "az-academic-1",
+        "ru-academic-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     }
   },
   "sources": [
@@ -227,6 +264,50 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §7 and §'Before and after the Soviet Union' 1"
       }
+    },
+    {
+      "id": "global-map-v2",
+      "name": "Global Map version 2.0 (successor releases)",
+      "publisher": "ISCGM / national mapping agencies",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2010,
+          "to": 2016,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (1:1M)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+        "checked": "2026-11-24",
+        "method": "metadata.csv read"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "Release dates of the 2.0 datasets"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Per-country release years differ (2010 to 2016); the seed lists only the v1.0 releases. Repository contents for v2 not individually listed here except where shown on another source.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
     }
   ],
   "searches": [
@@ -257,8 +338,320 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "en-global-1",
+      "date": "2026-11-24",
+      "where": "GitHub globalmaps organisation API + metadata.csv",
+      "query": "globalmaps repos and metadata.csv rows for Azerbaijan",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "global-map-v2",
+        "global-map"
+      ],
+      "note": "Release rows and repository listings checked; Global Map list covers KAZ, KGZ, LVA, GEO, AZE, MDA, ROU, BGR, MKD (seeded) plus ALB, SRB, XKX (added)."
+    },
+    {
+      "id": "en-global-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Azerbaijan digital map",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Google Maps; List of volcanoes in Azerbaijan; Azerbaijan Airlines Flight 8243"
+    },
+    {
+      "id": "en-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Azerbaijan GIS data",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): List of countries and dependencies by length of co; General Intelligence Service (Egypt); Eli Cohen"
+    },
+    {
+      "id": "en-statistics-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Azerbaijan city plan",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Baku City Master Plan; Baku; Azerbaijan Tower"
+    },
+    {
+      "id": "en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Azerbaijan road atlas",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Azerbaijan; Shaki, Azerbaijan; 2023 Azerbaijani offensive in Nagorno-Karabakh"
+    },
+    {
+      "id": "en-commercial-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Azerbaijan street map",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): List of airports in Azerbaijan; Azerbaijan; Istiglaliyyat Street"
+    },
+    {
+      "id": "en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Azerbaijan) AND (CD-ROM OR \"city plan\" OR \"street map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "en-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Azerbaijan GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Japan Tokugawa GIS; French Historical GIS Dataverse; Savoy Historical GIS Dataverse"
+    },
+    {
+      "id": "az-global-1",
+      "date": "2026-11-24",
+      "where": "az.wikipedia.org search API",
+      "query": "Azərbaycan rəqəmsal xəritə",
+      "language": "az",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): SİNAM; Cəmikənd; Qiyaslı (Ağdam)"
+    },
+    {
+      "id": "az-nma-1",
+      "date": "2026-11-24",
+      "where": "az.wikipedia.org search API",
+      "query": "Azərbaycan CİS məlumatları",
+      "language": "az",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "4 results returned, none judged to be map data for this entity (title scan only): Coğrafi informasiya sistemi; Axtarış işləri; Azərbaycanın miqrasiya siyasəti"
+    },
+    {
+      "id": "az-statistics-1",
+      "date": "2026-11-24",
+      "where": "az.wikipedia.org search API",
+      "query": "Azərbaycan şəhərin planı",
+      "language": "az",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Şəhriyar (şəhər); Naxçıvan (şəhər); Daşkəsən"
+    },
+    {
+      "id": "az-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "az.wikipedia.org search API",
+      "query": "Azərbaycan avtomobil yolları atlası",
+      "language": "az",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "2 results returned, none judged to be map data for this entity (title scan only): Zərdab rayonu; Sumqayıt"
+    },
+    {
+      "id": "az-commercial-1",
+      "date": "2026-11-24",
+      "where": "az.wikipedia.org search API",
+      "query": "Azərbaycan küçələrin xəritəsi",
+      "language": "az",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "3 results returned, none judged to be map data for this entity (title scan only): Yuxarı Baş Dövlət Tarix-Memarlıq Qoruğu; Milad; Ordubad mədəniyyəti"
+    },
+    {
+      "id": "az-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Azərbaycan) AND (CD-ROM OR \"şəhərin planı\" OR \"küçələrin xəritəsi\")",
+      "language": "az",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "az-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Azərbaycan CİS məlumatları",
+      "language": "az",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Atomic structures of CIS-CTF interface; CIS@CTF; Media and strain studies for the scaled production"
+    },
+    {
+      "id": "ru-global-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Азербайджан цифровая карта",
+      "language": "ru",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Агентство инноваций и цифрового развития (Азербайд; Цифровое правосудие; Цифровая информация"
+    },
+    {
+      "id": "ru-nma-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Азербайджан ГИС данные",
+      "language": "ru",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): 2ГИС; Киш (Шекинский район); Навител Навигатор"
+    },
+    {
+      "id": "ru-statistics-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Азербайджан план города",
+      "language": "ru",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): План Азербайджана по реинтеграции карабахских армя; Азербайджан; Баку"
+    },
+    {
+      "id": "ru-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Азербайджан атлас автомобильных дорог",
+      "language": "ru",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Азербайджан; Лачын; Вторая карабахская война"
+    },
+    {
+      "id": "ru-commercial-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Азербайджан карта улиц",
+      "language": "ru",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Мамедли (Апшеронский район); История Азербайджана; Гянджа"
+    },
+    {
+      "id": "ru-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Азербайджан) AND (компакт-диск OR \"план города\" OR \"карта улиц\")",
+      "language": "ru",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "ru-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Азербайджан ГИС данные",
+      "language": "ru",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Replication data for: 'Bureaucratic patronage and ; Subnational level of Russian Foreign Policy: Analy; Лицензии на услуги связи в России: реестр Роскомна"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven."
 }

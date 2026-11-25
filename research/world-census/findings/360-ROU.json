@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "360-ROU",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "e-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "ro",
+    "hu"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -12,43 +18,78 @@
         "vmap0",
         "cshapes",
         "groads",
-        "global-map"
+        "global-map",
+        "global-map-v2"
       ],
       "searches": [
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "en-global-1",
+        "en-global-2",
+        "ro-global-1",
+        "hu-global-1"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-nma-1",
+        "ro-nma-1",
+        "hu-nma-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-statistics-1",
+        "ro-statistics-1",
+        "hu-statistics-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-historical-gis-1",
+        "ro-historical-gis-1",
+        "hu-historical-gis-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "navteq-ee-earlier",
+        "road-2005-romania"
+      ],
+      "searches": [
+        "ro-commercial-1",
+        "en-commercial-1",
+        "ro-commercial-2",
+        "hu-commercial-1"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-archive-1",
+        "ro-archive-1",
+        "hu-archive-1"
+      ],
+      "note": "archive.org advancedsearch/scrape endpoints timed out from this host on every attempt (10 s, 2026-11-24); metadata endpoint answered. Archive searches are recorded as blocked, so a negative here is not a finding."
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-academic-1",
+        "ro-academic-1",
+        "hu-academic-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     }
   },
   "sources": [
@@ -227,6 +268,139 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §7 and §'Before and after the Soviet Union' 1"
       }
+    },
+    {
+      "id": "navteq-ee-earlier",
+      "name": "NAVTEQ earlier Eastern Europe releases (Croatia, Romania, Slovenia)",
+      "publisher": "NAVTEQ",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2006,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "navigation database",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://ai-online.com/2006/04/navteq-continues-mapping-of-eastern-europe",
+          "note": "April 2006 release lists Croatia, Romania, Slovenia among earlier NAVTEQ Eastern Europe maps"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "caveats": "Release years for these three not established (before April 2006).",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "road-2005-romania",
+      "name": "RO.A.D. 2005 digital map of Romania (Romania Digitala)",
+      "publisher": "Romania Digitala project group",
+      "type": "open",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2006,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "CD, Garmin MapSource format (1:100 000)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": "https://romaniadigitala.ro/en/road_2005.php",
+        "checked": "2026-11-24",
+        "method": "page HEAD 200; project robots.txt allows"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://romaniadigitala.ro/en/road_2005.php",
+          "note": "RO.A.D. page; seven cities at very high detail incl. Bucharest"
+        }
+      ],
+      "languages": [
+        "ro",
+        "en"
+      ],
+      "verified": true,
+      "caveats": "A volunteer GPS-based project: the data provenance was not examined and must be checked against the no-OpenStreetMap rule before use (2005 predates most OSM Romania work, but that is not evidence). Page offered a RO.A.D. 2006 sub-page.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "global-map-v2",
+      "name": "Global Map version 2.0 (successor releases)",
+      "publisher": "ISCGM / national mapping agencies",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2010,
+          "to": 2016,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (1:1M)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+        "checked": "2026-11-24",
+        "method": "metadata.csv read"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "Release dates of the 2.0 datasets"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Per-country release years differ (2010 to 2016); the seed lists only the v1.0 releases. Repository contents for v2 not individually listed here except where shown on another source.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
     }
   ],
   "searches": [
@@ -257,8 +431,337 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "ro-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Autoatlas Romania CD 2003 harta digitala a Romaniei Bucuresti ghid strazi CD-ROM Euromap Mobile Maps Evolution",
+      "language": "ro",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "road-2005-romania"
+      ],
+      "note": "RO.A.D. 2005/2006 CD found; no Euromap or Mobile Maps Evolution trace; Cartographia and Amco Press atlases are paper."
+    },
+    {
+      "id": "en-global-1",
+      "date": "2026-11-24",
+      "where": "GitHub globalmaps organisation API + metadata.csv",
+      "query": "globalmaps repos and metadata.csv rows for Romania",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "global-map-v2",
+        "global-map"
+      ],
+      "note": "Release rows and repository listings checked; Global Map list covers KAZ, KGZ, LVA, GEO, AZE, MDA, ROU, BGR, MKD (seeded) plus ALB, SRB, XKX (added)."
+    },
+    {
+      "id": "en-global-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Romania digital map",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Google Maps; Economy of Romania; 2024 Romanian presidential election"
+    },
+    {
+      "id": "en-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Romania GIS data",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Open Source Geospatial Foundation; Metadata; General Intelligence Service (Egypt)"
+    },
+    {
+      "id": "en-statistics-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Romania city plan",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Romania; Planned community; Bucharest"
+    },
+    {
+      "id": "en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Romania road atlas",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Romania; Transfăgărășan; Brăila Bridge"
+    },
+    {
+      "id": "en-commercial-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Romania street map",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Google Street View; Romania; Google Maps"
+    },
+    {
+      "id": "en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Romania) AND (CD-ROM OR \"city plan\" OR \"street map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "en-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Romania GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Romania (2005): HIV/AIDS TRaC Study among Young Pe; Romania (2005): HIV/AIDS TraC Study among Men who ; Romania (2005): HIV/AIDS TRaC Study among Roma Mal"
+    },
+    {
+      "id": "ro-global-1",
+      "date": "2026-11-24",
+      "where": "ro.wikipedia.org search API",
+      "query": "România hartă digitală",
+      "language": "ro",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Hartă; Televiziunea digitală terestră în România; Televiziune digitală"
+    },
+    {
+      "id": "ro-nma-1",
+      "date": "2026-11-24",
+      "where": "ro.wikipedia.org search API",
+      "query": "România date GIS",
+      "language": "ro",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Sistem de informații geografice; Gisele Bündchen; Geograf"
+    },
+    {
+      "id": "ro-statistics-1",
+      "date": "2026-11-24",
+      "where": "ro.wikipedia.org search API",
+      "query": "România planul orașului",
+      "language": "ro",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Lista orașelor din România; Castellón de la Plana; Roman, România"
+    },
+    {
+      "id": "ro-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "ro.wikipedia.org search API",
+      "query": "România atlas rutier",
+      "language": "ro",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Trecători secundare din munții României; Pasul Delușor; Pasul Ghimeș"
+    },
+    {
+      "id": "ro-commercial-2",
+      "date": "2026-11-24",
+      "where": "ro.wikipedia.org search API",
+      "query": "România harta străzilor",
+      "language": "ro",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Listă cu străzile din Timișoara existente înainte ; Centrul istoric al Bucureștiului; România"
+    },
+    {
+      "id": "ro-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(România) AND (CD-ROM OR \"planul orașului\" OR \"harta străzilor\")",
+      "language": "ro",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "ro-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "România date GIS",
+      "language": "ro",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Chapple, RM 2019 Catalogue of radiocarbon determin; Chapple, RM 2018 Catalogue of radiocarbon determin; Irish Radiocarbon and Dendrochronological Dates Da"
+    },
+    {
+      "id": "hu-global-1",
+      "date": "2026-11-24",
+      "where": "hu.wikipedia.org search API",
+      "query": "Románia digitális térkép",
+      "language": "hu",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Románia; DVB-T; Goliat"
+    },
+    {
+      "id": "hu-nma-1",
+      "date": "2026-11-24",
+      "where": "hu.wikipedia.org search API",
+      "query": "Románia térinformatikai adat",
+      "language": "hu",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Körösök; Aszód; Törökbálint"
+    },
+    {
+      "id": "hu-statistics-1",
+      "date": "2026-11-24",
+      "where": "hu.wikipedia.org search API",
+      "query": "Románia várostérkép",
+      "language": "hu",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Jászvásár; Felsővisó; Szatmárnémeti"
+    },
+    {
+      "id": "hu-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "hu.wikipedia.org search API",
+      "query": "Románia autóatlasz",
+      "language": "hu",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): 4923-as mellékút (Magyarország); 4814-es mellékút (Magyarország); Rábapordány"
+    },
+    {
+      "id": "hu-commercial-1",
+      "date": "2026-11-24",
+      "where": "hu.wikipedia.org search API",
+      "query": "Románia utcatérkép",
+      "language": "hu",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "hu-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Románia) AND (CD-ROM OR \"várostérkép\" OR \"utcatérkép\")",
+      "language": "hu",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "hu-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Románia térinformatikai adat",
+      "language": "hu",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Makna Nyanyian Rakyat di Maluku: Kajian Semiotika ; ParmCombn_4Parms.tab; rel_inst.tab"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven."
 }

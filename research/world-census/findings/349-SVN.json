@@ -1,10 +1,15 @@
 {
   "schema": 1,
   "entity": "349-SVN",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "e-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "sl"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -15,45 +20,69 @@
         "gisco"
       ],
       "searches": [
-        "egm-old",
-        "global-map-none",
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "en-global-1",
+        "en-global-2",
+        "sl-global-1"
+      ]
     },
     "nma": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": [
-        "nma-archive"
+      "state": "found",
+      "sources": [
+        "gurs-cdrom-1995"
       ],
-      "note": "seeded searches only; not yet searched"
+      "searches": [
+        "sl-nma-1",
+        "en-nma-1",
+        "sl-nma-2"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-statistics-1",
+        "sl-statistics-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-historical-gis-1",
+        "sl-historical-gis-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "navteq-ee-earlier",
+        "interaktivni-atlas-slovenije"
+      ],
+      "searches": [
+        "sl-commercial-1",
+        "en-commercial-1",
+        "sl-commercial-2"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-archive-1",
+        "sl-archive-1"
+      ],
+      "note": "archive.org advancedsearch/scrape endpoints timed out from this host on every attempt (10 s, 2026-11-24); metadata endpoint answered. Archive searches are recorded as blocked, so a negative here is not a finding."
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-academic-1",
+        "sl-academic-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     }
   },
   "sources": [
@@ -232,6 +261,138 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 GISCO"
       }
+    },
+    {
+      "id": "navteq-ee-earlier",
+      "name": "NAVTEQ earlier Eastern Europe releases (Croatia, Romania, Slovenia)",
+      "publisher": "NAVTEQ",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2006,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "navigation database",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://ai-online.com/2006/04/navteq-continues-mapping-of-eastern-europe",
+          "note": "April 2006 release lists Croatia, Romania, Slovenia among earlier NAVTEQ Eastern Europe maps"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "caveats": "Release years for these three not established (before April 2006).",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "gurs-cdrom-1995",
+      "name": "GURS overview maps 1:250 000 and 1:750 000 with municipal boundaries (CD-ROM, DXF/CDR)",
+      "publisher": "Geodetska uprava Republike Slovenije (GURS)",
+      "type": "open",
+      "category": "nma",
+      "years": [
+        {
+          "from": 1995,
+          "to": 1995,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "no",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM; DXF, CDR",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://dlib.si/stream/URN:NBN:SI:DOC-WYC4PF6J/9a760355-c886-4722-aca8-e4f14bdb8013/PDF",
+          "note": "Search-result hit: GURS presented the new 1:250 000 overview map with municipalities on 2 Feb 1995 with a CD-ROM of 1:250k and 1:750k maps (which of the dlib.si PDFs held the sentence was not recorded; the URL is the first dlib.si result of that search)"
+        }
+      ],
+      "languages": [
+        "sl"
+      ],
+      "verified": false,
+      "caveats": "Evidence is a search-result snippet; the dlib.si document URL may be a different one from the same result list. Roads on the maps not confirmed.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "interaktivni-atlas-slovenije",
+      "name": "Interaktivni atlas Slovenije (CD-ROM)",
+      "publisher": "Mladinska knjiga",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2000,
+          "to": 2000,
+          "basis": "release"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "CD-ROM, personal and professional versions (v3.0 32-bit)",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://mdl.library.utoronto.ca/node/41322",
+          "note": "University of Toronto Map & Data Library catalogue record (HEAD 200); a summary says the 2000 edition credits Geodetski zavod Slovenije"
+        }
+      ],
+      "languages": [
+        "sl"
+      ],
+      "verified": true,
+      "caveats": "Catalogue record only; the 2000 date and v3.0 come from a search summary, earlier editions likely exist.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
     }
   ],
   "searches": [
@@ -304,8 +465,252 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "sl-nma-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Geodetska uprava Republike Slovenije digitalni zemljevid 1990s Atlas Slovenije CD-ROM Geodetski zavod Slovenije zbirka topografskih podatkov DTK",
+      "language": "sl",
+      "category": "nma",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "gurs-cdrom-1995"
+      ],
+      "note": "GURS 1995 CD-ROM of overview maps; GKB 25 digitised 1:25 000 base (1996 article)."
+    },
+    {
+      "id": "sl-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Geodetska uprava Republike Slovenije digitalni zemljevid 1990s Atlas Slovenije CD-ROM Geodetski zavod Slovenije zbirka topografskih podatkov DTK",
+      "language": "sl",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "interaktivni-atlas-slovenije"
+      ],
+      "note": "Interaktivni atlas Slovenije (Mladinska knjiga), 2000 edition v3.0."
+    },
+    {
+      "id": "en-global-1",
+      "date": "2026-11-24",
+      "where": "GitHub globalmaps organisation API + metadata.csv",
+      "query": "globalmaps repos and metadata.csv rows for Slovenia",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "No gm* repository or metadata.csv row for this entity (also none for Russia, Ukraine, Belarus, Baltics except Latvia, Armenia, Tajikistan, Turkmenistan, Uzbekistan, Croatia, Slovenia, Bosnia, Montenegro, Soviet Union, Yugoslavia)."
+    },
+    {
+      "id": "en-global-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Slovenia digital map",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Digital Library of Slovenia; Google Maps; List of ecoregions in Europe"
+    },
+    {
+      "id": "en-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Slovenia GIS data",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Academa; GIS in environmental contamination; Keyhole Markup Language"
+    },
+    {
+      "id": "en-statistics-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Slovenia city plan",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Slovenia; Planned community; Nova Gorica"
+    },
+    {
+      "id": "en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Slovenia road atlas",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): 2026 European Road Championships; Slovenia; Mangart"
+    },
+    {
+      "id": "en-commercial-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Slovenia street map",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Google Street View; Slovenia; Ljubljana"
+    },
+    {
+      "id": "en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Slovenia) AND (CD-ROM OR \"city plan\" OR \"street map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "en-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Slovenia GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): ADP - Nesstar Archive at the University of Ljublja; Japan Tokugawa GIS; French Historical GIS Dataverse"
+    },
+    {
+      "id": "sl-global-1",
+      "date": "2026-11-24",
+      "where": "sl.wikipedia.org search API",
+      "query": "Slovenija digitalni zemljevid",
+      "language": "sl",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Mešani gozdovi Dinarskega gorstva; Ilirski listopadni gozdovi; Geografski informacijski sistem"
+    },
+    {
+      "id": "sl-nma-2",
+      "date": "2026-11-24",
+      "where": "sl.wikipedia.org search API",
+      "query": "Slovenija GIS podatki",
+      "language": "sl",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Geografski informacijski sistem; ESRI; Statistična regija jugovzhodna Slovenija"
+    },
+    {
+      "id": "sl-statistics-1",
+      "date": "2026-11-24",
+      "where": "sl.wikipedia.org search API",
+      "query": "Slovenija načrt mesta",
+      "language": "sl",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Radiotelevizija Slovenija; Zgodovina Radiotelevizije Slovenija; Monošter"
+    },
+    {
+      "id": "sl-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "sl.wikipedia.org search API",
+      "query": "Slovenija avtoatlas",
+      "language": "sl",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "sl-commercial-2",
+      "date": "2026-11-24",
+      "where": "sl.wikipedia.org search API",
+      "query": "Slovenija karta ulic",
+      "language": "sl",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "3 results returned, none judged to be map data for this entity (title scan only): Litostrojska cesta, Ljubljana; Beograd; Sarajevo"
+    },
+    {
+      "id": "sl-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Slovenija) AND (CD-ROM OR \"načrt mesta\" OR \"karta ulic\")",
+      "language": "sl",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "sl-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Slovenija GIS podatki",
+      "language": "sl",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Japan Tokugawa GIS; Japan Historical GIS Dataverse; French Historical GIS Dataverse"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven."
 }

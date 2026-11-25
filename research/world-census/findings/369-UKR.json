@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "369-UKR",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "e-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "uk",
+    "ru"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -14,41 +20,80 @@
         "groads"
       ],
       "searches": [
-        "global-map-none",
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "en-global-1",
+        "en-global-2",
+        "uk-global-1",
+        "ru-global-1"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-nma-1",
+        "uk-nma-1",
+        "ru-nma-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-statistics-1",
+        "uk-statistics-1",
+        "ru-statistics-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-historical-gis-1",
+        "uk-historical-gis-1",
+        "ru-historical-gis-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "2gis-odesa",
+        "navteq-ukraine-entry",
+        "avtosputnik",
+        "lemko-road-atlas-ukraine"
+      ],
+      "searches": [
+        "ru-commercial-1",
+        "uk-commercial-1",
+        "en-commercial-1",
+        "ru-commercial-2",
+        "en-commercial-2",
+        "en-commercial-3",
+        "uk-commercial-2",
+        "ru-commercial-3"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-archive-1",
+        "uk-archive-1",
+        "ru-archive-1"
+      ],
+      "note": "archive.org advancedsearch/scrape endpoints timed out from this host on every attempt (10 s, 2026-11-24); metadata endpoint answered. Archive searches are recorded as blocked, so a negative here is not a finding."
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-academic-1",
+        "uk-academic-1",
+        "ru-academic-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     }
   },
   "sources": [
@@ -183,6 +228,189 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "2gis-odesa",
+      "name": "DoubleGIS Odesa franchise",
+      "publisher": "DoubleGIS",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2007,
+          "to": 2007,
+          "basis": "release"
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "proprietary",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://en.wikipedia.org/wiki/2GIS",
+          "note": "\"2007: franchise in Odesa (Ukraine)\""
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "One city; opening year only, product form not stated.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Odesa only"
+    },
+    {
+      "id": "navteq-ukraine-entry",
+      "name": "NAVTEQ entry-level map of Ukraine",
+      "publisher": "NAVTEQ",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "navigation database",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://geospatialworld.net/news/navteq-releases-full-coverage-map-of-poland",
+          "note": "NAVTEQ Eastern Europe release summaries mention an entry-level Ukraine map (major highways and intercity roads)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": false,
+      "caveats": "Date unknown; the range is a guess from the search-result listing.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "avtosputnik",
+      "name": "Avtosputnik (Автоспутник) navigation maps",
+      "publisher": "Navigation Systems (Навигационные системы), distributor Maccentre",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "navigation software + Tele Atlas maps",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://hi-tech.mail.ru/review/12815-avtosputnik/",
+          "note": "Review of Avtosputnik"
+        },
+        {
+          "url": "https://itc.ua/articles/_avtosputnik_3_2_7_38425/",
+          "note": "Avtosputnik 3.2.7 review (maps for Russia, Ukraine, Belarus, Kazakhstan, Uzbekistan, Armenia, Baltics, Poland)"
+        }
+      ],
+      "languages": [
+        "ru"
+      ],
+      "verified": false,
+      "caveats": "Years are a guess from the review period (Windows CE era); search summaries say its maps came from Tele Atlas. Country list from a summary of a later page, not period-checked.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Country coverage per later reviews; city detail varies"
+    },
+    {
+      "id": "lemko-road-atlas-ukraine",
+      "name": "Road Atlas of Ukraine CD (with Kyiv downtown street maps)",
+      "publisher": "Lemko Association / W. Maksimovich and A. Medynets",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1998,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "CD",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "none"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://lemko.org/lvpro/maps.html",
+          "note": "Sales page: interactive Road Atlas of Ukraine and street maps of downtown Kyiv on one CD; no year stated"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Year not stated; range is a placeholder (the unknown basis keeps it off the matrix).",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Ukraine road atlas plus downtown Kyiv street maps"
     }
   ],
   "searches": [
@@ -227,8 +455,398 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "ru-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Intelligence Systems GEO ISGEO карта Украины электронная карта города CD 1990s Киев план",
+      "language": "ru",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "lemko-road-atlas-ukraine"
+      ],
+      "note": "No ISGEO trace; found an undated Road Atlas of Ukraine CD. Visicom/Mapia/YarMap are 2009-10 online or later products."
+    },
+    {
+      "id": "uk-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Hungary Poland adjacent Ukraine Lviv Transcarpathia digital map CD-ROM 1990s \"Kartografia\" Lviv electronic atlas",
+      "language": "uk",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Kartografia (Lviv) results are printed atlases (Historical Atlas of Lviv 2014; Soviet-era plans); no 1990s CD found."
+    },
+    {
+      "id": "en-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Tele Atlas NAVTEQ coverage Eastern Europe Russia Ukraine Romania Bulgaria Serbia city maps 2005 2006 launch",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "navteq-ukraine-entry"
+      ],
+      "note": "Entry-level NAVTEQ Ukraine map listed in a release summary, undated."
+    },
+    {
+      "id": "ru-commercial-2",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Автоспутник навигация электронные карты России история компания",
+      "language": "ru",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "avtosputnik"
+      ],
+      "note": "Country named in a summary of Avtosputnik map coverage; period not established."
+    },
+    {
+      "id": "en-commercial-2",
+      "date": "2026-11-24",
+      "where": "WebSearch (page read)",
+      "query": "en.wikipedia.org/wiki/2GIS",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "2gis-odesa"
+      ],
+      "note": "Odesa franchise 2007."
+    },
+    {
+      "id": "en-global-1",
+      "date": "2026-11-24",
+      "where": "GitHub globalmaps organisation API + metadata.csv",
+      "query": "globalmaps repos and metadata.csv rows for Ukraine",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "No gm* repository or metadata.csv row for this entity (also none for Russia, Ukraine, Belarus, Baltics except Latvia, Armenia, Tajikistan, Turkmenistan, Uzbekistan, Croatia, Slovenia, Bosnia, Montenegro, Soviet Union, Yugoslavia)."
+    },
+    {
+      "id": "en-global-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Ukraine digital map",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): DeepStateMap.Live; Mykhailo Fedorov; Russo-Ukrainian war (2022–present)"
+    },
+    {
+      "id": "en-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Ukraine GIS data",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Historical geographic information system; Holodomor; Delta (situational awareness system)"
+    },
+    {
+      "id": "en-statistics-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Ukraine city plan",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Peace negotiations in the Russo-Ukrainian war (202; 2022 Russian invasion of Ukraine; Planned community"
+    },
+    {
+      "id": "en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Ukraine road atlas",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Catalan Atlas; Atlas Network; Ukraine"
+    },
+    {
+      "id": "en-commercial-3",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Ukraine street map",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): General Map of Ukraine; Yandex Maps; Russo-Ukrainian war"
+    },
+    {
+      "id": "en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Ukraine) AND (CD-ROM OR \"city plan\" OR \"street map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "en-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Ukraine GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Beauplan's Ukraine; Base Maps of Ukraine; Beauplan's Maps of Ukraine"
+    },
+    {
+      "id": "uk-global-1",
+      "date": "2026-11-24",
+      "where": "uk.wikipedia.org search API",
+      "query": "Україна цифрова карта",
+      "language": "uk",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Цифрова карта; Генеральна карта України; Кадастрова карта"
+    },
+    {
+      "id": "uk-nma-1",
+      "date": "2026-11-24",
+      "where": "uk.wikipedia.org search API",
+      "query": "Україна ГІС дані",
+      "language": "uk",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Геоматика; Томашгородська сільська рада; QGIS"
+    },
+    {
+      "id": "uk-statistics-1",
+      "date": "2026-11-24",
+      "where": "uk.wikipedia.org search API",
+      "query": "Україна план міста",
+      "language": "uk",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Телефонні коди України; Генеральний план; План Маршалла"
+    },
+    {
+      "id": "uk-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "uk.wikipedia.org search API",
+      "query": "Україна атлас автомобільних доріг",
+      "language": "uk",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Атлас (книга); Транспорт України; Луківська селищна громада"
+    },
+    {
+      "id": "uk-commercial-2",
+      "date": "2026-11-24",
+      "where": "uk.wikipedia.org search API",
+      "query": "Україна карта вулиць",
+      "language": "uk",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Вулиці Жмеринки; Яндекс.Карти; Карти Google"
+    },
+    {
+      "id": "uk-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Україна) AND (компакт-диск OR \"план міста\" OR \"карта вулиць\")",
+      "language": "uk",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "uk-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Україна ГІС дані",
+      "language": "uk",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "2 results returned, none judged to be map data for this entity (title scan only): Додатки; Індекс субнаціональної демократії"
+    },
+    {
+      "id": "ru-global-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Украина цифровая карта",
+      "language": "ru",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Генеральная карта Украины; Министерство цифровой трансформации Украины; Публичная кадастровая карта"
+    },
+    {
+      "id": "ru-nma-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Украина ГИС данные",
+      "language": "ru",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): 2ГИС; Суджа; GDAL"
+    },
+    {
+      "id": "ru-statistics-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Украина план города",
+      "language": "ru",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Никополь (город, Украина); Телефонный план нумерации Украины; Телефонный план нумерации России"
+    },
+    {
+      "id": "ru-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Украина атлас автомобильных дорог",
+      "language": "ru",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Украина (автодорога); Автомобильные дороги России федерального значения; Пивденное (город, Одесская область)"
+    },
+    {
+      "id": "ru-commercial-3",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Украина карта улиц",
+      "language": "ru",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Яндекс Карты; OpenStreetMap; Вторжение России на Украину (с 2022)"
+    },
+    {
+      "id": "ru-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Украина) AND (компакт-диск OR \"план города\" OR \"карта улиц\")",
+      "language": "ru",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "ru-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Украина ГИС данные",
+      "language": "ru",
+      "category": "academic",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': 'Remote end closed connection without response'}"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven."
 }

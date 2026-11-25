@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "340-SRB",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "e-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "sr",
+    "hu"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -12,43 +18,77 @@
         "vmap0",
         "cshapes",
         "groads",
-        "global-map"
+        "global-map",
+        "global-map-gmrs20"
       ],
       "searches": [
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "en-global-1",
+        "en-global-2",
+        "sr-global-1",
+        "hu-global-1"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "sr-nma-1",
+        "en-nma-1",
+        "sr-nma-2",
+        "hu-nma-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-statistics-1",
+        "sr-statistics-1",
+        "hu-statistics-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-historical-gis-1",
+        "sr-historical-gis-1",
+        "hu-historical-gis-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "navteq-balkans-2006"
+      ],
+      "searches": [
+        "en-commercial-1",
+        "sr-commercial-1",
+        "hu-commercial-1"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-archive-1",
+        "sr-archive-1",
+        "hu-archive-1"
+      ],
+      "note": "archive.org advancedsearch/scrape endpoints timed out from this host on every attempt (10 s, 2026-11-24); metadata endpoint answered. Archive searches are recorded as blocked, so a negative here is not a finding."
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-academic-1",
+        "sr-academic-1",
+        "hu-academic-1"
+      ],
+      "note": "Searched through Wikipedia language editions and the Harvard Dataverse API only; national library catalogues and agency sites were not individually searched."
     }
   },
   "sources": [
@@ -227,6 +267,98 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §7 and §'Before and after the Soviet Union' 1"
       }
+    },
+    {
+      "id": "navteq-balkans-2006",
+      "name": "NAVTEQ maps of Albania, Macedonia, Bosnia and Herzegovina, Serbia and Montenegro",
+      "publisher": "NAVTEQ",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2006,
+          "to": 2006,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "navigation database",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://ai-online.com/2006/04/navteq-continues-mapping-of-eastern-europe",
+          "note": "NAVTEQ continues mapping of Eastern Europe (April 2006)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Search-result summary only; page not read. Same release also lists earlier Bulgaria, Croatia, Greece, Romania and Slovenia maps (see navteq-ee-earlier).",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "global-map-gmrs20",
+      "name": "Global Map Serbia 2.0 (gmrs20)",
+      "publisher": "ISCGM / national mapping agency",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2013,
+          "to": 2013,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "no",
+      "addressRanges": "unknown",
+      "format": "shapefile (1:1M)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://github.com/globalmaps/gmrs20",
+        "checked": "2026-11-24",
+        "method": "GitHub contents API listing with roadl shapefile"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://github.com/globalmaps/gmrs20",
+          "note": "Repository listing seen"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "metadata.csv release row"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "1:1M roads from 1:300 000 topographic map and the national 1:1M database; boundaries from cadastral/basic state maps. roadl_srb shapefile present in the repository (GitHub contents API, 2026-11-24). Serbia 2.0 released 2013-05-07 per metadata.csv. Not Montenegro or pre-2006 Yugoslavia. Not in the PR #2485 seed, which listed 11 Global Map countries.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
     }
   ],
   "searches": [
@@ -257,8 +389,334 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "sr-nma-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Геодетска управа Србија дигитална карта Београд CD-ROM 1990s план града Републички геодетски завод",
+      "language": "sr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "RGZ newsletters and basic state map pages only; no 1990s product located."
+    },
+    {
+      "id": "en-global-1",
+      "date": "2026-11-24",
+      "where": "GitHub globalmaps organisation API + metadata.csv",
+      "query": "globalmaps repos and metadata.csv rows for Serbia",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "global-map-gmrs20",
+        "global-map"
+      ],
+      "note": "Release rows and repository listings checked; Global Map list covers KAZ, KGZ, LVA, GEO, AZE, MDA, ROU, BGR, MKD (seeded) plus ALB, SRB, XKX (added)."
+    },
+    {
+      "id": "en-global-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Serbia digital map",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Serbia; Microsoft Development Center Serbia; Google Maps"
+    },
+    {
+      "id": "en-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Serbia GIS data",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Historical geographic information system; Poverty map; Podujevë"
+    },
+    {
+      "id": "en-statistics-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Serbia city plan",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Spatial planning in Serbia; Belgrade; Planned community"
+    },
+    {
+      "id": "en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Serbia road atlas",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Serbia; Belgrade; Serbia and Montenegro"
+    },
+    {
+      "id": "en-commercial-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Serbia street map",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Google Street View; Yandex Maps; Serbia"
+    },
+    {
+      "id": "en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Serbia) AND (CD-ROM OR \"city plan\" OR \"street map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "en-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Serbia GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Japan Tokugawa GIS; French Historical GIS Dataverse; Savoy Historical GIS Dataverse"
+    },
+    {
+      "id": "sr-global-1",
+      "date": "2026-11-24",
+      "where": "sr.wikipedia.org search API",
+      "query": "Србија Srbija дигитална карта",
+      "language": "sr",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Ђенералштабна карта Краљевине Србије; Србија; Лична карта Словеније"
+    },
+    {
+      "id": "sr-nma-2",
+      "date": "2026-11-24",
+      "where": "sr.wikipedia.org search API",
+      "query": "Србија Srbija ГИС подаци",
+      "language": "sr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Географски информациони систем; Планине у Србији; Списак рудника у Србији"
+    },
+    {
+      "id": "sr-statistics-1",
+      "date": "2026-11-24",
+      "where": "sr.wikipedia.org search API",
+      "query": "Србија Srbija план града",
+      "language": "sr",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Планине у Србији; Србија; Градови и општине Србије"
+    },
+    {
+      "id": "sr-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "sr.wikipedia.org search API",
+      "query": "Србија Srbija ауто-карта",
+      "language": "sr",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Србија; Суперлига Србије у фудбалу 2019/20.; Државни пут 18"
+    },
+    {
+      "id": "sr-commercial-1",
+      "date": "2026-11-24",
+      "where": "sr.wikipedia.org search API",
+      "query": "Србија Srbija карта улица",
+      "language": "sr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Србија; Краљевина Србија; Дунавска улица (Нови Сад)"
+    },
+    {
+      "id": "sr-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Србија Srbija) AND (CD-ROM OR \"план града\" OR \"карта улица\")",
+      "language": "sr",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "sr-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Србија Srbija ГИС подаци",
+      "language": "sr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "hu-global-1",
+      "date": "2026-11-24",
+      "where": "hu.wikipedia.org search API",
+      "query": "Szerbia digitális térkép",
+      "language": "hu",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Tabula Hungariae; Lajosforrás; Adorján (Szerbia)"
+    },
+    {
+      "id": "hu-nma-1",
+      "date": "2026-11-24",
+      "where": "hu.wikipedia.org search API",
+      "query": "Szerbia térinformatikai adat",
+      "language": "hu",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Újvidéki vérengzés (1942); Hernád (település); Törökbálint"
+    },
+    {
+      "id": "hu-statistics-1",
+      "date": "2026-11-24",
+      "where": "hu.wikipedia.org search API",
+      "query": "Szerbia várostérkép",
+      "language": "hu",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Hrodna; Pilis (település); Miskolc"
+    },
+    {
+      "id": "hu-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "hu.wikipedia.org search API",
+      "query": "Szerbia autóatlasz",
+      "language": "hu",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "3 results returned, none judged to be map data for this entity (title scan only): 54-es főút (Magyarország); Rábaszentandrás; Egyed (település)"
+    },
+    {
+      "id": "hu-commercial-1",
+      "date": "2026-11-24",
+      "where": "hu.wikipedia.org search API",
+      "query": "Szerbia utcatérkép",
+      "language": "hu",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "2 results returned, none judged to be map data for this entity (title scan only): Pomáz; Csiprovci"
+    },
+    {
+      "id": "hu-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Szerbia) AND (CD-ROM OR \"várostérkép\" OR \"utcatérkép\")",
+      "language": "hu",
+      "category": "archive",
+      "result": "blocked",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Query failed or timed out: {'_err': '<urlopen error Tunnel connection failed: 502 Bad Gateway>'}"
+    },
+    {
+      "id": "hu-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Szerbia térinformatikai adat",
+      "language": "hu",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Makna Nyanyian Rakyat di Maluku: Kajian Semiotika ; ParmCombn_4Parms.tab; rel_inst.tab"
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven."
 }

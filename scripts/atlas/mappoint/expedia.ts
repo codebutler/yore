@@ -19,7 +19,7 @@
 import { readFileSync, openSync, readSync, closeSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 import type { Feature } from "../../../apps/atlas/tiger/names.ts";
-import type { AssembledCounty, CountyStats, TigerChain } from "../tiger/county.ts";
+import type { AssembledCounty, CountyStats, SideRange, TigerChain } from "../tiger/county.ts";
 import { readShapefile } from "../shp/shapefile.ts";
 import {
   MadError,
@@ -27,6 +27,9 @@ import {
   placeCell,
   readDirectory,
   readDrawKinds,
+  forEachStreetFindSub97,
+  readStreetFindLookup97,
+  readStreetFindRecords97,
   readGeometryCell97,
   readLabelCell97,
   readLevels97,
@@ -36,9 +39,11 @@ import {
   readTagDirType97,
   stream,
   toLonLat97,
+  type AddressRun97,
   type MadDirectory,
   type ObjectRow97,
 } from "./mad.ts";
+import type { Locality } from "../../../apps/atlas/tiger/format.ts";
 
 const ROAD = "{RESERVED}Anonymous Road - ";
 
@@ -152,8 +157,25 @@ export class CountyStates {
 
 export interface ExpediaStats {
   cells: number;
+  /** Road parts kept (each one or more chains). */
+  roadParts: number;
+  /** Chains written: road parts split where GeoStreetFind's runs begin and end. */
   parts: number;
   named: number;
+  /** Chains named only by GeoStreetFind (no label on their part). */
+  namedByFind: number;
+  /** Chains with a label and a GeoStreetFind run: whose label's base name a run shares, of all. */
+  labelAgrees: number;
+  labelAndFind: number;
+  /** Chains with at least one address range, and ranges written. */
+  addressed: number;
+  ranges: number;
+  /** GeoStreetFind runs that do not fit their part (the six source defects verify.ts names). */
+  misfitRuns: number;
+  /** Range sides left out because an end is negative (side 1 = side 0 − 1 with side 0 from 0). */
+  negativeSides: number;
+  /** Towns (state, place) the ranges name: places.json.gz's localities. */
+  towns: number;
   /** Road parts whose middle vertex lies in no county (offshore, Canada, Mexico). */
   noState: number;
   byCode: Record<string, number>;
@@ -234,7 +256,63 @@ export function readExpedia(
   const dirType = readTagDirType97(C("GeoTagDirType").data);
   const obj = C("GeoObjGrid").data;
   const ol = readLookup(H("GeoObjLookup"));
+  const sf = C("GeoStreetFind").data;
+  const find = readStreetFindLookup97(C("GeoStreetFindLookup").data, sf.length);
   closeSync(fd);
+
+  // GeoStreetFind is ordered by street; the build walks cells. Each street's
+  // sub-chunks stand alone, so index them by cell (sorted) and read a cell's
+  // runs when the walk reaches it.
+  let nSub = 0;
+  const chunkOf = (i: number) => {
+    const o = find.streets.offset[i] ?? 0;
+    return { o, data: sf.subarray(o, o + (find.streets.length[i] ?? 0)) };
+  };
+  for (let i = 0; i < find.streets.names.length; i++)
+    forEachStreetFindSub97(chunkOf(i).data, () => nSub++);
+  const subCell = new Int32Array(nSub);
+  const subStreet = new Int32Array(nSub);
+  const subStart = new Uint32Array(nSub);
+  const subEnd = new Uint32Array(nSub);
+  {
+    let k = 0;
+    for (let i = 0; i < find.streets.names.length; i++) {
+      const { o, data } = chunkOf(i);
+      forEachStreetFindSub97(data, (cell, start, end) => {
+        subCell[k] = cell;
+        subStreet[k] = i;
+        subStart[k] = o + start;
+        subEnd[k] = o + end;
+        k++;
+      });
+    }
+  }
+  const subOrder = new Uint32Array(nSub);
+  for (let k = 0; k < nSub; k++) subOrder[k] = k;
+  subOrder.sort((x, y) => (subCell[x] ?? 0) - (subCell[y] ?? 0) || x - y);
+  let subAt = 0;
+  /** The runs of `cell` (cells must be asked for in ascending order), each with its street. */
+  const runsOf = (cell: number): Array<AddressRun97 & { street: number }> => {
+    while (subAt < nSub && (subCell[subOrder[subAt] ?? 0] ?? 0) < cell) subAt++;
+    const out: Array<AddressRun97 & { street: number }> = [];
+    while (subAt < nSub && subCell[subOrder[subAt] ?? 0] === cell) {
+      const k = subOrder[subAt++] ?? 0;
+      const street = subStreet[k] ?? 0;
+      for (const r of readStreetFindRecords97(sf, subStart[k] ?? 0, subEnd[k] ?? 0, cell))
+        out.push({ ...r, street });
+    }
+    return out;
+  };
+  const findIndex = new Map(find.geometries.map((g, i) => [`${String(g.object)}/${String(g.sub)}`, i]));
+  const runFeature = (r: AddressRun97 & { street: number }): Feature => ({
+    dirp: find.dirs[r.prefix] ?? "",
+    name: find.streets.names[r.street] ?? "",
+    type: find.types[r.type] ?? "",
+    dirs: find.dirs[r.suffix] ?? "",
+  });
+  const featureKey = (f: Feature) => `${f.dirp}|${f.name}|${f.type}|${f.dirs}`.toUpperCase();
+  // Towns: each (state, place) the ranges name, with the middle of its chains.
+  const towns = new Map<string, { lon: number; lat: number; n: number }>();
 
   const rowsCache = new Map<number, ObjectRow97[]>();
   const rowName = (o: number, s: number): string => {
@@ -264,8 +342,17 @@ export function readExpedia(
 
   const stats: ExpediaStats = {
     cells: 0,
+    roadParts: 0,
     parts: 0,
     named: 0,
+    namedByFind: 0,
+    labelAgrees: 0,
+    labelAndFind: 0,
+    addressed: 0,
+    ranges: 0,
+    misfitRuns: 0,
+    towns: 0,
+    negativeSides: 0,
     noState: 0,
     byCode: {},
     categories: {},
@@ -317,6 +404,14 @@ export function readExpedia(
         }
       }
     stats.cells++;
+    // The cell's address runs, by (geometry, part).
+    const byPart = new Map<string, Array<AddressRun97 & { street: number }>>();
+    for (const r of runsOf(cell)) {
+      const k = `${String(r.geometry)}/${String(r.part)}`;
+      const a = byPart.get(k);
+      if (a) a.push(r);
+      else byPart.set(k, [r]);
+    }
     const index = new Map<string, number>();
     for (const p of g.parts) {
       const key = `${String(p.object)}/${String(p.sub)}`;
@@ -326,50 +421,183 @@ export function readExpedia(
       if (code === null) continue;
       const n = p.xy.length / 2;
       if (n < 2) continue;
-      const pts: [number, number][] = [];
+      let kept = false;
+      const verts: [number, number][] = [];
       for (let k = 0; k < n; k++) {
         const [lon, lat] = toLonLat97(place, p.xy[2 * k] ?? 0, p.xy[2 * k + 1] ?? 0);
-        const q: [number, number] = [Math.round(lon * 1e6), Math.round(lat * 1e6)];
-        const last = pts[pts.length - 1];
-        if (!last || last[0] !== q[0] || last[1] !== q[1]) pts.push(q);
+        verts.push([Math.round(lon * 1e6), Math.round(lat * 1e6)]);
       }
-      if (pts.length < 2) continue;
-      const mid = pts[pts.length >> 1] ?? pts[0] ?? [0, 0];
-      const mlon = mid[0] / 1e6;
-      const mlat = mid[1] / 1e6;
-      if (opts.keep && !opts.keep(mlon, mlat)) continue;
-      const state = counties.stateAt(mlon, mlat);
-      if (state === null) {
-        stats.noState++;
-        continue;
+      const label = names.get(key)?.get(i) ?? null;
+      const fi = findIndex.get(key);
+      const runs = (fi === undefined ? [] : (byPart.get(`${String(fi)}/${String(i)}`) ?? [])).filter((r) => {
+        const ok = r.count >= 2 && r.first >= 0 && r.first + r.count <= n;
+        if (!ok) stats.misfitRuns++;
+        return ok;
+      });
+      // Pieces: the part split at every run's first and last vertex.
+      const cuts = new Set<number>([0, n - 1]);
+      for (const r of runs) {
+        cuts.add(r.first);
+        cuts.add(r.first + r.count - 1);
       }
-      if (opts.state !== undefined && state !== opts.state) continue;
-      const primary = names.get(key)?.get(i) ?? null;
-      const chain: TigerChain = {
-        tlid: ++tlid,
-        cfcc: code,
-        cls: null,
-        primary,
-        alts: [],
-        pts,
-        stateL: state,
-        stateR: state,
-        ranges: [],
-        skippedRanges: 0,
-        // Drawn only (no routing class) and named; no address ranges.
-        addressed: true,
-      };
-      stats.parts++;
-      if (primary) stats.named++;
-      stats.byCode[code] = (stats.byCode[code] ?? 0) + 1;
-      const cat = rowName(p.object, p.sub).slice(ROAD.length);
-      stats.categories[cat] = (stats.categories[cat] ?? 0) + 1;
-      const list = pending.get(state);
-      if (list) list.push(chain);
-      else pending.set(state, [chain]);
-      if ((pending.get(state)?.length ?? 0) >= max) flush(state);
+      const at = [...cuts].sort((x, y) => x - y);
+      for (let c = 0; c + 1 < at.length; c++) {
+        const s0 = at[c] ?? 0;
+        const s1 = at[c + 1] ?? 0;
+        const pts: [number, number][] = [];
+        for (let k = s0; k <= s1; k++) {
+          const q = verts[k] ?? [0, 0];
+          const last = pts[pts.length - 1];
+          if (!last || last[0] !== q[0] || last[1] !== q[1]) pts.push(q);
+        }
+        if (pts.length < 2) continue;
+        const mid = pts[pts.length >> 1] ?? pts[0] ?? [0, 0];
+        const mlon = mid[0] / 1e6;
+        const mlat = mid[1] / 1e6;
+        if (opts.keep && !opts.keep(mlon, mlat)) continue;
+        const state = counties.stateAt(mlon, mlat);
+        if (state === null) {
+          stats.noState++;
+          continue;
+        }
+        if (opts.state !== undefined && state !== opts.state) continue;
+        const cover = runs.filter((r) => r.first <= s0 && r.first + r.count - 1 >= s1);
+        const primary = label ?? (cover[0] ? runFeature(cover[0]) : null);
+        const alts: Feature[] = [];
+        const seen = new Set(primary ? [featureKey(primary)] : []);
+        for (const r of cover) {
+          const f = runFeature(r);
+          const k = featureKey(f);
+          if (!seen.has(k)) {
+            seen.add(k);
+            alts.push(f);
+          }
+        }
+        // Ranges: the runs of the primary's street (all of them when none is).
+        const base = primary?.name.toUpperCase() ?? "";
+        const own = cover.filter((r) => (find.streets.names[r.street] ?? "").toUpperCase() === base);
+        if (label && cover.length) {
+          stats.labelAndFind++;
+          if (own.length) stats.labelAgrees++;
+        }
+        const ranges: SideRange[] = [];
+        let skipped = 0;
+        for (const r of own.length ? own : cover) {
+          if (!r.numbered) continue;
+          // Where a piece is part of a longer run, its numbers are the run's,
+          // interpolated by distance along the run.
+          const along = (k: number) => {
+            let d = 0;
+            for (let j = r.first; j < k; j++) {
+              const a = verts[j] ?? [0, 0];
+              const b = verts[j + 1] ?? a;
+              d += Math.hypot((b[0] - a[0]) * Math.cos((a[1] / 1e6) * (Math.PI / 180)), b[1] - a[1]);
+            }
+            return d;
+          };
+          const whole = s0 === r.first && s1 === r.first + r.count - 1;
+          const len = whole ? 1 : along(r.first + r.count - 1) || 1;
+          const t0 = whole ? 0 : along(s0) / len;
+          const t1 = whole ? 1 : along(s1) / len;
+          const lerp = (from: number, to: number, t: number) => {
+            const x = from + (to - from) * t;
+            const k = Math.round(x);
+            // Keep the side's parity when both ends share it.
+            if ((to - from) % 2 !== 0 || (k - from) % 2 === 0) return k;
+            return x > k || k === Math.min(from, to) ? k + 1 : k - 1;
+          };
+          // Side 0 is the right of the vertex order (address-check.ts measures it against TIGER 1999).
+          for (const [side, sd, st] of [
+            ["R", r.a, state],
+            ["L", r.b, state],
+          ] as const) {
+            if (sd.from === 0 && sd.to === 0) continue;
+            // A side one below a side starting at 0 (flags 0xc0) runs from −1: not a range.
+            if (sd.from < 0 || sd.to < 0) {
+              skipped++;
+              continue;
+            }
+            const place = sd.place ? String(sd.place) : "";
+            ranges.push({
+              side,
+              from: lerp(sd.from, sd.to, t0),
+              to: lerp(sd.from, sd.to, t1),
+              imputed: !whole,
+              zip: sd.zip ? String(sd.zip).padStart(5, "0") : "",
+              place,
+              cousub: "",
+            });
+            if (place) {
+              const tk = `${st}|${place}`;
+              const t = towns.get(tk);
+              if (t) {
+                t.lon += mlon;
+                t.lat += mlat;
+                t.n++;
+              } else towns.set(tk, { lon: mlon, lat: mlat, n: 1 });
+            }
+          }
+        }
+        const chain: TigerChain = {
+          tlid: ++tlid,
+          cfcc: code,
+          cls: null,
+          primary,
+          alts,
+          pts,
+          stateL: state,
+          stateR: state,
+          ranges: [...ranges.filter((x) => x.side === "L"), ...ranges.filter((x) => x.side === "R")],
+          skippedRanges: skipped,
+          // Drawn only (no routing class), named and addressed.
+          addressed: true,
+        };
+        stats.parts++;
+        if (!kept) stats.roadParts++;
+        kept = true;
+        if (primary) stats.named++;
+        if (!label && primary) stats.namedByFind++;
+        if (ranges.length) stats.addressed++;
+        stats.ranges += ranges.length;
+        stats.negativeSides += skipped;
+        stats.byCode[code] = (stats.byCode[code] ?? 0) + 1;
+        const cat = rowName(p.object, p.sub).slice(ROAD.length);
+        stats.categories[cat] = (stats.categories[cat] ?? 0) + 1;
+        const list = pending.get(state);
+        if (list) list.push(chain);
+        else pending.set(state, [chain]);
+        if ((pending.get(state)?.length ?? 0) >= max) flush(state);
+      }
     }
   }
   for (const s of Array.from(pending.keys())) flush(s);
+  // The towns, one batch per state: a town is its places-list name, at the
+  // middle of the chains whose ranges name it.
+  const byState = new Map<string, Locality[]>();
+  for (const [k, t] of [...towns].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
+    const [state = "", code = ""] = k.split("|");
+    const name = find.places[Number(code)] ?? "";
+    if (!name) continue;
+    const l: Locality = {
+      kind: "place",
+      state,
+      county: "",
+      code,
+      name,
+      lon: Math.round((t.lon / t.n) * 1e6) / 1e6,
+      lat: Math.round((t.lat / t.n) * 1e6) / 1e6,
+      roads: t.n,
+    };
+    const a = byState.get(state);
+    if (a) a.push(l);
+    else byState.set(state, [l]);
+  }
+  for (const [state, localities] of byState)
+    onBatch({
+      state,
+      slot: `X${String(++seq).padStart(4, "0")}`,
+      assembled: { chains: [], landmarks: [], localities, counties: {}, stats: emptyStats() },
+    });
+  stats.towns = [...byState.values()].reduce((n, l) => n + l.length, 0);
   return stats;
 }

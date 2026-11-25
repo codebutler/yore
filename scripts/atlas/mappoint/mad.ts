@@ -1779,11 +1779,53 @@ export interface AddressRun97 {
  */
 export function readStreetFindChunk97(data: Uint8Array): AddressRun97[] {
   const out: AddressRun97[] = [];
+  forEachStreetFindSub97(data, (cell, start, end) => {
+    out.push(...readStreetFindRecords97(data, start, end, cell));
+  });
+  return out;
+}
+
+/**
+ * A street chunk's sub-chunks (0x1102d737): calls `fn(cell, start, end)`
+ * for each, `start`..`end` its records' bytes. Each sub-chunk stands alone
+ * (the record state is zeroed at its start), so a build can index them by
+ * cell and read one later with `readStreetFindRecords97`.
+ */
+export function forEachStreetFindSub97(
+  data: Uint8Array,
+  fn: (cell: number, start: number, end: number) => void,
+): void {
   const p = { p: 0 };
-  const u8 = () => {
+  let cell = 0;
+  while (p.p < data.length) {
+    const c0 = data[p.p] ?? 0;
+    if ((c0 & 0xc0) === 0x40) {
+      if (p.p + 4 > data.length) throw new MadError("street chunk runs out");
+      cell += (((c0 << 24) | ((data[p.p + 1] ?? 0) << 16) | ((data[p.p + 2] ?? 0) << 8) | (data[p.p + 3] ?? 0)) & 0x3fffffff) >>> 0;
+      p.p += 4;
+    } else cell += v22(data, p);
     const c = data[p.p++];
     if (c === undefined) throw new MadError("street chunk runs out");
-    return c;
+    const len = c & 0x80 ? ((c << 8) | (data[p.p++] ?? 0)) & 0x7fff : c;
+    const end = p.p + len;
+    if (end > data.length) throw new MadError("street sub-chunk runs past its chunk");
+    fn(cell, p.p, end);
+    p.p = end;
+  }
+}
+
+/** The records of one sub-chunk, `start`..`end` of `data`, in level-9 cell `cell` (see `readStreetFindChunk97`). */
+export function readStreetFindRecords97(
+  data: Uint8Array,
+  start: number,
+  end: number,
+  cell: number,
+): AddressRun97[] {
+  const out: AddressRun97[] = [];
+  const p = { p: start };
+  const u8 = () => {
+    if (p.p >= end) throw new MadError("street record runs past its sub-chunk");
+    return data[p.p++] ?? 0;
   };
   const n15 = () => {
     const c = u8();
@@ -1795,106 +1837,94 @@ export function readStreetFindChunk97(data: Uint8Array): AddressRun97[] {
   };
   const zz = () => {
     const u = v22(data, p);
-    if (p.p > data.length) throw new MadError("street chunk runs out");
+    if (p.p > end) throw new MadError("street record runs past its sub-chunk");
     return u & 1 ? -(u >>> 1) : u >>> 1;
   };
   const i16 = (x: number) => (x << 16) >> 16;
-  let cell = 0;
-  while (p.p < data.length) {
-    const c0 = data[p.p] ?? 0;
-    if ((c0 & 0xc0) === 0x40) {
-      cell += ((u8() << 24) | (u8() << 16) | (u8() << 8) | u8()) & 0x3fffffff;
-    } else cell += v22(data, p);
-    const len = n15();
-    const end = p.p + len;
-    if (end > data.length) throw new MadError("street sub-chunk runs past its chunk");
-    let geometry = 0;
-    let part = 0;
-    let first = 0;
-    let count = 0;
-    let type = 0;
-    let prefix = 0;
-    let suffix = 0;
-    let a0 = 0;
-    let a1 = 0;
-    let sA = 0;
-    let pA = 0;
-    let zA = 0;
-    let sB = 0;
-    let pB = 0;
-    let zB = 0;
-    while (p.p < end) {
-      const fl = u8();
-      let mid = Math.trunc((a0 + a1) / 2);
-      const base = fl & 0x18 ? 0 : i16(first - 1 + count);
-      const d = s15();
-      let f = base;
-      if (d > 0) f = i16(s15() + base);
-      if (fl & 4) {
-        const u = n15();
-        prefix = Math.trunc((u >> 8) / 10);
-        suffix = (u >> 8) % 10;
-        type = u & 0xff;
-      }
-      if (fl & 8) {
-        part = 0;
-        geometry = u8();
-        mid = 0;
-      }
-      if (fl & 0x10) {
-        part = (part + n15()) & 0xffff;
-        mid = 0;
-      }
-      let b0 = 0;
-      let b1 = 0;
-      a0 = 0;
-      a1 = 0;
-      if (fl & 0xc0) {
-        a0 = zz() + mid;
-        a1 = zz() + a0;
-        const m = fl & 0xc0;
-        if (m === 0x80) {
-          b0 = a0 + 1;
-          b1 = a1 + 1;
-        } else if (m === 0xc0) {
-          b0 = a0 - 1;
-          b1 = a1 - 1;
-        } else {
-          b0 = zz() + a0;
-          b1 = zz() + b0;
-        }
-      }
-      if (fl & 3) {
-        if ((fl & 3) === 1) sA = u8();
-        pA = n15();
-        zA += zz();
-        sB = sA;
-        pB = pA;
-        zB = zA;
-        if (fl & 0x20) {
-          sB = u8();
-          pB = n15();
-          zB = zA + zz();
-        }
-      }
-      first = f;
-      count = Math.abs(d);
-      out.push({
-        cell,
-        geometry,
-        part,
-        first,
-        count,
-        type,
-        prefix,
-        suffix,
-        numbered: (fl & 0xc0) !== 0,
-        a: { from: a0, to: a1, place: pA, state: sA, zip: zA },
-        b: { from: b0, to: b1, place: pB, state: sB, zip: zB },
-      });
+  let geometry = 0;
+  let part = 0;
+  let first = 0;
+  let count = 0;
+  let type = 0;
+  let prefix = 0;
+  let suffix = 0;
+  let a0 = 0;
+  let a1 = 0;
+  let sA = 0;
+  let pA = 0;
+  let zA = 0;
+  let sB = 0;
+  let pB = 0;
+  let zB = 0;
+  while (p.p < end) {
+    const fl = u8();
+    let mid = Math.trunc((a0 + a1) / 2);
+    const base = fl & 0x18 ? 0 : i16(first - 1 + count);
+    const d = s15();
+    let f = base;
+    if (d > 0) f = i16(s15() + base);
+    if (fl & 4) {
+      const u = n15();
+      prefix = Math.trunc((u >> 8) / 10);
+      suffix = (u >> 8) % 10;
+      type = u & 0xff;
     }
-    if (p.p !== end)
-      throw new MadError(`street sub-chunk ends at ${String(p.p)}, its length says ${String(end)}`);
+    if (fl & 8) {
+      part = 0;
+      geometry = u8();
+      mid = 0;
+    }
+    if (fl & 0x10) {
+      part = (part + n15()) & 0xffff;
+      mid = 0;
+    }
+    let b0 = 0;
+    let b1 = 0;
+    a0 = 0;
+    a1 = 0;
+    if (fl & 0xc0) {
+      a0 = zz() + mid;
+      a1 = zz() + a0;
+      const m = fl & 0xc0;
+      if (m === 0x80) {
+        b0 = a0 + 1;
+        b1 = a1 + 1;
+      } else if (m === 0xc0) {
+        b0 = a0 - 1;
+        b1 = a1 - 1;
+      } else {
+        b0 = zz() + a0;
+        b1 = zz() + b0;
+      }
+    }
+    if (fl & 3) {
+      if ((fl & 3) === 1) sA = u8();
+      pA = n15();
+      zA += zz();
+      sB = sA;
+      pB = pA;
+      zB = zA;
+      if (fl & 0x20) {
+        sB = u8();
+        pB = n15();
+        zB = zA + zz();
+      }
+    }
+    first = f;
+    count = Math.abs(d);
+    out.push({
+      cell,
+      geometry,
+      part,
+      first,
+      count,
+      type,
+      prefix,
+      suffix,
+      numbered: (fl & 0xc0) !== 0,
+      a: { from: a0, to: a1, place: pA, state: sA, zip: zA },
+      b: { from: b0, to: b1, place: pB, state: sB, zip: zB },
+    });
   }
   return out;
 }

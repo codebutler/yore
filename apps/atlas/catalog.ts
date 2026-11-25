@@ -180,7 +180,7 @@ export const EXPEDIA_1997: EditionSpec = Object.freeze({
   released: "Data June 1997",
   datum: "NAD83",
   routable: false,
-  addresses: false,
+  addresses: true,
   detail: "streets",
   // Not routable, so never compared.
   survey: "original",

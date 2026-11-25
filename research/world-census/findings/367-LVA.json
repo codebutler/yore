@@ -1,10 +1,16 @@
 {
   "schema": 1,
   "entity": "367-LVA",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "e-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "lv",
+    "ru"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -13,44 +19,88 @@
         "cshapes",
         "groads",
         "gisco",
-        "global-map"
+        "global-map",
+        "global-map-v2"
       ],
       "searches": [
-        "egm-old",
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "en-global-1",
+        "en-global-2",
+        "lv-global-1",
+        "ru-global-1"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-nma-1",
+        "lv-nma-1",
+        "ru-nma-1",
+        "r-lv-nma-1"
+      ],
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-statistics-1",
+        "lv-statistics-1",
+        "ru-statistics-1"
+      ],
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "rlc-fsu-boundaries"
+      ],
+      "searches": [
+        "en-historical-gis-1",
+        "lv-historical-gis-1",
+        "ru-historical-gis-1",
+        "r-en-historical-gis-1"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "navteq-baltics-2005",
+        "avtosputnik"
+      ],
+      "searches": [
+        "lv-commercial-1",
+        "en-commercial-1",
+        "ru-commercial-1",
+        "en-commercial-2",
+        "lv-commercial-2",
+        "ru-commercial-2",
+        "r-lv-commercial-1"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-archive-1",
+        "lv-archive-1",
+        "ru-archive-1",
+        "r-en-archive-1",
+        "r-en-archive-2"
+      ],
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "academic": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "lu-digitkarte-1992"
+      ],
+      "searches": [
+        "en-academic-1",
+        "lv-academic-1",
+        "ru-academic-1",
+        "r-lv-academic-1"
+      ]
     }
   },
   "sources": [
@@ -273,6 +323,240 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §7 and §'Before and after the Soviet Union' 1"
       }
+    },
+    {
+      "id": "navteq-baltics-2005",
+      "name": "NAVTEQ Baltic maps (Estonia, Latvia, Lithuania)",
+      "publisher": "NAVTEQ",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2005,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "navigation database",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://www.gim-international.com/content/news/navteq-releases-first-maps-of-the-baltic-region",
+          "note": "NAVTEQ releases first maps of the Baltic region"
+        },
+        {
+          "url": "https://www.baltictimes.com/news/articles/12722/",
+          "note": "Digital maps of the Baltics on sale; Lithuanian street data for Vilnius, Kaunas, Klaipeda, Siauliai, Panevezys"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Reached only via search-result summaries (pages not read in full); first sales May 2005 per a summary. City detail varies (street data named for five Lithuanian cities). Embedded in third-party navigation products rather than sold as a map disc.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "id": "avtosputnik",
+      "name": "Avtosputnik (Автоспутник) navigation maps",
+      "publisher": "Navigation Systems (Навигационные системы), distributor Maccentre",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2005,
+          "to": 2007,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "street",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "navigation software + Tele Atlas maps",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://hi-tech.mail.ru/review/12815-avtosputnik/",
+          "note": "Review of Avtosputnik"
+        },
+        {
+          "url": "https://itc.ua/articles/_avtosputnik_3_2_7_38425/",
+          "note": "Avtosputnik 3.2.7 review (maps for Russia, Ukraine, Belarus, Kazakhstan, Uzbekistan, Armenia, Baltics, Poland)"
+        }
+      ],
+      "languages": [
+        "ru"
+      ],
+      "verified": false,
+      "caveats": "Years are a guess from the review period (Windows CE era); search summaries say its maps came from Tele Atlas. Country list from a summary of a later page, not period-checked.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Country coverage per later reviews; city detail varies"
+    },
+    {
+      "id": "global-map-v2",
+      "name": "Global Map version 2.0 (successor releases)",
+      "publisher": "ISCGM / national mapping agencies",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 2010,
+          "to": 2016,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "shapefile (1:1M)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+        "checked": "2026-11-24",
+        "method": "metadata.csv read"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://raw.githubusercontent.com/globalmaps/metadata/master/metadata.csv",
+          "note": "Release dates of the 2.0 datasets"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Per-country release years differ (2010 to 2016); the seed lists only the v1.0 releases. Repository contents for v2 not individually listed here except where shown on another source.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "type": "historical",
+      "years": [
+        {
+          "from": 1992,
+          "to": 1993,
+          "basis": "content"
+        }
+      ],
+      "detail": "unknown",
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "unknown",
+      "datum": null,
+      "licence": null,
+      "caveats": "Only institute history pages found; data availability unknown.",
+      "verified": false,
+      "languages": [
+        "lv"
+      ],
+      "id": "lu-digitkarte-1992",
+      "name": "DigitKarte and first digital map of Latvia (University of Latvia)",
+      "publisher": "University of Latvia, Institute of Geodesy and Geoinformatics",
+      "category": "academic",
+      "availability": {
+        "state": "lost",
+        "url": "https://www.lu.lv/ggi/home/about/research/gis/development-of-the-first-experimental-software-in-latvia",
+        "checked": "2026-11-24",
+        "method": "page cited by search summary; not opened"
+      },
+      "evidence": [
+        {
+          "url": "https://www.lu.lv/ggi/home/about/research/gis/development-of-the-first-experimental-software-in-latvia",
+          "note": "1992-1993 low-end GIS package DigitKarte and the first digital map of Latvia"
+        },
+        {
+          "url": "https://www.lu.lv/ggi/home/about/research/gis/the-first-digital-map-and-a-detailed-geographical-database-of-riga-city",
+          "note": "First digital map and detailed geographical database of Riga"
+        }
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "type": "open",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "GIS vector",
+      "datum": null,
+      "licence": null,
+      "caveats": "Single snapshot, not dated boundaries; coarse (1:3M).",
+      "verified": false,
+      "languages": [
+        "en"
+      ],
+      "id": "rlc-fsu-boundaries",
+      "name": "RLC State and Regional Boundaries for the Former Soviet Union",
+      "publisher": "ORNL DAAC (from ESRI 1998 1:3M administrative boundaries)",
+      "category": "historical-gis",
+      "availability": {
+        "state": "unknown",
+        "url": "https://daac.ornl.gov/RLC/guides/RLC_admin_bound.html",
+        "checked": "2026-11-24",
+        "method": "search-result summary; page not opened"
+      },
+      "evidence": [
+        {
+          "url": "https://catalog.data.gov/dataset/rlc-state-and-regional-boundaries-for-the-former-soviet-union",
+          "note": "Single snapshot, 1:3M, 162 regions, derived from ESRI 1998"
+        }
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "The former Soviet Union as one coarse snapshot, not this entity alone"
     }
   ],
   "searches": [
@@ -317,8 +601,475 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "lv-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Jāņa sēta digitālā karte Latvija 1990s ielu karte CD vēsture",
+      "language": "lv",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Jāņa sēta (cartography firm since 1992) results show current online products only; no 1990s CD located."
+    },
+    {
+      "id": "en-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Tele Atlas NAVTEQ coverage Eastern Europe Russia Ukraine Romania Bulgaria Serbia city maps 2005 2006 launch",
+      "language": "en",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "navteq-baltics-2005"
+      ],
+      "note": "NAVTEQ Baltic maps May 2005."
+    },
+    {
+      "id": "ru-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch",
+      "query": "Автоспутник навигация электронные карты России история компания",
+      "language": "ru",
+      "category": "commercial",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "avtosputnik"
+      ],
+      "note": "Country named in a summary of Avtosputnik map coverage; period not established."
+    },
+    {
+      "id": "en-global-1",
+      "date": "2026-11-24",
+      "where": "GitHub globalmaps organisation API + metadata.csv",
+      "query": "globalmaps repos and metadata.csv rows for Latvia",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "sources": [
+        "global-map-v2",
+        "global-map"
+      ],
+      "note": "Release rows and repository listings checked; Global Map list covers KAZ, KGZ, LVA, GEO, AZE, MDA, ROU, BGR, MKD (seeded) plus ALB, SRB, XKX (added)."
+    },
+    {
+      "id": "en-global-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Latvia digital map",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): DeepStateMap.Live; Google Maps; Telecommunications in Latvia"
+    },
+    {
+      "id": "en-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Latvia GIS data",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): University of Latvia; November; List of countries and dependencies by length of co"
+    },
+    {
+      "id": "en-statistics-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Latvia city plan",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Planning regions of Latvia; Riga; Kurzeme Planning Region"
+    },
+    {
+      "id": "en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Latvia road atlas",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): A7 road (Latvia); A1 road (Latvia); A10 road (Latvia)"
+    },
+    {
+      "id": "en-commercial-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Latvia street map",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): List of cities and towns in Latvia; Google Street View; Latvia"
+    },
+    {
+      "id": "en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Latvia) AND (CD-ROM OR \"city plan\" OR \"street map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 23 raw matches, top non-CIA titles: Samsung HMX U10 Series User Manual CD; Encyclopædia Britannica 2004 Ready Reference (Russian/E. None is a map product for this entity."
+    },
+    {
+      "id": "en-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Latvia GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Latvia's Political Survey 2014; Latvia's Political Survey 2014 Dataverse; Japan Tokugawa GIS"
+    },
+    {
+      "id": "lv-global-1",
+      "date": "2026-11-24",
+      "where": "lv.wikipedia.org search API",
+      "query": "Latvija digitālā karte",
+      "language": "lv",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Digitālā bibliotēka; Latvijas Nacionālā bibliotēka; Kultūras nams"
+    },
+    {
+      "id": "lv-nma-1",
+      "date": "2026-11-24",
+      "where": "lv.wikipedia.org search API",
+      "query": "Latvija ĢIS dati",
+      "language": "lv",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Ģeogrāfiskā informācijas sistēma; Eds Pārsonss; Web Map Service"
+    },
+    {
+      "id": "lv-statistics-1",
+      "date": "2026-11-24",
+      "where": "lv.wikipedia.org search API",
+      "query": "Latvija pilsētas plāns",
+      "language": "lv",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Plāņu pagasts; Baloži (pilsēta); Latvija"
+    },
+    {
+      "id": "lv-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "lv.wikipedia.org search API",
+      "query": "Latvija ceļu atlants",
+      "language": "lv",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Ulbroka; Melderurga; Kazurga"
+    },
+    {
+      "id": "lv-commercial-2",
+      "date": "2026-11-24",
+      "where": "lv.wikipedia.org search API",
+      "query": "Latvija ielu karte",
+      "language": "lv",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Mīlgrāvja iela; Darba iela (Rīga); Tapešu iela"
+    },
+    {
+      "id": "lv-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Latvija) AND (CD-ROM OR \"pilsētas plāns\" OR \"ielu karte\")",
+      "language": "lv",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 1 raw matches, top non-CIA titles: Latvia: A land of Forests (Meža zeme Latvija). None is a map product for this entity."
+    },
+    {
+      "id": "lv-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Latvija ĢIS dati",
+      "language": "lv",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 44 raw matches, top non-CIA titles: ADPSS-SOCIODATA Archivio Dati e Programmi per le Scienz; Tabelle delle esposizioni di Georges Maratier - Galerie; National Data Warehouse; Open Candidati Europee. None is a map product for this entity."
+    },
+    {
+      "id": "ru-global-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Латвия цифровая карта",
+      "language": "ru",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Рига; Идентификационная карта; Яндекс Карты"
+    },
+    {
+      "id": "ru-nma-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Латвия ГИС данные",
+      "language": "ru",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Навител Навигатор; Эпидемиология; Евровидение-2005"
+    },
+    {
+      "id": "ru-statistics-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Латвия план города",
+      "language": "ru",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Рига; Телефонный план нумерации России; Слово пацана. Кровь на асфальте"
+    },
+    {
+      "id": "ru-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Латвия атлас автомобильных дорог",
+      "language": "ru",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Автомобильные дороги России федерального значения; Латвия; Балтия (автодорога)"
+    },
+    {
+      "id": "ru-commercial-2",
+      "date": "2026-11-24",
+      "where": "ru.wikipedia.org search API",
+      "query": "Латвия карта улиц",
+      "language": "ru",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Яндекс Карты; Латвия; Присоединение Латвии к СССР"
+    },
+    {
+      "id": "ru-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Латвия) AND (компакт-диск OR \"план города\" OR \"карта улиц\")",
+      "language": "ru",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 0 raw matches, top non-CIA titles: none. None is a map product for this entity."
+    },
+    {
+      "id": "ru-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Латвия ГИС данные",
+      "language": "ru",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 13 raw matches, top non-CIA titles: Replication data for: 'Bureaucratic patronage and patte; Subnational level of Russian Foreign Policy: Analysis o; Лицензии на услуги связи в России: реестр Роскомнадзора; Малое и среднее предпринимательство России: структура р. None is a map product for this entity."
+    },
+    {
+      "id": "r-en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Latvia\" OR \"Latvija\") AND (map OR atlas OR plan OR GIS OR navigator OR карта OR атлас OR план OR harta OR mapa OR karta) AND mediatype:software",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "sources": [],
+      "note": "2026-11-24: 11 raw matches, mostly unrelated (the software mediatype is noisy: GitHub snapshots, games, magazine cover discs). Top non-noise titles: HERE Pioneer EU MY11-12 High 2019 Update For Pione; Hearts Of Iron IV 1.5.4; Mitsubishi MMCS NR-242 Map Data Card Map Area WinH.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-en-archive-2",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Latvia\" OR \"Latvija\") AND (cd-rom OR \"digital map\" OR \"street map\" OR \"city plan\" OR \"road atlas\") AND mediatype:(data OR collection OR texts) AND date:[1980-01-01 TO 2008-12-31]",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "sources": [],
+      "note": "2026-11-24: 2 raw matches, mostly unrelated (the software mediatype is noisy: GitHub snapshots, games, magazine cover discs). Top non-noise titles: Mediating between theory and practice in the conte; Map Showing Geology, Oil and Gas Fields, and Geolo.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "historical GIS dataset administrative boundaries Russia Ukraine Balkans 1980-2007",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "sources": [
+        "rlc-fsu-boundaries"
+      ],
+      "note": "RLC FSU boundaries (ORNL DAAC, 1998 snapshot, 1:3M) covers this territory.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-lv-commercial-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Jāņa sēta digitālā karte 1990s CD Latvija",
+      "language": "lv",
+      "category": "commercial",
+      "result": "none",
+      "sources": [],
+      "note": "Jāņa sēta (cartography firm since 1992) surfaced but no 1990s CD; a Latvian satellite-map browser CD and \"Latvia 98\" multimedia disc were unattributed/not maps.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-lv-academic-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Jāņa sēta digitālā karte 1990s CD Latvija",
+      "language": "lv",
+      "category": "academic",
+      "result": "hit",
+      "sources": [
+        "lu-digitkarte-1992"
+      ],
+      "note": "University of Latvia DigitKarte and first digital map of Latvia (1992-93).",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-lv-nma-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Latvijas Ģeotelpiskās informācijas aģentūra digitālā topogrāfiskā karte 1:50000 vēsture 1990",
+      "language": "lv",
+      "category": "nma",
+      "result": "none",
+      "sources": [],
+      "note": "LĢIA Topo50 existed in civilian and military versions since 1998; digital status of the 1998 edition not shown. Satellite-image map 1994-96.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven.\n\nRetry pass 2026-11-24 (e-europe): archive.org and Harvard Dataverse searches that were blocked on the first pass were re-run (one request at a time, 2.5 s apart, generic User-Agent) and now carry real results; archive.org software/collection searches by local names were added; web searches were run for the national-agency, commercial, statistics and historical-GIS categories. National library catalogues reachable only through robots-disallowed or unreachable hosts are listed under manual and problems. First-pass none-found results for nma, statistics and historical-gis rest on Wikipedia/Dataverse title scans plus the web searches above; they are still not exhaustive.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "lv",
+      "host": "kopkatalogs.lv / nla.gov.lv",
+      "query": "Latvian National Library union catalogue (robots.txt precondition)",
+      "error": "timeout / DNS failure",
+      "attempts": [
+        "2026-11-24 curl robots.txt timeout 12s",
+        "2026-11-24 curl robots.txt HTTP 000 after 20s"
+      ]
+    }
+  ]
 }

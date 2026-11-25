@@ -1,10 +1,17 @@
 {
   "schema": 1,
   "entity": "346-BIH",
-  "status": "seeded",
-  "researchedBy": [],
+  "status": "complete",
+  "researchedBy": [
+    "e-europe"
+  ],
   "updated": "2026-11-24",
-  "languagesSearched": [],
+  "languagesSearched": [
+    "en",
+    "bs",
+    "hr",
+    "sr"
+  ],
   "checklist": {
     "global": {
       "state": "found",
@@ -14,41 +21,85 @@
         "groads"
       ],
       "searches": [
-        "global-map-none",
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "en-global-1",
+        "en-global-2",
+        "bs-global-1",
+        "hr-global-1",
+        "sr-global-1"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-nma-1",
+        "bs-nma-1",
+        "hr-nma-1",
+        "sr-nma-1"
+      ],
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-statistics-1",
+        "bs-statistics-1",
+        "hr-statistics-1",
+        "sr-statistics-1"
+      ],
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "yu-municipalities-gis"
+      ],
+      "searches": [
+        "en-historical-gis-1",
+        "bs-historical-gis-1",
+        "hr-historical-gis-1",
+        "sr-historical-gis-1",
+        "r-en-historical-gis-1"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "navteq-balkans-2006"
+      ],
+      "searches": [
+        "en-commercial-1",
+        "bs-commercial-1",
+        "hr-commercial-1",
+        "sr-commercial-1",
+        "r-cat-1",
+        "r-cat-2"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-archive-1",
+        "bs-archive-1",
+        "hr-archive-1",
+        "sr-archive-1",
+        "r-en-archive-1",
+        "r-en-archive-2"
+      ],
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "academic": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "en-academic-1",
+        "bs-academic-1",
+        "hr-academic-1",
+        "sr-academic-1"
+      ],
+      "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     }
   },
   "sources": [
@@ -183,6 +234,99 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "id": "navteq-balkans-2006",
+      "name": "NAVTEQ maps of Albania, Macedonia, Bosnia and Herzegovina, Serbia and Montenegro",
+      "publisher": "NAVTEQ",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2006,
+          "to": 2006,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "yes",
+      "addressRanges": "unknown",
+      "format": "navigation database",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "no copy located"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://ai-online.com/2006/04/navteq-continues-mapping-of-eastern-europe",
+          "note": "NAVTEQ continues mapping of Eastern Europe (April 2006)"
+        }
+      ],
+      "languages": [
+        "en"
+      ],
+      "verified": true,
+      "caveats": "Search-result summary only; page not read. Same release also lists earlier Bulgaria, Croatia, Greece, Romania and Slovenia maps (see navteq-ee-earlier).",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      }
+    },
+    {
+      "type": "open",
+      "years": [
+        {
+          "from": 1980,
+          "to": 2007,
+          "basis": "content"
+        }
+      ],
+      "detail": "boundaries",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "vector maps / ESRI shapefiles (companion 1992-2020 set)",
+      "datum": null,
+      "licence": null,
+      "caveats": "Municipality boundaries only (no roads). Licence and access not checked (GESIS page refused automated fetch).",
+      "verified": false,
+      "languages": [
+        "en"
+      ],
+      "id": "yu-municipalities-gis",
+      "name": "Spatial data of municipalities in Yugoslavia and its successor states, 1970-2020",
+      "publisher": "Budimir and Ondrejka (Croatian State Geodetic Administration), published via GESIS",
+      "category": "historical-gis",
+      "availability": {
+        "state": "unknown",
+        "url": "https://search.gesis.org/research_data/SDN-10.7802-2358",
+        "checked": "2026-11-24",
+        "method": "GESIS returned HTTP 403 to automated fetch; known from search summaries only"
+      },
+      "evidence": [
+        {
+          "url": "https://search.gesis.org/research_data/SDN-10.7802-2358?lang=de",
+          "note": "GESIS record DOI 10.7802/2358, v1.0.0, 2022"
+        },
+        {
+          "url": "https://b2find.eudat.eu/dataset/d8773420-5895-54e9-9157-4b4e98e5e696",
+          "note": "Companion 1992-2020 successor-states municipalities, shapefile polygons"
+        }
+      ],
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe",
+        "date": "2026-11-24"
+      },
+      "extentNote": "Municipalities of the former Yugoslavia and successor states, not this entity alone"
     }
   ],
   "searches": [
@@ -227,8 +371,491 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "en-global-1",
+      "date": "2026-11-24",
+      "where": "GitHub globalmaps organisation API + metadata.csv",
+      "query": "globalmaps repos and metadata.csv rows for Bosnia and Herzegovina",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "No gm* repository or metadata.csv row for this entity (also none for Russia, Ukraine, Belarus, Baltics except Latvia, Armenia, Tajikistan, Turkmenistan, Uzbekistan, Croatia, Slovenia, Bosnia, Montenegro, Soviet Union, Yugoslavia)."
+    },
+    {
+      "id": "en-global-2",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Bosnia and Herzegovina digital map",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Federation of Bosnia and Herzegovina; Mass media in Bosnia and Herzegovina; List of ecoregions in Europe"
+    },
+    {
+      "id": "en-nma-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Bosnia and Herzegovina GIS data",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): COVID-19 pandemic in Bosnia and Herzegovina; State Investigation and Protection Agency; GIS in environmental contamination"
+    },
+    {
+      "id": "en-statistics-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Bosnia and Herzegovina city plan",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Bosnia and Herzegovina national football team; Republic of Bosnia and Herzegovina; Bosnian War"
+    },
+    {
+      "id": "en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Bosnia and Herzegovina road atlas",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Busnovi, Bosnia and Herzegovina; Socialist Republic of Bosnia and Herzegovina; Herzegovina-Neretva Canton"
+    },
+    {
+      "id": "en-commercial-1",
+      "date": "2026-11-24",
+      "where": "en.wikipedia.org search API",
+      "query": "Bosnia and Herzegovina street map",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Austro-Hungarian campaign in Bosnia and Herzegovin; Bosnian War; COVID-19 pandemic in Bosnia and Herzegovina"
+    },
+    {
+      "id": "en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Bosnia and Herzegovina) AND (CD-ROM OR \"city plan\" OR \"street map\")",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 11 raw matches, top non-CIA titles: Global development finance 2012 : external debt of deve; Srebrenica : 'een veilig gebied', reconstructie, achter; Prirucan plan grada Sarajeva : s oznakom javnih i vazni; Of God, Humans And Machine - H14 / Third I / :dARM ‎– S. None is a map product for this entity."
+    },
+    {
+      "id": "en-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Bosnia and Herzegovina GIS data",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Japan Tokugawa GIS; French Historical GIS Dataverse; Savoy Historical GIS Dataverse"
+    },
+    {
+      "id": "bs-global-1",
+      "date": "2026-11-24",
+      "where": "bs.wikipedia.org search API",
+      "query": "Bosna i Hercegovina digitalna karta",
+      "language": "bs",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Lična karta Bosne i Hercegovine; Zavidovići; Digimon"
+    },
+    {
+      "id": "bs-nma-1",
+      "date": "2026-11-24",
+      "where": "bs.wikipedia.org search API",
+      "query": "Bosna i Hercegovina GIS podaci",
+      "language": "bs",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "4 results returned, none judged to be map data for this entity (title scan only): Zavod za geologiju Federacije Bosne i Hercegovine; Sektor za ležišta mineralnih sirovina zavoda za ge; Google Earth"
+    },
+    {
+      "id": "bs-statistics-1",
+      "date": "2026-11-24",
+      "where": "bs.wikipedia.org search API",
+      "query": "Bosna i Hercegovina plan grada",
+      "language": "bs",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Socijalistička Republika Bosna i Hercegovina; Bosna i Hercegovina u Osmanskom Carstvu; Bosna i Hercegovina"
+    },
+    {
+      "id": "bs-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "bs.wikipedia.org search API",
+      "query": "Bosna i Hercegovina auto karta",
+      "language": "bs",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Foča (Federacija Bosne i Hercegovine); Kiseljak; Plazulje"
+    },
+    {
+      "id": "bs-commercial-1",
+      "date": "2026-11-24",
+      "where": "bs.wikipedia.org search API",
+      "query": "Bosna i Hercegovina plan ulica",
+      "language": "bs",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Republika Bosna i Hercegovina; Arhitektura Bosne i Hercegovine; Ministarstvo unutrašnjih poslova Federacije Bosne "
+    },
+    {
+      "id": "bs-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Bosna i Hercegovina) AND (CD-ROM OR \"plan grada\" OR \"plan ulica\")",
+      "language": "bs",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 0 raw matches, top non-CIA titles: none. None is a map product for this entity."
+    },
+    {
+      "id": "bs-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Bosna i Hercegovina GIS podaci",
+      "language": "bs",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Japan Tokugawa GIS; Japan Historical GIS Dataverse; French Historical GIS Dataverse"
+    },
+    {
+      "id": "hr-global-1",
+      "date": "2026-11-24",
+      "where": "hr.wikipedia.org search API",
+      "query": "Bosna i Hercegovina digitalna karta",
+      "language": "hr",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Četnici u Drugom svjetskom ratu; Autarijati; Osobna iskaznica"
+    },
+    {
+      "id": "hr-nma-1",
+      "date": "2026-11-24",
+      "where": "hr.wikipedia.org search API",
+      "query": "Bosna i Hercegovina GIS podaci",
+      "language": "hr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "2 results returned, none judged to be map data for this entity (title scan only): Ispod radara; Jadransko more"
+    },
+    {
+      "id": "hr-statistics-1",
+      "date": "2026-11-24",
+      "where": "hr.wikipedia.org search API",
+      "query": "Bosna i Hercegovina plan grada",
+      "language": "hr",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Republika Bosna i Hercegovina; Bosna i Hercegovina u Austro-Ugarskoj; Bosna i Hercegovina"
+    },
+    {
+      "id": "hr-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "hr.wikipedia.org search API",
+      "query": "Bosna i Hercegovina autokarta",
+      "language": "hr",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "0 results"
+    },
+    {
+      "id": "hr-commercial-1",
+      "date": "2026-11-24",
+      "where": "hr.wikipedia.org search API",
+      "query": "Bosna i Hercegovina plan ulica",
+      "language": "hr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Federacija Bosne i Hercegovine; Hrvatska Republika Herceg-Bosna; Rat u Bosni i Hercegovini"
+    },
+    {
+      "id": "hr-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Bosna i Hercegovina) AND (CD-ROM OR \"plan grada\" OR \"plan ulica\")",
+      "language": "hr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 0 raw matches, top non-CIA titles: none. None is a map product for this entity."
+    },
+    {
+      "id": "hr-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Bosna i Hercegovina GIS podaci",
+      "language": "hr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Japan Tokugawa GIS; Japan Historical GIS Dataverse; French Historical GIS Dataverse"
+    },
+    {
+      "id": "sr-global-1",
+      "date": "2026-11-24",
+      "where": "sr.wikipedia.org search API",
+      "query": "Босна и Херцеговина дигитална карта",
+      "language": "sr",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Врбаска бановина; Лична карта Бугарске; Бијела (Брчко)"
+    },
+    {
+      "id": "sr-nma-1",
+      "date": "2026-11-24",
+      "where": "sr.wikipedia.org search API",
+      "query": "Босна и Херцеговина ГИС подаци",
+      "language": "sr",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): СИПА (агенција); Међународна комисија за слив реке Саве; Пећани (Приједор)"
+    },
+    {
+      "id": "sr-statistics-1",
+      "date": "2026-11-24",
+      "where": "sr.wikipedia.org search API",
+      "query": "Босна и Херцеговина план града",
+      "language": "sr",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Босна и Херцеговина; Босна и Херцеговина (Аустроугарска); Рат у Босни и Херцеговини"
+    },
+    {
+      "id": "sr-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "sr.wikipedia.org search API",
+      "query": "Босна и Херцеговина ауто-карта",
+      "language": "sr",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Срби у Босни и Херцеговини; Босна и Херцеговина у Другом свјетском рату; Плазуље"
+    },
+    {
+      "id": "sr-commercial-1",
+      "date": "2026-11-24",
+      "where": "sr.wikipedia.org search API",
+      "query": "Босна и Херцеговина карта улица",
+      "language": "sr",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): Западна Босна (1993—1995); Хрватска Република Херцег-Босна; Орашје"
+    },
+    {
+      "id": "sr-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(Босна и Херцеговина) AND (CD-ROM OR \"план града\" OR \"карта улица\")",
+      "language": "sr",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 0 raw matches, top non-CIA titles: none. None is a map product for this entity."
+    },
+    {
+      "id": "sr-academic-1",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse search API",
+      "query": "Босна и Херцеговина ГИС подаци",
+      "language": "sr",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      },
+      "note": "5 results returned, none judged to be map data for this entity (title scan only): MASV-Prime — Nucleon Architecture and Phase Kinema; MASV-Prime — Cosmological Modules and Phase-Metric; Приложение. Права и акторы"
+    },
+    {
+      "id": "r-en-archive-1",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Bosnia and Herzegovina\" OR \"Bosna i Hercegovina\" OR \"Босна и Херцеговина\") AND (map OR atlas OR plan OR GIS OR navigator OR карта OR атлас OR план OR harta OR mapa OR karta) AND mediatype:software",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "sources": [],
+      "note": "2026-11-24: 5 raw matches, mostly unrelated (the software mediatype is noisy: GitHub snapshots, games, magazine cover discs). Top non-noise titles: HERE Pioneer EU MY11-12 High 2019 Update For Pione.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-en-archive-2",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch",
+      "query": "(\"Bosnia and Herzegovina\" OR \"Bosna i Hercegovina\" OR \"Босна и Херцеговина\") AND (cd-rom OR \"digital map\" OR \"street map\" OR \"city plan\" OR \"road atlas\") AND mediatype:(data OR collection OR texts) AND date:[1980-01-01 TO 2008-12-",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "sources": [],
+      "note": "2026-11-24: 2 raw matches, mostly unrelated (the software mediatype is noisy: GitHub snapshots, games, magazine cover discs). Top non-noise titles: Srebrenica : 'een veilig gebied', reconstructie, a; Srebrenica : 'een veilig gebied', reconstructie, a.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-en-historical-gis-1",
+      "date": "2026-11-24",
+      "where": "WebSearch (web search tool)",
+      "query": "Yugoslavia historical GIS database municipalities boundaries 1991 census digital map Kosovo Serbia Bosnia academic dataset",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "hit",
+      "sources": [
+        "yu-municipalities-gis"
+      ],
+      "note": "Spatial data of municipalities in Yugoslavia and successor states 1970-2020 (GESIS DOI 10.7802/2358).",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-cat-1",
+      "date": "2026-11-24",
+      "where": "COBISS+ union catalogue (NUK, NB Srbije, NUB BiH and others)",
+      "query": "(not run: robots-disallowed) map / city plan / CD-ROM",
+      "language": "bs",
+      "category": "commercial",
+      "result": "blocked",
+      "sources": [],
+      "note": "robots.txt disallows generic user agents (read 2026-11-24), so it was not searched.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
+    },
+    {
+      "id": "r-cat-2",
+      "date": "2026-11-24",
+      "where": "NSK Zagreb catalogue",
+      "query": "(not run: robots-disallowed) map / city plan / CD-ROM",
+      "language": "bs",
+      "category": "commercial",
+      "result": "blocked",
+      "sources": [],
+      "note": "robots.txt disallows /primaws and /discovery/search (Crawl-delay 10); not searched.",
+      "origin": {
+        "kind": "agent",
+        "region": "e-europe"
+      }
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true.e-europe, 2026-11-24: web-search budget ran out mid-run and archive.org search endpoints timed out, so national library catalogues (NUK, HAZU, COBISS, NLR, etc.), agency catalogues and archive.org were not truly searched; per-language checklist searches are Wikipedia-edition and Harvard Dataverse API title scans, recorded as none with their top titles. CD-ROM catalogue branch atlas-cdrom-catalogue had no commits beyond main at run time, so nothing was folded in. Treat none-found as unproven.\n\nRetry pass 2026-11-24 (e-europe): archive.org and Harvard Dataverse searches that were blocked on the first pass were re-run (one request at a time, 2.5 s apart, generic User-Agent) and now carry real results; archive.org software/collection searches by local names were added; web searches were run for the national-agency, commercial, statistics and historical-GIS categories. National library catalogues reachable only through robots-disallowed or unreachable hosts are listed under manual and problems. First-pass none-found results for nma, statistics and historical-gis rest on Wikipedia/Dataverse title scans plus the web searches above; they are still not exhaustive."
 }

@@ -1,5 +1,5 @@
 ---
-title: "Opening MapPoint's .mad files, and finding where the street names hide"
+title: "Opening MapPoint's .mad files: street names, road classes and a deflate that hid in plain sight"
 date: 2026-11-24T23:40:06Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, rich-turkey"
@@ -11,10 +11,11 @@ summary: >
   lists found that one Microsoft format runs from 1996 to 2009. Decompiling
   MapPoint 2006's engine gave up the whole geometry codec: all 136,893 blocks
   of Europe decode to the last bit, within a few metres of the Dutch road
-  register. A second pass found the street names in the label stream (93%
-  of Amsterdam's labels match the register) and decoded Expedia 98's 1997
-  codec, but the label-to-road-class table was fitted rather than read, so
-  no disc was built.
+  register. A second pass linked the street labels to their roads, and a
+  third found that the 1990s discs' "compressed" streams are deflate and
+  that the label-to-road table sits at the end of a word list. Every label
+  reference on three discs now lands inside its road. No disc yet: the 1997
+  edition is the next build.
 ---
 
 Atlas's maps stop at the US border, and inside it they have a hole. TIGER
@@ -203,6 +204,58 @@ sit in streams compressed with a block codec I have not found, and its road
 types have no names. Each of those is a guess a disc would carry to every
 user, so the readers and the measurements are what this pass delivers.
 
+## Third pass: the "codec" was deflate, and the table was in the data
+
+The next brief was to run the engine. Expedia 98's own Automap binary,
+loaded into the wine-assembly runner, stopped at its first call into
+`mapobj03.dll`: the runner had not loaded the app's own DLLs. Before
+setting that up, I looked at the compressed blocks again. The first byte of
+one was `0x63`, binary `01100011`: final block, fixed Huffman. That is
+the start of a deflate stream. Node's `inflateRawSync` turned it into
+`I-95\0I-39\0I-75\0…`. The block codec I had written off as unknown was
+zlib's.
+
+It was not quite stock zlib. A tenth of the blocks failed. The small ones
+began `01 0e 00`: a stored block with a length and no complement, which the
+engine's inflate (`0x11021a00`) reads and a standard one rejects. The large
+ones were simply raw: `0x11003c91` passes any block over 0x8000 bytes
+through untouched. With those two rules, every block of every compressed
+stream on both 1990s discs inflates to exactly its own bytes.
+
+The rest came from the engine, read statically. The label cell is
+NUL-terminated names, then groups of labels whose references are a byte
+code of runs and skips. The parser (`0x1102f51c`) has no checksum, but it
+has to end on the block's last byte, and it does on all 106,730.
+Each label group's first six bytes are copied from a table, and the
+table is `GeoTagDirType`. The stream I had read as a word list of "N", "SE",
+"Ave" ends with a byte count and six bytes per group: a u32 object and a u16
+sub. That pair names a geometry. Group 16 is object 184989, row 0, whose
+name in the object grid is `{RESERVED}Anonymous Road - US Other - minor
+road`.
+
+The 2004 and 2006 discs have the same tail after their UTF-16 words. Read
+there, it gives the mapping I had fitted from match rates, group for group,
+and names the two groups I could not settle. The check that settles it is
+not a match rate. On all three discs, every label reference lands inside
+the part list of the geometry its group's row names, in the same cell:
+12.4 M of 12.4 M in Europe, 9.6 M in the US 2005 data, 6.4 M in 1997.
+Shifting the table by one group drops that to 2.7%.
+
+The object grid gave up its layout the same way (flag nibbles, then a
+name, a u32 and optional rings), and with it the road classes: every road
+part belongs to one of 21 "Anonymous Road" objects whose names are the
+class. Against TIGER 1999, the 1997 street labels match 81–92% in six
+counties, the data is NAD83, and level 9 holds every road.
+
+One question had a geometric answer. Streets & Trips 2005's metropolitan
+streets sit a median 13–14 m from TIGER 2003 lines, where Expedia 98's sit
+under 3 m from TIGER 1999. Its rural Iowa streets follow TIGER. So that disc
+is not a copy of TIGER 2003 in the cities.
+
+So I never needed the emulator. There is still no disc: the 1997 edition
+needs a class scheme in the app and a state for each street, and that build
+is the next PR.
+
 ## What to take from it
 
 - **Let the format check itself.** The lookup ending exactly at the stream
@@ -225,3 +278,8 @@ user, so the readers and the measurements are what this pass delivers.
 - **A match rate needs a runner-up.** 93% means little until the next-best
   geometry scores 0.1%. And a fitted mapping that scores well is still
   fitted: it is a reason to keep looking for the table, not a reason to ship.
+- **Look at the first byte before assuming a codec is custom.** "8.0
+  bits per byte, no visible tables" describes deflate as well as anything
+  exotic. A raw inflate attempt costs one line.
+- **A table you cannot find in the code may be sitting in a stream you
+  already read.** The group table was the last 85 bytes of a word list.

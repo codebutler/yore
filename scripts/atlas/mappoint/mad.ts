@@ -1,6 +1,6 @@
-// scripts/atlas/mappoint/mad.ts — a strict reader for the geometry in
-// Microsoft MapPoint / Streets & Trips `.mad` files (the 0x2711 container,
-// 2004–2009). Spec: docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md § 5.
+// scripts/atlas/mappoint/mad.ts — a strict reader for Microsoft MapPoint /
+// Streets & Trips / Expedia Streets `.mad` files: the 0x2711 container
+// (2004–2009) and MOBB 2.0/3.0 (1996–97, `mapobj03.dll`, the "97" readers). Spec: docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md § 5.
 //
 // Everything here was read out of MapPoint Europe 2006's own engine,
 // Mobb200.dll (6.0.0.x, built 2006-06-13), decompiled with r2ghidra. The
@@ -1110,7 +1110,7 @@ export function readLevels97(b: Uint8Array): Level[] {
 // ---------------------------------------------------------------- labels (GeoTag)
 
 export interface LabelGroup {
-  /** The label group (s3): which road-category geometry the references index. */
+  /** The label group (s3): its `GeoTagDirType` row names the geometry the references index. */
   group: number;
   labels: Array<{
     text: string;
@@ -1125,7 +1125,8 @@ export interface LabelGroup {
  * a byte text length, the text as u16 characters (codes below 0x20 are
  * shield markers), a u16 reference count, the u16 references, and a byte
  * style. A reference is a part index within the cell's geometry for that
- * group's road category (verified by name match, spec § 5.3; the group → category table is fitted, not read).
+ * group's road category: `GeoTagDirType`'s table names it per group as (object, sub)
+ * (`readTagDirType`; spec § 5.3).
  */
 export function readLabelCell(cb: Codebook, data: Uint8Array): LabelGroup[] {
   const b = new CellBits(data);

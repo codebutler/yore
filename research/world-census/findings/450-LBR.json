@@ -1104,5 +1104,146 @@
         "2026-11-25T03:00Z GET /robots.txt TLS error"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Liberia\") OR subject:(\"Liberia\") OR description:(\"Liberia\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound=0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-ibi-2001",
+        "where": "infotoday.com IBI Directory ch. 7 (Sub-Saharan Africa web resources, book 2001)",
+        "query": "https://www.infotoday.com/ibi/ibi-chapter7.htm",
+        "result": "none",
+        "note": "Link list of yellow pages / company directories; for this region it lists only Ghana and Nigeria directories (plus chambers of commerce for Cameroon and Ghana)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-bnf-meakod",
+        "where": "BnF SRU (catalogue.bnf.fr/api/SRU)",
+        "query": "bib.anywhere all \"Middle East Africa Kompass on disc\"; bib.anywhere all \"meakod\"",
+        "result": "none",
+        "note": "3 records (MEAKOD serial cb402037892 and two issues); none names its countries, so not assigned."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-bnf-africa",
+        "where": "BnF SRU",
+        "query": "bib.anywhere all \"Kompass Afrique\" | \"pages jaunes Afrique\" | \"annuaire Afrique cédérom\" | \"annuaire Afrique de l Ouest CD-ROM\" | \"annuaire entreprises Afrique CD-ROM\" | \"Kompass Africa\" and \"électronique\"",
+        "result": "none",
+        "note": "Only print (Les pages jaunes Afrique 2004, E.P.I Afrique, 400 p.; Kompass South Africa) or other regions."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-matrade-cd",
+        "where": "MATRADE library (seal.matrade.gov.my VuFind): full CD-ROM call-number sweep made by the MENA agent (516 records), grepped",
+        "query": "Africa|Afrique|<country names>|Kompass|yellow|annuaire",
+        "result": "none",
+        "note": "No West/Central African disc; only Kompass Southern Africa and North African Kompass discs."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-matrade-africa",
+        "where": "MATRADE library VuFind search",
+        "query": "\"West Africa\"; \"Africa directory\"; \"Kompass Africa\"",
+        "result": "none",
+        "note": "Interdata 'International directory of importers: Africa' 2002-2010 (book call numbers), SADC directories; nothing digital for this region."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-wp-yellowpages",
+        "where": "en.wikipedia: Yellow pages; List of company registers",
+        "query": "grep Africa|Nigeria|Ghana|Senegal and this region's countries",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-ia-region",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "title:(\"yellow pages\" OR \"pages jaunes\" OR annuaire OR kompass OR directory OR \"telephone directory\" OR \"business directory\") AND title:(Africa OR Afrique OR African OR africaine OR Nigeria OR Ghana OR Senegal OR Cameroun OR Cameroon OR Ivoire OR Zaire OR Congo OR Gabon OR Abidjan OR Dakar OR Lagos OR Accra) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound=0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-datacite",
+        "where": "DataCite API (api.datacite.org/dois)",
+        "query": "(\"business register\" OR \"company register\" OR \"business directory\" OR \"répertoire des entreprises\" OR annuaire) AND (Nigeria OR Ghana OR Senegal OR … OR Gambia)",
+        "result": "none",
+        "note": "41 results, none a business register or directory dataset for 1980-2007."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "africa-wc-dir"
+        },
+        "id": "dir-ia-telco",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(NITEL OR Sonatel OR \"CI-Telcom\" OR \"Côte d Ivoire Telecom\" OR Camtel OR Intelcam OR Onatel OR Sotelma OR \"Ghana Telecom\" OR Gamtel OR Sierratel OR Libtelco) OR subject:(…)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "Operator name for this entity: Libtelco. numFound=4: CAMTEL (cdromsoftware, CAMTEL.iso 55 MB, no description; the name matches the Taiwanese webcam maker Camtel, cf. ftp-my.camtel.com and a Camtel PC-camera driver item), none a directory."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "africa-wc-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No digital phone or business directory 1980-2007 found in archive.org, BnF, MATRADE's CD-ROM holdings, DataCite or Wikipedia. Lead: 'Middle East-Africa Kompass on disc' (MEAKOD, Kompass International, CD-ROM, editions to no. 10 in 2007; BnF cb402037892, issues cb38634110p and cb386349895) may cover this country, but no fetched record lists its countries, so it is not recorded here. Lead: Graham & Whiteside's 'Major Companies of Africa South of the Sahara' was sold on CD-ROM ($911, 5th ed., 2000: 6,200 companies in 43 countries; https://www.infotoday.com/it/apr00/news17.htm) but the page does not list the countries, so it is not recorded here."
+  }
 }

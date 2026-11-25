@@ -848,5 +848,81 @@
       ],
       "language": "da"
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Kalaallit Nunaat\" OR \"Grønland\" OR \"Greenland\") OR subject:(\"Kalaallit Nunaat\" OR \"Grønland\" OR \"Greenland\") OR description:(\"Kalaallit Nunaat\" OR \"Grønland\" OR \"Greenland\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbog OR \"gule sider\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbog OR \"gule sider\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0; reviewed: no results."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "da",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-region-da",
+        "where": "archive.org advancedsearch (software and data items), via ia.py",
+        "query": "(title:(caribbean OR caribe OR antilles OR antillen OR \"west indies\" OR jamaica OR trinidad OR barbados OR bahamas OR bermuda OR cayman OR \"puerto rico\" OR cuba OR dominicana OR haiti OR curacao OR aruba OR martinique OR guadeloupe OR greenland OR grønland) AND title:(phone OR telephone OR \"yellow pages\" OR directory OR \"phone book\" OR \"páginas amarillas\" OR \"paginas amarillas\" OR \"guía telefónica\" OR \"guia telefonica\" OR directorio OR annuaire OR \"pages jaunes\" OR telefoongids OR \"gouden gids\" OR telefonbog)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "One query with English, Spanish, French, Dutch and Danish directory terms over the region's names: 1 result (a phone mount), no directory."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-region-en",
+        "where": "archive.org advancedsearch (software and data items), via ia.py",
+        "query": "(title:(caribbean OR caribe OR antilles OR antillen OR \"west indies\" OR jamaica OR trinidad OR barbados OR bahamas OR bermuda OR cayman OR \"puerto rico\" OR cuba OR dominicana OR haiti OR curacao OR aruba OR martinique OR guadeloupe OR greenland OR grønland) AND title:(phone OR telephone OR \"yellow pages\" OR directory OR \"phone book\" OR \"páginas amarillas\" OR \"paginas amarillas\" OR \"guía telefónica\" OR \"guia telefonica\" OR directorio OR annuaire OR \"pages jaunes\" OR telefoongids OR \"gouden gids\" OR telefonbog)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "One query with English, Spanish, French, Dutch and Danish directory terms over the region's names: 1 result (a phone mount), no directory."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "kl",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-lang-kl",
+        "where": "archive.org advancedsearch (software and data items), via ia.py",
+        "query": "(title:(oqarasuaat OR oqarasuaatit OR telefonbog OR \"telefon bog\") AND title:(kalaallit OR \"Kalaallit Nunaat\" OR grønland OR greenland OR nuuk)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "da",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-wp-da",
+        "where": "da.wikipedia: TELE Greenland; Tusass (404); en.wikipedia: Tusass",
+        "query": "telefonbog, directory",
+        "result": "none"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nam-car-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No directory product found (IA in en/da/kl, Wikipedia)."
+  }
 }

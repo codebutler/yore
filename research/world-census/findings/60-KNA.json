@@ -674,5 +674,70 @@
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false.",
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Saint Kitts and Nevis\" OR \"Saint Christopher and Nevis\") OR subject:(\"Saint Kitts and Nevis\" OR \"Saint Christopher and Nevis\") OR description:(\"Saint Kitts and Nevis\" OR \"Saint Christopher and Nevis\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0; reviewed: no results."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-region-en",
+        "where": "archive.org advancedsearch (software and data items), via ia.py",
+        "query": "(title:(caribbean OR caribe OR antilles OR antillen OR \"west indies\" OR jamaica OR trinidad OR barbados OR bahamas OR bermuda OR cayman OR \"puerto rico\" OR cuba OR dominicana OR haiti OR curacao OR aruba OR martinique OR guadeloupe OR greenland OR grønland) AND title:(phone OR telephone OR \"yellow pages\" OR directory OR \"phone book\" OR \"páginas amarillas\" OR \"paginas amarillas\" OR \"guía telefónica\" OR \"guia telefonica\" OR directorio OR annuaire OR \"pages jaunes\" OR telefoongids OR \"gouden gids\" OR telefonbog)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "One query with English, Spanish, French, Dutch and Danish directory terms over the region's names: 1 result (a phone mount), no directory."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-matrade-carib",
+        "where": "seal.matrade.gov.my/neuaxis-e (MATRADE library VuFind; robots.txt 404)",
+        "query": "\"caribbean directory\"; \"caribbean cd-rom\"",
+        "result": "none",
+        "note": "All hits are printed books (Graham & Whiteside, Gale, International directory of importers, World importers e-directory = 824 p. print); no CD-ROM."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ws-2",
+        "where": "WebSearch",
+        "query": "Caribbean telephone directory CD-ROM 1990s Cable & Wireless yellow pages Jamaica Trinidad Barbados \"CD-ROM\"",
+        "result": "none",
+        "note": "No Caribbean directory disc. Leads: Jamaica OUR consultations (fetched, see dir-our), Global Directories publishing C&W directories in nine countries from 2002 (bsx.com, not fetched), a 2006 Cayman print directory (caymancompass robots 403)."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "directories",
+      "nam-car-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No directory product found; the Caribbean region queries (IA, MATRADE, WebSearch on Cable & Wireless directories) found nothing for it."
+  }
 }

@@ -805,5 +805,82 @@
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false.",
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Saint-Pierre-et-Miquelon\" OR \"Saint Pierre and Miquelon\") OR subject:(\"Saint-Pierre-et-Miquelon\" OR \"Saint Pierre and Miquelon\") OR description:(\"Saint-Pierre-et-Miquelon\" OR \"Saint Pierre and Miquelon\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR annuaire OR \"pages jaunes\" OR minitel) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR annuaire OR \"pages jaunes\" OR minitel)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0; reviewed: no results."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-region-en",
+        "where": "archive.org advancedsearch (software and data items), via ia.py",
+        "query": "(title:(caribbean OR caribe OR antilles OR antillen OR \"west indies\" OR jamaica OR trinidad OR barbados OR bahamas OR bermuda OR cayman OR \"puerto rico\" OR cuba OR dominicana OR haiti OR curacao OR aruba OR martinique OR guadeloupe OR greenland OR grønland) AND title:(phone OR telephone OR \"yellow pages\" OR directory OR \"phone book\" OR \"páginas amarillas\" OR \"paginas amarillas\" OR \"guía telefónica\" OR \"guia telefonica\" OR directorio OR annuaire OR \"pages jaunes\" OR telefoongids OR \"gouden gids\" OR telefonbog)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "One query with English, Spanish, French, Dutch and Danish directory terms over the region's names: 1 result (a phone mount), no directory."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-region-fr",
+        "where": "archive.org advancedsearch (software and data items), via ia.py",
+        "query": "(title:(caribbean OR caribe OR antilles OR antillen OR \"west indies\" OR jamaica OR trinidad OR barbados OR bahamas OR bermuda OR cayman OR \"puerto rico\" OR cuba OR dominicana OR haiti OR curacao OR aruba OR martinique OR guadeloupe OR greenland OR grønland) AND title:(phone OR telephone OR \"yellow pages\" OR directory OR \"phone book\" OR \"páginas amarillas\" OR \"paginas amarillas\" OR \"guía telefónica\" OR \"guia telefonica\" OR directorio OR annuaire OR \"pages jaunes\" OR telefoongids OR \"gouden gids\" OR telefonbog)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "One query with English, Spanish, French, Dutch and Danish directory terms over the region's names: 1 result (a phone mount), no directory."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-bnf-sru",
+        "where": "BnF SRU (catalogue.bnf.fr/api/SRU, Crawl-delay 5 honoured)",
+        "query": "bib.anywhere all \"annuaire\" and bib.anywhere any \"Martinique Guadeloupe Antilles\" and bib.anywhere any \"cédérom CD-ROM disque optique\"; bib.anywhere any \"Martinique Guadeloupe Antilles Haïti Miquelon Canada Québec\" and bib.title any \"annuaire répertoire pages\" and bib.anywhere any \"cédérom CD-ROM disque\"; bib.title all \"pages jaunes\" and bib.anywhere any \"Martinique Guadeloupe Antilles Haïti Québec Canada\"",
+        "result": "none",
+        "note": "No directory on disc. Print only: 'Annuaire officiel des abonnés au téléphone. Guadeloupe' (1952-2020, ark:/12148/cb34434180z) and '... Martinique' (1949-2020, ark:/12148/cb34393490x); 'Répertoire des professionnels du bâtiment ... Guadeloupe' (print); 'The Canadian key business directory' (D&B Canada, 1975, print)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-wp-fr",
+        "where": "fr.wikipedia: Saint-Pierre-et-Miquelon; PagesJaunes; Minitel",
+        "query": "annuaire, Minitel, pages jaunes",
+        "result": "none",
+        "note": "Nothing on a directory for the territory."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nam-car-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No directory product found; no fetched page shows the territory in France Télécom's annuaire, so no coveredBy."
+  }
 }

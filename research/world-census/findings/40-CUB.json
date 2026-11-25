@@ -930,5 +930,211 @@
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false.",
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none: no edition or copy found"
+        },
+        "decode": "not-decoded",
+        "id": "cu-etecsa-directorio-electronico",
+        "name": "Directorio Telefónico Oficial de Cuba, electronic edition (CD-ROM, later Internet)",
+        "publisher": "ETECSA",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1998,
+            "to": 2007,
+            "basis": "unknown"
+          }
+        ],
+        "format": "unknown",
+        "evidence": [
+          {
+            "url": "https://www.ecured.cu/Gu%C3%ADas_telef%C3%B3nicas",
+            "note": "EcuRed: the official directory, reissued by ETECSA from 1994, new guide edited from 1998 (annual, biennial from 2004), offered on paper and 'electrónico, en principio en CD ROM y posteriormente en Internet'; online today on Páginas Amarillas"
+          },
+          {
+            "url": "https://www.ecured.cu/Directorio_Telef%C3%B3nico",
+            "note": "EcuRed: ETECSA directory since 1994; Páginas Blancas and Páginas Amarillas"
+          }
+        ],
+        "caveats": "No CD-ROM edition year is given; years 1998-2007 are the printed guide's span and are not confirmed for the disc. Unofficial leaked-data directories (2011 on, Cubanet) are out of range and not recorded."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Cuba\") OR subject:(\"Cuba\") OR description:(\"Cuba\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 1; reviewed: no directory items among the results."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-region-en",
+        "where": "archive.org advancedsearch (software and data items), via ia.py",
+        "query": "(title:(caribbean OR caribe OR antilles OR antillen OR \"west indies\" OR jamaica OR trinidad OR barbados OR bahamas OR bermuda OR cayman OR \"puerto rico\" OR cuba OR dominicana OR haiti OR curacao OR aruba OR martinique OR guadeloupe OR greenland OR grønland) AND title:(phone OR telephone OR \"yellow pages\" OR directory OR \"phone book\" OR \"páginas amarillas\" OR \"paginas amarillas\" OR \"guía telefónica\" OR \"guia telefonica\" OR directorio OR annuaire OR \"pages jaunes\" OR telefoongids OR \"gouden gids\" OR telefonbog)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "One query with English, Spanish, French, Dutch and Danish directory terms over the region's names: 1 result (a phone mount), no directory."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-region-es",
+        "where": "archive.org advancedsearch (software and data items), via ia.py",
+        "query": "(title:(caribbean OR caribe OR antilles OR antillen OR \"west indies\" OR jamaica OR trinidad OR barbados OR bahamas OR bermuda OR cayman OR \"puerto rico\" OR cuba OR dominicana OR haiti OR curacao OR aruba OR martinique OR guadeloupe OR greenland OR grønland) AND title:(phone OR telephone OR \"yellow pages\" OR directory OR \"phone book\" OR \"páginas amarillas\" OR \"paginas amarillas\" OR \"guía telefónica\" OR \"guia telefonica\" OR directorio OR annuaire OR \"pages jaunes\" OR telefoongids OR \"gouden gids\" OR telefonbog)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "One query with English, Spanish, French, Dutch and Danish directory terms over the region's names: 1 result (a phone mount), no directory."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-lang-es",
+        "where": "archive.org advancedsearch (software and data items), via ia.py",
+        "query": "(title:(\"guía telefónica\" OR \"guia telefonica\" OR \"directorio telefónico\" OR \"directorio telefonico\" OR etecsa) AND title:(cuba OR habana OR \"la habana\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-matrade-carib",
+        "where": "seal.matrade.gov.my/neuaxis-e (MATRADE library VuFind; robots.txt 404)",
+        "query": "\"caribbean directory\"; \"caribbean cd-rom\"",
+        "result": "none",
+        "note": "All hits are printed books (Graham & Whiteside, Gale, International directory of importers, World importers e-directory = 824 p. print); no CD-ROM."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-matrade-country",
+        "where": "seal.matrade.gov.my/neuaxis-e (MATRADE library VuFind; robots.txt 404)",
+        "query": "cuba directory",
+        "result": "none",
+        "note": "All hits are printed books (Graham & Whiteside, Gale, International directory of importers, World importers e-directory = 824 p. print); no CD-ROM."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ecured",
+        "where": "ecured.cu: Guías telefónicas; Directorio Telefónico; Paginas amarillas; ETECSA (robots.txt: no file, the URL redirects to a missing wiki page)",
+        "query": "guía telefónica, directorio telefónico, páginas amarillas Cuba",
+        "result": "hit",
+        "sources": [
+          "cu-etecsa-directorio-electronico"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ws-2",
+        "where": "WebSearch",
+        "query": "Caribbean telephone directory CD-ROM 1990s Cable & Wireless yellow pages Jamaica Trinidad Barbados \"CD-ROM\"",
+        "result": "none",
+        "note": "No Caribbean directory disc. Leads: Jamaica OUR consultations (fetched, see dir-our), Global Directories publishing C&W directories in nine countries from 2002 (bsx.com, not fetched), a 2006 Cayman print directory (caymancompass robots 403)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ws-3",
+        "where": "WebSearch",
+        "query": "\"Páginas Amarillas\" CD-ROM Codetel OR ETECSA OR \"Puerto Rico\" directorio telefónico disco 1997 OR 1998 OR 1999 OR 2000",
+        "result": "none",
+        "note": "Led to EcuRed (see dir-ecured)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ws-7",
+        "where": "WebSearch",
+        "query": "ETECSA directorio telefónico de Cuba CD-ROM OR \"en línea\" OR \"páginas amarillas de Cuba\" historia guía telefónica digital",
+        "result": "hit",
+        "note": "Led to EcuRed Guías telefónicas (fetched).",
+        "sources": [
+          "cu-etecsa-directorio-electronico"
+        ]
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "directories",
+      "nam-car-dir"
+    ],
+    "updated": "2026-11-25"
+  }
 }

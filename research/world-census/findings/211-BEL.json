@@ -1543,5 +1543,259 @@
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
       "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "nl",
+          "fr",
+          "de"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "be-infobel-cd-1995",
+        "name": "Infobel telephone directory on CD-ROM",
+        "publisher": "Kapitol Trading (Kapitol S.A.)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1995,
+        "years": [
+          {
+            "from": 1995,
+            "to": 1995,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://en.wikipedia.org/wiki/Infobel",
+            "note": "en.wikipedia Infobel: began 1995 as a CD-ROM telephone directory under Kapitol Trading after a discontinued pitch to Belgacom; Belgacom legal challenge dismissed the same year"
+          }
+        ],
+        "caveats": "Belgian coverage inferred (Belgacom context, Brussels company); no copy or edition details found."
+      },
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "nl",
+          "fr",
+          "de",
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "online service; no historical data release"
+        },
+        "decode": "not-applicable",
+        "id": "be-infobel-online",
+        "globalId": "infobel-online",
+        "name": "Infobel online international telephone directory",
+        "publisher": "Kapitol S.A. (Infobel)",
+        "medium": "online",
+        "listings": "mixed",
+        "edition": 1995,
+        "years": [
+          {
+            "from": 1995,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "web service",
+        "evidence": [
+          {
+            "url": "https://en.wikipedia.org/wiki/Infobel",
+            "note": "en.wikipedia Infobel: online from late July 1995; >50 countries in its first year, 187 by 2002"
+          }
+        ],
+        "caveats": "Recorded for Belgium only: the article does not name the other countries per year."
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "de",
+          "en",
+          "es",
+          "fr",
+          "it"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Kompass product and service classification"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://catalogue.bnf.fr/ark:/12148/cb37722238p",
+          "checked": "2026-11-25",
+          "method": "BnF catalogue record: held, on-site consultation"
+        },
+        "decode": "not-decoded",
+        "id": "be-ekod-european-kompass-disc",
+        "globalId": "kompass-ekod-europe",
+        "name": "EKOD: business disc Europe (European Kompass on disk)",
+        "publisher": "Kompass France / Editus Belgium / Kompass Deutschland (software: Bureau van Dijk)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1994,
+        "vintage": "no. 4.01, June 1994 (BnF description); semi-annual",
+        "years": [
+          {
+            "from": 1994,
+            "to": 1996,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "European Kompass companies (Kompass coverage of selected companies, not every business); the catalogue record does not list the countries",
+        "format": "CD-ROM + installation floppy (DOS; Windows 3.1 from no. 8, Oct 1996)",
+        "evidence": [
+          {
+            "url": "https://catalogue.bnf.fr/ark:/12148/cb37722238p",
+            "note": "BnF record FRBNF37722238, ISSN 1278-7418: semi-annual CD-ROM, description from no. 4.01 June 1994; requires Windows 3.1 from no. 8 (Oct 1996)"
+          }
+        ],
+        "caveats": "Run dates beyond 1994-1996 not stated."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "be-dir-wp-1",
+        "where": "en.wikipedia: Infobel",
+        "query": "Infobel (Kapitol, CD-ROM)",
+        "result": "hit",
+        "sources": [
+          "be-infobel-cd-1995",
+          "be-infobel-online"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "be-dir-bnf-1",
+        "where": "BnF SRU",
+        "query": "bib.title all \"kompass\" and bib.anywhere any \"cédérom disque CD-ROM disc\"",
+        "result": "hit",
+        "sources": [
+          "be-ekod-european-kompass-disc"
+        ],
+        "note": "EKOD co-published by Editus Belgium; Kompass Belgium (ISSN 0778-4147) is print, 'electronic only after 2005'."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Belgien\" OR \"België\" OR \"Belgium\" OR \"Belgique\") OR subject:(\"Belgien\" OR \"België\" OR \"Belgium\" OR \"Belgique\") OR description:(\"Belgien\" OR \"België\" OR \"Belgium\" OR \"Belgique\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefoongids OR \"gouden gids\" OR annuaire OR \"pages jaunes\" OR minitel OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefoongids OR \"gouden gids\" OR annuaire OR \"pages jaunes\" OR minitel OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 4; reviewed: no directory product (phone accessories, apps, firmware)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "nl",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "be-dir-ia-1",
+        "where": "archive.org advancedsearch",
+        "query": "title:(infobel OR belgacom OR \"pages d'or\" OR \"gouden gids\" OR editus OR \"telefoongids belgie\" OR \"annuaire belge\" OR \"kapitol\")",
+        "result": "none",
+        "note": "numFound 929. 'editus' matched Latin titles; only Belgacom telecards, manuals and a TV GUI video. No Infobel or Gouden Gids disc."
+      }
+    ],
+    "manual": [
+      {
+        "source": "be-ekod-european-kompass-disc",
+        "url": "https://catalogue.bnf.fr/ark:/12148/cb37722238p",
+        "reason": "other",
+        "note": "Held by the BnF (on-site consultation only); country coverage not stated."
+      }
+    ],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Infobel CD-ROM (1995) and online from en.wikipedia; no copy found. EKOD co-published by Editus Belgium."
+  }
 }

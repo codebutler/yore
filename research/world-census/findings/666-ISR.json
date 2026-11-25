@@ -753,5 +753,585 @@
         "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "he"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "il-bezeq-diskette",
+        "name": "Bezeq directory-lookup software distributed on diskette",
+        "publisher": "Bezeq",
+        "medium": "floppy",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1994,
+            "to": 2007,
+            "basis": "unknown"
+          }
+        ],
+        "format": "diskette software",
+        "evidence": [
+          {
+            "url": "https://he.wikipedia.org/wiki/%D7%9E%D7%93%D7%A8%D7%99%D7%9A_%D7%98%D7%9C%D7%A4%D7%95%D7%9F",
+            "note": "he.wikipedia 'מדריך טלפון', section ספר טלפונים דיגיטלי: Bezeq produced and distributed software (on diskette) that let subscribers locate numbers via the Internet"
+          }
+        ],
+        "caveats": "The sentence ties the diskette software to Internet lookup: it may have been a client for an online search rather than a directory held on the disk. No year given; the range assumes the public-Internet era. No surviving copy found."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "he"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "il-dapei-zahav-cd",
+        "name": "Dapei Zahav (Golden Pages) directory on CD-ROM",
+        "publisher": "Dapei Zahav",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 1990,
+            "to": 2007,
+            "basis": "unknown"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://he.wikipedia.org/wiki/%D7%9E%D7%93%D7%A8%D7%99%D7%9A_%D7%98%D7%9C%D7%A4%D7%95%D7%9F",
+            "note": "he.wikipedia 'מדריך טלפון': CD-ROM phone directories, the best known Dapei Zahav's"
+          },
+          {
+            "url": "https://he.wikipedia.org/wiki/%D7%93%D7%A4%D7%99_%D7%96%D7%94%D7%91",
+            "note": "he.wikipedia 'דפי זהב': Israel's classified (Golden Pages) directories since 1968"
+          }
+        ],
+        "caveats": "No edition year given; range is a placeholder for the CD era within the census window. Listing type inferred from Dapei Zahav being the classified (business) directory."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "he"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "il-telepathia-cd",
+        "name": "Telepathia (טלפתיה) telephone directory on CD-ROM",
+        "publisher": "Devash Software Systems (דבש מערכות תוכנה)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1990,
+            "to": 2007,
+            "basis": "unknown"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://he.wikipedia.org/wiki/%D7%9E%D7%93%D7%A8%D7%99%D7%9A_%D7%98%D7%9C%D7%A4%D7%95%D7%9F",
+            "note": "he.wikipedia 'מדריך טלפון': CD-ROM directory 'טלפתיה' by דבש מערכות תוכנה"
+          }
+        ],
+        "caveats": "No year given; listing mix not stated (a phone directory, presumed mixed)."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "he"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "il-takfon-cd",
+        "name": "Takfon (תקפון) telephone directory on CD-ROM",
+        "publisher": "CDI Systems (סי די איי סיסטמס)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1990,
+            "to": 2007,
+            "basis": "unknown"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://he.wikipedia.org/wiki/%D7%9E%D7%93%D7%A8%D7%99%D7%9A_%D7%98%D7%9C%D7%A4%D7%95%D7%9F",
+            "note": "he.wikipedia 'מדריך טלפון': CD-ROM directory 'תקפון' by סי די איי סיסטמס"
+          }
+        ],
+        "caveats": "No year given; listing mix not stated (a phone directory, presumed mixed)."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "he"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "il-bezeq-online",
+        "name": "Bezeq online subscriber search (website)",
+        "publisher": "Bezeq",
+        "medium": "online",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 1995,
+            "to": 2007,
+            "basis": "unknown"
+          }
+        ],
+        "format": "website",
+        "evidence": [
+          {
+            "url": "https://he.wikipedia.org/wiki/%D7%9E%D7%93%D7%A8%D7%99%D7%9A_%D7%98%D7%9C%D7%A4%D7%95%D7%9F",
+            "note": "he.wikipedia 'מדריך טלפון': Bezeq opened a website for subscriber search, later stopped updating it"
+          }
+        ],
+        "caveats": "Start year not given; range bounded by the web era and b144's launch (2007)."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "he"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "il-dapei-zahav-online-1995",
+        "name": "Dapei Zahav online business directory (website, d.co.il)",
+        "publisher": "Dapei Zahav",
+        "medium": "online",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 1995,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "website",
+        "evidence": [
+          {
+            "url": "https://he.wikipedia.org/wiki/%D7%93%D7%A4%D7%99_%D7%96%D7%94%D7%91",
+            "note": "he.wikipedia 'דפי זהב': in 1995 launched a website searching its database of hundreds of thousands of businesses"
+          }
+        ],
+        "caveats": "The article's '~250,000 businesses in ~80 directories and the website' is a current figure, not dated to the period, so it is not recorded as a count."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "he"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "il-b144-2007",
+        "name": "b144 online directory (Bezeq)",
+        "publisher": "Bezeq",
+        "medium": "online",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 2007,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "website",
+        "evidence": [
+          {
+            "url": "https://he.wikipedia.org/wiki/%D7%9E%D7%93%D7%A8%D7%99%D7%9A_%D7%98%D7%9C%D7%A4%D7%95%D7%9F",
+            "note": "he.wikipedia 'מדריך טלפון': b144 opened 8 February 2007 (cites ynet, 8 Feb 2007), businesses and private subscribers of all carriers"
+          },
+          {
+            "url": "https://he.wikipedia.org/wiki/%D7%91%D7%96%D7%A7",
+            "note": "he.wikipedia 'בזק': gives September 2007 for the b144 launch (conflicts)"
+          }
+        ],
+        "caveats": "Launch date conflicts between articles: 8 Feb 2007 (dated ynet citation, preferred) vs September 2007."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"إسرائيل\" OR \"Israel\" OR \"ישראל\") OR subject:(\"إسرائيل\" OR \"Israel\" OR \"ישראל\") OR description:(\"إسرائيل\" OR \"Israel\" OR \"ישראל\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"ספר טלפונים\" OR \"دليل الهاتف\" OR دليل) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"ספר טלפונים\" OR \"دليل الهاتف\" OR دليل)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 4; candidates reviewed by title/metadata: none a 1980-2007 directory (phone accessories, 3D models, apps)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-matrade-cd",
+        "where": "MATRADE library catalogue (seal.matrade.gov.my VuFind): all CD call-number holdings (528) + 'kompass', 'kompass on disc', 'telephone directory'",
+        "query": "type=CallNumber lookfor=CD (all pages); lookfor=kompass; lookfor='kompass on disc'; lookfor='telephone directory'",
+        "result": "none",
+        "note": "Print holdings (Countries Directories shelf) were excluded: Kompass Bahrain 1999, Lebanon 2000/2005, Turkey 2003/2004, Egypt 2003-05, Maroc 2004/2006 and UAE 2004-06 print; Qatar telephone directory 2003 and Syria yellow pages 2003 are print."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-bnf-kompass",
+        "where": "BnF SRU (catalogue.bnf.fr/api/SRU)",
+        "query": "bib.title all 'kompass' and (country names | disque optique cd-rom cédérom); bib.title all 'annuaire'/'pages jaunes'/'annuaire téléphonique' + Maghreb/Levant countries",
+        "result": "none",
+        "note": "Found print Kompass serials (Maroc, Lebanon, Israel, Algeria, Turkey, Egypt, Tunisia) and 'Middle East-Africa Kompass on disc' (MEAKOD, Kompass International, CD-ROM, editions to no. 10, 2007; cb402037892) whose country coverage the record does not give, so it is not assigned to any entity."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-ws-kompass",
+        "where": "WebSearch",
+        "query": "\"Kompass\" \"Middle East\" \"Africa\" \"on disc\" CD-ROM countries companies 1990s MEAKOD",
+        "result": "none",
+        "note": "Led to the MATRADE catalogue; also surfaced 'Major Companies of the Arab World 1996-97 CD-Rom' (Blackwells, bot challenge; DNB/BnF hold only print editions)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "he",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "il-wp-he-phonebook",
+        "where": "he.wikipedia: מדריך טלפון",
+        "query": "מדריך טלפון (section ספר טלפונים דיגיטלי, ספר הטלפונים בישראל)",
+        "result": "hit",
+        "sources": [
+          "il-bezeq-diskette",
+          "il-dapei-zahav-cd",
+          "il-telepathia-cd",
+          "il-takfon-cd",
+          "il-bezeq-online",
+          "il-b144-2007"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "he",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "il-wp-he-zahav",
+        "where": "he.wikipedia: דפי זהב",
+        "query": "דפי זהב",
+        "result": "hit",
+        "sources": [
+          "il-dapei-zahav-online-1995",
+          "il-dapei-zahav-cd"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "he",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "il-wp-he-bezeq",
+        "where": "he.wikipedia: בזק",
+        "query": "בזק (grep מדריך/144/תקליטור)",
+        "result": "hit",
+        "sources": [
+          "il-b144-2007"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "il-wp-en-dapei",
+        "where": "en.wikipedia: Dapei Zahav",
+        "query": "Dapei Zahav",
+        "result": "none",
+        "note": "404"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "il-ia-bezeq",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "title:(bezeq OR \"dapei zahav\" OR \"d.zahav\" OR \"golden pages\")",
+        "result": "none",
+        "note": "15 items: a musicology wiki and a 3D model; none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ar",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "il-ia-ar",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "title:(\"دليل\" OR \"تلفن\" OR \"דפי\" OR \"טלפון\")",
+        "result": "none",
+        "note": "no Israeli directory"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-ia-meakod",
+        "where": "archive.org advancedsearch (all media types)",
+        "query": "(meakod OR \"kompass on disc\" OR \"middle east kompass\" OR \"Kompass Middle East\"); (title:(kompass) AND (israel OR turkey OR egypt OR maroc OR lebanon OR arab OR gulf OR \"middle east\"))",
+        "result": "none",
+        "note": "0 and 1 (an unrelated 1944 text) results"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-wp-en-generic",
+        "where": "en.wikipedia: Yellow pages; Etisalat; Kompass (company) 404; Kompass International 404",
+        "query": "Yellow pages (grep country names); Etisalat",
+        "result": "none",
+        "note": "Yellow pages: Israel's directory is called Golden Pages; nothing else national"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-dnb-kompass",
+        "where": "DNB SRU (services.dnb.de/sru/dnb)",
+        "query": "tit=kompass and (israel|turkey|türkei|arab|middle|egypt|maroc); tit=telefonbuch and (israel|türkei)",
+        "result": "none",
+        "note": "unrelated books only"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "mena-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "he.wikipedia documents Bezeq's diskette directory, three CD-ROM directories (Dapei Zahav, Telepathia, Takfon), Dapei Zahav's 1995 website, Bezeq's online search and b144 (2007). No surviving copy found on archive.org; Kompass Israel exists in BnF as a print serial (1987-2004)."
+  }
 }

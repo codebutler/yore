@@ -930,5 +930,412 @@
         "2026-11-25T00:46Z HTTP 202 challenge"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "sv"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Gula Sidorna (yellow pages) headings"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/tkcd-2001_202605",
+          "checked": "2026-11-25",
+          "method": "IA metadata: Gula Sidorna hela landet (2001)/TKCD2001.ISO, 681558016 B"
+        },
+        "decode": "not-decoded",
+        "id": "se-eniro-gula-sidorna-cd",
+        "name": "Gula Sidorna hela landet / Gula sidorna plus: hela landet (CD-ROM)",
+        "publisher": "Eniro AB",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 2001,
+            "to": 2003,
+            "basis": "release"
+          }
+        ],
+        "format": "disc image (ISO, PC and Mac)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/tkcd-2001_202605",
+            "note": "IA item: Gula Sidorna hela landet (2001) (2000)"
+          },
+          {
+            "url": "https://libris.kb.se/xsearch?format=marcxml&query=onr:9672594",
+            "note": "LIBRIS: Gula sidorna plus: hela landet [Datafil], Eniro, CD-ROM, updated 3 times a year, from 2003 [record http://libris.kb.se/bib/9672594]"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "sv"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Gula sidorna headings"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "se-telia-foretagsguiden",
+        "name": "Företagsguiden: samtliga företag från Rosa sidorna i Telekatalogen och … Gula sidorna (CD-ROM)",
+        "publisher": "Telia InfoMedia Interactive",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 1995,
+            "to": 1995,
+            "basis": "release"
+          }
+        ],
+        "vintage": "annual from 1995, updated twice a year (LIBRIS)",
+        "format": "CD-ROM (PC/Windows and Mac)",
+        "decodeNote": "no copy located",
+        "evidence": [
+          {
+            "url": "https://libris.kb.se/xsearch?format=marcxml&query=onr:2130086",
+            "note": "LIBRIS serial record (ISSN 1400-433X): CD-ROM, 1995-, every company from the Rosa sidorna and Gula sidorna, updated 2 times a year [record http://libris.kb.se/bib/2130086]"
+          }
+        ],
+        "caveats": "End year of the serial not recorded in LIBRIS."
+      },
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "sv"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "se-teleguide-1991",
+        "name": "TeleGuide (videotex service with Televerket's telephone directory and directory enquiry)",
+        "publisher": "Televerket, IBM and Esselte",
+        "medium": "videotex",
+        "listings": "mixed",
+        "edition": 1991,
+        "years": [
+          {
+            "from": 1991,
+            "to": 1992,
+            "basis": "release"
+          }
+        ],
+        "format": "online videotex service; PC client software on floppy (IA)",
+        "evidence": [
+          {
+            "url": "https://sv.wikipedia.org/wiki/Teleguide",
+            "note": "sv.wikipedia Teleguide: started 1991 by Televerket, IBM and Esselte; services included nummerupplysning, and the telefonkatalogen (Televerket) was especially well received; project stopped October 1992"
+          },
+          {
+            "url": "https://archive.org/details/Teleguide",
+            "note": "IA item: TeleGuide [Swedish] 1992, PC client software disks only (no directory data)"
+          }
+        ],
+        "caveats": "The IA item is the terminal software, not the directory; the directory lived on the service."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Sweden\" OR \"Sverige\") OR subject:(\"Sweden\" OR \"Sverige\") OR description:(\"Sweden\" OR \"Sverige\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonkatalog OR \"gula sidorna\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonkatalog OR \"gula sidorna\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 14, all unrelated"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "se-ia-telefonkatalogen",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(telefonkatalogen) OR subject:(telefonkatalogen)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "se-ia-telefonkatalog",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(telefonkatalog) OR subject:(telefonkatalog)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "se-ia-gula",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"gula sidorna\") OR subject:(\"gula sidorna\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "se-eniro-gula-sidorna-cd"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "se-ia-telefonbok",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(telefonbok) OR subject:(telefonbok)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "se-ia-eniro",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(eniro) OR subject:(eniro)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "se-libris-1",
+        "where": "LIBRIS xsearch (libris.kb.se/xsearch, json)",
+        "query": "telefonkatalogen cd-rom",
+        "result": "hit",
+        "sources": [
+          "se-eniro-gula-sidorna-cd"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "se-libris-2",
+        "where": "LIBRIS xsearch (libris.kb.se/xsearch, json)",
+        "query": "gula sidorna cd-rom",
+        "result": "hit",
+        "sources": [
+          "se-eniro-gula-sidorna-cd",
+          "se-telia-foretagsguiden"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "se-libris-3",
+        "where": "LIBRIS xsearch (libris.kb.se/xsearch, json)",
+        "query": "teleguide",
+        "result": "none",
+        "note": "TeleGuide (1992) appears only as a printed customer magazine"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "se-libris-4",
+        "where": "LIBRIS xsearch (libris.kb.se/xsearch, json)",
+        "query": "telefonkatalog elektronisk",
+        "result": "none",
+        "note": "printed Rikstelefonkatalogen only"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "se-libris-5",
+        "where": "LIBRIS xsearch (libris.kb.se/xsearch, json)",
+        "query": "eniro cd",
+        "result": "hit",
+        "sources": [
+          "se-eniro-gula-sidorna-cd"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "se-libris-6",
+        "where": "LIBRIS xsearch (libris.kb.se/xsearch, json)",
+        "query": "telefonkatalog diskett",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "se-libris-7",
+        "where": "LIBRIS xsearch (libris.kb.se/xsearch, json)",
+        "query": "företagsregister cd-rom",
+        "result": "none",
+        "note": "Sveriges handelskalender and Industrins inköpsbok, print/e-journal; not recorded"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "se-libris-8",
+        "where": "LIBRIS xsearch (libris.kb.se/xsearch, json)",
+        "query": "telefonbok cd-rom",
+        "result": "none"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "se-ia-teleguide",
+        "where": "archive.org metadata (ia.py meta Teleguide)",
+        "query": "Teleguide",
+        "result": "hit",
+        "note": "IA item 'TeleGuide [Swedish]' (1992): PC client software for Televerket's TeleGuide videotex; its directory confirmed by sv.wikipedia",
+        "sources": [
+          "se-teleguide-1991"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sv",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "se-wp-teleguide",
+        "where": "sv.wikipedia: Teleguide",
+        "query": "Teleguide (grep katalog|nummer|upplysning|Televerket)",
+        "result": "hit",
+        "sources": [
+          "se-teleguide-1991"
+        ]
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Televerket's TeleGuide videotex (1991–92, with the telephone directory), Telia InfoMedia Företagsguiden CD-ROM (1995-, LIBRIS) and Eniro Gula Sidorna hela landet (2001 on IA; 'plus' serial from 2003)."
+  }
 }

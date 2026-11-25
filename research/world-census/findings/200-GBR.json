@@ -1964,5 +1964,272 @@
         "2026-11-25T01:25:47Z"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial; subscription/licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/bt-phone-disc",
+          "checked": "2026-11-25",
+          "method": "IA metadata: PCP162B.ISO, 657192960 B"
+        },
+        "decode": "not-decoded",
+        "id": "gb-bt-phone-disc-1999",
+        "name": "BT Phone Disc 1.0 (Millennium disc; PC Plus cover disc, April 2000)",
+        "publisher": "British Telecommunications PLC",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1999,
+        "vintage": "October 1999 1.0 release (per IA description)",
+        "years": [
+          {
+            "from": 1999,
+            "to": 2000,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM image (ISO, 657 MB), encrypted data",
+        "decodeNote": "Encrypted to prevent bulk extraction; the cover-disc edition allows unlimited address lookups and 20 number lookups.",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/bt-phone-disc",
+            "note": "IA item: compilation of all UK telephone directories on CD-ROM, October 1999 1.0 release, PC Plus April 2000 cover disc"
+          }
+        ],
+        "sameAs": "cat-2000-bt-phone-disc-1-0-millennium",
+        "caveats": "All UK directories (business and residential). Crown dependencies' own directories are not stated. Not opened."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/pc-format-78",
+          "checked": "2026-11-25",
+          "method": "IA metadata: PC_FORMAT_78.iso, 518256640 B"
+        },
+        "decode": "not-decoded",
+        "publisher": "iCD Publishing",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "id": "gb-uk-info-disk-1997",
+        "name": "UK Info Disk SE (PC Format issue 78 cover disc)",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM image (ISO, 518 MB; magazine cover disc)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/pc-format-78",
+            "note": "IA item: PC Format issue 78 cover disk (UK Info Disk SE), October 1997, Future Publishing"
+          },
+          {
+            "url": "https://en.wikipedia.org/wiki/192.com",
+            "note": "en.wikipedia 192.com: founded 1997, evolved from the CD-ROM product UK Info Disk, 'the best selling non-game CD-ROM product of its time'; publishes the edited electoral roll electronically"
+          }
+        ],
+        "caveats": "A special edition on a magazine cover disc; the whole cover disc is one ISO. People-finder built on phone directories and the electoral roll. Never opened."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/pcf-94b-apr-1999-uk-info",
+          "checked": "2026-11-25",
+          "method": "IA metadata: PCF 94b apr 1999 UK-INFO.iso, 677095424 B"
+        },
+        "decode": "not-decoded",
+        "publisher": "iCD Publishing",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "id": "gb-uk-info-disk-1999",
+        "name": "UK-Info / 192 Infodisk (1999 cover-disc editions)",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 1999,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM images (ISO, 677 MB and 261 MB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/pcf-94b-apr-1999-uk-info",
+            "note": "IA item: PC Format 94 (April 1999) second disc, UK-INFO"
+          },
+          {
+            "url": "https://archive.org/details/dpcs-0699-b",
+            "note": "IA item: Computer Shopper 136 (June 1999) disc, '192 INFODISK', 'a compilation of UK Phone Directories' (DPCS0699B.ISO 260,616,192 B)"
+          },
+          {
+            "url": "https://en.wikipedia.org/wiki/192.com",
+            "note": "en.wikipedia 192.com: founded 1997, evolved from the CD-ROM product UK Info Disk, 'the best selling non-game CD-ROM product of its time'; publishes the edited electoral roll electronically"
+          }
+        ],
+        "caveats": "Two different 1999 cover-disc editions under one product. Never opened."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Y Deyrnas Unedig\" OR \"An Rìoghachd Aonaichte\" OR \"United Kingdom\") OR subject:(\"Y Deyrnas Unedig\" OR \"An Rìoghachd Aonaichte\" OR \"United Kingdom\") OR description:(\"Y Deyrnas Unedig\" OR \"An Rìoghachd Aonaichte\" OR \"United Kingdom\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR cyfeiriadur) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR cyfeiriadur)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 3; reviewed: no directory product (phone accessories, apps, firmware)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "gb-dir-ia-1",
+        "where": "archive.org advancedsearch (all mediatypes)",
+        "query": "title:(\"BT phone\" OR \"phone disc\" OR \"UK-info\" OR \"UK info\" OR \"infodisk\" OR \"talking pages\" OR \"thomson directories\" OR \"thomson local\" OR \"yellow pages uk\" OR \"192.com\")",
+        "result": "hit",
+        "sources": [
+          "gb-bt-phone-disc-1999",
+          "gb-uk-info-disk-1997",
+          "gb-uk-info-disk-1999"
+        ],
+        "note": "22 items: BT Phone Disc, UK Info Disk editions (1997 SE, 1999, v14 2008 out of period), US PhoneDisc and Faulkner Infodisk (unrelated), adverts."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "gb-dir-wp-1",
+        "where": "en.wikipedia: 192.com; Yell Group (Hibu); Directory enquiries",
+        "query": "192.com / Yell / Directory enquiries (CD-ROM)",
+        "result": "hit",
+        "sources": [
+          "gb-uk-info-disk-1997"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "cy",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "gb-dir-ia-2",
+        "where": "archive.org advancedsearch",
+        "query": "title:(cyfeiriadur OR \"llyfr ffôn\" OR \"tudalennau melyn\")",
+        "result": "none",
+        "note": "numFound 0. Welsh terms."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "gb-dir-ia-3",
+        "where": "archive.org advancedsearch",
+        "query": "title:(phonedisc OR \"phone disc\" OR \"yellow pages\" OR \"UK info\" OR \"electoral roll\" OR \"BT directory\" OR \"kompass\") AND (title:(uk OR britain OR british OR england OR scotland OR wales OR ireland) OR subject:(uk OR \"united kingdom\" OR britain)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "numFound 6. UK Info Disk and BT Phone Disc items again; v14 (2008) is outside the period.",
+        "sources": [
+          "gb-bt-phone-disc-1999",
+          "gb-uk-info-disk-1997",
+          "gb-uk-info-disk-1999"
+        ]
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "BT Phone Disc and UK Info Disk confirmed on IA. Kompass UK (Reed) is print in BnF; no disc found."
+  }
 }

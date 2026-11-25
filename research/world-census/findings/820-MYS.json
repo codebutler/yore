@@ -816,5 +816,718 @@
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads. | asia retry 2026-11-25: blocked searches re-run (archive.org one request at a time, >=2 s apart; web.archive.org CDX likewise); the three web-search ones re-run through the search tool; Harvard Dataverse searches not re-run because its robots.txt only returns a bot challenge (see problems)."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | asia region pass 2026-11-24: agency/commercial lookups limited by a shared web-search budget that ran out partway (searches marked blocked); no Asia entries were present in the atlas-cdrom-catalogue branch (only us, uk-ireland, canada-latam specs, uncommitted); the NDL opensearch API (/api) is robots-disallowed and was not used for results; Wikipedia /w/api.php is robots-disallowed, so wiki searches are article reads. | asia retry 2026-11-25: blocked searches re-run (archive.org one request at a time, >=2 s apart; web.archive.org CDX likewise); the three web-search ones re-run through the search tool; Harvard Dataverse searches not re-run because its robots.txt only returns a bot challenge (see problems).",
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000012170",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "my-smi-business-directory-2003",
+        "name": "SMI business directory: profiles & listing of SMIs in Malaysia (CD-ROM)",
+        "publisher": "Tourism Publications Corporation, Kuala Lumpur",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2003,
+        "years": [
+          {
+            "from": 2003,
+            "to": 2003,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000012170",
+            "note": "MATRADE library record: [2003], CD 338 642025 SMA M, CD-ROM"
+          }
+        ],
+        "extentNote": "small and medium industries"
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000020482",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "my-business-pages-2007",
+        "name": "Malaysian business pages 2007 (CD-ROM)",
+        "publisher": "Malaysia Business Pages, Kuala Lumpur",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2007,
+        "years": [
+          {
+            "from": 2007,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000020482",
+            "note": "MATRADE library record: 2007, CD 338 7025 MAL M, CD-ROM"
+          }
+        ]
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000012351",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "my-matrade-exporters-2003",
+        "name": "Directory of Malaysian products and services: Malaysia exporters 2003/04 (CD-ROM)",
+        "publisher": "MATRADE",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2003,
+        "years": [
+          {
+            "from": 2003,
+            "to": 2004,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000012351",
+            "note": "MATRADE library record: 2003, CD 382 6025 MAL M, CD-ROM"
+          }
+        ],
+        "extentNote": "exporters only"
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000020769",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "my-sme-business-directory-2007",
+        "name": "Malaysia SME business directory 2007 (CD-ROM)",
+        "publisher": "Empire Publishing, Kuala Lumpur",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2007,
+        "years": [
+          {
+            "from": 2007,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000020769",
+            "note": "MATRADE library record: 2007, CD 382 6025 MAL M, CD-ROM"
+          }
+        ],
+        "extentNote": "SMEs"
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000016867",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "my-maicci-2005",
+        "name": "MAICCI trade directory 2005/06 (CD-ROM)",
+        "publisher": "Malaysian Associated Indian Chambers of Commerce and Industry",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2005,
+        "years": [
+          {
+            "from": 2005,
+            "to": 2006,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000016867",
+            "note": "MATRADE library record: 2005, CD 338 7025 MAL M, CD-ROM"
+          }
+        ],
+        "extentNote": "MAICCI member firms"
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000016978",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "my-infotoday-2007",
+        "name": "Infotoday Malaysia business directory (e-directory CD-ROM), 2005/06 and 2007/08",
+        "publisher": "Infotoday, Klang",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2005,
+        "years": [
+          {
+            "from": 2005,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000016978",
+            "note": "MATRADE library record: Infotoday e-directory 2005/06, CD 338 7025 INF M, CD-ROM"
+          },
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000020463",
+            "note": "MATRADE library record: 2007/08, CD 338 7025 INF M, CD-ROM"
+          }
+        ],
+        "caveats": "Two editions held: 2005/06 and 2007/08 (edition years as catalogued)."
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000014600",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "my-indianbiz-directory",
+        "name": "Indian Biz.org commercial, industrial and information directory (2003) / Global indianbiz trade directory 2006-2007, 3rd ed. (CD-ROM)",
+        "publisher": "Worldwide Infomedia / Apex Informedia, Shah Alam",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2003,
+        "years": [
+          {
+            "from": 2003,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000014600",
+            "note": "MATRADE library record: 2003, CD 338 7025 IND M, CD-ROM; subjects business directories, Malaysia"
+          },
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000019914",
+            "note": "MATRADE library record: 2006, 3rd ed., CD-ROM; subjects exporters, Indian, Malaysia"
+          }
+        ],
+        "extentNote": "Malaysian Indian-owned businesses"
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000014422",
+          "checked": "2026-11-25",
+          "method": "MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE"
+        },
+        "decode": "not-decoded",
+        "id": "my-fmm-directory",
+        "name": "FMM directory: Malaysian industries (CD-ROM; 33rd ed. 2002, 35th ed. 2004, 36th ed. 2005)",
+        "publisher": "Federation of Malaysian Manufacturers",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2002,
+        "years": [
+          {
+            "from": 2002,
+            "to": 2005,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000014422",
+            "note": "MATRADE library record: 2004, 35th ed., CD 338 7025 FED M, CD-ROM"
+          },
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000015877",
+            "note": "MATRADE library record: 2005, 36th ed., CD-ROM"
+          },
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000011248",
+            "note": "MATRADE library record: 2002, 33rd ed.; listed under call-number search 'CD 338' (holding not shown on the record page)"
+          }
+        ],
+        "extentNote": "manufacturers (FMM members)"
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Kompass classification"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008032",
+          "checked": "2026-11-25",
+          "method": "catalogue record (MARC): call no. CD-ROM 141 KOM, accession B000011465"
+        },
+        "decode": "not-decoded",
+        "id": "my-kompass-asia-pacific-1999",
+        "name": "Kompass Asia Pacific (CD-ROM)",
+        "publisher": "Kompass Australia (Victoria)",
+        "globalId": "kompass-asia-pacific-1999",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 1999,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008032",
+            "note": "MATRADE record: Kompass Asia Pacific, Victoria: Kompass Australia, 1999, CD-ROM; geographic subjects listed"
+          }
+        ]
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Malaysia\") OR subject:(\"Malaysia\") OR description:(\"Malaysia\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"buku telefon\" OR \"halaman kuning\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"buku telefon\" OR \"halaman kuning\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "4 items reviewed; none is a phone or business directory product (phone hardware, apps, firmware, 3D models)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ms",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-ms",
+        "where": "archive.org advancedsearch via ia.py (software and data items)",
+        "query": "(title:(Malaysia) OR subject:(Malaysia) OR description:(Malaysia)) AND (title:(\"direktori telefon\" OR \"halaman kuning\" OR \"buku telefon\" OR \"direktori perniagaan\") OR subject:(\"direktori telefon\" OR \"halaman kuning\" OR \"buku telefon\" OR \"direktori perniagaan\") OR description:(\"direktori telefon\" OR \"halaman kuning\" OR \"buku telefon\" OR \"direktori perniagaan\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "# numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-asia-en",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:(\"yellow pages\" OR \"phone book\" OR phonebook OR \"telephone directory\" OR \"business directory\") AND (title:(singapore OR \"hong kong\" OR malaysia OR india OR japan OR china OR korea OR thailand OR philippines OR indonesia OR taiwan OR asia OR vietnam OR pakistan) OR description:(…same countries…))) AND mediatype:(software OR data)",
+        "note": "multi-country English query for the whole region: 1 item (a 3D-printed phone stand)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-ia-kompass",
+        "where": "archive.org advancedsearch via ia.py",
+        "result": "none",
+        "query": "(title:kompass OR description:kompass) AND mediatype:(software OR data)",
+        "note": "24 items; Kompass discs found are Mexico 1993 and an undated 'Kompass CD ROM' whose metadata names no country; none for this entity"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-matrade-cd",
+        "where": "MATRADE Business Information Centre catalogue (seal.matrade.gov.my, VuFind; no robots.txt)",
+        "query": "call numbers 'CD 910', 'CD 338' (8 pages), 'CD 382' (3 pages), 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670'",
+        "result": "hit",
+        "sources": [
+          "my-fmm-directory",
+          "my-smi-business-directory-2003",
+          "my-infotoday-2007",
+          "my-business-pages-2007",
+          "my-matrade-exporters-2003",
+          "my-sme-business-directory-2007",
+          "my-maicci-2005",
+          "my-indianbiz-directory"
+        ],
+        "note": "AV-collection CD-ROM call-number sweep: 'CD 910', 'CD 338' (pages 1-8 of 157), 'CD 382' (pages 1-3 of 58), 'CD 381', 'CD 380', 'CD 658', 'CD 330', 'CD 670' read in full; 'CD 016' failed to parse. Older discs use a 'CD ROM …' call-number scheme (the 1999 D&B Thailand and 2000 NICE Korea discs) that the call-number index would not enumerate ('CD ROM' returned nothing), so pre-2001 discs may be under-counted."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ms",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "ms-dir-wp-1",
+        "where": "ms.wikipedia: Halaman Kuning",
+        "query": "Halaman Kuning",
+        "result": "none",
+        "note": "404 or general article; no national product named"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "my-dir-wp-2",
+        "where": "en.wikipedia: Yellow Pages Malaysia; Telekom Malaysia",
+        "query": "Yellow Pages Malaysia; Telekom Malaysia",
+        "result": "none",
+        "note": "first 404; second names no directory product"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "dir-wp-kompass",
+        "where": "en.wikipedia: Kompass; Kompass (company)",
+        "query": "Kompass",
+        "result": "none",
+        "note": "both titles 404"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "asia-dir"
+        },
+        "id": "my-dir-matrade-yp",
+        "where": "MATRADE catalogue, AllFields",
+        "query": "yellow pages",
+        "result": "none",
+        "note": "215 results, first 20: Malaysian Yellow Pages (TM Info-Media / Telekom Publications, 2004-2012) are print (call no. M 910 …)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "directories"
+        },
+        "id": "dir-matrade-kompass-ap",
+        "where": "MATRADE library catalogue record 0000008032",
+        "query": "Kompass Asia Pacific (CD-ROM, 1999): subject countries",
+        "result": "hit",
+        "sources": [
+          "my-kompass-asia-pacific-1999"
+        ],
+        "note": "Subject headings name Thailand, Philippines, Singapore, Malaysia, Taiwan, India and Australia."
+      }
+    ],
+    "manual": [
+      {
+        "source": "my-smi-business-directory-2003",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000012170",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      },
+      {
+        "source": "my-business-pages-2007",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000020482",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      },
+      {
+        "source": "my-matrade-exporters-2003",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000012351",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      },
+      {
+        "source": "my-sme-business-directory-2007",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000020769",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      },
+      {
+        "source": "my-maicci-2005",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000016867",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      },
+      {
+        "source": "my-infotoday-2007",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000016978",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      },
+      {
+        "source": "my-indianbiz-directory",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000014600",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      },
+      {
+        "source": "my-fmm-directory",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000014422",
+        "reason": "other",
+        "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      },
+      {
+        "source": "my-kompass-asia-pacific-1999",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008032",
+        "reason": "other",
+        "note": "library copy, on-site: MATRADE Business Information Centre, Kuala Lumpur."
+      }
+    ],
+    "researchedBy": [
+      "asia-dir",
+      "directories"
+    ],
+    "updated": "2026-11-25"
+  }
 }

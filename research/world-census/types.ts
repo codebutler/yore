@@ -169,7 +169,8 @@ export interface ChecklistResult {
  * and every listed language.
  */
 export interface Problem {
-  category: ChecklistKey;
+  /** A map checklist key, or `directories` for a phone/business-directory search. */
+  category: ChecklistKey | "directories";
   language?: string;
   host: string;
   query: string;
@@ -190,5 +191,141 @@ export interface Findings {
   searches: Search[];
   manual: ManualItem[];
   problems?: Problem[];
+  /** Phone and business directories: a dimension of its own, outside the map checklist. */
+  directories?: Directories;
   notes?: string;
+}
+
+// ---------------------------------------------------------------- directories
+
+/**
+ * Phone and business directories (1980–2007): CD-ROM phone books, online and
+ * videotex directories (Minitel), business directories (Kompass, Yellow
+ * Pages) and government business registers with addresses. They are not map
+ * data, so they never colour the coverage matrix or settle a map checklist
+ * category; they are a dimension of their own.
+ *
+ * Binding: residential directory CONTENTS are personal data. A residential or
+ * mixed product is recorded (that it exists, its counts as published), but its
+ * records are never fetched, printed, logged or stored. Catalogue records and
+ * file listings only.
+ */
+export const DIRECTORY_MEDIUM = [
+  "cd-rom",
+  "dvd",
+  "floppy",
+  "online",
+  "videotex",
+  "data-file",
+  "register",
+] as const;
+export type DirectoryMedium = (typeof DIRECTORY_MEDIUM)[number];
+/** Which listings a product holds. `mixed` = business and residential together. */
+export const DIRECTORY_LISTINGS = ["business", "residential", "mixed"] as const;
+export type DirectoryListings = (typeof DIRECTORY_LISTINGS)[number];
+/**
+ * How far the data has been read: `decoded` (our reader reads the disc
+ * itself), `text-export` (the product's own export is read), `partial`
+ * (structure known, records not read), `not-decoded`, `not-applicable`
+ * (an online service or a product nobody holds).
+ */
+export const DIRECTORY_DECODE = [
+  "decoded",
+  "text-export",
+  "partial",
+  "not-decoded",
+  "not-applicable",
+] as const;
+export type DirectoryDecode = (typeof DIRECTORY_DECODE)[number];
+
+export interface DirectoryRecords {
+  total: number | null;
+  business: number | null;
+  residential: number | null;
+  /** measured = counted by our reader; stated = the publisher or a catalogue says; estimated = derived. */
+  basis: "measured" | "stated" | "estimated" | "unknown";
+  note?: string;
+}
+
+export interface DirectoryFields {
+  /** A business classification (SIC, NACE, Yellow Pages headings). */
+  classification: Tri;
+  /** Which classification, e.g. "SIC 1987, 6-digit Yellow Pages headings". */
+  classificationNote?: string;
+  geocodes: Tri;
+  /** A postcode finer than the delivery area: ZIP+4, a full UK postcode. */
+  finePostcode: Tri;
+  houseNumbers: Tri;
+  fax: Tri;
+}
+
+/** How a product's listings were placed on the map (counts of listings). */
+export interface DirectoryGeocoding {
+  scope: string;
+  listings: number;
+  interpolated: number;
+  street: number;
+  finePostcode: number;
+  postcode: number;
+  unmatched: number;
+}
+
+export interface DirectorySource {
+  id: string;
+  name: string;
+  publisher: string;
+  /** Shared id for a multi-country product (Infobel, Kompass Europe). */
+  globalId?: string;
+  medium: DirectoryMedium;
+  listings: DirectoryListings;
+  /** The edition year the publisher sold it as; null when unknown. */
+  edition: number | null;
+  /** The data's dates. basis as for map sources: release (the edition only) or content (compiled date documented). */
+  years: SourceYears[];
+  /** The data's compiled date when stated ("June 1997"). */
+  vintage?: string;
+  extent: "national" | "partial";
+  extentNote?: string;
+  records: DirectoryRecords;
+  fields: DirectoryFields;
+  format: string;
+  decode: DirectoryDecode;
+  decodeNote?: string;
+  /** The listing years of the published `atlas-businesses` disc this product supplies; absent = not in Atlas. */
+  atlasYears?: number[];
+  geocoding?: DirectoryGeocoding[];
+  availability: Source["availability"];
+  licence: string | null;
+  evidence: { url: string; note: string }[];
+  languages: string[];
+  verified: boolean;
+  /** The id of the same product in this file's map `sources` (a map census row that predates this dimension). */
+  sameAs?: string;
+  caveats?: string;
+  origin: Source["origin"];
+}
+
+export interface DirectorySearch {
+  id: string;
+  date: string;
+  where: string;
+  query: string;
+  language: string;
+  result: "hit" | "none" | "blocked";
+  sources?: string[];
+  note?: string;
+  origin: Search["origin"];
+}
+
+export interface Directories {
+  state: "found" | "none-found" | "not-searched";
+  /** Directory product ids (found) and the searches behind the state. */
+  products: DirectorySource[];
+  searches: DirectorySearch[];
+  manual: ManualItem[];
+  /** Another entity whose directory covers this one (a dependency in its sovereign's national book). */
+  coveredBy?: string[];
+  researchedBy: string[];
+  updated: string;
+  note?: string;
 }

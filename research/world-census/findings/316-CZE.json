@@ -641,5 +641,200 @@
       "error": "Anubis proof-of-work bot challenge on robots.txt; not evaded",
       "attempts": ["2026-11-25T00:47Z robots.txt HTTP 302 to challenge page"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "cs"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 3180000,
+          "business": 780000,
+          "residential": 2400000,
+          "basis": "stated",
+          "note": "IA description: '2 400 000 telefonních čísel bytových stanic, 780 000 firemních telefonních čísel'"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/cesky-telefon-2004-s",
+          "checked": "2026-11-25",
+          "method": "IA metadata: CeskyTelefon2004S.iso, 485982208 B"
+        },
+        "decode": "not-decoded",
+        "id": "cz-cesky-telefon-2004",
+        "name": "Český telefon 2004 – Telefonní seznam (Standard)",
+        "publisher": "unknown (not named on the IA item)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 2004,
+        "years": [
+          {
+            "from": 2004,
+            "to": 2004,
+            "basis": "release"
+          }
+        ],
+        "format": "disc image (ISO)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/cesky-telefon-2004-s",
+            "note": "IA item: Český telefonní seznam 2004 Standard (no date)"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "cs"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "cz-oficialni-seznam-cd-1998",
+        "name": "'Oficiální telefonní seznam na CD-ROM' (unofficial CD-ROM phone directory sold by EuroShop)",
+        "publisher": "unknown (sold by the EuroShop web shop)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1998,
+        "years": [
+          {
+            "from": 1998,
+            "to": 1998,
+            "basis": "release"
+          }
+        ],
+        "format": "unknown",
+        "decodeNote": "no copy located",
+        "evidence": [
+          {
+            "url": "https://www.lupa.cz/clanky/o-telefonnim-seznamu-z-donuceni-jeste-jednou/",
+            "note": "Lupa.cz (1998): EuroShop sold a CD-ROM advertised as the 'official phone directory on CD-ROM'; SPT TELECOM said it had never issued such a product nor supplied its database"
+          }
+        ],
+        "caveats": "Data source unknown; the operator disowned it."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Czech Republic\" OR \"Česká republika\") OR subject:(\"Czech Republic\" OR \"Česká republika\") OR description:(\"Czech Republic\" OR \"Česká republika\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"telefonní seznam\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"telefonní seznam\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 2, both unrelated (a Windows app, phone firmware)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "cs",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "cz-ia-seznam",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"telefonní seznam\") OR subject:(\"telefonní seznam\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir",
+        "sources": [
+          "cz-cesky-telefon-2004"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "cs",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "cz-ia-zlate",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"zlaté stránky\") OR subject:(\"zlaté stránky\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "term sweep (pbtools/sweep), reviewed by nc-europe-dir"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "cs",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "cz-ia-seznam-2",
+        "where": "archive.org advancedsearch (software and data items) via ia.py",
+        "query": "title:(\"Telefonní seznam\" OR \"telefonni seznam\" OR \"zlaté stránky\" OR \"zlate stranky\") AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "cz-cesky-telefon-2004"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sk",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "cz-web-1",
+        "where": "WebSearch (shared budget)",
+        "query": "\"telefónny zoznam\" CD-ROM Slovak Telecom 1998 OR 2000 OR 2003 \"na CD\"",
+        "result": "hit",
+        "sources": [
+          "cz-oficialni-seznam-cd-1998"
+        ],
+        "note": "led to the Czech Lupa.cz article; nothing Slovak"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Český telefon 2004 on IA (with stated counts) and a disowned 1998 CD sold as 'official'. No Zlaté stránky (Golden Pages) disc found."
+  }
 }

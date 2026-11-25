@@ -524,5 +524,201 @@
         "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000019981/Details",
+          "checked": "2026-11-25",
+          "method": "MATRADE VuFind record: holdings CD-ROM, AV Collection"
+        },
+        "decode": "not-decoded",
+        "id": "ir-gulf-directory-2007",
+        "name": "The Gulf directory: industrial & commercial guide, 2007 ed. (CD-ROM)",
+        "publisher": "not stated ([s.n.] in the catalogue)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2007,
+        "years": [
+          {
+            "from": 2007,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM (format not documented)",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000019981/Details",
+            "note": "MATRADE library catalogue record: CD-ROM, AV Collection"
+          }
+        ],
+        "extentNote": "A regional industrial and commercial guide; the catalogue's subjects name Egypt, Kuwait, Qatar, Bahrain, United Arab Emirates, Oman, Turkey, Iran and Saudi Arabia (West Asia). Per-country completeness unknown.",
+        "caveats": "Coverage comes from catalogue subject headings only; listing counts and fields unknown. The catalogue also holds 2012 and 2013-14 editions (outside the census window).",
+        "globalId": "gulf-directory-2007"
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"ایران\" OR \"Iran\") OR subject:(\"ایران\" OR \"Iran\") OR description:(\"ایران\" OR \"Iran\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"دفترچه تلفن\" OR \"راهنمای تلفن\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"دفترچه تلفن\" OR \"راهنمای تلفن\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0; candidates reviewed by title/metadata: none a 1980-2007 directory (phone accessories, 3D models, apps)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-matrade-cd",
+        "where": "MATRADE library catalogue (seal.matrade.gov.my VuFind): all CD call-number holdings (528) + 'kompass', 'kompass on disc', 'telephone directory'",
+        "query": "type=CallNumber lookfor=CD (all pages); lookfor=kompass; lookfor='kompass on disc'; lookfor='telephone directory'",
+        "result": "hit",
+        "sources": [
+          "ir-gulf-directory-2007"
+        ],
+        "note": "Print holdings (Countries Directories shelf) were excluded: Kompass Bahrain 1999, Lebanon 2000/2005, Turkey 2003/2004, Egypt 2003-05, Maroc 2004/2006 and UAE 2004-06 print; Qatar telephone directory 2003 and Syria yellow pages 2003 are print."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-bnf-kompass",
+        "where": "BnF SRU (catalogue.bnf.fr/api/SRU)",
+        "query": "bib.title all 'kompass' and (country names | disque optique cd-rom cédérom); bib.title all 'annuaire'/'pages jaunes'/'annuaire téléphonique' + Maghreb/Levant countries",
+        "result": "none",
+        "note": "Found print Kompass serials (Maroc, Lebanon, Israel, Algeria, Turkey, Egypt, Tunisia) and 'Middle East-Africa Kompass on disc' (MEAKOD, Kompass International, CD-ROM, editions to no. 10, 2007; cb402037892) whose country coverage the record does not give, so it is not assigned to any entity."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-ws-kompass",
+        "where": "WebSearch",
+        "query": "\"Kompass\" \"Middle East\" \"Africa\" \"on disc\" CD-ROM countries companies 1990s MEAKOD",
+        "result": "none",
+        "note": "Led to the MATRADE catalogue; also surfaced 'Major Companies of the Arab World 1996-97 CD-Rom' (Blackwells, bot challenge; DNB/BnF hold only print editions)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fa",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "ir-ia-fa",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "title:(\"دفترچه تلفن\" OR \"راهنمای تلفن\" OR \"تلفن\" OR \"زرد\") AND title:(ایران OR تهران)",
+        "result": "none",
+        "note": "0 results"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "ir-ia-en",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "title:(iran OR tehran OR teheran) AND title:(directory OR \"yellow pages\" OR telephone)",
+        "result": "none",
+        "note": "0 results"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fa",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "ir-ws",
+        "where": "WebSearch",
+        "query": "\"Iran Yellow Pages\" OR \"Iranian Yellow Pages\" OR \"دفتر راهنمای تلفن\" سی دی CD-ROM",
+        "result": "none",
+        "note": "Led to MATRADE's Iran TPO 'exemplary exporters' 2005 CD (record 0000017101; subject Exporters -- Iran, no directory heading; not recorded). Also an undated 'Iran Yellow Pages' interactive CD described on setare.com (not dated, not recorded); Golden Key Iran trade directory 2011 (out of period)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-ia-meakod",
+        "where": "archive.org advancedsearch (all media types)",
+        "query": "(meakod OR \"kompass on disc\" OR \"middle east kompass\" OR \"Kompass Middle East\"); (title:(kompass) AND (israel OR turkey OR egypt OR maroc OR lebanon OR arab OR gulf OR \"middle east\"))",
+        "result": "none",
+        "note": "0 and 1 (an unrelated 1944 text) results"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-wp-en-generic",
+        "where": "en.wikipedia: Yellow pages; Etisalat; Kompass (company) 404; Kompass International 404",
+        "query": "Yellow pages (grep country names); Etisalat",
+        "result": "none",
+        "note": "Yellow pages: Israel's directory is called Golden Pages; nothing else national"
+      }
+    ],
+    "manual": [
+      {
+        "source": "ir-gulf-directory-2007",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000019981/Details",
+        "reason": "other",
+        "note": "library copy, on-site: MATRADE Business Information Centre (Kuala Lumpur), AV Collection CD-ROM; no public download"
+      }
+    ],
+    "researchedBy": [
+      "mena-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Only the 2007 Gulf directory CD (library copy). An Iran Trade Promotion Organization CD of selected exporters (2005, MATRADE 0000017101) has no directory subject heading and is not recorded."
+  }
 }

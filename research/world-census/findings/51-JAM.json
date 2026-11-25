@@ -771,5 +771,154 @@
       ],
       "language": "en"
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none: an online service attested in a 2002 regulator notice; no copy known"
+        },
+        "decode": "not-applicable",
+        "id": "jm-cwj-online-directory",
+        "name": "Cable & Wireless Jamaica telephone directory listings on the Internet (white, blue and yellow pages)",
+        "publisher": "Cable & Wireless Jamaica",
+        "medium": "online",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 2002,
+            "to": 2002,
+            "basis": "release"
+          }
+        ],
+        "vintage": "in service by July 2002",
+        "format": "web service",
+        "evidence": [
+          {
+            "url": "https://our.org.jm/wp-content/uploads/2021/02/access_to_directory_database_information_-_determination_notice_-_july_2002.pdf",
+            "note": "OUR Determination Notice TEL 2002/05, para 2.13: directory listings 'published by C&WJ in its white, blue and yellow pages in the telephone book and also made available on the Internet and through its directory assistance service'"
+          }
+        ],
+        "caveats": "Start date and site address not stated; the year is the notice's."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Jamaica\") OR subject:(\"Jamaica\") OR description:(\"Jamaica\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 1; reviewed: no directory items among the results."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-region-en",
+        "where": "archive.org advancedsearch (software and data items), via ia.py",
+        "query": "(title:(caribbean OR caribe OR antilles OR antillen OR \"west indies\" OR jamaica OR trinidad OR barbados OR bahamas OR bermuda OR cayman OR \"puerto rico\" OR cuba OR dominicana OR haiti OR curacao OR aruba OR martinique OR guadeloupe OR greenland OR grønland) AND title:(phone OR telephone OR \"yellow pages\" OR directory OR \"phone book\" OR \"páginas amarillas\" OR \"paginas amarillas\" OR \"guía telefónica\" OR \"guia telefonica\" OR directorio OR annuaire OR \"pages jaunes\" OR telefoongids OR \"gouden gids\" OR telefonbog)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "One query with English, Spanish, French, Dutch and Danish directory terms over the region's names: 1 result (a phone mount), no directory."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-matrade-carib",
+        "where": "seal.matrade.gov.my/neuaxis-e (MATRADE library VuFind; robots.txt 404)",
+        "query": "\"caribbean directory\"; \"caribbean cd-rom\"",
+        "result": "none",
+        "note": "All hits are printed books (Graham & Whiteside, Gale, International directory of importers, World importers e-directory = 824 p. print); no CD-ROM."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-matrade-country",
+        "where": "seal.matrade.gov.my/neuaxis-e (MATRADE library VuFind; robots.txt 404)",
+        "query": "jamaica directory",
+        "result": "none",
+        "note": "All hits are printed books (Graham & Whiteside, Gale, International directory of importers, World importers e-directory = 824 p. print); no CD-ROM."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-our",
+        "where": "our.org.jm: Determination Notice, Access to Directory Database Information, TEL 2002/05 (July 2002)",
+        "query": "C&WJ directory listings, internet, database",
+        "result": "hit",
+        "sources": [
+          "jm-cwj-online-directory"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ws-2",
+        "where": "WebSearch",
+        "query": "Caribbean telephone directory CD-ROM 1990s Cable & Wireless yellow pages Jamaica Trinidad Barbados \"CD-ROM\"",
+        "result": "none",
+        "note": "No Caribbean directory disc. Leads: Jamaica OUR consultations (fetched, see dir-our), Global Directories publishing C&W directories in nine countries from 2002 (bsx.com, not fetched), a 2006 Cayman print directory (caymancompass robots 403)."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "directories",
+      "nam-car-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "C&WJ's listings were on the Internet by July 2002 (OUR). No CD-ROM found."
+  }
 }

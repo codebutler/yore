@@ -1135,5 +1135,142 @@
       "error": "robots.txt disallows everything for all agents; the catalogue was not requested",
       "attempts": ["2026-11-24 robots.txt read: User-agent * Disallow: /"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "cl-publiguias-online",
+        "name": "Publiguías web sites (Las Amarillas online)",
+        "publisher": "Publiguías (TPI / Telefónica)",
+        "medium": "online",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 2002,
+            "to": 2002,
+            "basis": "content"
+          }
+        ],
+        "format": "web site",
+        "evidence": [
+          {
+            "url": "https://www.telefonica.com/es/wp-content/uploads/sites/4/2021/07/2002_directorios.pdf",
+            "note": "Telefónica 2002 directories report: 'Los websites de Publiguías son líderes del mercado chileno'"
+          },
+          {
+            "url": "https://www.telefonica.com/es/wp-content/uploads/sites/4/2021/07/1999_paginas_amarillas.pdf",
+            "note": "Telefónica 1999 report: Publiguías, leader of the Chilean directory market, acquired by TPI January 2000"
+          }
+        ]
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Chile\") OR subject:(\"Chile\") OR description:(\"Chile\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "7 items reviewed (ids and titles); none other is a directory of this country"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "cl-dir-web-1",
+        "where": "WebSearch",
+        "query": "Publiguías \"CD-ROM\" guía telefónica Chile CTC 1990s historia",
+        "result": "none",
+        "note": "no CD-ROM found; Publiguías tied to CTC from 1986"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "cl-dir-ia-ctc",
+        "where": "archive.org advancedsearch",
+        "query": "title:(cantv OR \"ctc chile\" OR \"guia ctc\" OR publiguias OR publicar OR etb OR \"listin telefonico\" OR \"listín telefónico\" OR andinatel OR pacifictel OR entel OR copaco OR hondutel OR \"telecom argentina\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "48 items: ISP install CDs (Telefónica CTC Speedy, Entel), no directories"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "cl-dir-wp-1",
+        "where": "es.wikipedia: Compañía_de_Teléfonos_de_Chile; Publiguías",
+        "query": "directory mentions",
+        "result": "none",
+        "note": "no directory content; Publiguías 404"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "cl-dir-web-telefonica",
+        "where": "telefonica.com reports",
+        "query": "Publiguías online",
+        "result": "hit",
+        "sources": [
+          "cl-publiguias-online"
+        ]
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "latam-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Only Publiguías' web sites (2002) are documented; no Chilean CD directory found."
+  }
 }

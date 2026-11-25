@@ -519,5 +519,43 @@
       "error": "not run",
       "attempts": ["2026-11-25"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Vatican City\" OR \"Status Civitatis Vaticanae\" OR \"Città del Vaticano\") OR subject:(\"Vatican City\" OR \"Status Civitatis Vaticanae\" OR \"Città del Vaticano\") OR description:(\"Vatican City\" OR \"Status Civitatis Vaticanae\" OR \"Città del Vaticano\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"elenco telefonico\" OR \"pagine gialle\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"elenco telefonico\" OR \"pagine gialle\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "it",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "va-dir-ia-1",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"san marino\" OR vaticano OR vatican OR \"città del vaticano\") AND title:(elenco OR pagine OR telefonico OR telephone OR directory)",
+        "result": "none",
+        "note": "numFound 22. San Marino, California city directories and Vatican museum lists only."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Lead, unconfirmed: Vatican numbers are in the Rome (06) numbering and may appear in SEAT's Pagine Bianche (325-ITA); nothing fetched says so."
+  }
 }

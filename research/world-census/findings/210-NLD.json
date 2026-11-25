@@ -2236,5 +2236,600 @@
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
       "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "nl"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/cd-foongids",
+          "checked": "2026-11-25",
+          "method": "IA metadata: CD_FOONGIDS.ISO, 434429952 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "id": "nl-cd-foongids-1996",
+        "name": "CD-Foongids, March 1996 (Telefoongids van Nederland)",
+        "publisher": "PTT Telecom",
+        "edition": 1996,
+        "vintage": "March 1996",
+        "years": [
+          {
+            "from": 1996,
+            "to": 1996,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM image (ISO, 434 MB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/cd-foongids",
+            "note": "IA item: CD-Foongids Maart 1996, creator PTT Telecom; catalogue record and file list only"
+          }
+        ],
+        "caveats": "National phone book (business and residential). Not opened."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "nl"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/CD-foongids-1999",
+          "checked": "2026-11-25",
+          "method": "IA metadata: 991028_1206.BIN, 773264688 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "id": "nl-cd-foongids-1999",
+        "name": "CD-foongids 1999",
+        "publisher": "KPN Telecom",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 1999,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM image (BIN/CUE, 773 MB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/CD-foongids-1999",
+            "note": "IA item (from a CD-R backup); description points to a second 1999 copy, IA CDFOONCV"
+          },
+          {
+            "url": "https://archive.org/details/CDFOONCV",
+            "note": "IA item: second 1999 copy, CDFOONCV.iso 677,853,184 B (creator KPN)"
+          }
+        ],
+        "caveats": "Imaged from a CD-R backup; IA notes newer file dates than the other 1999 copy (CDFOONCV, not checked)."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "nl"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/cdfoongids2001",
+          "checked": "2026-11-25",
+          "method": "IA metadata: cdfoongids2001.ISO, 637036544 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "id": "nl-cd-foongids-2001",
+        "name": "CD-Foongids 2001",
+        "publisher": "KPN Telecom",
+        "edition": 2001,
+        "years": [
+          {
+            "from": 2001,
+            "to": 2001,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM image (ISO, 637 MB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/cdfoongids2001",
+            "note": "IA item: CD-ROM based phonebook of the Netherlands, 2001"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "nl"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/cdfoongids2007",
+          "checked": "2026-11-25",
+          "method": "IA metadata: cdfoongids2007.iso, 646871040 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "id": "nl-cd-foongids-2007",
+        "name": "CD-Foongids 2007",
+        "publisher": "KPN Telecom",
+        "edition": 2007,
+        "years": [
+          {
+            "from": 2007,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM image (ISO, 647 MB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/cdfoongids2007",
+            "note": "IA item: Dutch Telephone Numbers of 2007"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "nl"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Gouden Gids (Yellow Pages) headings"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/NTelGids2000",
+          "checked": "2026-11-25",
+          "method": "IA metadata: NTelGids.iso, 629909504 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "id": "nl-nationale-telefoongids-2000",
+        "name": "Nationale Telefoongids, editie 2000 (incl. Gouden Gids data)",
+        "publisher": "Gouden Gids BV (with C-Content BV, Rosmalen)",
+        "edition": 2000,
+        "years": [
+          {
+            "from": 2000,
+            "to": 2000,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM image (ISO / BIN-CUE, 630–724 MB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/NTelGids2000",
+            "note": "IA item: disc text 'Met particuliere telefoonnummers, adressen en postcodes. Incl. Gouden Gids gegevens van heel Nederland'; map and routing included"
+          },
+          {
+            "url": "https://archive.org/details/1999090-s",
+            "note": "IA item: second copy, 1999090S.bin 723,769,200 B (pressed disc, mastering code 587822-19)"
+          },
+          {
+            "url": "https://archive.org/details/nat-telgids-2000-nw",
+            "note": "IA item: network edition (netwerkeditie) 2000, 1999090M.bin 723,769,200 B"
+          }
+        ],
+        "caveats": "Mixed: residential numbers with addresses and postcodes plus the Gouden Gids business listings (disc text). Not opened."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "nl"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/natgidsv2",
+          "checked": "2026-11-25",
+          "method": "IA metadata: 2000021S.bin, 738549168 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "id": "nl-nationale-telefoongids-2000-v2",
+        "name": "Nationale Telefoongids v2.0, editie najaar 2000",
+        "publisher": "Gouden Gids BV (Denda)",
+        "edition": 2000,
+        "vintage": "autumn 2000",
+        "years": [
+          {
+            "from": 2000,
+            "to": 2000,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM image (BIN/CUE, 739 MB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/natgidsv2",
+            "note": "IA item: Nationale Telefoongids v2.0 editie najaar 2000 (Denda), creator Gouden Gids bv"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "nl"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/nlinfo_1996",
+          "checked": "2026-11-25",
+          "method": "IA metadata: nlinfo_1996.zip, 151634689 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "id": "nl-nl-info-1996",
+        "name": "NL-INFO Address- and Telephone Information for the Netherlands",
+        "publisher": "Denda / TopWare",
+        "edition": 1996,
+        "years": [
+          {
+            "from": 1996,
+            "to": 1996,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM contents (ZIP, 152 MB) + emulator bundle",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/nlinfo_1996",
+            "note": "IA item: Dutch phone book on CD-ROM by Denda and TopWare; data re-typed from printed books; KPN copyright case ECLI:NL:RBALM:2000:AA8920"
+          }
+        ],
+        "caveats": "Data re-keyed from the printed phone books (per IA description); subject of a KPN copyright claim."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "nl"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/cdfoongids1997",
+          "checked": "2026-11-25",
+          "method": "IA metadata: cdfoon.iso, 439967744 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "id": "nl-cd-foongids-1997",
+        "name": "CD-foongids 1997",
+        "publisher": "PTT Nederland (PTT Telecom)",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM image (ISO, 440 MB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/cdfoongids1997",
+            "note": "IA item: image of the CD-foongids from 1997, creator PTT Nederland"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "nl"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/CDFOON2000",
+          "checked": "2026-11-25",
+          "method": "IA metadata: CDFOON.bin, 665369040 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "id": "nl-cd-foongids-2000",
+        "name": "CD-foongids 2000",
+        "publisher": "KPN Telecom",
+        "edition": 2000,
+        "years": [
+          {
+            "from": 2000,
+            "to": 2000,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM image (BIN/CUE, 665 MB)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/CDFOON2000",
+            "note": "IA item: CD-foongids 2000 cd-rom (pressed disc, mastering code B300290A)"
+          }
+        ],
+        "caveats": "Publisher inferred from the series (IA metadata names none)."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "nl",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "nl-dir-ia-1",
+        "where": "archive.org advancedsearch (all mediatypes)",
+        "query": "title:(foongids OR \"foon gids\" OR telefoongids OR \"gouden gids\" OR \"telefoonboek\")",
+        "result": "hit",
+        "sources": [
+          "nl-cd-foongids-1996",
+          "nl-cd-foongids-1997",
+          "nl-cd-foongids-1999",
+          "nl-cd-foongids-2000",
+          "nl-cd-foongids-2007",
+          "nl-nationale-telefoongids-2000",
+          "nl-nationale-telefoongids-2000-v2"
+        ],
+        "note": "28 items; the rest are Aruba print books (texts), videos and a screensaver"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "nl-dir-ia-2",
+        "where": "archive.org advancedsearch (lead's term sweep global.tsv, reviewed)",
+        "query": "nl|telefoongids, nl|\"gouden gids\", en|\"phone book\", en|phonebook (software OR data)",
+        "result": "hit",
+        "sources": [
+          "nl-nl-info-1996",
+          "nl-cd-foongids-1996",
+          "nl-cd-foongids-2007",
+          "nl-nationale-telefoongids-2000"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "nl",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "nl-dir-wp-1",
+        "where": "nl.wikipedia: Telefoongids",
+        "query": "Telefoongids (cd-rom, digitaal)",
+        "result": "none",
+        "note": "States the first telephone directory on CD-ROM appeared in 1993; names no product. https://nl.wikipedia.org/wiki/Telefoongids"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "nl-dir-bnf-1",
+        "where": "BnF SRU catalogue",
+        "query": "bib.title all \"kompass\" and bib.anywhere any \"cédérom disque CD-ROM disc\"",
+        "result": "none",
+        "note": "Only the printed Kompass (Amsterdam) 1964-2003 for the Netherlands; no Dutch Kompass disc."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Nederland\" OR \"Netherlands\") OR subject:(\"Nederland\" OR \"Netherlands\") OR description:(\"Nederland\" OR \"Netherlands\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefoongids OR \"gouden gids\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefoongids OR \"gouden gids\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "nl-cd-foongids-1996",
+          "nl-cd-foongids-2001",
+          "nl-nationale-telefoongids-2000",
+          "nl-nl-info-1996"
+        ],
+        "note": "numFound 15. Also NL-INFO (a second copy) and two PTT Telecom number-change floppies (Nieuwe Nummerdiskette 1995), not directories; the rest are unrelated."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Unconfirmed lead: the catalogue row 'CD-foon gids: landelijke telefoongids op CD-ROM' (PTT Telecom, 1990; map source cat-1990-cd-foon-gids-…) was not found in any fetched page; nl.wikipedia Telefoongids says the first phone book on CD-ROM appeared in 1993. Not recorded as a product. 'Nieuwe Nummerdiskette' (PTT Telecom 1995 floppies) are number-change tools, not directories."
+  }
 }

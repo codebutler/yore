@@ -1386,6 +1386,432 @@
         "2026-11-25T01:44Z /dataset/?q=topographic+road: interstitial",
         "2026-11-25T01:44Z again after 12 s: interstitial"
       ]
+    },
+    {
+      "category": "directories",
+      "host": "natlib.govt.nz",
+      "query": "robots.txt (before catalogue search for directory CD-ROMs)",
+      "error": "Incapsula bot challenge (HTML with _Incapsula_Resource script) instead of robots.txt",
+      "attempts": [
+        "2026-11-25T12:06Z HTTP 200 challenge page"
+      ],
+      "language": "en"
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000007517",
+          "checked": "2026-11-25",
+          "method": "catalogue record (MARC): call no. CD-ROM 103 NEW, accession 0000011398"
+        },
+        "decode": "not-decoded",
+        "id": "nz-business-whos-who-cd-1997",
+        "name": "The New Zealand Business Who's Who (CD-ROM)",
+        "publisher": "New Zealand Financial Press (Auckland)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000007517",
+            "note": "MATRADE record: The New Zealand business who's who, Auckland: New Zealand Financial Press, 1997, CD-ROM"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial (distributed free)",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 16000,
+          "business": 16000,
+          "residential": 0,
+          "basis": "stated",
+          "note": "'profiles on 16,000 leading NZ companies' (press release)"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Kompass activities/products classification"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "nz-kompass-explorer-cd-2005",
+        "name": "Kompass Explorer CD (New Zealand)",
+        "publisher": "Kompass New Zealand",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2005,
+        "years": [
+          {
+            "from": 2005,
+            "to": 2005,
+            "basis": "release"
+          }
+        ],
+        "vintage": "August 2005",
+        "format": "CD-ROM (free offline business directory, mailed to 20,000+ businesses)",
+        "evidence": [
+          {
+            "url": "https://www.scoop.co.nz/stories/BU0508/S00098.htm",
+            "note": "Kompass press release, 4 Aug 2005: 20,000 CDs mailed; 16,000 companies; first free offline electronic business directory in NZ"
+          }
+        ]
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Kompass classification"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008032",
+          "checked": "2026-11-25",
+          "method": "catalogue record (MARC): call no. CD-ROM 141 KOM, accession B000011465"
+        },
+        "decode": "not-decoded",
+        "id": "nz-kompass-asia-pacific-1999",
+        "name": "Kompass Asia Pacific (CD-ROM)",
+        "publisher": "Kompass Australia (Victoria)",
+        "globalId": "kompass-asia-pacific-1999",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 1999,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "Multi-country disc: Australia, New Zealand, China, India, Malaysia, Philippines, Singapore, South Korea, Taiwan, Thailand (MARC 651); a selection of companies per country.",
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008032",
+            "note": "MATRADE record: Kompass Asia Pacific, Victoria: Kompass Australia, 1999, CD-ROM; geographic subjects listed"
+          }
+        ]
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "nz-telecom-whitepages-cd",
+        "name": "Telecom White Pages phone book on CD-ROM",
+        "publisher": "Telecom New Zealand (Telecom Directories Ltd)",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 2000,
+            "to": 2000,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://www.nzherald.co.nz/technology/hackers-bust-telecoms-security/35J2JAGAROAAZPGP42Y3RGNIFY/",
+            "note": "NZ Herald, 18 Sep 2000: Telecom was charging $40 for a CD-ROM of the phonebook; reverse-directory files circulating on CD-ROM"
+          }
+        ],
+        "caveats": "Edition years not documented; only that it was sold in 2000. Unofficial reverse-directory CDs mentioned in the same article are not recorded (personal data, not a product)."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "nz-whitepages-online",
+        "name": "Telecom White Pages online (whitepages.co.nz)",
+        "publisher": "Telecom New Zealand",
+        "medium": "online",
+        "listings": "mixed",
+        "edition": null,
+        "years": [
+          {
+            "from": 2000,
+            "to": 2000,
+            "basis": "release"
+          }
+        ],
+        "format": "web service",
+        "evidence": [
+          {
+            "url": "https://www.nzherald.co.nz/technology/hackers-bust-telecoms-security/35J2JAGAROAAZPGP42Y3RGNIFY/",
+            "note": "NZ Herald, Sep 2000: Telecom White Pages site at www.whitepages.co.nz"
+          }
+        ],
+        "caveats": "Launch date not documented; known running in 2000."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Aotearoa\" OR \"New Zealand\") OR subject:(\"Aotearoa\" OR \"New Zealand\") OR description:(\"Aotearoa\" OR \"New Zealand\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "3 items reviewed; none is a directory product (phone accessories, apps, unrelated)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-matrade-cd-sweep",
+        "where": "MATRADE library (seal.matrade.gov.my VuFind), full 'CD' call-number sweep made by the MENA agent (/tmp/claude-501/mena/cnall.tsv, 516 titles), grepped for this entity's names",
+        "query": "CallNumber:CD (all pages) | grep Australia/New Zealand/Pacific island names",
+        "result": "hit",
+        "note": "MATRADE holds many directory CD-ROMs; reused dump, then each hit read as MARC (Details tab).",
+        "sources": [
+          "nz-business-whos-who-cd-1997",
+          "nz-kompass-asia-pacific-1999"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-matrade-1",
+        "where": "MATRADE library catalogue (seal.matrade.gov.my VuFind, AllFields)",
+        "query": "New Zealand directory",
+        "result": "hit",
+        "sources": [
+          "nz-business-whos-who-cd-1997",
+          "nz-kompass-asia-pacific-1999"
+        ],
+        "note": "22 hits; Kompass NZ 2002/2003, Yellow Pages Christchurch 1999 (Telecom NZ), Major Companies of Asia and Australasia are print (MARC checked)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-ia-1",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(\"Telecom New Zealand\" OR \"Yellow Pages Group\" OR \"NZ Yellow\" OR \"Telecom NZ\" OR \"Kiwi\") AND (directory OR \"white pages\" OR \"yellow pages\" OR phone) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "75 items, all unrelated"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-ia-2",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(\"White Pages\" OR \"Yellow Pages\" OR phonedisc OR kompass) AND (Australia OR Australian OR Aussie OR \"New Zealand\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "only the Australian PhoneDisc items"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-wp-1",
+        "where": "en.wikipedia: Telecom New Zealand; Yellow Pages; Yellow Pages Group (New Zealand) (404)",
+        "query": "Telecom New Zealand / Yellow Pages",
+        "result": "none",
+        "note": "no directory product dates"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-web-1",
+        "where": "WebSearch (ran as two queries)",
+        "query": "New Zealand \"White Pages\" OR \"Yellow Pages\" CD-ROM 1990s Telecom directory on disc",
+        "result": "hit",
+        "sources": [
+          "nz-telecom-whitepages-cd",
+          "nz-whitepages-online",
+          "nz-kompass-explorer-cd-2005"
+        ],
+        "note": "NZ Herald 2000 article; the Kompass 2005 release came from the first WebSearch (Scoop link)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "oceania-dir"
+        },
+        "id": "dir-natlib",
+        "where": "natlib.govt.nz (National Library of New Zealand catalogue)",
+        "query": "robots.txt",
+        "result": "blocked",
+        "note": "robots.txt answered with an Incapsula JavaScript challenge"
+      }
+    ],
+    "manual": [
+      {
+        "source": "nz-business-whos-who-cd-1997",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000007517",
+        "reason": "other",
+        "note": "library copy, on-site: MATRADE Business Information Centre, Kuala Lumpur."
+      },
+      {
+        "source": "nz-kompass-asia-pacific-1999",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008032",
+        "reason": "other",
+        "note": "library copy, on-site: MATRADE Business Information Centre, Kuala Lumpur."
+      }
+    ],
+    "researchedBy": [
+      "oceania-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Business: NZ Business Who's Who CD (1997), Kompass Asia Pacific CD (1999), Kompass Explorer CD (2005, 16,000 companies). Mixed: Telecom White Pages CD-ROM and whitepages.co.nz (both known in 2000). No disc image on archive.org. Print only: Kompass NZ 2002/2003, Telecom Yellow Pages Christchurch 1999 (MATRADE)."
+  }
 }

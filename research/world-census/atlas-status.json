@@ -105,6 +105,57 @@
       ]
     },
     {
+      "id": "atlas-1994",
+      "title": "Atlas USA 1994",
+      "kind": "edition",
+      "country": "US",
+      "years": {
+        "from": 1994,
+        "to": 1994
+      },
+      "source": "TIGER/Line 1994",
+      "censusSource": {
+        "id": "tiger-line",
+        "entity": "2-USA"
+      },
+      "entities": [
+        "2-USA"
+      ],
+      "published": {
+        "version": 2,
+        "bytes": 355270656,
+        "sha256": "49ce07209cd46daaf3be95c699047352a71fc079671d86f4ec5d17f876149ff0",
+        "date": null
+      },
+      "staged": null,
+      "status": "published",
+      "features": {
+        "draw": {
+          "state": "yes",
+          "why": null
+        },
+        "names": {
+          "state": "yes",
+          "why": null
+        },
+        "addresses": {
+          "state": "yes",
+          "why": null
+        },
+        "routing": {
+          "state": "no",
+          "why": "This copy of the 1994 map files no road classes (a ramp is filed as a street), so Atlas cannot route on it. No directions on this map."
+        },
+        "pois": {
+          "state": "partial",
+          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
+        }
+      },
+      "notes": [
+        "Read from the street files of a 1996 business-directory CD, which keep TIGER/Line 1994 on an 11 m grid. The files name a ZIP code for each address, not a town; an address is found by its ZIP code or by any name the Postal Service accepts for that ZIP, from the same CD's city table."
+      ]
+    },
+    {
       "id": "atlas-1995",
       "title": "Atlas USA 1995",
       "kind": "edition",
@@ -174,9 +225,9 @@
         "2-USA"
       ],
       "published": {
-        "version": 1,
-        "bytes": 232062976,
-        "sha256": "7cfaad4350ae75049e8796ed6ce91e0aac46f0a6f6e50d6f0ba94d12a8df229a",
+        "version": 2,
+        "bytes": 361496576,
+        "sha256": "3a3337b3013e35584d3f01f0a0b3e529e317b70b3302c38ffd8a64d98fad3157",
         "date": null
       },
       "staged": null,
@@ -191,12 +242,12 @@
           "why": "59% of road parts named (6,121,423 of 10,324,996); the map leaves the rest unlabelled"
         },
         "addresses": {
-          "state": "no",
-          "why": "pending the GeoStreetFind decode (no address ranges read yet)"
+          "state": "yes",
+          "why": null
         },
         "routing": {
           "state": "no",
-          "why": "The 1997 street map was not measured as a road network, so there are no directions on it. The 1997 highway map (NHPN) has directions."
+          "why": "The 1997 street map's roads do not join up into a network Atlas can trust (many meet without a junction), so there are no directions on it. The 1997 highway map (NHPN) has directions."
         },
         "pois": {
           "state": "yes",
@@ -204,7 +255,7 @@
         }
       },
       "notes": [
-        "From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Streets the original map leaves unlabelled are drawn without a name.",
+        "From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Addresses are its own ranges, found by town or ZIP code. Streets the original map leaves unnamed (mostly rural roads) are drawn without a name.",
         "Data June 1997"
       ]
     },
@@ -1607,57 +1658,6 @@
       ]
     },
     {
-      "id": "atlas-1994",
-      "title": "Atlas USA 1994",
-      "kind": "edition",
-      "country": "US",
-      "years": {
-        "from": 1994,
-        "to": 1994
-      },
-      "source": "ABI STREETS (BUSINESS AMERICA ON CD-ROM 1996), mastered 1996-08-21",
-      "censusSource": {
-        "id": "phone-search-usa",
-        "entity": "2-USA"
-      },
-      "entities": [
-        "2-USA"
-      ],
-      "published": null,
-      "staged": {
-        "tag": "disc-atlas-1994",
-        "bytes": 354418688,
-        "sha256": "5d2aef37e41d02a89f2a9f644519b8b74a2460a9f86de183b68aa395357422a4",
-        "version": null
-      },
-      "status": "staged",
-      "features": {
-        "draw": {
-          "state": "yes",
-          "why": null
-        },
-        "names": {
-          "state": "yes",
-          "why": null
-        },
-        "addresses": {
-          "state": "yes",
-          "why": null
-        },
-        "routing": {
-          "state": "no",
-          "why": "build metadata says routing: false (no graph built)"
-        },
-        "pois": {
-          "state": "partial",
-          "why": "Places overlay only (GNIS names, National Register sites); no business listings for this year"
-        }
-      },
-      "notes": [
-        "Strategic Mapping GCBUILD 3.0, August 1996, from TIGER/Line 1994. Staged prerelease only: not in the catalogue or the package registry, and its pointer is unpublished."
-      ]
-    },
-    {
       "id": "atlas-data",
       "title": "Atlas Data",
       "kind": "overlay",
@@ -1761,16 +1761,16 @@
         "2-USA"
       ],
       "published": {
-        "version": 2,
-        "bytes": 760086528,
-        "sha256": "23a6804745c231f59ccf6a95e1b91ba35df1a125a737edbfb3f350ad2004576b",
+        "version": 4,
+        "bytes": 761004032,
+        "sha256": "eee27c29ff82b8585f72912bd65ff6b79d22673c3f0849744c44afad062bdc68",
         "date": null
       },
       "staged": {
         "tag": "disc-atlas-businesses",
-        "bytes": 760283136,
-        "sha256": "c196f9dc86ee71a76156d26375641dff8f166aaa1c446cd120bb3838a70536b9",
-        "version": "4"
+        "bytes": 761004032,
+        "sha256": "eee27c29ff82b8585f72912bd65ff6b79d22673c3f0849744c44afad062bdc68",
+        "version": "5"
       },
       "status": "published",
       "features": {
@@ -1784,7 +1784,7 @@
         },
         "addresses": {
           "state": "partial",
-          "why": "listings are placed at the discs' own address points; 565,528 entries unplaced"
+          "why": "listings are placed by address where the street maps allow (else street, ZIP+4 or ZIP centre); 541,644 entries unplaced"
         },
         "routing": {
           "state": "na",
@@ -1797,7 +1797,7 @@
       },
       "notes": [
         "Years covered are read from the newest staged disc's build metadata.",
-        "Published v2; a newer disc is staged (disc-atlas-businesses, v4, 760 MB)."
+        "Channel version 4 is the staged build v5 (disc-atlas-businesses, same sha256): the build count and the channel's version number differ."
       ]
     },
     {
@@ -2087,22 +2087,22 @@
     {
       "year": 1981,
       "reason": "No edition built and no source decoded for this year.",
-      "census": "Vector Map Level 0 (VMap0), Edition 5 (roads, downloadable)"
+      "census": "Global Roads Open Access Data Set (gROADS) v1 (roads, local)"
     },
     {
       "year": 1982,
       "reason": "No edition built and no source decoded for this year.",
-      "census": "Vector Map Level 0 (VMap0), Edition 5 (roads, downloadable)"
+      "census": "Global Roads Open Access Data Set (gROADS) v1 (roads, local)"
     },
     {
       "year": 1983,
       "reason": "No edition built and no source decoded for this year.",
-      "census": "Vector Map Level 0 (VMap0), Edition 5 (roads, downloadable)"
+      "census": "Global Roads Open Access Data Set (gROADS) v1 (roads, local)"
     },
     {
       "year": 1984,
       "reason": "No edition built and no source decoded for this year.",
-      "census": "Vector Map Level 0 (VMap0), Edition 5 (roads, downloadable)"
+      "census": "Global Roads Open Access Data Set (gROADS) v1 (roads, local)"
     },
     {
       "year": 1985,

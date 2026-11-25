@@ -665,5 +665,56 @@
       "error": "robots.txt request returns an HTML page, not a robots file; no catalogue query made",
       "attempts": ["2026-11-25T00:47Z robots.txt HTTP 200 text/html"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Czechoslovakia\" OR \"Československo\" OR \"Česko-Slovensko\") OR subject:(\"Czechoslovakia\" OR \"Československo\" OR \"Česko-Slovensko\") OR description:(\"Czechoslovakia\" OR \"Československo\" OR \"Česko-Slovensko\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"telefonní seznam\" OR \"telefónny zoznam\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"telefonní seznam\" OR \"telefónny zoznam\")) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "cs",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "csk-ia-cs",
+        "where": "archive.org advancedsearch (software and data items) via ia.py",
+        "query": "title:(\"Telefonní seznam\" OR \"telefonni seznam\" OR \"zlaté stránky\" OR \"zlate stranky\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "the one hit (2004) is after the federation"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "sk",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "csk-ia-sk",
+        "where": "archive.org advancedsearch (software and data items) via ia.py",
+        "query": "title:(\"telefónny zoznam\" OR \"zlaté stránky\" OR \"telefonny zoznam\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No digital directory found for Czechoslovakia (to 1992). A 1998 Lupa.cz article (see 316-CZE) says the Czech operator had issued no CD-ROM directory even by 1998."
+  }
 }

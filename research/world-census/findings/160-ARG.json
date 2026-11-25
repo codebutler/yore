@@ -1087,5 +1087,789 @@
       "error": "robots.txt disallows everything for all agents except Googlebot; the catalogue was not requested",
       "attempts": ["2026-11-24 robots.txt read: User-agent * Disallow: /"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/GPD9798",
+          "checked": "2026-11-25",
+          "method": "IA metadata: CDMETRO97.ISO, 512749568 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "ar-paginas-doradas-1997",
+        "name": "Guía Páginas Doradas 97/98 (CD-R copy of the CD-ROM, CDMETRO97)",
+        "publisher": "Páginas Doradas (Telinver S.A.)",
+        "listings": "mixed",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1998,
+            "basis": "release"
+          }
+        ],
+        "evidence": [
+          {
+            "url": "https://archive.org/details/GPD9798",
+            "note": "IA item: Copia Guias Paginas Doradas 97/98; Guía Telefónica, Guía Profesional, Organismos Oficiales, Páginas Doradas; 16-bit Windows"
+          },
+          {
+            "url": "https://www.telefonica.com/es/wp-content/uploads/sites/4/2021/07/1999_paginas_amarillas.pdf",
+            "note": "Telefónica 1999 annual report, directories: Telinver (100% Telefónica de Argentina) publishes phone guides as Páginas Doradas"
+          }
+        ],
+        "caveats": "Period CD-R copy. The image name CDMETRO97 may mean a metropolitan (Buenos Aires) edition; coverage not stated. Contains residential listings: never opened."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/paginas_doradas_guia_telefonica_2000_2001_dump",
+          "checked": "2026-11-25",
+          "method": "IA metadata: PD2000.iso, 669335552 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "ar-paginas-doradas-2000",
+        "name": "Páginas Doradas: Guía Telefónica 2000/1",
+        "publisher": "Telinver S.A. / Publicom Argentina S.A.",
+        "listings": "mixed",
+        "edition": 2000,
+        "years": [
+          {
+            "from": 2000,
+            "to": 2001,
+            "basis": "release"
+          }
+        ],
+        "evidence": [
+          {
+            "url": "https://archive.org/details/paginas_doradas_guia_telefonica_2000_2001_dump",
+            "note": "IA item: redump-style dump, creators Telinver S.A., Publicom Argentina S.A."
+          },
+          {
+            "url": "https://www.telefonica.com/es/wp-content/uploads/sites/4/2021/07/1999_paginas_amarillas.pdf",
+            "note": "Telefónica 1999 annual report, directories: Telinver (100% Telefónica de Argentina) publishes phone guides as Páginas Doradas"
+          }
+        ],
+        "caveats": "Phone guide (white and business pages): contains residential listings, never opened."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/datel-2002",
+          "checked": "2026-11-25",
+          "method": "IA metadata: Datel2002.iso, 656142336 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "ar-datel-2002",
+        "name": "Guía Telefónica Datel 2002",
+        "publisher": "Datel",
+        "listings": "mixed",
+        "edition": 2002,
+        "years": [
+          {
+            "from": 2002,
+            "to": 2002,
+            "basis": "release"
+          }
+        ],
+        "evidence": [
+          {
+            "url": "https://archive.org/details/datel-2002",
+            "note": "IA item: 'Contiene los números telefónicos de Argentina, cruzados por nombre, dominio y dirección'"
+          }
+        ],
+        "caveats": "Searchable by name, number and address (reverse lookup); residential listings included, never opened."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/paginas-doradas-2003",
+          "checked": "2026-11-25",
+          "method": "IA metadata: paginas-doradas.iso, 659068928 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "ar-paginas-doradas-2003",
+        "name": "Páginas Doradas 2003 (CD-ROM)",
+        "publisher": "Telinver S.A.",
+        "listings": "mixed",
+        "edition": 2003,
+        "years": [
+          {
+            "from": 2003,
+            "to": 2003,
+            "basis": "release"
+          }
+        ],
+        "evidence": [
+          {
+            "url": "https://archive.org/details/paginas-doradas-2003",
+            "note": "IA item: 'Guía de teléfonos Particulares y Comerciales de todo el país 2003'"
+          },
+          {
+            "url": "https://www.telefonica.com/es/wp-content/uploads/sites/4/2021/07/1999_paginas_amarillas.pdf",
+            "note": "Telefónica 1999 annual report, directories: Telinver (100% Telefónica de Argentina) publishes phone guides as Páginas Doradas"
+          }
+        ],
+        "caveats": "National phone guide with private (particulares) listings: never opened."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/pd-05",
+          "checked": "2026-11-25",
+          "method": "IA metadata: PD05.iso, 728578048 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "ar-paginas-doradas-2005",
+        "name": "Páginas Doradas 2005 (CD-ROM)",
+        "publisher": "Telinver S.A.",
+        "listings": "mixed",
+        "edition": 2005,
+        "years": [
+          {
+            "from": 2005,
+            "to": 2005,
+            "basis": "release"
+          }
+        ],
+        "evidence": [
+          {
+            "url": "https://archive.org/details/pd-05",
+            "note": "IA item: 'Guía telefonica comercial, profesional y particular de toda la Republica Argentina'"
+          },
+          {
+            "url": "https://www.telefonica.com/es/wp-content/uploads/sites/4/2021/07/1999_paginas_amarillas.pdf",
+            "note": "Telefónica 1999 annual report, directories: Telinver (100% Telefónica de Argentina) publishes phone guides as Páginas Doradas"
+          }
+        ],
+        "caveats": "National phone guide with private (particulares) listings: never opened. The IA item names no publisher; Telinver is attributed from the sibling Páginas Doradas items."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/pd-06",
+          "checked": "2026-11-25",
+          "method": "IA metadata: PD06.iso, 732194816 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "ar-paginas-doradas-2006",
+        "name": "Páginas Doradas 2006 (CD-ROM)",
+        "publisher": "Telinver S.A.",
+        "listings": "mixed",
+        "edition": 2006,
+        "years": [
+          {
+            "from": 2006,
+            "to": 2006,
+            "basis": "release"
+          }
+        ],
+        "evidence": [
+          {
+            "url": "https://archive.org/details/pd-06",
+            "note": "IA item: 'Guía telefonica comercial, profesional y particular de toda la Republica Argentina del 2006'"
+          },
+          {
+            "url": "https://www.telefonica.com/es/wp-content/uploads/sites/4/2021/07/1999_paginas_amarillas.pdf",
+            "note": "Telefónica 1999 annual report, directories: Telinver (100% Telefónica de Argentina) publishes phone guides as Páginas Doradas"
+          }
+        ],
+        "caveats": "National phone guide with private (particulares) listings: never opened. The IA item names no publisher; Telinver is attributed from the sibling Páginas Doradas items."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/paginas-doradas-2007",
+          "checked": "2026-11-25",
+          "method": "IA metadata: paginas-doradas-2007.iso, 724033536 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "ar-paginas-doradas-2007",
+        "name": "Páginas Doradas 2007 (CD-ROM)",
+        "publisher": "Telinver S.A.",
+        "listings": "mixed",
+        "edition": 2007,
+        "years": [
+          {
+            "from": 2007,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "evidence": [
+          {
+            "url": "https://archive.org/details/paginas-doradas-2007",
+            "note": "IA item: 'Guía de teléfonos Particulares y Comerciales de todo el país; Sección Alfabética, Comercial, Organismos Oficiales'"
+          },
+          {
+            "url": "https://www.telefonica.com/es/wp-content/uploads/sites/4/2021/07/1999_paginas_amarillas.pdf",
+            "note": "Telefónica 1999 annual report, directories: Telinver (100% Telefónica de Argentina) publishes phone guides as Páginas Doradas"
+          }
+        ],
+        "caveats": "National phone guide with private (particulares) listings: never opened. Same ISO size (724,033,536 B), date and description as 'Páginas Amarillas 2007 3ra Edición' (ar-paginas-amarillas-2007): possibly the same master."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/pdi-2006",
+          "checked": "2026-11-25",
+          "method": "IA metadata: PDI 2006.iso, 352055296 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "ar-pdi-2006",
+        "name": "PDI 2006 (Páginas Doradas, industry and trade guide)",
+        "publisher": "Telinver S.A.",
+        "listings": "business",
+        "edition": 2006,
+        "years": [
+          {
+            "from": 2006,
+            "to": 2006,
+            "basis": "release"
+          }
+        ],
+        "evidence": [
+          {
+            "url": "https://archive.org/details/pdi-2006",
+            "note": "IA item 'Páginas Doradas 2006 - Argentina' (PDI), creator Telinver: Indicadores Económicos, Comercio Exterior, Índice de Anunciantes, Índice de Rubros, Información Comercial; subjects Industria, Comercio"
+          }
+        ],
+        "caveats": "The IA item does not expand 'PDI'; its contents list (rubros index, advertisers, trade) indicates a business directory."
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/laspaginasamarillascd0304rosario",
+          "checked": "2026-11-25",
+          "method": "IA metadata: PáginasAmarillas.iso, 406077440 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "ar-paginas-amarillas-rosario-2003",
+        "name": "Las Páginas Amarillas en CD-ROM, Rosario edition 2003/04",
+        "publisher": "Publicom S.A., Telinver S.A.",
+        "listings": "mixed",
+        "edition": 2003,
+        "years": [
+          {
+            "from": 2003,
+            "to": 2004,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "Rosario edition (Santa Fe province)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/laspaginasamarillascd0304rosario",
+            "note": "IA item: Las Páginas Amarillas en CD, Rosario edition, creator Publicom S.A., Telinver S.A.; subjects Yellow Pages, Argentina, Rosario"
+          }
+        ],
+        "caveats": "Recorded as mixed: the item says only 'Páginas Amarillas' and the national Telecom/Publicom disc of 2007 has an alphabetic section; never opened."
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/laspaginasamarillascd0405rosario",
+          "checked": "2026-11-25",
+          "method": "IA metadata: PáginasAmarillas.iso, 640225280 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "ar-paginas-amarillas-rosario-2004",
+        "name": "Las Páginas Amarillas en CD-ROM, Rosario edition 2004/05",
+        "publisher": "Publicom S.A.",
+        "listings": "mixed",
+        "edition": 2004,
+        "years": [
+          {
+            "from": 2004,
+            "to": 2005,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "Rosario edition (Santa Fe province)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/laspaginasamarillascd0405rosario",
+            "note": "IA item: Las Páginas Amarillas en CD, Rosario edition, creator Publicom S.A.; subjects Yellow Pages, Argentina, Rosario"
+          }
+        ],
+        "caveats": "Recorded as mixed: the item says only 'Páginas Amarillas' and the national Telecom/Publicom disc of 2007 has an alphabetic section; never opened."
+      },
+      {
+        "extent": "partial",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/paginas_amarillas_cd_2005_2006_clonecd_dump",
+          "checked": "2026-11-25",
+          "method": "IA metadata: P Amarillas.iso, 696340480 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "ar-paginas-amarillas-rosario-2005",
+        "name": "Las Páginas Amarillas en CD-ROM, Rosario edition 2005/06",
+        "publisher": "Publicom S.A.",
+        "listings": "mixed",
+        "edition": 2005,
+        "years": [
+          {
+            "from": 2005,
+            "to": 2006,
+            "basis": "release"
+          }
+        ],
+        "extentNote": "Rosario edition (Santa Fe province)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/paginas_amarillas_cd_2005_2006_clonecd_dump",
+            "note": "IA item: Las Páginas Amarillas en CD, Rosario edition, creator Publicom S.A.; subjects Yellow Pages, Argentina, Rosario"
+          }
+        ],
+        "caveats": "Recorded as mixed: the item says only 'Páginas Amarillas' and the national Telecom/Publicom disc of 2007 has an alphabetic section; never opened."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/paginas-amarillas-2007-3ra-edicion",
+          "checked": "2026-11-25",
+          "method": "IA metadata: paginas-amarillas-2007.iso, 724033536 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "ar-paginas-amarillas-2007",
+        "name": "Páginas Amarillas 2007, 3ra Edición (CD-ROM)",
+        "publisher": "Páginas Amarillas (Telecom Argentina / Publicom, attributed)",
+        "listings": "mixed",
+        "edition": 2007,
+        "years": [
+          {
+            "from": 2007,
+            "to": 2007,
+            "basis": "release"
+          }
+        ],
+        "evidence": [
+          {
+            "url": "https://archive.org/details/paginas-amarillas-2007-3ra-edicion",
+            "note": "IA item: 'contiene toda la información actualizada del país... Sección Alfabética, Sección Comercial, Organismos Oficiales'; subjects argentina, paginas amarillas"
+          }
+        ],
+        "caveats": "Creator given only as 'Páginas Amarillas'; Telecom/Publicom attributed from the Rosario and 2012 discs. Same ISO size, date and description as Páginas Doradas 2007 (ar-paginas-doradas-2007): possibly the same master. Argentine, not Peruvian (the pilot's guess)."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Argentina\") OR subject:(\"Argentina\") OR description:(\"Argentina\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "ar-paginas-doradas-2000",
+          "ar-paginas-amarillas-rosario-2003",
+          "ar-paginas-amarillas-rosario-2004",
+          "ar-paginas-amarillas-rosario-2005",
+          "ar-paginas-amarillas-2007",
+          "ar-paginas-doradas-2005",
+          "ar-paginas-doradas-2006",
+          "ar-datel-2002"
+        ],
+        "note": "36 items reviewed; also 2012-13 and 2014 Páginas Amarillas discs (after 2007, not recorded)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "ar-dir-ia-argcds",
+        "where": "archive.org advancedsearch",
+        "query": "collection:argcds",
+        "result": "hit",
+        "sources": [
+          "ar-paginas-doradas-2003",
+          "ar-paginas-doradas-2007",
+          "ar-paginas-doradas-2000",
+          "ar-paginas-amarillas-2007",
+          "ar-paginas-amarillas-rosario-2003",
+          "ar-paginas-amarillas-rosario-2004",
+          "ar-paginas-amarillas-rosario-2005"
+        ],
+        "note": "171 items; also Guías de teléfonos Telecom 2008/2009 (after 2007)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "ar-dir-ia-doradas",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"paginas doradas\" OR \"páginas doradas\" OR \"guia de telefonos\" OR \"guía de teléfonos\" OR telinver OR publicom) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "ar-paginas-doradas-1997",
+          "ar-paginas-doradas-2003",
+          "ar-paginas-doradas-2005",
+          "ar-paginas-doradas-2006",
+          "ar-paginas-doradas-2007",
+          "ar-pdi-2006",
+          "ar-paginas-doradas-2000"
+        ],
+        "note": "9 items; pdi-2008 is after 2007"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "ar-dir-wp-1",
+        "where": "es.wikipedia: Telinver; Páginas_Doradas; Telinver_S.A.",
+        "query": "Telinver / Páginas Doradas articles",
+        "result": "none",
+        "note": "all 404"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "ar-dir-web-telefonica",
+        "where": "telefonica.com annual-report PDFs (found by WebSearch 'páginas amarillas CD-ROM Publicar Colombia OR Caveguías Venezuela OR Telefónica del Perú…')",
+        "query": "Telefónica 1999/2000/2002 directories reports",
+        "result": "hit",
+        "sources": [
+          "ar-paginas-doradas-2000"
+        ],
+        "note": "Telinver publishes Páginas Doradas (1999); Telinver acquisition by TPI planned 2001"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "latam-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Argentina's Telinver (Telefónica) Páginas Doradas national phone guides on CD-ROM 1997–2007, Publicom (Telecom) Páginas Amarillas CDs (Rosario editions 2003–2006, national 2007) and Datel 2002 are all on archive.org. All mixed except PDI 2006; none opened. Post-2007 discs (Páginas Doradas 2008, Telecom 2008/09, Páginas Amarillas 2012–14) exist on IA but are out of range."
+  }
 }

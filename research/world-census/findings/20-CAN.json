@@ -1443,6 +1443,479 @@
         "WebFetch \"not authorized\""
       ],
       "language": "en"
+    },
+    {
+      "category": "directories",
+      "host": "recherche-collection-search.bac-lac.gc.ca",
+      "query": "Canadian phone and business directories on CD-ROM",
+      "error": "robots.txt disallows ClaudeBot and anthropic-ai (Content-Signal ai-train=no); not fetched",
+      "attempts": [
+        "2026-11-25T17:06Z robots"
+      ]
+    },
+    {
+      "category": "directories",
+      "host": "trademarks.justia.com",
+      "query": "CANADA HOME PHONE trademark 74716648",
+      "error": "HTTP 403 'cookies to continue' challenge after robots allowed the path",
+      "attempts": [
+        "2026-11-25T17:06Z HTTP 403"
+      ]
+    },
+    {
+      "category": "directories",
+      "host": "bac-lac.wayback.archive-it.org",
+      "query": "scottsinfo.com 2006 capture (Scott's Directories)",
+      "error": "robots.txt request answered with a 'Session Verification' challenge page; host not fetched",
+      "attempts": [
+        "2026-11-25T17:06Z challenge"
+      ]
+    },
+    {
+      "category": "directories",
+      "host": "web.crtc.gc.ca",
+      "query": "CRTC library catalogue record catalog5250 (Scott's)",
+      "error": "robots.txt timed out (curl 28)",
+      "attempts": [
+        "2026-11-25T17:06Z timeout 30s"
+      ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en",
+          "fr"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/canada-phone-1994-q-3",
+          "checked": "2026-11-25",
+          "method": "IA metadata: Canada Phone 1994 Q3.iso, 296007680 B"
+        },
+        "decode": "not-decoded",
+        "id": "ca-procd-canada-phone-1994",
+        "name": "Canada Phone 1994 Q3 (residential and business listings)",
+        "publisher": "ProCD",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1994,
+        "years": [
+          {
+            "from": 1994,
+            "to": 1994,
+            "basis": "release"
+          }
+        ],
+        "format": "disc image (ISO 9660)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/canada-phone-1994-q-3",
+            "note": "IA item (cdromsoftware), title 'Canada Phone 1994 Q3'"
+          }
+        ],
+        "sameAs": "canada-phone-1994",
+        "caveats": "Mixed listings: only the catalogue record was read, never the disc."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en",
+          "fr"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/Camada_Business_and_Residential_Listings_Deluxe_Pro-CD_1997",
+          "checked": "2026-11-25",
+          "method": "IA metadata: Camada_Business_and_Residential_Listings_Deluxe_Pro-CD_1997.iso, 403564544 B"
+        },
+        "decode": "not-decoded",
+        "id": "ca-procd-canada-listings-1997",
+        "name": "Canada Business and Residential Listings Deluxe, 1997 (IA title spelled 'Camada')",
+        "publisher": "Pro CD",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "format": "disc image (ISO 9660)",
+        "evidence": [
+          {
+            "url": "https://archive.org/details/Camada_Business_and_Residential_Listings_Deluxe_Pro-CD_1997",
+            "note": "IA item (cdbbsarchive), title 'Camada Business and Residential Listings Deluxe (Pro CD) (1997)', language eng; no description"
+          }
+        ],
+        "caveats": "The IA metadata never says Canada: the tie is the title ('Camada', taken as a typo) and a WebSearch snippet of a Sources.com review of Pro-CD's 1997 Canada Phone (Canadian residential and business listings), which was not fetched (robots names AI agents). Mixed listings: disc not read."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial; no redistribution licence",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 1160505,
+          "business": 1160505,
+          "residential": 0,
+          "basis": "measured",
+          "note": "Canadian records (a fourth text field) among 11,367,936 offsets in PHONED.96; the rest are US (10,206,954) and table fill (477)."
+        },
+        "fields": {
+          "classification": "no",
+          "geocodes": "no",
+          "finePostcode": "no",
+          "houseNumbers": "no",
+          "fax": "yes"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "IA has the 1997 and 1998 editions (CD_USA_16_Million_Businesses_PhoneBook_Win31_1997_Eng), not 1996; whether those carry Canada is not known"
+        },
+        "decode": "decoded",
+        "id": "ca-abi-16m-businesses-1996",
+        "globalId": "abi-16m-businesses-1996",
+        "name": "16 Million Businesses (American Business Phone Book, 11/95 update; 16MBUS96): Canadian records",
+        "publisher": "American Business Information (CD USA)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1996,
+        "years": [
+          {
+            "from": 1995,
+            "to": 1995,
+            "basis": "content"
+          }
+        ],
+        "vintage": "November 1995 update",
+        "extentNote": "A US disc that mixes in Canada; the .dbd lists Canadian provinces and a Canada SIC index.",
+        "format": "ABI field decoder ABPBFLD.DLL: order-0 arithmetic coder",
+        "decodeNote": "Text decoded by Atlas (second round); not shipped.",
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "note": "second round: '1,160,505 Canadian (a fourth field)'"
+          }
+        ],
+        "caveats": "The same product is us-abi-16m-businesses-1996 in 2-USA, which has no globalId yet."
+      },
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "en",
+          "fr"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "Listed only on the owner's NAS (spec 'Out of scope'); not publicly obtainable as far as known"
+        },
+        "decode": "not-decoded",
+        "id": "ca-can97",
+        "name": "CAN97 (Canada), 1997 disc in the owner's phone-book collection",
+        "publisher": "unknown",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "format": "unknown",
+        "evidence": [
+          {
+            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "note": "Out of scope: '`CAN97` (Canada)'"
+          }
+        ],
+        "caveats": "The spec says only 'CAN97 (Canada)'. 'PhoneDisc' (from the task lead) and the listing type are not confirmed; edition 1997 is read from the name. Listings recorded as mixed pending a catalogue record; the disc was not opened."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": false,
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": 900000,
+          "business": 900000,
+          "residential": 0,
+          "basis": "stated",
+          "note": "'More than 900,000 businesses listed' (advert)."
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "yes",
+          "classificationNote": "'Over 500 categories'"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none: only an advert found"
+        },
+        "decode": "not-decoded",
+        "id": "ca-canadian-business-database-2005",
+        "name": "Canadian Business Database, edition 2005",
+        "publisher": "unknown (advertised by 'News Wire', subsidy_directories at fastmail.us)",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 2005,
+        "years": [
+          {
+            "from": 2005,
+            "to": 2005,
+            "basis": "release"
+          }
+        ],
+        "format": "stand-alone PC application, export to txt/dbf/csv and others",
+        "evidence": [
+          {
+            "url": "https://lists.samba.org/archive/linux/2005-April/013276.html",
+            "note": "unsolicited advert posted to the clug list, 7 April 2005: 'the 2005 Canadian Business Database ... more than 900,000 businesses ... Addresses, Phone numbers, Fax numbers, Over 500 categories', US$149.95"
+          }
+        ],
+        "caveats": "Known only from a spam advert with no publisher named; counts are the advert's. Only source is an unsolicited mailing-list advert; not verified."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Canada\") OR subject:(\"Canada\") OR description:(\"Canada\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR annuaire OR \"pages jaunes\" OR minitel) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR annuaire OR \"pages jaunes\" OR minitel)) AND mediatype:(software OR data)",
+        "result": "hit",
+        "note": "numFound 20; reviewed: canada-phone-1994-q-3 is the only directory item; the rest are phone accessories, apps and unrelated.",
+        "sources": [
+          "ca-procd-canada-phone-1994"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-matrade-can",
+        "where": "seal.matrade.gov.my/neuaxis-e (MATRADE library VuFind; robots.txt 404)",
+        "query": "\"canada directory\" (49 hits); \"canada cd-rom\"; \"scott's directories\"; \"kompass canada\"",
+        "result": "none",
+        "note": "Printed trade and retail directories (Canadian trade index 2002, Scott's Ontario business directory 2012 print, Gale telecom directory); no CD-ROM or phone book."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-bnf-sru",
+        "where": "BnF SRU (catalogue.bnf.fr/api/SRU, Crawl-delay 5 honoured)",
+        "query": "bib.anywhere all \"annuaire\" and bib.anywhere any \"Martinique Guadeloupe Antilles\" and bib.anywhere any \"cédérom CD-ROM disque optique\"; bib.anywhere any \"Martinique Guadeloupe Antilles Haïti Miquelon Canada Québec\" and bib.title any \"annuaire répertoire pages\" and bib.anywhere any \"cédérom CD-ROM disque\"; bib.title all \"pages jaunes\" and bib.anywhere any \"Martinique Guadeloupe Antilles Haïti Québec Canada\"",
+        "result": "none",
+        "note": "No directory on disc. Print only: 'Annuaire officiel des abonnés au téléphone. Guadeloupe' (1952-2020, ark:/12148/cb34434180z) and '... Martinique' (1949-2020, ark:/12148/cb34393490x); 'Répertoire des professionnels du bâtiment ... Guadeloupe' (print); 'The Canadian key business directory' (D&B Canada, 1975, print)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-wp-en",
+        "where": "en.wikipedia: Yellow Pages Limited; Bell Canada; ProCD, Inc. v. Zeidenberg; Canada 411 (404); Canada411 (404); Tele-Direct (404); Scott's Directories (404)",
+        "query": "Canadian directory publishers and online directories",
+        "result": "none",
+        "note": "Yellow Pages Limited (formerly Tele-Direct, 1971-1999) runs YellowPages.ca and Canada411 today, but the article gives no launch year; not recorded."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ws-1",
+        "where": "WebSearch",
+        "query": "Canada phone directory CD-ROM 1990s \"Canada Phone\" OR \"PhoneDisc Canada\" OR \"Canadian Business Disc\" listings",
+        "result": "hit",
+        "note": "Snippet of a Sources.com review (robots names ClaudeBot/anthropic-ai: not fetched) on Pro-CD's 1997 Canada Phone; a Justia trademark 'CANADA HOME PHONE' (bot challenge, not fetched).",
+        "sources": [
+          "ca-procd-canada-listings-1997"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ws-6",
+        "where": "WebSearch",
+        "query": "Scott's Directories CD-ROM Canadian manufacturers OR \"Canadian Key Business Directory\" CD-ROM OR \"InfoCanada\" business directory CD 1995 1998",
+        "result": "hit",
+        "note": "Scott's sells Book, CD-ROM and online editions today and in a 2009 catalogue; no dated 1980-2007 Scott's disc page fetched (unconfirmed lead). 'Canadian Business Database 2005' advert fetched.",
+        "sources": [
+          "ca-canadian-business-database-2005"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-can",
+        "where": "archive.org advancedsearch (software and data items), via ia.py",
+        "query": "title:(camada OR (canada AND (phone OR \"yellow pages\" OR directory OR \"business listings\" OR 411 OR \"phone book\" OR phonedisc OR selectphone))); title:(canadian OR canada OR quebec OR ontario) AND title:(\"business directory\" OR \"phone book\" OR phonebook OR \"yellow pages\" OR \"pages jaunes\" OR annuaire OR \"telephone directory\" OR selectphone OR phonedisc OR \"business listings\"); title:(infocanada OR \"tele-direct\" OR teledirect OR \"canada 411\" OR \"scott's\" OR \"scotts directories\" OR \"canadian key business\" OR frasers); title:(\"select phone\" OR selectphone OR \"phone disc\" OR phonedisc OR \"pro cd\" OR procd OR infousa OR \"american business information\")",
+        "result": "hit",
+        "sources": [
+          "ca-procd-canada-phone-1994",
+          "ca-procd-canada-listings-1997"
+        ],
+        "note": "7, 0, 0 and 74 results; the PhoneDisc/Pro CD/ABI items are US discs (recorded in 2-USA)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-atlas-spec",
+        "where": "Atlas repository: docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md and atlas-cdrom-catalogue/canada-latam.md",
+        "query": "Canada, CAN97, 16 Million Businesses",
+        "result": "hit",
+        "sources": [
+          "ca-abi-16m-businesses-1996",
+          "ca-can97",
+          "ca-procd-canada-phone-1994",
+          "ca-procd-canada-listings-1997"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ia-can-fr",
+        "where": "archive.org advancedsearch (software and data items), via ia.py",
+        "query": "title:(canadian OR canada OR quebec OR ontario) AND title:(\"business directory\" OR \"phone book\" OR \"phonebook\" OR \"yellow pages\" OR \"pages jaunes\" OR annuaire OR \"telephone directory\" OR selectphone OR phonedisc OR \"business listings\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "The French terms (pages jaunes, annuaire) were in this query; 0 results."
+      }
+    ],
+    "manual": [
+      {
+        "source": "ca-procd-canada-listings-1997",
+        "url": "https://Sources.com/SSR/Docs/SSR40-8-PhoneCD.htm",
+        "reason": "robots",
+        "note": "Review 'Electronic Phone Books are Useful Tools' describing Pro-CD's 1997 Canada Phone; robots.txt disallows ClaudeBot/anthropic-ai. A person can read it to confirm the 1997 Canadian disc."
+      }
+    ],
+    "researchedBy": [
+      "directories",
+      "nam-car-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Pro CD's Canada Phone 1994 Q3 and the 1997 Business and Residential Listings Deluxe are on IA (mixed; not opened). ABI's 1996 16 Million Businesses carries 1,160,505 Canadian business records (measured by Atlas). Unconfirmed leads: Canada411 and YellowPages.ca (Tele-Direct / Yellow Pages Group; launch year not on any fetched page), Scott's Directories CD-ROM editions (only a 2009 catalogue and today's site seen), the 1995 'CANADA HOME PHONE' trademark (Justia, bot challenge). Library and Archives Canada's catalogue was not searched: its robots.txt disallows ClaudeBot and anthropic-ai."
+  }
 }

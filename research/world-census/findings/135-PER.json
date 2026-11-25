@@ -860,5 +860,309 @@
       "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
       "attempts": ["2026-11-24 GET /robots.txt -> curl 000 (no connection)"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/DSAD212-sA4gvts",
+          "checked": "2026-11-25",
+          "method": "IA metadata: CDTELF97.iso, 445157376 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "pe-paginas-amarillas-1997",
+        "name": "Páginas Amarillas 1997 (CD-ROM, Peru)",
+        "publisher": "Telefónica del Perú (directories; Guitel/TPI Perú)",
+        "listings": "mixed",
+        "edition": 1997,
+        "years": [
+          {
+            "from": 1997,
+            "to": 1997,
+            "basis": "release"
+          }
+        ],
+        "evidence": [
+          {
+            "url": "https://archive.org/details/DSAD212-sA4gvts",
+            "note": "IA item: 'CD ROM DE PAGINAS AMARILLAS DEL AÑO 1997', creator Telefonica, subjects Telefonica, Perú"
+          },
+          {
+            "url": "https://www.telefonica.com/es/wp-content/uploads/sites/4/2021/07/1999_paginas_amarillas.pdf",
+            "note": "Telefónica 1999 report: Telefónica del Perú's directory business (Páginas Amarillas)"
+          }
+        ],
+        "caveats": "Country from the uploader's subjects/title (Perú); recorded as mixed since a white-pages section cannot be ruled out without opening it, which is not done."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/paginas-amarillas-peru-cdrom-2000",
+          "checked": "2026-11-25",
+          "method": "IA metadata: CDROM2000.BIN, 769960128 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "pe-paginas-amarillas-2000",
+        "name": "Páginas Amarillas 2000 (CD-ROM, Peru)",
+        "publisher": "Páginas Amarillas Perú (Telefónica, attributed)",
+        "listings": "mixed",
+        "edition": 2000,
+        "years": [
+          {
+            "from": 2000,
+            "to": 2000,
+            "basis": "release"
+          }
+        ],
+        "evidence": [
+          {
+            "url": "https://archive.org/details/paginas-amarillas-peru-cdrom-2000",
+            "note": "IA item: 'Páginas Amarillas CDROM 2000 Perú'"
+          },
+          {
+            "url": "https://www.telefonica.com/es/wp-content/uploads/sites/4/2021/07/1999_paginas_amarillas.pdf",
+            "note": "Telefónica 1999 report: Telefónica del Perú's directory business (Páginas Amarillas)"
+          }
+        ],
+        "caveats": "Country from the uploader's subjects/title (Perú); recorded as mixed since a white-pages section cannot be ruled out without opening it, which is not done."
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "downloadable",
+          "url": "https://archive.org/details/paasa12-pol",
+          "checked": "2026-11-25",
+          "method": "IA metadata: PAGINAS_AMARILLA.iso, 518506496 B"
+        },
+        "decode": "not-decoded",
+        "medium": "cd-rom",
+        "format": "disc image",
+        "id": "pe-paginas-amarillas-2001",
+        "name": "Páginas Amarillas 2001 (CD-ROM, Peru)",
+        "publisher": "Telefónica del Perú (directories; Guitel/TPI Perú)",
+        "listings": "mixed",
+        "edition": 2001,
+        "years": [
+          {
+            "from": 2001,
+            "to": 2001,
+            "basis": "release"
+          }
+        ],
+        "evidence": [
+          {
+            "url": "https://archive.org/details/paasa12-pol",
+            "note": "IA item: 'CD-ROM 2001 DE PAGINAS AMARILLAS DE TELEFONICA', subjects Telefonica, Perú"
+          },
+          {
+            "url": "https://www.telefonica.com/es/wp-content/uploads/sites/4/2021/07/1999_paginas_amarillas.pdf",
+            "note": "Telefónica 1999 report: Telefónica del Perú's directory business (Páginas Amarillas)"
+          }
+        ],
+        "caveats": "Country from the uploader's subjects/title (Perú); recorded as mixed since a white-pages section cannot be ruled out without opening it, which is not done."
+      },
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "es"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "lost",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "medium": "online",
+        "format": "web site",
+        "id": "pe-tpi-peru-online-2002",
+        "name": "Las Amarillas online (TPI Perú)",
+        "publisher": "TPI Perú (Telefónica Publicidad e Información)",
+        "listings": "business",
+        "edition": null,
+        "years": [
+          {
+            "from": 2002,
+            "to": 2002,
+            "basis": "content"
+          }
+        ],
+        "evidence": [
+          {
+            "url": "https://www.telefonica.com/es/wp-content/uploads/sites/4/2021/07/2002_directorios.pdf",
+            "note": "Telefónica 2002 directories report: TPI Perú's online products, 'la web comercial más visitada del país'"
+          }
+        ]
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Peru\" OR \"Perú\") OR subject:(\"Peru\" OR \"Perú\") OR description:(\"Peru\" OR \"Perú\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\") OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"guía telefónica\" OR \"guia telefonica\" OR \"páginas amarillas\" OR \"paginas amarillas\")) AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "pe-paginas-amarillas-2000",
+          "pe-paginas-amarillas-2001",
+          "pe-paginas-amarillas-1997"
+        ],
+        "note": "5 items reviewed (ids and titles); none other is a directory of this country"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "pe-dir-ia-pa",
+        "where": "archive.org advancedsearch",
+        "query": "title:(\"paginas amarillas\" OR \"páginas amarillas\") AND mediatype:(software OR data)",
+        "result": "hit",
+        "sources": [
+          "pe-paginas-amarillas-1997",
+          "pe-paginas-amarillas-2000",
+          "pe-paginas-amarillas-2001"
+        ],
+        "note": "10 items; 'Páginas Amarillas 2007 3ra Edición' is Argentine by its subjects and collection (argcds), not Peruvian"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "pe-dir-web-telefonica",
+        "where": "WebSearch then telefonica.com reports",
+        "query": "\"páginas amarillas\" CD-ROM Publicar Colombia OR Caveguías Venezuela OR \"Telefónica del Perú\" edición 1998…2001 directorio digital",
+        "result": "hit",
+        "sources": [
+          "pe-tpi-peru-online-2002"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "es",
+        "origin": {
+          "kind": "agent",
+          "region": "latam-dir"
+        },
+        "id": "pe-dir-wp-1",
+        "where": "es.wikipedia: Telefónica_del_Perú; Telefónica_Publicidad_e_Información",
+        "query": "directory mentions",
+        "result": "none",
+        "note": "no directory content; TPI article 404"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "latam-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Telefónica's Peruvian Páginas Amarillas CD-ROMs 1997, 2000, 2001 are on archive.org (country from their metadata). The 'Páginas Amarillas 2007 3ra Edición' item the pilot thought Peruvian is Argentine (recorded under 160-ARG)."
+  }
 }

@@ -683,5 +683,69 @@
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
       "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Liechtenstein\") OR subject:(\"Liechtenstein\") OR description:(\"Liechtenstein\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR telefonbuch OR \"gelbe seiten\" OR telefonverzeichnis OR branchenbuch)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "li-dir-ia-1",
+        "where": "archive.org advancedsearch",
+        "query": "title:(herold OR twixtel OR teledata OR \"telefonbuch der schweiz\" OR \"telefonbuch schweiz\" OR \"telefonbuch österreich\" OR swisscom OR \"elektronisches telefonbuch\" OR \"etb\" OR \"annuaire suisse\")",
+        "result": "none",
+        "note": "numFound 817. Herold surname/genealogy journals, ETB, Swisscom videos; no directory disc."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "li-dir-ia-2",
+        "where": "archive.org advancedsearch (software, data, texts, images)",
+        "query": "title:(telefonbuch OR \"gelbe seiten\" OR herold OR branchen) AND (title:(schweiz OR österreich OR austria OR switzerland OR liechtenstein OR suisse OR wien OR zürich) OR subject:(schweiz OR österreich OR austria OR switzerland OR liechtenstein))",
+        "result": "none",
+        "note": "numFound 6. 1965-72 Swiss industry maps only."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "de",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "li-dir-ia-3",
+        "where": "archive.org advancedsearch",
+        "query": "title:(liechtenstein) AND title:(telefonbuch OR verzeichnis OR directory OR \"gelbe seiten\" OR adressbuch)",
+        "result": "none",
+        "note": "numFound 1. An 1889 Vorarlberg trade address book only."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Lead, unconfirmed: Liechtenstein numbers were in the Swiss network until 1999 and may be in the Swiss Telefonbuch-CD/TwixTel (225-CHE); nothing fetched says so, so no coveredBy."
+  }
 }

@@ -542,5 +542,114 @@
       "error": "robots.txt Disallow: /discovery/search, /primaws; not queried",
       "attempts": ["2026-11-25T00:55Z robots.txt HTTP 200"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": null,
+        "languages": [
+          "is"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-applicable",
+        "id": "is-simaskra-internet-1998",
+        "name": "Símaskrá Landssímans á Internetinu (online telephone directory)",
+        "publisher": "Landssími Íslands hf.",
+        "medium": "online",
+        "listings": "mixed",
+        "edition": 1998,
+        "years": [
+          {
+            "from": 1998,
+            "to": 1998,
+            "basis": "release"
+          }
+        ],
+        "vintage": "free online access opened 24 June 1998; described as updated daily (decision of 1999)",
+        "format": "web service",
+        "evidence": [
+          {
+            "url": "https://www.samkeppni.is/media/samkeppnisrad/akvardanir/1999/akv0599.pdf",
+            "note": "Samkeppnisráð decision 5/1999: Landssíminn opened free Internet access to its phone directory on 24 June 1998; directory database records were also sold per name (price list of 8 April 1998)"
+          }
+        ]
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Ísland\" OR \"Iceland\") OR subject:(\"Ísland\" OR \"Iceland\") OR description:(\"Ísland\" OR \"Iceland\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR símaskrá) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR símaskrá)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 20, all unrelated"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "is",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "is-ia-1",
+        "where": "archive.org advancedsearch (software and data items) via ia.py",
+        "query": "title:(\"símaskrá\" OR \"símaskráin\" OR simaskra) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "is",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "is-web-1",
+        "where": "WebSearch (shared budget)",
+        "query": "Símaskráin geisladiskur OR \"á geisladiski\" Landssíminn 1997 OR 1999 OR 2001",
+        "result": "hit",
+        "sources": [
+          "is-simaskra-internet-1998"
+        ],
+        "note": "no CD-ROM edition found"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "Landssíminn's online directory (1998) confirmed by a competition-authority decision; no CD-ROM found."
+  }
 }

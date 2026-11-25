@@ -507,5 +507,43 @@
       "error": "robots.txt Disallow: /discovery/search; not queried",
       "attempts": ["2026-11-25T00:47Z robots.txt HTTP 200"]
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items) via ia.py",
+        "query": "(title:(\"Faroe Islands\" OR Føroyar OR Færøerne) OR subject:(\"Faroe Islands\" OR Føroyar OR Færøerne)) AND (title:(telephone OR phone OR directory OR phonebook OR \"yellow pages\" OR telefonbók OR telefonbog OR kompass) OR subject:(telephone OR phone OR directory OR phonebook)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0 (perentity line absent; run by nc-europe-dir)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fo",
+        "origin": {
+          "kind": "agent",
+          "region": "nc-europe-dir"
+        },
+        "id": "fo-ia-1",
+        "where": "archive.org advancedsearch (software and data items) via ia.py",
+        "query": "title:(telefonbók OR \"Føroya\" OR Føroyar) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "nc-europe-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No digital phone or business directory found for the Faroe Islands (Danish- and Faroese-language searches); Denmark has no confirmed product either."
+  }
 }

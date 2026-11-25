@@ -2,44 +2,90 @@
   "schema": 1,
   "entity": "338-MLT",
   "status": "complete",
-  "researchedBy": ["w-europe"],
+  "researchedBy": [
+    "w-europe"
+  ],
   "updated": "2026-11-25",
-  "languagesSearched": ["de", "en", "fr", "mt", "nl"],
+  "languagesSearched": [
+    "de",
+    "en",
+    "fr",
+    "mt",
+    "nl"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "gisco"],
-      "searches": ["egm-old", "dcw-original", "natural-earth", "s001", "s002"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gisco"
+      ],
+      "searches": [
+        "egm-old",
+        "dcw-original",
+        "natural-earth",
+        "s001",
+        "s002"
+      ]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s011", "s013", "s022"]
+      "searches": [
+        "s011",
+        "s013",
+        "s022"
+      ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s006", "s010", "s012"]
+      "searches": [
+        "s006",
+        "s010",
+        "s012"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s004", "s005", "s008", "s009"]
+      "searches": [
+        "s004",
+        "s005",
+        "s008",
+        "s009"
+      ]
     },
     "commercial": {
       "state": "found",
-      "sources": ["visual-map-europa-1997", "autoroute-express-eur-2000"],
-      "searches": ["s015", "s019", "s020", "s021"]
+      "sources": [
+        "visual-map-europa-1997",
+        "autoroute-express-eur-2000"
+      ],
+      "searches": [
+        "s015",
+        "s019",
+        "s020",
+        "s021"
+      ]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s017", "s018"]
+      "searches": [
+        "s017",
+        "s018"
+      ]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s003", "s007"]
+      "searches": [
+        "s003",
+        "s007"
+      ]
     }
   },
   "sources": [
@@ -48,7 +94,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -95,7 +143,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -137,7 +187,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -179,7 +231,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -221,7 +275,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["de"],
+      "languages": [
+        "de"
+      ],
       "id": "visual-map-europa-1997",
       "globalId": "visual-map-europa-1997",
       "name": "Visual map Europa (route planner with digital travel information system)",
@@ -265,7 +321,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "autoroute-express-eur-2000",
       "globalId": "autoroute-express-eur-2000",
       "name": "Microsoft AutoRoute Express Europe 2000",
@@ -359,7 +417,9 @@
       "language": "en",
       "category": "global",
       "result": "hit",
-      "sources": ["vmap0"],
+      "sources": [
+        "vmap0"
+      ],
       "note": "1,407 B, 3 road features",
       "origin": {
         "kind": "agent",
@@ -590,7 +650,9 @@
       },
       "result": "hit",
       "note": "1 records; top: Visual map Europa : der Routenplaner mit dem digitalen Reiseinformati… [1997]. Europe-wide disc already recorded for this entity; the title does not name Malta.",
-      "sources": ["visual-map-europa-1997"]
+      "sources": [
+        "visual-map-europa-1997"
+      ]
     },
     {
       "id": "s020",
@@ -644,7 +706,10 @@
       "host": "search.worldcat.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
       "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
-      "attempts": ["2026-11-24", "2026-11-25T01:18:50Z"]
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
     },
     {
       "category": "commercial",
@@ -652,7 +717,129 @@
       "host": "catalog.hathitrust.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
-      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    },
+    {
+      "category": "directories",
+      "host": "www.independent.com.mt",
+      "query": "robots.txt and /articles/2023-07-02/newspaper-lifestyleculture/Early-Malta-telephone-directories-6736253011",
+      "error": "robots.txt HTTP 403; article returned a 5.7 kB page with no article text (likely a bot block); the article was requested once after the 403 robots.txt (in error)",
+      "attempts": [
+        "2026-11-25T15:45Z HTTP 403 (robots.txt)"
+      ],
+      "language": "en"
     }
-  ]
+  ],
+  "directories": {
+    "state": "found",
+    "products": [
+      {
+        "extent": "national",
+        "licence": "commercial (CD-ROM sold at Lm 2.50)",
+        "languages": [
+          "en",
+          "mt"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "availability": {
+          "state": "unknown",
+          "url": null,
+          "checked": null,
+          "method": "none"
+        },
+        "decode": "not-decoded",
+        "id": "mt-maltacom-e-directory-2001",
+        "name": "Maltacom e-directory (CD-ROM)",
+        "publisher": "Maltacom",
+        "medium": "cd-rom",
+        "listings": "mixed",
+        "edition": 2001,
+        "vintage": "launched late April 2001",
+        "years": [
+          {
+            "from": 2001,
+            "to": 2001,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM, Windows program with SQL search; updates downloadable from the Internet",
+        "evidence": [
+          {
+            "url": "https://archive.businesstoday.com.mt/2001/0502/local2.html",
+            "note": "Business Today (Malta), 2-8 May 2001: Maltacom launched the e-directory; distinguishes residential and commercial numbers, subscribers' particulars and profession; 'The CD Rom is sold at Lm 2.50'"
+          }
+        ],
+        "caveats": "A 1996 Telemalta directory on CD-ROM is cited by a Malta Independent feature (2 Jul 2023) that could not be fetched (HTTP 403); not recorded as a product."
+      }
+    ],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"Malta\") OR subject:(\"Malta\") OR description:(\"Malta\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR direttorju) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR direttorju)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 1; reviewed: no directory product (phone accessories, apps, firmware)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "mt-dir-web-1",
+        "where": "WebSearch + archive.businesstoday.com.mt",
+        "query": "Malta telephone directory CD-ROM OR \"online directory\" 1990s Telemalta OR Maltacom \"Yellow Pages\" Malta",
+        "result": "hit",
+        "sources": [
+          "mt-maltacom-e-directory-2001"
+        ]
+      },
+      {
+        "date": "2026-11-25",
+        "language": "mt",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "id": "mt-dir-ia-1",
+        "where": "archive.org advancedsearch",
+        "query": "title:(malta OR maltese) AND title:(directory OR telephone OR \"yellow pages\" OR direttorju OR phonebook)",
+        "result": "none",
+        "note": "numFound 1. One unrelated item."
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "w-europe-dir"
+    ],
+    "updated": "2026-11-25"
+  }
 }

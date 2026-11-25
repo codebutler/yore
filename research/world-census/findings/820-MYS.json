@@ -1312,6 +1312,61 @@
           }
         ],
         "extentNote": "manufacturers (FMM members)"
+      },
+      {
+        "extent": "national",
+        "licence": "commercial",
+        "languages": [
+          "en"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "directories",
+          "date": "2026-11-25"
+        },
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "yes",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown",
+          "classificationNote": "Kompass classification"
+        },
+        "availability": {
+          "state": "manual",
+          "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008032",
+          "checked": "2026-11-25",
+          "method": "catalogue record (MARC): call no. CD-ROM 141 KOM, accession B000011465"
+        },
+        "decode": "not-decoded",
+        "id": "my-kompass-asia-pacific-1999",
+        "name": "Kompass Asia Pacific (CD-ROM)",
+        "publisher": "Kompass Australia (Victoria)",
+        "globalId": "kompass-asia-pacific-1999",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1999,
+        "years": [
+          {
+            "from": 1999,
+            "to": 1999,
+            "basis": "release"
+          }
+        ],
+        "format": "CD-ROM",
+        "evidence": [
+          {
+            "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008032",
+            "note": "MATRADE record: Kompass Asia Pacific, Victoria: Kompass Australia, 1999, CD-ROM; geographic subjects listed"
+          }
+        ]
       }
     ],
     "searches": [
@@ -1441,6 +1496,22 @@
         "query": "yellow pages",
         "result": "none",
         "note": "215 results, first 20: Malaysian Yellow Pages (TM Info-Media / Telekom Publications, 2004-2012) are print (call no. M 910 …)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "directories"
+        },
+        "id": "dir-matrade-kompass-ap",
+        "where": "MATRADE library catalogue record 0000008032",
+        "query": "Kompass Asia Pacific (CD-ROM, 1999): subject countries",
+        "result": "hit",
+        "sources": [
+          "my-kompass-asia-pacific-1999"
+        ],
+        "note": "Subject headings name Thailand, Philippines, Singapore, Malaysia, Taiwan, India and Australia."
       }
     ],
     "manual": [
@@ -1491,10 +1562,17 @@
         "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000014422",
         "reason": "other",
         "note": "library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)"
+      },
+      {
+        "source": "my-kompass-asia-pacific-1999",
+        "url": "https://seal.matrade.gov.my/neuaxis-e/Record/0000008032",
+        "reason": "other",
+        "note": "library copy, on-site: MATRADE Business Information Centre, Kuala Lumpur."
       }
     ],
     "researchedBy": [
-      "asia-dir"
+      "asia-dir",
+      "directories"
     ],
     "updated": "2026-11-25"
   }

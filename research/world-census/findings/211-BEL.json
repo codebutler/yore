@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "211-BEL",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "w-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "de",
     "en",
@@ -96,9 +96,8 @@
         "s028",
         "s029",
         "s039",
-        "s047",
         "s048",
-        "s049"
+        "s050"
       ]
     },
     "archive": {
@@ -1124,7 +1123,7 @@
     },
     {
       "id": "s014",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"Belgium\" AND (\"GIS data\" OR \"digital map\")",
       "language": "en",
@@ -1133,8 +1132,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(3548 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(3548 bytes read)). 7 records; top: Redistribution of the map: Open and closed landscapes in Northern Belg [2025] | Redistribution of the map: Open and closed landscapes in Northern Belg [2025] | Categorising inconsistencies between national GIS data in Central Euro [2016]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s015",
@@ -1264,7 +1263,7 @@
     },
     {
       "id": "s024",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"CD-ROM Belgique\" or bib.anywhere all \"cédérom Belgique\"",
       "language": "fr",
@@ -1273,12 +1272,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 446 records; top: Béla Bartók : fonds Denijs Dille / réalisation Catherine Adam et Myri… [2002] | Dictionnaire du français usuel : 15 000 mots utiles en 442 articles (… [2001] | Dictionnaire du français usuel : 15000 mots utiles en 442 articles / … [2002] | Screens / Serge Verstockt, composer ; Werner Van dermeersch, architec… [1999]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
     },
     {
       "id": "s025",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"atlas routier Belgique\" or bib.anywhere all \"carte routière Belgique\"",
       "language": "fr",
@@ -1287,8 +1286,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(7066 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(7066 bytes read)). 313 records; top: France - Belgique - Luxembourg : atlas routier / [réalisé et publ. pa… [2008] | Atlas routier IGN France : Belgique, Luxembourg (2e éd., novembre 199… [1992] | France - Belgique - Luxembourg 2009 : atlas routier / [réalisé et pub… [2008] | France, Belgique-Luxembourg : atlas routier ([Nouv. éd.])  [2002]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
     },
     {
       "id": "s026",
@@ -1306,7 +1305,7 @@
     },
     {
       "id": "s027",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"carte numérique Belgique\" or bib.anywhere all \"cartographie numérique Belgique\"",
       "language": "fr",
@@ -1315,12 +1314,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 84 records; top: Carte topographique de la Belgique [1865-1880] | Martin visite le château des comtes à Gand / Gérard Van Leberghe, réa… [2017] | ? [1966-1986] | Carte topographique de la Belgique / dressée sous la direction de P. … [1847-1853]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
     },
     {
       "id": "s028",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"plan de ville Belgique\" or bib.anywhere all \"plan de la ville Belgique\"",
       "language": "fr",
@@ -1329,8 +1328,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 1124 records; top: Plan de liège [1982] | Plan de la ville et château de Namur avec les dernières fortification… [1709] | Plan de Menin [1710] | Plan de la ville de Tenremonde [1758]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
     },
     {
       "id": "s029",
@@ -1376,7 +1375,7 @@
     },
     {
       "id": "s032",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"Belgique\" AND \"recensement\"",
       "language": "fr",
@@ -1385,8 +1384,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 2 records; top: Des méconnues de la recherche [2007] | Minéralogie de l’ancienne mine plomb-zinc de Rabotrath (Lontzen, Belgi [2016]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s033",
@@ -1541,7 +1540,7 @@
       "id": "s042"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.ngi.be, captures 2002-2004 (HTTP 200)",
       "language": "nl",
@@ -1550,12 +1549,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020602002645): https://web.archive.org/web/20020602002645/http://www.ngi.be:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
       "id": "s043"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.statbel.fgov.be, captures 2002-2004 (HTTP 200)",
       "language": "nl",
@@ -1564,8 +1563,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020121034704): https://web.archive.org/web/20020121034704/http://statbel.fgov.be:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
       "id": "s044"
     },
     {
@@ -1597,27 +1596,13 @@
       "id": "s046"
     },
     {
-      "date": "2026-11-24",
-      "where": "WorldCat (search.worldcat.org)",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"Belgium\" AND \"CD-ROM\" AND (map OR route OR atlas)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
-      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s047"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "Europeana",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 0 records. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -1625,20 +1610,44 @@
       "id": "s048"
     },
     {
-      "date": "2026-11-24",
-      "where": "HathiTrust catalog",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
-      "language": "en",
+      "id": "s050",
+      "date": "2026-11-25",
+      "where": "KB national bibliography linked data (data.bibliotheken.nl SPARQL)",
+      "query": "title contains ['belgië', 'belgie', 'belgische', 'benelux'] and one of cd-rom/routeplanner/plattegrond/wegenkaart/stratenkaart",
+      "language": "nl",
       "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s049"
+      "result": "none",
+      "note": "12 records; top: België en Parijs en omstreken : reisboek met reiskaart en plattegron… | België en Parijs en omstreken : reisboek met reiskaart en plattegron… | Benelux (1:300.000) : wegenatlas met plaatsnamenregister en 12 stadsp… | Het stratenboek van Belgie : plattegronden van 110 steden, een regist…. Leads: 'Vlaanderen en Brussel: de stafkaarten van België op CD-ROM' and 'Wallonië en Brussel: de stafkaarten van België op CD-ROM' (the Belgian state topographic maps on CD-ROM; the record's publisher and year were not retrieved, so no source is attached). The rest are printed atlases and city maps."
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Tele Atlas Route Planner (consumer) (Benelux); 1990s Infobel Belgium phone CD (BE). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Tele Atlas Route Planner (consumer) (Benelux); 1990s Infobel Belgium phone CD (BE). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 10 searches now stand with a real answer from that pass; 2 still fail and are listed in `problems` (hosts: catalog.hathitrust.org, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    }
+  ]
 }

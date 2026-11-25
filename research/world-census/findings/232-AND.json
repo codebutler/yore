@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "232-AND",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "w-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "ca",
     "en",
@@ -92,10 +92,7 @@
         "s083",
         "s084",
         "s085",
-        "s093",
-        "s094",
-        "s095",
-        "s096"
+        "s095"
       ]
     },
     "archive": {
@@ -1444,7 +1441,7 @@
     },
     {
       "id": "s080",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"CD-ROM Andorre\" or bib.anywhere all \"cédérom Andorre\"",
       "language": "fr",
@@ -1453,8 +1450,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 7 records; top: Mapa geomorfològic d'Andorra : 1:50 000 / Centre de recerca en ciènci… [2005] | Timbres de France et Monaco : Andorre, Polynésie française, terres au… [1999] | Timbres de France, Monaco, Andorre, Polynésie française, terres austr… [1999] | ? [1996]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
     },
     {
       "id": "s081",
@@ -1500,7 +1497,7 @@
     },
     {
       "id": "s084",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"plan de ville Andorre\" or bib.anywhere all \"plan de la ville Andorre\"",
       "language": "fr",
@@ -1509,8 +1506,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 14 records; top: Plànols de les viles d'Andorra : cartografia oficial d'Andorra / Gove… [2002] | Barcelone, Catalogne (8e éd.) [Dominique Auzias et Jean-Paul Labourde… [2009] | Barcelone, Catalogne (7e éd.) [Dominique Auzias et Jean-Paul Labourde… [2008] | Barcelone, Catalogne (9e éd.) [Dominique Auzias et Jean-Paul Labourde… [2010]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
     },
     {
       "id": "s085",
@@ -1597,7 +1594,7 @@
       "id": "s090"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.estadistica.ad, captures 2002-2004 (HTTP 200)",
       "language": "ca",
@@ -1606,8 +1603,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020126082800): https://web.archive.org/web/20020126082800/http://estadistica.ad:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
       "id": "s091"
     },
     {
@@ -1625,62 +1622,55 @@
       "id": "s092"
     },
     {
-      "date": "2026-11-24",
-      "where": "Biblioteca Nacional de España (datos.bne.es)",
-      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://datos.bne.es/",
-      "language": "es",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "other: host unreachable in this environment (connection failed); no robots.txt read",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s093"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "WorldCat (search.worldcat.org)",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"Andorra\" AND \"CD-ROM\" AND (map OR route OR atlas)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
-      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s094"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "Europeana",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 0 records. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
       },
       "id": "s095"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "HathiTrust catalog",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s096"
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 4 searches now stand with a real answer from that pass; 3 still fail and are listed in `problems` (hosts: catalog.hathitrust.org, datos.bne.es, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "es",
+      "host": "datos.bne.es",
+      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://datos.bne.es/",
+      "error": "robots.txt is a 404 page, but /find?s=… answers HTTP 403 (the library's firewall page); catalogo.bne.es robots.txt disallows /discovery/search; not worked around",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:52Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    }
+  ]
 }

@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "225-CHE",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "w-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "de",
     "en",
@@ -34,7 +34,8 @@
       "sources": [],
       "searches": [
         "s035",
-        "s037"
+        "s037",
+        "s047"
       ]
     },
     "statistics": {
@@ -98,9 +99,8 @@
         "s022",
         "s023",
         "s031",
-        "s039",
         "s040",
-        "s041"
+        "s046"
       ]
     },
     "archive": {
@@ -1390,7 +1390,7 @@
     },
     {
       "id": "s016",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"Switzerland\" AND \"census\"",
       "language": "en",
@@ -1399,8 +1399,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(16384 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(16384 bytes read)). 91 records; top: Changes in Employment Localization and Accessibility : the Case of Swi [2011] | A contribution on the population monitoring of Woodcocks Scolopax rust [2019] | Epidemiology and costs of multiple sclerosis in Switzerland : an analy [2017]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s017",
@@ -1418,7 +1418,7 @@
     },
     {
       "id": "s018",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"CD-ROM Suisse\" or bib.anywhere all \"cédérom Suisse\"",
       "language": "fr",
@@ -1427,12 +1427,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 548 records; top: Der Stadt Zürich Conterfey : das Geheimnis eines Bildes zwischen heil… [2004] | Clics et déclics sur les temps modernes / projet, Hans Ulrich Jost ; … [1998] | The WHO reproductive health library (Cédérom) [1997] | Dimension pixel : parcours initiatique dans les mondes de l'USINE / U… [1995]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
     },
     {
       "id": "s019",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"atlas routier Suisse\" or bib.anywhere all \"carte routière Suisse\"",
       "language": "fr",
@@ -1441,8 +1441,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(8192 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(8192 bytes read)). 722 records; top: ? [1987] | Europe : atlas routier (Éd. 2016-2017) ExpressMap [2016] | Strassenkarte der Schweiz. 1 : 200 000 Carte routière de la Suisse [1955] | ? [195.]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
     },
     {
       "id": "s020",
@@ -1474,7 +1474,7 @@
     },
     {
       "id": "s022",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"plan de ville Suisse\" or bib.anywhere all \"plan de la ville Suisse\"",
       "language": "fr",
@@ -1483,8 +1483,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(4170 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(4170 bytes read)). 419 records; top: Neuchâtel 1011-2011 : mille ans, mille questions, mille réponses / Je… [2010] | Guide-Plan de la ville de Bâle offert aux visiteurs de la Foire d'Ech… [1930] | Plan de la ville de Neuchatel : d'après le cadastre [188.] | ? [1992]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
     },
     {
       "id": "s023",
@@ -1723,27 +1723,13 @@
       "id": "s038"
     },
     {
-      "date": "2026-11-24",
-      "where": "WorldCat (search.worldcat.org)",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"Switzerland\" AND \"CD-ROM\" AND (map OR route OR atlas)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
-      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s039"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "Europeana",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 0 records. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -1751,27 +1737,13 @@
       "id": "s040"
     },
     {
-      "date": "2026-11-24",
-      "where": "HathiTrust catalog",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s041"
-    },
-    {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Switzerland'] in language en (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Switzerland\"), plus one loose (software|data) query",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 0, route 0, cd 0, digital 0, gis 0; loose software/data query 48 records (mostly operating-system and game discs). No title hit in any group. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -1779,13 +1751,13 @@
       "id": "s042"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Schweiz'] in language de (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Schweiz\"), plus one loose (software|data) query",
       "language": "de",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 1, city 0, atlas 2, route 0, cd 0, digital 0, gis 0; loose software/data query 9 records (mostly operating-system and game discs). Top title hits: street: City-Atlas, Schweiz : 55 Stadtpläne mit Strassenverzeichnis [2006] <cityatlasschweiz0000hall> ; atlas: Falk Strassenatlas Deutschland/Ã–sterreich/Schweiz/Europa 20 [2005] <falkstrassenatla0000na> | Zentraleuropa 1:20000, 1:300000, 1:4500000 ; [Euro-Autoatlas [1993] <zentraleuropa1200000unse>. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -1793,13 +1765,13 @@
       "id": "s043"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Suisse'] in language fr (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Suisse\"), plus one loose (software|data) query",
       "language": "fr",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 4, route 0, cd 0, digital 0, gis 0; loose software/data query 2 records (mostly operating-system and game discs). Top title hits: atlas: Deutschland, Österreich, Benelux, Suisse/Schweiz/Svizzera, Č [2001] <deutschlandsterr0000pneu> | Carte Routière, Physique Et Politique De L' Italie, De La Su [1824] <carte-routiere-physique-et-politi…. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -1807,20 +1779,72 @@
       "id": "s044"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Svizzera'] in language it (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Svizzera\"), plus one loose (software|data) query",
       "language": "it",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 1, city 0, atlas 2, route 0, cd 0, digital 0, gis 0; loose software/data query 2 records (mostly operating-system and game discs). Top title hits: street: City-Atlas, Schweiz : 55 Stadtpläne mit Strassenverzeichnis [2006] <cityatlasschweiz0000hall> ; atlas: Michelin Deutschland 1:300 000, Benelux 1:400 000, Suisse/Sc [2008] <michelindeutschl0000pneu> | Deutschland, Österreich, Benelux, Suisse/Schweiz/Svizzera, Č [2001] <deutschlandsterr0000pneu>. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
       },
       "id": "s045"
+    },
+    {
+      "id": "s046",
+      "date": "2026-11-25",
+      "where": "SBN OPAC (opac.sbn.it), driven through one agent-browser session",
+      "query": "Svizzera cd-rom carta stradale; Svizzera stradario cd-rom; Svizzera cartografia digitale; Ticino cd-rom pianta; Switzerland cd-rom carta; Svizzera cd-rom mappa interattiva; Schweiz cd-rom Strassenkarte",
+      "language": "it",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "'Nessun risultato trovato' for each of the seven queries."
+    },
+    {
+      "id": "s047",
+      "date": "2026-11-25",
+      "where": "it.wikipedia.org/wiki/Swisstopo",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "it",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (5,553 characters of text); it names no 1980-2007 digital map release (keyword hits were reviewed: staff numbers and budget figures)."
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 2000s Swiss Map 25 / 50 / 100 (CH). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 2000s Swiss Map 25 / 50 / 100 (CH). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 11 searches now stand with a real answer from that pass; 2 still fail and are listed in `problems` (hosts: catalog.hathitrust.org, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    }
+  ]
 }

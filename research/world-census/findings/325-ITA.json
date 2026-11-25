@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "325-ITA",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "w-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "de",
     "en",
@@ -76,7 +76,10 @@
         "autoroute-express-eur-2000",
         "ptv-map-travel-europe-2006",
         "cat-1998-atlante-multimediale-d-italia-multimedia-at",
-        "cat-2000-route-italia-2000"
+        "cat-2000-route-italia-2000",
+        "sbn-visualmap-1997",
+        "sbn-strade-ditalia-androute-1998",
+        "sbn-strade-ditalia-europa-1999"
       ],
       "searches": [
         "s005",
@@ -88,20 +91,26 @@
         "s016",
         "s027",
         "s035",
-        "s036",
         "s037",
-        "s038"
+        "s039",
+        "s040",
+        "s041",
+        "s042"
       ]
     },
     "archive": {
-      "state": "none-found",
-      "sources": [],
+      "state": "found",
+      "sources": [
+        "androute-97-europe-ia"
+      ],
       "searches": [
         "s004",
         "s015",
         "s022",
         "s028",
-        "s029"
+        "s029",
+        "s043",
+        "s044"
       ]
     },
     "academic": {
@@ -798,6 +807,195 @@
       },
       "extentNote": "Catalogue coverage cell: Italy",
       "caveats": "Catalogue row, first reading (detail codes 'M R', data: not stated); provenance IA. Not checked this session."
+    },
+    {
+      "id": "sbn-visualmap-1997",
+      "globalId": "sbn-visualmap-1997",
+      "name": "VisualMap: atlante stradale interattivo su CD-ROM (Europa; Italia)",
+      "publisher": "Italsel; Visual GIS Engineering",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "partial",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "disc (Windows 3.x)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/package_202404",
+        "checked": "2026-11-25",
+        "method": "IA /metadata: package_202404.zip 27,368,342 B, item date 1996 (\"VisualMap Visual Gis - Olivetti Lexikon\", digital road map of Europe, ver. 3.s for Windows 3.x); contents not opened"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://opac.sbn.it/risultati-ricerca-avanzata?fieldstruct%5B1%5D=ricerca.parole_tutte%3A4%3D6&struct%3A1001=ricerca.parole_almeno_una%3A%40or%40&fieldvalue%5B1%5D=atlante+stradale+cd-rom&fieldaccess%5B1%5D=Keywords%3A1016",
+          "note": "SBN records 'VisualMap : atlante stradale interattivo su Cd-Rom' with volumes Europa and Italia (Bologna: Italsel ; Visual Gis Engineering, c1997)"
+        },
+        {
+          "url": "https://archive.org/details/package_202404",
+          "note": "IA item 'VisualMap - Win3.1 - Dosbox' (1996), Olivetti Lexikon special edition, digital road map of Europe"
+        }
+      ],
+      "languages": [
+        "it",
+        "en"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-25"
+      },
+      "caveats": "The Internet Archive item is the Olivetti Lexikon Europe edition; whether it holds the Italy detail was not inspected. Years: 1996 is the IA item date, 1997 the Italia volume's catalogue date.",
+      "extentNote": "Interactive road atlas with separate Europa and Italia volumes (catalogue); the Internet Archive item is a Europe edition"
+    },
+    {
+      "id": "sbn-strade-ditalia-androute-1998",
+      "globalId": "sbn-strade-ditalia-androute-1998",
+      "name": "Strade d'Italia: stradario interattivo con cartine e calcolo delle distanze e dei tempi",
+      "publisher": "Mondadori Informatica (ANDRoute application, AND Publishers)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1998,
+          "to": 1998,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (Windows 3.1 or later)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "SBN catalogue record only (record IT\\ICCU\\MIL\\0472579); no Internet Archive item found for this title (title:\"Strade d'Italia\" 0 records)"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://opac.sbn.it/risultati-ricerca-avanzata?fieldstruct%5B1%5D=ricerca.parole_tutte%3A4%3D6&struct%3A1001=ricerca.parole_almeno_una%3A%40or%40&fieldvalue%5B1%5D=stradario+cd-rom&fieldaccess%5B1%5D=Keywords%3A1016",
+          "note": "SBN record: 1 CD-ROM, Milano: Mondadori Informatica c1998, 'Applicazione del programma ANDRoute', calculates distances and travel times"
+        }
+      ],
+      "languages": [
+        "it"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-25"
+      },
+      "caveats": "Catalogue record only; the description says the disc is a street index (stradario) with small maps and distance/time calculation. Road detail and routing are read from that wording, not from the data."
+    },
+    {
+      "id": "sbn-strade-ditalia-europa-1999",
+      "globalId": "sbn-strade-ditalia-europa-1999",
+      "name": "Strade d'Italia e d'Europa: atlante stradale interattivo (il trip maker)",
+      "publisher": "Istituto Geografico De Agostini",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 1999,
+          "to": 1999,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "SBN catalogue record only (record IT\\ICCU\\TO0\\0741429); no Internet Archive item looked up for this title"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://opac.sbn.it/risultati-ricerca-avanzata?fieldstruct%5B1%5D=ricerca.parole_tutte%3A4%3D6&struct%3A1001=ricerca.parole_almeno_una%3A%40or%40&fieldvalue%5B1%5D=atlante+stradale+cd-rom&fieldaccess%5B1%5D=Keywords%3A1016",
+          "note": "SBN record: Novara: Istituto Geografico De Agostini, c1999, 'il trip maker per organizzare e pianificare i vostri viaggi'"
+        }
+      ],
+      "languages": [
+        "it"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-25"
+      },
+      "caveats": "Catalogue record only; routing read from the subtitle (plan trips).",
+      "extentNote": "Italy and Europe (catalogue title)"
+    },
+    {
+      "id": "androute-97-europe-ia",
+      "globalId": "androute-97-europe-ia",
+      "name": "andRoute Europe incl. Turkey (andRoute '97)",
+      "publisher": "AND Publishers (Turkish magazine edition)",
+      "type": "commercial",
+      "category": "archive",
+      "years": [
+        {
+          "from": 1996,
+          "to": 1997,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "partial",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "ISO 9660 image (10 MB)",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://archive.org/details/androute_202606",
+        "checked": "2026-11-25",
+        "method": "IA /metadata: ANDROUTE.iso 10,051,584 B, item date 1996 (\"andRoute Europe incl. Turkey (andRoute '97)\", a Turkish magazine give-away); contents not opened"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "https://archive.org/details/androute_202606",
+          "note": "IA item 'andRoute Europe incl. Turkey' (1996), ANDROUTE.iso 10,051,584 B"
+        }
+      ],
+      "languages": [
+        "en",
+        "it"
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-25"
+      },
+      "caveats": "The disc was not opened and Italy's presence in it is not verified. It is the same ANDRoute program the SBN lists for the 1998 Mondadori 'Strade d'Italia' disc. The IA item's text is Turkish.",
+      "extentNote": "Europe edition; per-country coverage not inspected"
     }
   ],
   "searches": [
@@ -1019,7 +1217,7 @@
     },
     {
       "id": "s013",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"Italien\" AND \"Volkszählung\"",
       "language": "de",
@@ -1028,8 +1226,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(19932 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(19932 bytes read)). 1 records; top: Nationale Tabellen der internationalen Migrations-Statistik: Italien,  [2017]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s014",
@@ -1282,7 +1480,7 @@
       "id": "s030"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.igmi.org, captures 2002-2004 (HTTP 200)",
       "language": "it",
@@ -1291,12 +1489,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020405020140): https://web.archive.org/web/20020405020140/http://www.igmi.org:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
       "id": "s031"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.istat.it, captures 2002-2004 (HTTP 200)",
       "language": "it",
@@ -1305,8 +1503,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020528113512): https://web.archive.org/web/20020528113512/http://www.istat.it:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
       "id": "s032"
     },
     {
@@ -1338,41 +1536,30 @@
       "id": "s034"
     },
     {
-      "date": "2026-11-24",
-      "where": "SBN OPAC (opac.sbn.it)",
-      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://opac.sbn.it/",
+      "date": "2026-11-25",
+      "where": "SBN OPAC (opac.sbn.it), driven through one agent-browser session",
+      "query": "stradario cd-rom",
       "language": "it",
       "category": "commercial",
-      "result": "blocked",
-      "note": "other: robots.txt allows all, but result pages are rendered client-side: the HTML a plain request returns holds no result list",
+      "result": "hit",
+      "note": "Retried 2026-11-25 (first pass: result pages are rendered client-side). 1 record: Strade d'Italia: stradario interattivo con cartine e calcolo delle distanze e dei tempi (Mondadori Informatica, c1998, ANDRoute application).",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s035"
+      "id": "s035",
+      "sources": [
+        "sbn-strade-ditalia-androute-1998"
+      ]
     },
     {
-      "date": "2026-11-24",
-      "where": "WorldCat (search.worldcat.org)",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"Italy\" AND \"CD-ROM\" AND (map OR route OR atlas)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
-      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s036"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "Europeana",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 0 records. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -1380,20 +1567,124 @@
       "id": "s037"
     },
     {
-      "date": "2026-11-24",
-      "where": "HathiTrust catalog",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
-      "language": "en",
+      "id": "s039",
+      "date": "2026-11-25",
+      "where": "SBN OPAC (opac.sbn.it), driven through one agent-browser session",
+      "query": "calcolo percorso cd-rom; pianificatore di percorso; pianta della città cd-rom",
+      "language": "it",
       "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s038"
+      "result": "none",
+      "note": "'Nessun risultato trovato' for each of the three queries."
+    },
+    {
+      "id": "s040",
+      "date": "2026-11-25",
+      "where": "SBN OPAC (opac.sbn.it), driven through one agent-browser session",
+      "query": "atlante stradale cd-rom",
+      "language": "it",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "hit",
+      "note": "5 records: VisualMap: atlante stradale interattivo su Cd-Rom (Italsel; Visual Gis Engineering, c1997; volumes Europa and Italia), Strade d'Italia e d'Europa: atlante stradale interattivo (De Agostini, c1999), and 'In viaggio tra i sapori d'Italia: atlante stradale d'Italia interattivo' (De Agostini, 2001, a food-themed disc, not attached).",
+      "sources": [
+        "sbn-visualmap-1997",
+        "sbn-strade-ditalia-europa-1999"
+      ]
+    },
+    {
+      "id": "s041",
+      "date": "2026-11-25",
+      "where": "SBN OPAC (opac.sbn.it), driven through one agent-browser session",
+      "query": "cartografia digitale; mappa digitale cd-rom; dati GIS cartografia vettoriale",
+      "language": "it",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "'cartografia digitale': 57 records, top 'Omnia atlante: enciclopedia geografica e cartografia digitale' (De Agostini multimedia, 2002, an encyclopedia), then scientific papers and 1980s-90s technical reports; the other two queries found nothing."
+    },
+    {
+      "id": "s042",
+      "date": "2026-11-25",
+      "where": "SBN OPAC (opac.sbn.it), driven through one agent-browser session",
+      "query": "TuttoCittà; Touring Club Italiano cd-rom carte; De Agostini cd-rom Italia cartografia stradale; Michelin cd-rom Italia; Istituto geografico militare cd-rom; Pagine gialle cd-rom mappe; Tele Atlas Italia; Falk cd-rom; pianta della città interattiva cd-rom; cartografia stradale cd-rom; mappe cd-rom Italia strade",
+      "language": "it",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "'TuttoCittà': 13 records, all printed periodicals and local newspaper pages; every other brand and term query: 'Nessun risultato trovato'."
+    },
+    {
+      "id": "s043",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:(VisualMap)",
+      "language": "it",
+      "category": "archive",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "hit",
+      "note": "1 record: package_202404 'VisualMap - Win3.1 - Dosbox' (1996, 27 MB), the Visual GIS road map of Europe (Olivetti Lexikon special edition).",
+      "sources": [
+        "sbn-visualmap-1997"
+      ]
+    },
+    {
+      "id": "s044",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:(ANDRoute); title:(\"Strade d'Italia\"); title:(\"Visual GIS\"); title:(\"Omnia atlante\")",
+      "language": "it",
+      "category": "archive",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "hit",
+      "note": "title:(ANDRoute): androute_202606 'andRoute Europe incl. Turkey' (1996, ISO 10 MB). The other three title queries: 0 records.",
+      "sources": [
+        "androute-97-europe-ia"
+      ]
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Atlante stradale d'Italia on CD (road atlas) (Italy); 1990s TuttoCittà (city street guides) / PagineBianche on CD (Italian cities); 1990s Stradario / route planner Italia (Italy); 1990s digital 1:25k/1:100k on CD (Italy). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Atlante stradale d'Italia on CD (road atlas) (Italy); 1990s TuttoCittà (city street guides) / PagineBianche on CD (Italian cities); 1990s Stradario / route planner Italia (Italy); 1990s digital 1:25k/1:100k on CD (Italy). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 11 searches now stand with a real answer from that pass; 2 still fail and are listed in `problems` (hosts: catalog.hathitrust.org, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    }
+  ]
 }

@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "230-ESP",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "w-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "ca",
     "en",
@@ -90,10 +90,7 @@
       ],
       "searches": [
         "s023",
-        "s032",
-        "s033",
-        "s034",
-        "s035"
+        "s034"
       ]
     },
     "archive": {
@@ -1055,7 +1052,7 @@
     },
     {
       "id": "s007",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"Spain\" AND (\"GIS data\" OR \"digital map\")",
       "language": "en",
@@ -1064,12 +1061,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(15810 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(15810 bytes read)). 14 records; top: CAMBER Spain GIS Map Data [2026] | CAMBER Spain GIS Map Data [2026] | Supplementary dataset for Quantifying cascading impacts through road n [2025]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s008",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"Spain\" AND \"historical GIS\"",
       "language": "en",
@@ -1078,8 +1075,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 2 records; top: Grain prices and transportation cost data for Spain, 1847-1907 [2026] | Grain prices and transportation cost data for Spain, 1847-1907 [2026]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s009",
@@ -1413,41 +1410,13 @@
       "id": "s031"
     },
     {
-      "date": "2026-11-24",
-      "where": "Biblioteca Nacional de España (datos.bne.es)",
-      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://datos.bne.es/",
-      "language": "es",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "other: host unreachable in this environment (connection failed); no robots.txt read",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s032"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "WorldCat (search.worldcat.org)",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"Spain\" AND \"CD-ROM\" AND (map OR route OR atlas)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
-      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s033"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "Europeana",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 0 records. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -1455,27 +1424,13 @@
       "id": "s034"
     },
     {
-      "date": "2026-11-24",
-      "where": "HathiTrust catalog",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s035"
-    },
-    {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Spain'] in language en (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Spain\"), plus one loose (software|data) query",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 1, atlas 1, route 2, cd 6, digital 0, gis 0; loose software/data query 157 records (mostly operating-system and game discs). Top title hits: city: Map&Guide Professional 2011 UPD, Spain+Portugal City Map [] <manualzilla-id-7149652> ; atlas: 2000 Collins road atlas Spain and Portugal [2000] <2000collinsroada0000harp> ; route: Spain : trip planner & guide [1995] <spaintripplanner0000bair> | Spain Trip Planner & Guide [2000] <isbn_9780658009921> ; cd: Torrente 3: El Protector (Spain) [PC DVD ROM] [2005] <torrente-3-el-protector-spain-pc-dvd-rom> | Colin Mcrae Rally 2.0 (Spain) [Fx Interactive] [PC CD-ROM] [2001] <cmr-2.0-spain-fx-interactive> | Va…. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -1483,13 +1438,13 @@
       "id": "s036"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['España'] in language es (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"España\"), plus one loose (software|data) query",
       "language": "es",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 2, city 5, atlas 0, route 0, cd 9, digital 0, gis 0; loose software/data query 550 records (mostly operating-system and game discs). Top title hits: street: Obra Literaria: Madrid. Escenas Y Costumbres, La Espana Negr [1961] <obraliterariamad0000jose> | Arte callejero en Villaviciosa de Odón, Madrid, España [2021] <arte-callejero-en-villaviciosa-de-odon-… ; city: Mapa de el Principado de Asturias ... Por D. Tomas Lopez Geo [1777] <dr_mapa-de-el-principado-de-asturias--por-d-tomas-lopez-geografo-de-los-do-11510051> | (Composite map) Mapa de el Principado de As… ; cd: CD-ROM Magazine (España) 4 [1995] <cdrom-magazine-es-4> | España en CD-ROM [] <pcfsite-espana-en-cd-rom> | CD-ROM Magazine (España) 2 [1995] <cdrom-magazine-es-2> | CD-ROM Magazine (España) 3 [1995] …. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -1497,13 +1452,13 @@
       "id": "s037"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Espanya'] in language ca (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Espanya\"), plus one loose (software|data) query",
       "language": "ca",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 0, route 0, cd 0, digital 0, gis 0; loose software/data query 4 records (mostly operating-system and game discs). No title hit in any group. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -1511,13 +1466,13 @@
       "id": "s038"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Espainia'] in language eu (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Espainia\"), plus one loose (software|data) query",
       "language": "eu",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 0, route 0, cd 0, digital 0, gis 0; loose software/data query 0 records (mostly operating-system and game discs). No title hit in any group. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -1525,13 +1480,13 @@
       "id": "s039"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['España'] in language gl (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"España\"), plus one loose (software|data) query",
       "language": "gl",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 1, route 0, cd 9, digital 0, gis 0; loose software/data query 550 records (mostly operating-system and game discs). Top title hits: atlas: Mapa De Estradas De España e Portugal [] <mapa-de-carreteras-de-espana-y-portugal-1-1000000> ; cd: CD-ROM Magazine (España) 4 [1995] <cdrom-magazine-es-4> | España en CD-ROM [] <pcfsite-espana-en-cd-rom> | CD-ROM Magazine (España) 2 [1995] <cdrom-magazine-es-2> | CD-ROM Magazine (España) 3 [1995] …. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -1540,5 +1495,40 @@
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Mapas de carreteras / road atlas of Spain (Spain); 1990s Michelin España/Portugal CD (Iberia); 1990s Callejero de Madrid (Madrid street guide) on CD (Madrid); 1990s Mapa Topográfico Nacional 1:25k/1:50k raster on CD (Spain). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Mapas de carreteras / road atlas of Spain (Spain); 1990s Michelin España/Portugal CD (Iberia); 1990s Callejero de Madrid (Madrid street guide) on CD (Madrid); 1990s Mapa Topográfico Nacional 1:25k/1:50k raster on CD (Spain). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 8 searches now stand with a real answer from that pass; 3 still fail and are listed in `problems` (hosts: catalog.hathitrust.org, datos.bne.es, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "es",
+      "host": "datos.bne.es",
+      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://datos.bne.es/",
+      "error": "robots.txt is a 404 page, but /find?s=… answers HTTP 403 (the library's firewall page); catalogo.bne.es robots.txt disallows /discovery/search; not worked around",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:52Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    }
+  ]
 }

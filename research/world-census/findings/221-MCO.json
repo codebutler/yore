@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "221-MCO",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "w-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "fr"
@@ -62,9 +62,7 @@
         "s011",
         "s012",
         "s013",
-        "s019",
-        "s020",
-        "s021"
+        "s020"
       ]
     },
     "archive": {
@@ -361,7 +359,7 @@
     },
     {
       "id": "s008",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"CD-ROM Monaco\" or bib.anywhere all \"cédérom Monaco\"",
       "language": "fr",
@@ -370,12 +368,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 87 records; top: Jurisprudence Monaco : décisions du Tribunal suprême, décisions judic… [2007-2016] | Les timbres de France & de Monaco (1996) Yvert & Tellier [1996] | ? [2006] | Les timbres de France & de Monaco / Yvert & Tellier [1997]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
     },
     {
       "id": "s009",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"atlas routier Monaco\" or bib.anywhere all \"carte routière Monaco\"",
       "language": "fr",
@@ -384,8 +382,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 16 records; top: Monaco. Nouveau plan-guide et carte routière du midi de la France [1924] | Monaco. Nouveau plan-guide et carte routière du midi de la France / N… [1924] | Carte routière du Ministère de l'Intérieur, au 100.000e, établie d'ap… [1912] | Alpes-Maritimes (Éd. 4) [réalisé et publ. par] Michelin éd. des voyag… [2005]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
     },
     {
       "id": "s010",
@@ -417,7 +415,7 @@
     },
     {
       "id": "s012",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"plan de ville Monaco\" or bib.anywhere all \"plan de la ville Monaco\"",
       "language": "fr",
@@ -426,12 +424,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 77 records; top: Monaco, Monte-Carlo, Beausoleil, Cap d'Ail, La Turbie : plan de ville… [2008] | Monaco : avec plan détaillé du centre-ville / [réalisé et publ. par] … [2011] | Monaco ; Monte-Carlo ; Beausoleil ; Cap d'Ail ; La Turbie / [réalisé … [2006] | Principauté de Monaco et Beausoleil / [réalisé et publ. par] Plans-Gu… [1993]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
     },
     {
       "id": "s013",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"plan des rues Monaco\" or bib.anywhere all \"répertoire des rues Monaco\"",
       "language": "fr",
@@ -440,8 +438,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 47 records; top: Monaco, Monte-Carlo, Beausoleil : répertoire des rues, renseignements… [1969] | ? [1996] | Monaco. - Monaco, Monte-Carlo, Beausoleil. Plan et liste des rues de … [1935] | Monte-Carlo : Principauté de Monaco : plan (Éd. 1993) [réalisé et pub… [1993]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
     },
     {
       "id": "s014",
@@ -486,7 +484,7 @@
       "note": "0 records"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.gouv.mc, captures 2002-2004 (HTTP 200)",
       "language": "fr",
@@ -495,8 +493,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020524204112): https://web.archive.org/web/20020524204112/http://www.gouv.mc:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
       "id": "s017"
     },
     {
@@ -514,27 +512,13 @@
       "id": "s018"
     },
     {
-      "date": "2026-11-24",
-      "where": "WorldCat (search.worldcat.org)",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"Monaco\" AND \"CD-ROM\" AND (map OR route OR atlas)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
-      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s019"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "Europeana",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 0 records. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -542,27 +526,13 @@
       "id": "s020"
     },
     {
-      "date": "2026-11-24",
-      "where": "HathiTrust catalog",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s021"
-    },
-    {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Monaco'] in language en (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Monaco\"), plus one loose (software|data) query",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 0, route 0, cd 1, digital 0, gis 0; loose software/data query 36 records (mostly operating-system and game discs). Top title hits: cd: Games Machine CD ROM Monaco Grand Prix Racing Simulation 2 ( [] <Games_Machine_CD-ROM_Monaco_Grand_Prix_Racing_Simulation_2_2000>. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -570,13 +540,13 @@
       "id": "s022"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Monaco'] in language fr (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Monaco\"), plus one loose (software|data) query",
       "language": "fr",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 0, route 0, cd 1, digital 0, gis 0; loose software/data query 36 records (mostly operating-system and game discs). Top title hits: cd: Games Machine CD ROM Monaco Grand Prix Racing Simulation 2 ( [] <Games_Machine_CD-ROM_Monaco_Grand_Prix_Racing_Simulation_2_2000>. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -585,5 +555,29 @@
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 8 searches now stand with a real answer from that pass; 2 still fail and are listed in `problems` (hosts: catalog.hathitrust.org, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    }
+  ]
 }

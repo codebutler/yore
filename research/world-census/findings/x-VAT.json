@@ -1,13 +1,15 @@
 {
   "schema": 1,
   "entity": "x-VAT",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "w-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
+    "de",
     "en",
+    "fr",
     "it"
   ],
   "checklist": {
@@ -58,9 +60,10 @@
       ],
       "searches": [
         "s014",
-        "s015",
         "s016",
-        "s017"
+        "s020",
+        "s021",
+        "s022"
       ]
     },
     "archive": {
@@ -398,7 +401,7 @@
       "note": "0 records"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.vatican.va, captures 2002-2004 (HTTP 200)",
       "language": "it",
@@ -407,12 +410,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020124031521): https://web.archive.org/web/20020124031521/http://www.vatican.va:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
       "id": "s011"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.vaticanstate.va, captures 2002-2004 (HTTP 200)",
       "language": "it",
@@ -421,8 +424,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). no HTTP 200 capture of this host between 2002 and 2004.",
       "id": "s012"
     },
     {
@@ -440,13 +443,13 @@
       "id": "s013"
     },
     {
-      "date": "2026-11-24",
-      "where": "SBN OPAC (opac.sbn.it)",
-      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://opac.sbn.it/",
+      "date": "2026-11-25",
+      "where": "SBN OPAC (opac.sbn.it), driven through one agent-browser session",
+      "query": "Vaticano cd-rom",
       "language": "it",
       "category": "commercial",
-      "result": "blocked",
-      "note": "other: robots.txt allows all, but result pages are rendered client-side: the HTML a plain request returns holds no result list",
+      "result": "none",
+      "note": "Retried 2026-11-25 (first pass: result pages are rendered client-side). 3 records: two Archivio segreto vaticano sales catalogues and 'Le encicliche e i principali documenti pontifici 1740-1999' (CD-ROM, text); no map product.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -454,27 +457,13 @@
       "id": "s014"
     },
     {
-      "date": "2026-11-24",
-      "where": "WorldCat (search.worldcat.org)",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"Vatican City\" AND \"CD-ROM\" AND (map OR route OR atlas)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
-      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s015"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "Europeana",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 0 records. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -482,27 +471,13 @@
       "id": "s016"
     },
     {
-      "date": "2026-11-24",
-      "where": "HathiTrust catalog",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s017"
-    },
-    {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Vatican'] in language en (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Vatican City\"), plus one loose (software|data) query",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 0, route 0, cd 0, digital 0, gis 0; loose software/data query 0 records (mostly operating-system and game discs). No title hit in any group. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -510,20 +485,96 @@
       "id": "s018"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['\"Città del Vaticano\"', 'Vaticano'] in language it (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Città del Vaticano\"), plus one loose (software|data) query",
       "language": "it",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 0, route 0, cd 0, digital 0, gis 0; loose software/data query 0 records (mostly operating-system and game discs). No title hit in any group. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
       },
       "id": "s019"
+    },
+    {
+      "id": "s020",
+      "date": "2026-11-25",
+      "where": "Deutsche Nationalbibliothek SRU",
+      "query": "WOE=\"CD-ROM\" and WOE=\"Vatikanstadt\" and (WOE=\"Routenplaner\" or WOE=\"Stadtplan\" or WOE=\"Straßenkarte\" or WOE=\"Straßenatlas\" or WOE=\"digitale Karte\")",
+      "language": "de",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "0 records."
+    },
+    {
+      "id": "s021",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU",
+      "query": "bib.anywhere all \"Vatican CD-ROM\" or bib.anywhere all \"Vatican cédérom\" or bib.anywhere all \"plan Vatican cédérom\"",
+      "language": "fr",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "24 records; top: Le génie de Michel-Ange [1999] | Édition génétique des Caves du Vatican d'André Gide / conçue, élaboré… [2001] | Raphaël : un artiste pour le Vatican / Luca de Mata, mise en scène ; … [1996] | Les grands musées d'Europe. Vol. 2 [1996]. Checked by title: games, books and unrelated discs; no map or route product for this entity."
+    },
+    {
+      "id": "s022",
+      "date": "2026-11-25",
+      "where": "SBN OPAC (opac.sbn.it), driven through one agent-browser session",
+      "query": "Città del Vaticano pianta cd-rom; Vaticano mappa digitale; Vaticano cartografia cd-rom; Stato della Città del Vaticano mappa",
+      "language": "it",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "'Nessun risultato trovato' for each of the four queries."
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 9 searches now stand with a real answer from that pass; 3 still fail and are listed in `problems` (hosts: KB national bibliography linked data, catalog.hathitrust.org, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "nl",
+      "host": "KB national bibliography linked data",
+      "query": "title search",
+      "error": "not run",
+      "attempts": [
+        "2026-11-25"
+      ]
+    }
+  ]
 }

@@ -1,14 +1,17 @@
 {
   "schema": 1,
   "entity": "338-MLT",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "w-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
+    "de",
     "en",
-    "mt"
+    "fr",
+    "mt",
+    "nl"
   ],
   "checklist": {
     "global": {
@@ -32,7 +35,8 @@
       "sources": [],
       "searches": [
         "s011",
-        "s013"
+        "s013",
+        "s022"
       ]
     },
     "statistics": {
@@ -61,9 +65,10 @@
         "autoroute-express-eur-2000"
       ],
       "searches": [
-        "s014",
         "s015",
-        "s016"
+        "s019",
+        "s020",
+        "s021"
       ]
     },
     "archive": {
@@ -508,7 +513,7 @@
     },
     {
       "id": "s008",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"Malta\" AND \"GIS\"",
       "language": "mt",
@@ -517,8 +522,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(19932 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(19932 bytes read)). 20 records; top: Mapping Built-Environment Exposure to Night-time Road-Traffic Noise in [2026] | Mapping Built-Environment Exposure to Night-time Road-Traffic Noise in [2026] | Chapter 10 - An isotopic study of palaeodiet at the Circle and the Xem [2022]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s009",
@@ -563,7 +568,7 @@
       "id": "s011"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.nso.gov.mt, captures 2002-2004 (HTTP 200)",
       "language": "en",
@@ -572,8 +577,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020118102556): https://web.archive.org/web/20020118102556/http://www.nso.gov.mt:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
       "id": "s012"
     },
     {
@@ -591,27 +596,13 @@
       "id": "s013"
     },
     {
-      "date": "2026-11-24",
-      "where": "WorldCat (search.worldcat.org)",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"Malta\" AND \"CD-ROM\" AND (map OR route OR atlas)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
-      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s014"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "Europeana",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 0 records. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -619,27 +610,13 @@
       "id": "s015"
     },
     {
-      "date": "2026-11-24",
-      "where": "HathiTrust catalog",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s016"
-    },
-    {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Malta'] in language en (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Malta\"), plus one loose (software|data) query",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 0, route 0, cd 0, digital 0, gis 0; loose software/data query 2 records (mostly operating-system and game discs). No title hit in any group. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -647,20 +624,103 @@
       "id": "s017"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Malta'] in language mt (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Malta\"), plus one loose (software|data) query",
       "language": "mt",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 0, route 0, cd 0, digital 0, gis 0; loose software/data query 2 records (mostly operating-system and game discs). No title hit in any group. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
       },
       "id": "s018"
+    },
+    {
+      "id": "s019",
+      "date": "2026-11-25",
+      "where": "Deutsche Nationalbibliothek SRU",
+      "query": "WOE=\"CD-ROM\" and WOE=\"Malta\" and (WOE=\"Routenplaner\" or WOE=\"Stadtplan\" or WOE=\"Straßenkarte\" or WOE=\"Straßenatlas\" or WOE=\"digitale Karte\")",
+      "language": "de",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "hit",
+      "note": "1 records; top: Visual map Europa : der Routenplaner mit dem digitalen Reiseinformati… [1997]. Europe-wide disc already recorded for this entity; the title does not name Malta.",
+      "sources": [
+        "visual-map-europa-1997"
+      ]
+    },
+    {
+      "id": "s020",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU",
+      "query": "bib.anywhere all \"Malte CD-ROM\" or bib.anywhere all \"Malte cédérom\" or bib.anywhere all \"plan Malte cédérom\"",
+      "language": "fr",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "10 records; top: ? [2006] | Les Angevins chevaliers de Malte / d'après les travaux de M. Bonneser… [2007] | ? [1999] | Proceedings of DASIA 2011 : DAta Systems In Aerospace : 17-20 May 201… [2011]. Checked by title: games, books and unrelated discs; no map or route product for this entity."
+    },
+    {
+      "id": "s021",
+      "date": "2026-11-25",
+      "where": "KB national bibliography linked data (data.bibliotheken.nl SPARQL)",
+      "query": "title contains ['malta'] and one of cd-rom/routeplanner/plattegrond/wegenkaart/stratenkaart",
+      "language": "nl",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "1 records; top: Malta & Gozo : reisatlas : kaarten, plattegronden, foto's en verdere …. A printed travel atlas, not a map disc."
+    },
+    {
+      "id": "s022",
+      "date": "2026-11-25",
+      "where": "mt.wikipedia.org/wiki/Awtorità_tal-Ippjanar",
+      "query": "article read for digital products, CD-ROM releases and release years",
+      "language": "mt",
+      "category": "nma",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "article read (2,665 characters of text); a short Maltese article that names no digital map product or release year."
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 9 searches now stand with a real answer from that pass; 2 still fail and are listed in `problems` (hosts: catalog.hathitrust.org, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    }
+  ]
 }

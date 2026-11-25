@@ -1,14 +1,16 @@
 {
   "schema": 1,
   "entity": "200-GBR",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "w-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "cy",
-    "en"
+    "de",
+    "en",
+    "fr"
   ],
   "checklist": {
     "global": {
@@ -96,11 +98,9 @@
         "cat-2000-route-britain-2000-2001-2002-edition"
       ],
       "searches": [
-        "s019",
-        "s020",
-        "s021",
         "s022",
-        "s023"
+        "s027",
+        "s028"
       ]
     },
     "archive": {
@@ -1767,7 +1767,7 @@
     },
     {
       "id": "s007",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"United Kingdom\" AND (\"GIS data\" OR \"digital map\")",
       "language": "en",
@@ -1776,8 +1776,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 2 records; top: Archaeological Intervention at Tariff Street, Manchester M1 2FN, Unite [2023] | Archaeological Mitigation on Land at Neighbourhood, Richard street, Ro [2023]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s008",
@@ -1795,7 +1795,7 @@
     },
     {
       "id": "s009",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse search",
       "query": "+\"United Kingdom\" +\"historical GIS\"",
       "language": "en",
@@ -1804,12 +1804,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(7790 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(7790 bytes read)). 1 records; top: Replication Data for: The Public Agglomeration Effect: Urban-Rural Div [2025]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s010",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"United Kingdom\" AND \"census\"",
       "language": "en",
@@ -1818,8 +1818,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(11644 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(11644 bytes read)). 209 records; top: Does Anyone Play Your Town? The Geography of the Documented Concert Re [2026] | Does Anyone Play Your Town? The Geography of the Documented Concert Re [2026] | Can You See the Sea? A Line-of-Sight Census of Sea Views from Every 1  [2026]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "date": "2026-11-24",
@@ -1904,7 +1904,7 @@
       "id": "s015"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.statistics.gov.uk, captures 2002-2004 (HTTP 200)",
       "language": "en",
@@ -1913,8 +1913,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020124040310): https://web.archive.org/web/20020124040310/http://www.statistics.gov.uk:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
       "id": "s016"
     },
     {
@@ -1946,74 +1946,18 @@
       "id": "s018"
     },
     {
-      "date": "2026-11-24",
-      "where": "British Library catalogue (explore.bl.uk)",
-      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://explore.bl.uk/",
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"United Kingdom\" AND \"CD-ROM\" AND (map OR route OR atlas)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
-      "note": "robots: explore.bl.uk/robots.txt: Disallow /primaws, /discovery/search, /nde/search; not queried",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s019"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "Jisc Library Hub Discover",
-      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://discover.libraryhub.jisc.ac.uk/search",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "other: HTTP 403 \"web page blocked\" to a generic User-Agent; not worked around",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s020"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "WorldCat (search.worldcat.org)",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s021"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "Europeana",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 0 records. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
       },
       "id": "s022"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "HathiTrust catalog",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s023"
     },
     {
       "date": "2026-11-24",
@@ -2033,13 +1977,13 @@
       "id": "s024"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['\"United Kingdom\"', 'Britain'] in language en (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"United Kingdom\"), plus one loose (software|data) query",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 0, route 0, cd 13, digital 0, gis 0; loose software/data query 86 records (mostly operating-system and game discs). Top title hits: cd: The Magic Roundabout (2005) AOL Free Trial CD-ROM (United Ki [2004] <themagicroundaboutaol> | Disney & Robinsons' Mulan (1998) Promotional CD-ROM Sampler  [1998] <mulan-cd-rom-sampler> | Harry Potter…. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -2047,18 +1991,49 @@
       "id": "s025"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Cymru', 'Prydain'] in language cy (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Y Deyrnas Unedig\"), plus one loose (software|data) query",
       "language": "cy",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 0, route 0, cd 0, digital 0, gis 0; loose software/data query 0 records (mostly operating-system and game discs). No title hit in any group. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
       },
       "id": "s026"
+    },
+    {
+      "id": "s027",
+      "date": "2026-11-25",
+      "where": "Deutsche Nationalbibliothek SRU",
+      "query": "WOE=\"CD-ROM\" and WOE=\"Großbritannien\" and (WOE=\"Routenplaner\" or WOE=\"Stadtplan\" or WOE=\"Straßenkarte\" or WOE=\"Straßenatlas\" or WOE=\"digitale Karte\")",
+      "language": "de",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "hit",
+      "note": "1 records; top: Visual map Europa : der Routenplaner mit dem digitalen Reiseinformati… [1997]. Europe-wide disc already recorded for this entity; the title does not name United Kingdom.",
+      "sources": [
+        "visual-map-europa-1997"
+      ]
+    },
+    {
+      "id": "s028",
+      "date": "2026-11-25",
+      "where": "BnF catalogue général SRU",
+      "query": "bib.anywhere all \"Royaume-Uni CD-ROM\" or bib.anywhere all \"Royaume-Uni cédérom\" or bib.anywhere all \"plan Royaume-Uni cédérom\"",
+      "language": "fr",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "743 records; top: Whitaker's bookbank CD-ROM service [1988] | Jonah Lomu rugby (Cédérom PC en français) développé par Codemasters [1998] | Colin McRae rally 2.0 / développé par Codemasters [2000] | Colin McRae rally / développé par Codemasters [2000]. Checked by title: games, books and unrelated discs; no map or route product for this entity."
     }
   ],
   "manual": [
@@ -2075,5 +2050,64 @@
       "note": "TLS certificate error through the sandbox proxy; connection timed out unproxied. Not reached."
     }
   ],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s AA Route Planner / AA Streetwise / AA Europe Route Planner (GB, Europe); 1990s Philip's Navigator / Philip's Interactive Road Atlas (GB); 1990s–2000s A–Z London / A–Z digital street atlases on CD (London, GB cities); 1990s Strategi, Meridian, OSCAR, Panorama, Land-Line (data on CD) (GB); 2000s OS Landranger / Explorer raster on CD/DVD (GB regions); 1990s Discovery / digital road maps on CD (Ireland, N. Ireland). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s AA Route Planner / AA Streetwise / AA Europe Route Planner (GB, Europe); 1990s Philip's Navigator / Philip's Interactive Road Atlas (GB); 1990s–2000s A–Z London / A–Z digital street atlases on CD (London, GB cities); 1990s Strategi, Meridian, OSCAR, Panorama, Land-Line (data on CD) (GB); 2000s OS Landranger / Explorer raster on CD/DVD (GB regions); 1990s Discovery / digital road maps on CD (Ireland, N. Ireland). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 9 searches now stand with a real answer from that pass; 5 still fail and are listed in `problems` (hosts: KB national bibliography linked data, catalog.hathitrust.org, discover.libraryhub.jisc.ac.uk, explore.bl.uk, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "explore.bl.uk",
+      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://explore.bl.uk/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 10) disallows /primaws, /discovery/search and /nde/search; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "discover.libraryhub.jisc.ac.uk",
+      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://discover.libraryhub.jisc.ac.uk/search",
+      "error": "HTTP 403 (Jisc 'Error 403', web page blocked) on robots.txt and search for a generic User-Agent; not worked around",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "nl",
+      "host": "KB national bibliography linked data",
+      "query": "title contains ['groot-brittannië', 'groot-brittannie', 'engeland', 'verenigd koninkrijk'] and one of cd-rom/routeplanner/plattegrond/wegenkaart/stratenkaart",
+      "error": "HTTP 504",
+      "attempts": [
+        "2026-11-25T01:19:21Z",
+        "2026-11-25T01:20:50Z",
+        "2026-11-25T01:22:49Z",
+        "2026-11-25T01:25:47Z"
+      ]
+    }
+  ]
 }

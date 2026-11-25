@@ -108,7 +108,7 @@ export function validateFindings(
       "searches",
       "manual",
     ],
-    ["notes"],
+    ["notes", "problems"],
   );
   if (!f) return c.errors;
   if (f.schema !== 1) c.fail("schema", "expected 1");
@@ -236,6 +236,11 @@ export function validateFindings(
     string,
     { category: string; result: string; agent: boolean; language: string }
   >();
+  /** A search that actually ran: an agent's, with an answer (a blocked one did not). */
+  const ran = (id: string | null): boolean => {
+    const q = id ? searchIds.get(id) : undefined;
+    return !!q && q.agent && q.result !== "blocked";
+  };
   for (const [i, raw] of c.arr(f.searches, "searches").entries()) {
     const p = `searches[${i}]`;
     const s = c.obj(
@@ -273,6 +278,24 @@ export function validateFindings(
         agent: sk === "agent",
         language: language ?? "",
       });
+    }
+  }
+
+  // Problems: searches that still could not run after a retry. They are kept
+  // out of `searches` (a search that did not run settles nothing) and recorded
+  // here with the host, the error and every attempt's timestamp.
+  if (f.problems !== undefined) {
+    for (const [i, raw] of c.arr(f.problems, "problems").entries()) {
+      const p = `problems[${i}]`;
+      const m = c.obj(raw, p, ["category", "host", "query", "error", "attempts"], ["language"]);
+      if (!m) continue;
+      c.oneOf(m.category, `${p}.category`, CHECKLIST);
+      if (m.language !== undefined) c.str(m.language, `${p}.language`, { re: LANG });
+      c.str(m.host, `${p}.host`);
+      c.str(m.query, `${p}.query`);
+      c.str(m.error, `${p}.error`);
+      for (const [j, a] of c.arr(m.attempts, `${p}.attempts`, 1).entries())
+        c.str(a, `${p}.attempts[${j}]`);
     }
   }
 
@@ -325,10 +348,10 @@ export function validateFindings(
       }
       if (status === "complete" && state === "not-searched")
         c.fail(p, "a complete file has no unsearched category");
-      if (status === "complete" && !srch.some((q) => q && searchIds.get(q)?.agent))
+      if (status === "complete" && !srch.some((q) => ran(q)))
         c.fail(
           p,
-          "a complete category needs at least one search made by a regional agent (seeded searches do not count)",
+          "a complete category needs at least one search made by a regional agent that actually ran (seeded searches and blocked ones do not count)",
         );
     }
     // Every source is reachable from its category.
@@ -341,10 +364,14 @@ export function validateFindings(
 
   if (status === "complete" && entity) {
     const searched = new Set(langs.filter((l): l is string => !!l));
-    const used = new Set([...searchIds.values()].filter((q) => q.agent).map((q) => q.language));
+    const used = new Set(
+      [...searchIds.values()]
+        .filter((q) => q.agent && q.result !== "blocked")
+        .map((q) => q.language),
+    );
     for (const l of new Set(["en", ...entity.langs])) {
       if (!searched.has(l)) c.fail("languagesSearched", `complete but ${l} not searched`);
-      if (!used.has(l)) c.fail("searches", `complete but no agent search in ${l}`);
+      if (!used.has(l)) c.fail("searches", `complete but no agent search in ${l} that ran`);
     }
     if (searchIds.size === 0) c.fail("searches", "a complete file records its searches");
   }

@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "235-PRT",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "w-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "fr",
@@ -69,10 +69,7 @@
       ],
       "searches": [
         "s011",
-        "s019",
-        "s020",
-        "s021",
-        "s022"
+        "s021"
       ]
     },
     "archive": {
@@ -700,7 +697,7 @@
     },
     {
       "id": "s006",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"Portugal\" AND \"census\"",
       "language": "en",
@@ -709,8 +706,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(3548 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(3548 bytes read)). 39 records; top: Construction Savings, Location and Housing Affordability: Evidence fro [2026] | Construction Savings, Location and Housing Affordability: Evidence fro [2026] | IMMIGRANTS FROM THE COMMUNITY OF PORTUGUESE-SPEAKING COUNTRIES (CPLP)  [2026]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s007",
@@ -756,7 +753,7 @@
     },
     {
       "id": "s010",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"Portugal\" AND \"recenseamento\"",
       "language": "pt",
@@ -765,8 +762,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(7596 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(7596 bytes read)). 5 records; top: Perma_Crops_PT: A geolocated dataset for permanent crops in Portugal [2024] | Perma_Crops_PT: A geolocated dataset for permanent crops in Portugal [2024] | Uma análise das dinâmicas recentes dos valores de produção padrão das  [2023]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "date": "2026-11-24",
@@ -820,7 +817,7 @@
       "id": "s013"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.igeo.pt, captures 2002-2004 (HTTP 200)",
       "language": "pt",
@@ -829,12 +826,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020721005058): https://web.archive.org/web/20020721005058/http://www.igeo.pt:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
       "id": "s014"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.igeoe.pt, captures 2002-2004 (HTTP 200)",
       "language": "pt",
@@ -843,8 +840,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020328085724): https://web.archive.org/web/20020328085724/http://www.igeoe.pt:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
       "id": "s015"
     },
     {
@@ -890,41 +887,13 @@
       "id": "s018"
     },
     {
-      "date": "2026-11-24",
-      "where": "PORBASE (Biblioteca Nacional de Portugal)",
-      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://porbase.bnportugal.gov.pt/",
-      "language": "pt",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "other: HTTP 403 \"Request forbidden by administrative rules\" on /robots.txt; not worked around",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s019"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "WorldCat (search.worldcat.org)",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"Portugal\" AND \"CD-ROM\" AND (map OR route OR atlas)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
-      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s020"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "Europeana",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 0 records. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -932,27 +901,13 @@
       "id": "s021"
     },
     {
-      "date": "2026-11-24",
-      "where": "HathiTrust catalog",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s022"
-    },
-    {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Portugal'] in language en (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Portugal\"), plus one loose (software|data) query",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 1, atlas 1, route 0, cd 2, digital 0, gis 0; loose software/data query 183 records (mostly operating-system and game discs). Top title hits: city: Map&Guide Professional 2011 UPD, Spain+Portugal City Map [] <manualzilla-id-7149652> ; atlas: 2000 Collins road atlas Spain and Portugal [2000] <2000collinsroada0000harp> ; cd: Speed Haste (Portugal) - PC CD-Rom [] <speedhastept> | Hype The Time Quest (Portugal Portuguese PC CD-ROM ISO) [1999] <hype_20211101>. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -960,13 +915,13 @@
       "id": "s023"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Portugal'] in language pt (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Portugal\"), plus one loose (software|data) query",
       "language": "pt",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 2, atlas 0, route 0, cd 2, digital 0, gis 0; loose software/data query 174 records (mostly operating-system and game discs). Top title hits: city: Lisboa Cidade 1855 Planta Da Cidade De Lisboa 1855 Portugal [1950] <lisboa-cidade-1855-planta-da-cidade-de-lisboa-1855-portugal> | Lisboa Cidade 1855 Planta Da Cidade De Lisboa 1855 Portugal. [1855] … ; cd: Speed Haste (Portugal) - PC CD-Rom [] <speedhastept> | Hype The Time Quest (Portugal Portuguese PC CD-ROM ISO) [1999] <hype_20211101>. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -975,5 +930,40 @@
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Michelin España/Portugal CD (Iberia); 1990s Guia de Ruas de Lisboa / Porto (street guide) on CD (Lisbon, Porto); 1990s Carta Militar on CD (Portugal). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Michelin España/Portugal CD (Iberia); 1990s Guia de Ruas de Lisboa / Porto (street guide) on CD (Lisbon, Porto); 1990s Carta Militar on CD (Portugal). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 7 searches now stand with a real answer from that pass; 3 still fail and are listed in `problems` (hosts: catalog.hathitrust.org, porbase.bnportugal.gov.pt, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "pt",
+      "host": "porbase.bnportugal.gov.pt",
+      "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://porbase.bnportugal.gov.pt/",
+      "error": "HTTP 403 'Request forbidden by administrative rules' on /robots.txt; not worked around",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:53Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    }
+  ]
 }

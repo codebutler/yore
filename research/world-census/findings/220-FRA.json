@@ -5,7 +5,7 @@
   "researchedBy": [
     "w-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "fr"
@@ -113,7 +113,8 @@
         "cat-2003-way-pro-2004-france",
         "cat-2004-roadmap",
         "cat-2005-cartographie-d-cisions-2006",
-        "cat-2007-guide-routier-france-et-plans-de-ville"
+        "cat-2007-guide-routier-france-et-plans-de-ville",
+        "bnf-mapguide-planificateur-2007"
       ],
       "searches": [
         "s005",
@@ -124,9 +125,7 @@
         "s016",
         "s017",
         "s022",
-        "s030",
-        "s031",
-        "s032"
+        "s031"
       ]
     },
     "archive": {
@@ -2723,6 +2722,51 @@
       },
       "extentNote": "Catalogue coverage cell: France",
       "caveats": "Catalogue row, first reading (detail codes 'S R', data: not stated); provenance Cat. Not checked this session."
+    },
+    {
+      "id": "bnf-mapguide-planificateur-2007",
+      "globalId": "bnf-mapguide-planificateur-2007",
+      "name": "Map&guide planificateur de voyages 2007-2008 (Moto journal; Camping-car magazine), with Navteq data",
+      "publisher": "Map&guide (PTV)",
+      "type": "commercial",
+      "category": "commercial",
+      "years": [
+        {
+          "from": 2007,
+          "to": 2008,
+          "basis": "release"
+        }
+      ],
+      "detail": "roads",
+      "extent": "national",
+      "routing": "yes",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "format": "CD-ROM (application and cartographic data)",
+      "datum": null,
+      "availability": {
+        "state": "lost",
+        "url": null,
+        "checked": null,
+        "method": "BnF catalogue records only (catalogue.bnf.fr SRU); no Internet Archive item looked up this pass"
+      },
+      "licence": "commercial; no licence for redistribution",
+      "evidence": [
+        {
+          "url": "http://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.anywhere%20all%20%22planificateur%20de%20voyages%22&recordSchema=dublincore",
+          "note": "BnF records 'Moto journal : planificateur de voyages 2007-2008 / Map&guide' and 'Camping-car magazine : planificateur de voyages 2007-2008', type 'Logiciel d'application et données cartographiques', 'contient des données Navte[q]'"
+        }
+      ],
+      "languages": [
+        "fr"
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe",
+        "date": "2026-11-25"
+      },
+      "caveats": "Catalogue records only; the title text is cut at 'Navte…' in the Dublin Core listing. 'National' follows the France editions of the 2003-2005 Map&guide atlases; the 2007-2008 disc's own country list was not read."
     }
   ],
   "searches": [
@@ -2829,7 +2873,7 @@
     },
     {
       "id": "s003",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"France\" AND (\"GIS data\" OR \"digital map\")",
       "language": "en",
@@ -2838,8 +2882,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(15692 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(15692 bytes read)). 16 records; top: Supporting dataset for PCB and hydrocarbon stock quantification in inf [2026] | Supporting dataset for PCB and hydrocarbon stock quantification in inf [2026] | Supporting dataset for 3D mapping of organic carbon stocks in the Lega [2026]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s004",
@@ -2899,7 +2943,7 @@
     },
     {
       "id": "s008",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse search",
       "query": "+\"France\" +\"historical GIS\"",
       "language": "en",
@@ -2908,12 +2952,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 7 records; top: Department Boundaries in France, c. 1794 [2020] | Department Boundaries in France, c. 1790 [2020] | Contrée Boundaries in France, c. 1790 [2020]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s009",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"France\" AND \"census\"",
       "language": "en",
@@ -2922,12 +2966,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(7596 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(7596 bytes read)). 97 records; top: The Castle Records Dataset: Sourced Records of 141 Castles, Palaces an [2026] | The Castle Records Dataset: Sourced Records of 141 Castles, Palaces an [2026] | AI Buildout Frontier · Administrative boundaries: world ADM0; ADM1 for [2026]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s010",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"France\" AND (\"données SIG\" OR \"carte numérique\")",
       "language": "fr",
@@ -2936,8 +2980,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(3548 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(3548 bytes read)). 2 records; top: Big Data in Archaeology, l'équipe Archéologie des Milieux et des Resso [2018] | Big Data in Archaeology, l'équipe Archéologie des Milieux et des Resso [2018]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s011",
@@ -2955,7 +2999,7 @@
     },
     {
       "id": "s012",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"CD-ROM France\" or bib.anywhere all \"cédérom France\"",
       "language": "fr",
@@ -2964,12 +3008,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 51500 records; top: Lamy assurances Édition 2004 : contrat d'assurance, assurances de dom… | Physique chimie : Tle S enseignement de spécialité / Pascal Bellanca-… [2002] | Libération (Cédérom) [2000-2007] | RTD civ. (Cédérom) [2002-2009]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
     },
     {
       "id": "s013",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"atlas routier France\" or bib.anywhere all \"carte routière France\"",
       "language": "fr",
@@ -2978,12 +3022,15 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "hit",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 5476 records; top: Réussir son code de la route (Éd. 03-2003) réalisation Puissance mult… [2003] | Atlas routier & plans de ville 2006 (Éd. juillet 2005) auteur, Loxane [2005] | La France routière et touristique. Carte Blondel au 1 : 320 000 Carte… [1948] | France atlas routier / [réalisé et publ. par] Blay-Foldex [2001]. Disc records in the first 12: 'Atlas routier & plans de ville 2006 (Éd. juillet 2005)' (Loxane), already recorded.",
+      "sources": [
+        "cat-2002-atlas-routier-et-plans-de-villes-editions-2"
+      ]
     },
     {
       "id": "s014",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"calculateur d'itinéraire France\" or bib.anywhere all \"planificateur d'itinéraire France\"",
       "language": "fr",
@@ -2992,12 +3039,16 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "hit",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 7 records; top: Moto journal : planificateur de voyages : 2007-2008 / Map&guide [2008] | Grand atlas routier et touristique de France (2003 - 2004) Map&guide [2003] | Atlas routier France (2004 - 2005) Map&guide [2004] | La condition artificielle : roman / Paul Monterey [2025]. 7 disc records: Map&guide 'Grand atlas routier et touristique de France (2003-2004)' and 'Atlas routier France (2004-2005)' (already recorded) and the 2007-2008 'planificateur de voyages' discs (Moto journal, Camping-car magazine; 'contient des données Navte[q]'), new.",
+      "sources": [
+        "bnf-mapguide-planificateur-2007",
+        "cat-2003-grand-atlas-routier-et-touristique-de-franc"
+      ]
     },
     {
       "id": "s015",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"carte numérique France\" or bib.anywhere all \"cartographie numérique France\"",
       "language": "fr",
@@ -3006,8 +3057,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "hit",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 21129 records; top: La représentation des données : configuration de la carte et sémiolog… [2019] | Cassini - localisation : complément aux cédéroms de la \"Carte de Cass… [2001] | Bretagne sud : de Morgat au Croisic. Chart Kit Atl-01 / [réalisé et p… [2008] | Cerbère - La Ciotat : Chart Kit Med-04 / [réalisé et publ. par les] É… [2008]. Disc records among the first 12: 'Cartographie & décisions 2006 / cartographie numérique, Navteq' and 'Cassini - localisation: complément aux cédéroms de la Carte de Cassini', both already recorded; the Grafocarte 'Chart Kit' sailing charts are not road data.",
+      "sources": [
+        "cat-2005-cartographie-d-cisions-2006",
+        "cat-2000-carte-g-om-trique-de-la-france-dite-carte-d"
+      ]
     },
     {
       "id": "s016",
@@ -3025,7 +3080,7 @@
     },
     {
       "id": "s017",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "BnF catalogue général SRU",
       "query": "bib.anywhere all \"plan des rues France\" or bib.anywhere all \"répertoire des rues France\"",
       "language": "fr",
@@ -3034,12 +3089,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 15239 records; top: Plan-guide de Paris. Répertoire des rues. Métropolitain | Rennes : plan touristique : avec répertoire des rues du centre / Offi… [20..] | Plan guide, répertoire des rues [19..-1999] | Montauban : plan & répertoire des rues, plan des zones industrielles … [1987]. Top records are printed maps, books or unrelated discs; no disc map product beyond those already recorded."
     },
     {
       "id": "s018",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"France\" AND \"SIG historique\"",
       "language": "fr",
@@ -3048,8 +3103,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(0 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(0 bytes read)). 2 records; top: Postal horse relays and roads in France, from the 17th to the 19th cen [2024] | Postal horse relays and roads in France, from the 17th to the 19th cen [2024]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s019",
@@ -3081,7 +3136,7 @@
     },
     {
       "id": "s021",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"France\" AND \"recensement\"",
       "language": "fr",
@@ -3090,8 +3145,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(0 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(0 bytes read)). 81 records; top: RPG-CP; France Métropolitaine (2021) [2026] | Employment by region, sector and occupation in France, 2023: Monte Car [2026] | Employment by region, sector and occupation in France, 2023: Monte Car [2026]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "date": "2026-11-24",
@@ -3162,7 +3217,7 @@
       "id": "s025"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.ign.fr, captures 2002-2004 (HTTP 200)",
       "language": "fr",
@@ -3171,12 +3226,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020124162750): https://web.archive.org/web/20020124162750/http://www.ign.fr:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
       "id": "s026"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.insee.fr, captures 2002-2004 (HTTP 200)",
       "language": "fr",
@@ -3185,8 +3240,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020125085052): https://web.archive.org/web/20020125085052/http://www.insee.fr:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
       "id": "s027"
     },
     {
@@ -3218,48 +3273,44 @@
       "id": "s029"
     },
     {
-      "date": "2026-11-24",
-      "where": "WorldCat (search.worldcat.org)",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"France\" AND \"CD-ROM\" AND (map OR route OR atlas)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
-      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s030"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "Europeana",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 0 records. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
       },
       "id": "s031"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "HathiTrust catalog",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s032"
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Itinéraires Michelin / Michelin Route Planner Europe CD (France, Europe); 1990s–2000s Carte de France / France entière road maps on CD (France); 1990s Route 500 / BD Carto / BD Topo / Géoroute (data products) (France); 1990s Route 66 Géo (France) (France); 1990s Annuaire / PagesJaunes on CD (France). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Itinéraires Michelin / Michelin Route Planner Europe CD (France, Europe); 1990s–2000s Carte de France / France entière road maps on CD (France); 1990s Route 500 / BD Carto / BD Topo / Géoroute (data products) (France); 1990s Route 66 Géo (France) (France); 1990s Annuaire / PagesJaunes on CD (France). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 14 searches now stand with a real answer from that pass; 2 still fail and are listed in `problems` (hosts: catalog.hathitrust.org, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    }
+  ]
 }

@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "entity": "210-NLD",
-  "status": "in-progress",
+  "status": "complete",
   "researchedBy": [
     "w-europe"
   ],
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "languagesSearched": [
     "en",
     "fr",
@@ -101,10 +101,8 @@
       ],
       "searches": [
         "s011",
-        "s021",
-        "s022",
         "s023",
-        "s024"
+        "s027"
       ]
     },
     "archive": {
@@ -2026,7 +2024,7 @@
     },
     {
       "id": "s003",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"Netherlands\" AND (\"GIS data\" OR \"digital map\")",
       "language": "en",
@@ -2035,12 +2033,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(3548 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(3548 bytes read)). 10 records; top: LiDAR-Based Tree Models for Amsterdam, the Netherlands (2020) [2025] | Landscape reconstruction of the western part of the Limes-zone in the  [2011] | Catalogue of Bog Tracks in the Netherlands [2026]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s004",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"Netherlands\" AND \"historical GIS\"",
       "language": "en",
@@ -2049,12 +2047,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(19932 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(19932 bytes read)). 3 records; top: Historical Settlement Data Compilation for the Netherlands (HISDAC-NL) [2026] | (GIS)-data Colonial Coffee Chain (The Netherlands - Java) 1700-1950 [2026] | (GIS)-data Colonial Coffee Chain (The Netherlands - Java) 1700-1950 [2026]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s005",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Harvard Dataverse search",
       "query": "+\"Netherlands\" +\"historical GIS\"",
       "language": "en",
@@ -2063,8 +2061,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR Remote end closed connection without response"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR Remote end closed connection without response). 3 records; top: Historical Atlas of the Low Countries (1350–1800) [2026] | Reconstruction of the Grote Waard (Holland) prior to the St Elisabeth' [2026] | Paramaribo historical address locations, 1885 [2026]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s006",
@@ -2082,7 +2080,7 @@
     },
     {
       "id": "s007",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"Nederland\" AND (\"GIS-data\" OR \"digitale kaart\")",
       "language": "nl",
@@ -2091,8 +2089,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(76411 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(76411 bytes read)). 4 records; top: Landschapskaarten en hoogtemodellen naar periode en diepte voor archeo [2017] | Archeologische Landschappenkaart van Nederland, versie 3.0 [2020] | Landschapskaarten naar periode en diepte voor archeologisch gebruik in [2024]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "id": "s008",
@@ -2124,7 +2122,7 @@
     },
     {
       "id": "s010",
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "DataCite REST",
       "query": "titles.title:\"Nederland\" AND \"volkstelling\"",
       "language": "nl",
@@ -2133,8 +2131,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "request failed: ERR IncompleteRead(35931 bytes read)"
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (request failed: ERR IncompleteRead(35931 bytes read)). 3 records; top: 12th population census 31 may 1947 - Nederland [1947] | Twee eeuwen Nederland geteld. [2007] | 13e Algemene Volkstelling, 31 mei 1960 - Nederland, Noordoostelijke Po [1960]. Top three checked by title: none is road, street or administrative map data for 1980-2007 (research datasets, or historical boundaries before 1900)."
     },
     {
       "date": "2026-11-24",
@@ -2222,7 +2220,7 @@
       "id": "s015"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.tdn.nl, captures 2002-2004 (HTTP 200)",
       "language": "nl",
@@ -2231,12 +2229,12 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020119094537): https://web.archive.org/web/20020119094537/http://www.tdn.nl:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
       "id": "s016"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "Wayback CDX (web.archive.org/cdx)",
       "query": "www.kadaster.nl, captures 2002-2004 (HTTP 200)",
       "language": "nl",
@@ -2245,8 +2243,8 @@
         "kind": "agent",
         "region": "w-europe"
       },
-      "result": "blocked",
-      "note": "CDX request failed through the sandbox proxy (502/connect error); not retried further",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (CDX request failed through the sandbox proxy (502/connect error); not retried further). capture exists (20020328113305): https://web.archive.org/web/20020328113305/http://www.kadaster.nl:80/; capture content not read. It documents the agency site only; no downloadable historical release.",
       "id": "s017"
     },
     {
@@ -2292,41 +2290,13 @@
       "id": "s020"
     },
     {
-      "date": "2026-11-24",
-      "where": "Koninklijke Bibliotheek SRU (jsru.kb.nl)",
-      "query": "catalogue search for CD-ROM / digital map editions (not run); URL http://jsru.kb.nl/sru/sru",
-      "language": "nl",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "robots: jsru.kb.nl/robots.txt: Disallow: / for User-agent *; not queried",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s021"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "WorldCat (search.worldcat.org)",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "date": "2026-11-25",
+      "where": "Europeana Search API (api.europeana.eu)",
+      "query": "\"Netherlands\" AND \"CD-ROM\" AND (map OR route OR atlas)",
       "language": "en",
       "category": "commercial",
-      "result": "blocked",
-      "note": "robots: robots.txt: Disallow /search, /search?q=* for User-agent *; not queried",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s022"
-    },
-    {
-      "date": "2026-11-24",
-      "where": "Europeana",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://www.europeana.eu/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (bot-challenge: Cloudflare managed challenge (\"Just a moment...\") on /robots.txt and pages; not evaded). 1 records; top: cd-rom. www.europeana.eu answers a Cloudflare challenge (not evaded); the public API host has no robots rules (its /robots.txt serves an HTML page) and was queried with Europeana's public demo key, no account.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -2334,27 +2304,13 @@
       "id": "s023"
     },
     {
-      "date": "2026-11-24",
-      "where": "HathiTrust catalog",
-      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
-      "language": "en",
-      "category": "commercial",
-      "result": "blocked",
-      "note": "bot-challenge: Cloudflare managed challenge on /robots.txt and pages; not evaded",
-      "origin": {
-        "kind": "agent",
-        "region": "w-europe"
-      },
-      "id": "s024"
-    },
-    {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Netherlands', 'Holland'] in language en (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Netherlands\"), plus one loose (software|data) query",
       "language": "en",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "none",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 0, route 0, cd 2, digital 0, gis 0; loose software/data query 572 records (mostly operating-system and game discs). Top title hits: cd: CompuKids (Netherlands) Magazine CD Rom 2001 [2001] <CompuKidsCDRom2001> | NL-INFO Address- and Telephone Information for the Netherlan [1996] <nlinfo_1996>. Checked by title: no map or route product for this entity beyond those already recorded.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
@@ -2362,20 +2318,74 @@
       "id": "s025"
     },
     {
-      "date": "2026-11-24",
+      "date": "2026-11-25",
       "where": "archive.org advancedsearch",
-      "query": "combined-terms query for ['Nederland'] in language nl (not completed)",
+      "query": "title-restricted queries, one per term group (street, city, atlas, route, cd, digital, gis; names: \"Nederland\"), plus one loose (software|data) query",
       "language": "nl",
       "category": "archive",
-      "result": "blocked",
-      "note": "the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query was not completed, so the Archive is NOT shown clean for this language",
+      "result": "hit",
+      "note": "Retried 2026-11-25 after the first pass failed (the host refused connections for a long stretch and later answered a query only every ~40-60 s; this query wa…). Records per group: street 0, city 0, atlas 3, route 3, cd 19, digital 0, gis 0; loose software/data query 74 records (mostly operating-system and game discs). Top title hits: atlas: Toeristische wegenatlas Nederland : het ideeënboek voor thu [1992] <toeristischewege0000unse_c4o6> | Toeristische wegenatlas Nederland : het ideeënboek voor thu [1996] <toeristischewege0000unse> | … ; route: Routeplanner Nederland cd-rom [2000] <rplannl> | Routeplanner Nederland / Europa cd-rom (2000) [2000] <routeplanner-nl-eu-cd> | Coca-Cola Routeplanner Nederland 99 (Refresh Your Trip!, Dut [1999] <CC… ; cd: Atlas van Nederland cd-rom (Dutch, 1997) [1997] <atlasvannl97> | Nederland Interaktief: Kinderen cd-rom [1997] <NLeduca> | Coca-Cola Routeplanner Nederland 99 (Refresh Your Trip!, Dut [1999] <CCROUTN…. Titles found by the route and atlas groups (Routeplanner Nederland cd-rom 2000, Routeplanner Nederland / Europa 2000, Coca-Cola Routeplanner Nederland 99, Atlas van Nederland cd-rom 1997) are the Archive items the catalogue-seeded sources already cite. Nothing new.",
       "origin": {
         "kind": "agent",
         "region": "w-europe"
       },
-      "id": "s026"
+      "id": "s026",
+      "sources": [
+        "cat-2000-routeplanner-nederland-europa-2000",
+        "cat-1999-routeplanner-nederland-99-routeplanner-euro",
+        "cat-1997-atlas-van-nederland-thematic"
+      ]
+    },
+    {
+      "id": "s027",
+      "date": "2026-11-25",
+      "where": "KB national bibliography linked data (data.bibliotheken.nl SPARQL)",
+      "query": "title contains ['nederland', 'nederlandse'] and one of cd-rom/routeplanner/plattegrond/wegenkaart/stratenkaart",
+      "language": "nl",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "12 records; top: Plattegrond-teekeningen van de geneeskundige gestichten voor krankzin… | Plantenga's Nederland : reisboek met reiskaart en plattegronden, aang… | Plantenga's Nederland : reisboek met reiskaart en plattegronden, aang… | Nieuw-Nederlandsche bouwkunst : een verzameling van fotografische afb…. Printed atlases, city maps and travel guides; no disc."
     }
   ],
   "manual": [],
-  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Top10vector / Top25raster / Topografische Atlas on CD (NL); 1990s Tele Atlas Route Planner (consumer) (Benelux); 1990s Falk Netherlands city-plan CD (NL). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong."
+  "notes": "w-europe pass, 2026-11-24. archive.org refused connections from this machine for a long stretch of the session (after an overly parallel first run), so the Internet Archive search coverage is the reduced set recorded in `searches` (one combined-terms query per language, one brand query and one global query per entity); Europe-wide discs of the catalogue branch whose per-country coverage the branch does not establish are NOT attached to this entity: 1991 AutoRoute Europe / AutoRoute for Windows; 2002 AutoRoute 2003; 2004 AutoRoute 2005; 2005 AutoRoute 2006; 2006 AutoRoute 2007; 1990s Euroroute; 1997 AutoRoute Express Europe (English ed., distributed by Microsoft France); 1996 Itinéraires d'Europe; 1996 AutoRoute Express Europe: votre atlas routier européen (éd. 1997, French); 1998 AutoRoute express 2000: Europe; 2000 Europe: itinéraires routiers de ville à ville; 2006 AutoRoute 2007 (French; \"données fournies par Navteq\") ... (74 in all). Unconfirmed recall-only rows of the catalogue branch for this entity (no source found): 1990s Top10vector / Top25raster / Topografische Atlas on CD (NL); 1990s Tele Atlas Route Planner (consumer) (Benelux); 1990s Falk Netherlands city-plan CD (NL). Correction to the commercial-atlases survey and the catalogue branch: MapPoint 2001 Europe (GEO8EU) has street streams for France, Germany and the United Kingdom only, not for all of Western Europe; AutoRoute Express Europe 2000 has none. Entity facts (dates, languages) were not found wrong.\n\nRetry pass 2026-11-25 (w-europe): every blocked search was retried. 11 searches now stand with a real answer from that pass; 3 still fail and are listed in `problems` (hosts: catalog.hathitrust.org, jsru.kb.nl, search.worldcat.org). Seeded 'blocked' records from the world-sources survey (login-gated: OS Meridian/Digimap, CAMPOP/ReShare) were left as they are.",
+  "problems": [
+    {
+      "category": "commercial",
+      "language": "nl",
+      "host": "jsru.kb.nl",
+      "query": "catalogue search for CD-ROM / digital map editions (not run); URL http://jsru.kb.nl/sru/sru",
+      "error": "robots.txt (HTTP 200) is 'User-agent: * Disallow: /'; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:52Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "search.worldcat.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
+      "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
+    },
+    {
+      "category": "commercial",
+      "language": "en",
+      "host": "catalog.hathitrust.org",
+      "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
+      "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
+    }
+  ]
 }

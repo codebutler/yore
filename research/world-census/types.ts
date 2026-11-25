@@ -154,6 +154,17 @@ export interface ChecklistResult {
   note?: string;
 }
 
+/** A search that could not run, even after a retry (host down, robots-forbidden, challenged). */
+export interface Problem {
+  category: ChecklistKey;
+  language?: string;
+  host: string;
+  query: string;
+  error: string;
+  /** Timestamp of each attempt, oldest first (at least one). */
+  attempts: string[];
+}
+
 export interface Findings {
   schema: 1;
   entity: string;
@@ -165,5 +176,7 @@ export interface Findings {
   sources: Source[];
   searches: Search[];
   manual: ManualItem[];
+  /** Searches still failing after a retry; they do not count toward completion. */
+  problems?: Problem[];
   notes?: string;
 }

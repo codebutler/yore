@@ -13,6 +13,7 @@ import { effect, signal, untrack } from "../../../sdk/std/signal.ts";
 import type { AtlasContext } from "../context.ts";
 import type { Itinerary } from "../itinerary.ts";
 import {
+  changeSpans,
   layoutRibbon,
   milesToY,
   ribbonHeight,
@@ -23,6 +24,10 @@ import {
 import type { RibbonFrame } from "../ribbon-worker.ts";
 import type { Profile } from "../places/model.ts";
 import { routeLine } from "../route-hit.ts";
+
+/** How long the ribbon animates after the Changes change: a fade out and a
+ *  fade in (ribbon-worker.ts FADE_S each), with a frame to spare. */
+const FADE_MS = 800;
 
 export function buildRibbon(ctx: AtlasContext): Widget {
   const canvas = new Canvas().wFull().cursor("pointer");
@@ -62,9 +67,18 @@ export function buildRibbon(ctx: AtlasContext): Widget {
     scrollTop = e.top;
   });
 
+  // The Changes fade in and out (design 2026-11-22-atlas-time): the canvas
+  // animates for a fade's length after they change, then rests.
+  let fadeTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastChanges: unknown = null;
+  host.own(() => {
+    if (fadeTimer) clearTimeout(fadeTimer);
+  });
   const post = (selected: number | null) => {
     const prof = laid?.profile;
     const items = laid?.items ?? [];
+    const changes = untrack(() => ctx.comparison.changes.get());
+    const picked = untrack(() => ctx.comparison.selected.get());
     const frame: RibbonFrame = {
       items,
       selection: laid && selected !== null ? stepSpan(laid.it, laid.items, selected) : null,
@@ -80,10 +94,31 @@ export function buildRibbon(ctx: AtlasContext): Widget {
             },
           }
         : {}),
+      changes: laid && changes ? changeSpans(laid.items, changes.rows, picked) : [],
     };
     painter.post(frame);
+    if (changes !== lastChanges) {
+      lastChanges = changes;
+      canvas.animate(true);
+      if (fadeTimer) clearTimeout(fadeTimer);
+      // Two fades: the old Changes out, then the new in.
+      fadeTimer = setTimeout(() => {
+        fadeTimer = null;
+        canvas.animate(false);
+        canvas.refresh();
+      }, FADE_MS);
+    }
     canvas.refresh();
   };
+  host.own(
+    effect(() => {
+      ctx.comparison.changes.get();
+      ctx.comparison.selected.get();
+      untrack(() => {
+        post(ctx.selectedStep.get());
+      });
+    }),
+  );
 
   host.own(
     effect(() => {

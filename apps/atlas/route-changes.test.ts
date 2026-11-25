@@ -63,6 +63,9 @@ describe("compareRoutes", () => {
       ["missing", "Not on the 1992 map", "CT 9 Byp · 0.6 mi"],
     ]);
     expect(c.note).toBeNull();
+    expect(c.rows.map((r) => r.tone)).toEqual(["changed", "new"]);
+    const bypassRow = c.rows[1];
+    expect((bypassRow?.to ?? 0) - (bypassRow?.at ?? 0)).toBeGreaterThan(900);
     // The bypass explains the parting of the ways: no Different way row.
     expect(c.rows.some((r) => r.kind === "different")).toBe(false);
   });
@@ -82,6 +85,9 @@ describe("compareRoutes", () => {
     ]);
     expect(c.rows[0]?.detail).toBe("Old Main St → Main St");
     expect(c.note).toContain("surveyed differently");
+    // The bypass is on the other (newer) route: placed where it left this one.
+    expect(c.rows[1]?.tone).toBe("new");
+    expect(c.rows[1]?.to ?? 0).toBeGreaterThanOrEqual(c.rows[1]?.at ?? 0);
   });
 
   test("both roads on both maps: a Different way with each way's cost", () => {
@@ -93,7 +99,7 @@ describe("compareRoutes", () => {
       rules: MATCH_RULES,
       across: false,
     });
-    expect(c.rows.map((r) => r.kind)).toEqual(["different"]);
+    expect(c.rows.map((r) => [r.kind, r.tone])).toEqual([["different", "different"]]);
     expect(c.rows[0]?.detail).toBe(
       "2006: 0.6 mi · 1 min via CT 9 Byp; 2000: 1.2 mi · 2 min via River Rd",
     );

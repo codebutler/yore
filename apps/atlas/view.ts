@@ -846,6 +846,12 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     });
   });
   effect(() => {
+    const rows = comparison.changes.get()?.rows ?? null;
+    untrack(() => {
+      engine.setChanges(rows);
+    });
+  });
+  effect(() => {
     const i = comparison.selected.get();
     const row = i === null ? undefined : comparison.changes.get()?.rows[i];
     untrack(() => {

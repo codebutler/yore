@@ -1545,3 +1545,356 @@ export function readStreetPieces(cb: Codebook, data: Uint8Array): number {
     throw new MadError(`street-piece cell ends at bit ${String(b.pos)} of ${String(b.bits)}`);
   return N;
 }
+
+// ---- GeoStreetFind (MOBB 3.0, Expedia Streets 98): the address index ----
+
+/** A front-coded name list of `GeoStreetFindLookup` ("FLNI"), as read by 0x11003e10. */
+export interface NameList97 {
+  names: string[];
+  /** Per name its varint payload (the street list: its chunk's byte length), else 0. */
+  payload: Uint32Array;
+  /** Per 4 KiB block: its u32 (the street list: the GeoStreetFind offset of its first chunk). */
+  blockStart: number[];
+}
+
+export interface StreetFindLookup97 {
+  /** The 6-byte (u32 object, u16 sub) table a record's geometry byte indexes (`this+0x158`). */
+  geometries: Array<{ object: number; sub: number }>;
+  /** Street types ("Aly", "Ave", …): index 0 is empty. */
+  types: string[];
+  /** Directions ("N", "NE", …): index 0 is empty. */
+  dirs: string[];
+  /** State abbreviations: index 0 is empty. */
+  states: string[];
+  /** Place (city) names: index 0 is empty. */
+  places: string[];
+  /** Street names in byte order, each with its GeoStreetFind byte range. */
+  streets: { names: string[]; offset: Float64Array; length: Uint32Array };
+}
+
+/** 0x11009b1d: one byte below 0x80, 0x80 → a big-endian u16 & 0x3fff, 0xc0 → three bytes & 0x3fffff. */
+function v22(b: Uint8Array, p: { p: number }): number {
+  const c = b[p.p++];
+  if (c === undefined) throw new MadError("varint runs out");
+  if (c < 0x80) return c;
+  const c1 = b[p.p++] ?? 0;
+  if ((c & 0xc0) === 0x80) return ((c << 8) | c1) & 0x3fff;
+  return ((c << 16) | (c1 << 8) | (b[p.p++] ?? 0)) & 0x3fffff;
+}
+
+/**
+ * One FLNI name list (0x11003e10): a 32-byte header (u32 "FLNI", u32 0,
+ * u32 data offset, u32 last id, u32 block count, u32 bytes of block-first
+ * names, u32, u32), a u32 last id per block, the blocks' first names
+ * (NUL-terminated), then 4 KiB blocks (0x110041bf). A block is a u32 and
+ * entries (0x11003d78): a byte (high nibble: characters kept from the
+ * previous name; low nibble: new characters, 15 → the next byte), the new
+ * characters, and with `payload` a varint; 0xff ends the block. Every
+ * block must hold exactly the ids its last-id entry gives.
+ */
+function readNameList97(b: Uint8Array, off: number, payload: boolean): NameList97 {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (v.getUint32(off, true) !== 0x494e4c46) throw new MadError(`no FLNI at ${String(off)}`);
+  const dataOff = v.getUint32(off + 8, true);
+  const lastId = v.getUint32(off + 12, true);
+  const nBlocks = v.getUint32(off + 16, true);
+  const firstBytes = v.getUint32(off + 20, true);
+  if (dataOff !== 32 + 4 * nBlocks + firstBytes)
+    throw new MadError(`FLNI at ${String(off)}: data offset ${String(dataOff)} does not follow its index`);
+  const firsts: string[] = [];
+  for (let p = off + 32 + 4 * nBlocks; p < off + dataOff; ) {
+    let s = "";
+    while (b[p]) s += String.fromCharCode(b[p++] ?? 0);
+    p++;
+    firsts.push(s);
+  }
+  if (firsts.length !== nBlocks)
+    throw new MadError(`FLNI at ${String(off)}: ${String(firsts.length)} first names for ${String(nBlocks)} blocks`);
+  const names: string[] = [];
+  const pay: number[] = [];
+  const blockStart: number[] = [];
+  let prevLast = -1;
+  for (let bi = 0; bi < nBlocks; bi++) {
+    const base = off + dataOff + bi * 0x1000;
+    if (base + 4 > b.length) throw new MadError("FLNI block past the stream");
+    blockStart.push(v.getUint32(base, true));
+    const last = v.getUint32(off + 32 + 4 * bi, true);
+    const cur = { p: base + 4 };
+    let name = "";
+    let n = 0;
+    for (;;) {
+      const c = b[cur.p++];
+      if (c === undefined || cur.p > base + 0x1000) throw new MadError("FLNI block runs out");
+      if (c === 0xff) break;
+      const keep = c >> 4;
+      let add = c & 15;
+      if (add === 15) add = b[cur.p++] ?? 0;
+      if (keep > name.length) throw new MadError("FLNI keeps more than the previous name");
+      name = name.slice(0, keep) + latin1.decode(b.subarray(cur.p, cur.p + add));
+      cur.p += add;
+      pay.push(payload ? v22(b, cur) : 0);
+      // The index holds a prefix of each block's first name (0x110040de searches it).
+      if (n === 0 && !name.toUpperCase().startsWith((firsts[bi] ?? "").toUpperCase()))
+        throw new MadError(`FLNI block ${String(bi)} starts "${name}", index says "${firsts[bi] ?? ""}"`);
+      names.push(name);
+      n++;
+    }
+    if (n !== last - prevLast)
+      throw new MadError(`FLNI block ${String(bi)} holds ${String(n)} names, index says ${String(last - prevLast)}`);
+    prevLast = last;
+  }
+  if (prevLast !== lastId) throw new MadError(`FLNI ends at id ${String(prevLast)}, header says ${String(lastId)}`);
+  return { names, payload: Uint32Array.from(pay), blockStart };
+}
+
+/**
+ * `GeoStreetFindLookup` (0x1102c1a1): a 0x58-byte header of u32s (0x0deadace;
+ * then offset and size of the geometry table, offsets of the street, place
+ * and state name lists, a 0, offset and size of the street types, offset and
+ * size of the directions, then zeros), the 6-byte geometry table, zero
+ * padding, the NUL-separated types and directions, and the three FLNI lists.
+ * The street list's payload is each street's chunk length: the chunks are
+ * contiguous in name order from offset 0 (0x1102c2d0 adds them up from each
+ * block's u32), and they must cover `streamSize` exactly.
+ */
+export function readStreetFindLookup97(b: Uint8Array, streamSize: number): StreetFindLookup97 {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const h = (i: number) => v.getUint32(i * 4, true);
+  if (h(0) !== 0x0deadace) throw new MadError("GeoStreetFindLookup: no 0x0deadace");
+  for (let i = 11; i < 22; i++) if (h(i)) throw new MadError(`GeoStreetFindLookup header word ${String(i)} is not 0`);
+  if (h(6)) throw new MadError("GeoStreetFindLookup header word 6 is not 0");
+  const [gOff, gSize, sOff, pOff, stOff, tOff, tSize, dOff, dSize] = [1, 2, 3, 4, 5, 7, 8, 9, 10].map(h) as [
+    number, number, number, number, number, number, number, number, number,
+  ];
+  if (gOff !== 0x58 || gSize % 6) throw new MadError("GeoStreetFindLookup: bad geometry table");
+  for (let p = gOff + gSize; p < tOff; p++)
+    if (b[p]) throw new MadError(`GeoStreetFindLookup: byte ${String(p)} before the types is not 0`);
+  if (tOff + tSize !== dOff || dOff + dSize !== stOff || stOff >= pOff || pOff >= sOff)
+    throw new MadError("GeoStreetFindLookup: parts are not in the expected order");
+  const geometries: StreetFindLookup97["geometries"] = [];
+  for (let p = gOff; p < gOff + gSize; p += 6)
+    geometries.push({ object: v.getUint32(p, true), sub: v.getUint16(p + 4, true) });
+  const words = (o: number, n: number) => {
+    if (b[o + n - 1] !== 0) throw new MadError("GeoStreetFindLookup: word list not NUL-terminated");
+    return latin1.decode(b.subarray(o, o + n - 1)).split("\0");
+  };
+  const types = words(tOff, tSize);
+  const dirs = words(dOff, dSize);
+  const states = readNameList97(b, stOff, false);
+  const places = readNameList97(b, pOff, false);
+  const streets = readNameList97(b, sOff, true);
+  const ends = (l: NameList97, start: number) => {
+    // Each list ends where the next begins (its last block may stop short of 4 KiB).
+    const dataOff = v.getUint32(start + 8, true);
+    const n = v.getUint32(start + 16, true);
+    return start + dataOff + n * 0x1000;
+  };
+  if (ends(states, stOff) !== pOff || ends(places, pOff) !== sOff || ends(streets, sOff) !== b.length)
+    throw new MadError("GeoStreetFindLookup: name lists do not tile the stream");
+  const n = streets.names.length;
+  const offset = new Float64Array(n);
+  let o = 0;
+  let bi = 0;
+  let nextBlockFirst = 0;
+  const v2 = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const lastOf = (k: number) => v2.getUint32(sOff + 32 + 4 * k, true);
+  for (let i = 0; i < n; i++) {
+    if (i === nextBlockFirst) {
+      if (streets.blockStart[bi] !== o)
+        throw new MadError(`street block ${String(bi)} says offset ${String(streets.blockStart[bi])}, chunks give ${String(o)}`);
+      nextBlockFirst = lastOf(bi) + 1;
+      bi++;
+    }
+    offset[i] = o;
+    o += streets.payload[i] ?? 0;
+  }
+  if (o !== streamSize)
+    throw new MadError(`street chunks end at ${String(o)}, GeoStreetFind is ${String(streamSize)}`);
+  return {
+    geometries,
+    types,
+    dirs,
+    states: states.names,
+    places: places.names,
+    streets: { names: streets.names, offset, length: streets.payload },
+  };
+}
+
+/** One side of an address run: house numbers `from`→`to`, and its place, state and ZIP. */
+export interface AddressSide97 {
+  from: number;
+  to: number;
+  /** Index into `places` (0: none). */
+  place: number;
+  /** Index into `states` (0: none). */
+  state: number;
+  zip: number;
+}
+
+/**
+ * One record of a street's chunk (0x1102cf75): vertices `first`..`first +
+ * count - 1` of part `part` of geometry `geometries[geometry]` in level-9
+ * cell `cell`, with a house-number range on each side. `a` is the range the
+ * engine reads at +0x24 (side 0), `b` the one at +0x14 (side 1).
+ */
+export interface AddressRun97 {
+  cell: number;
+  geometry: number;
+  part: number;
+  first: number;
+  count: number;
+  /** Indexes into `types` and `dirs` (0: none). */
+  type: number;
+  prefix: number;
+  suffix: number;
+  /** Whether the record carries house numbers (flags 0xc0); else both sides are 0–0. */
+  numbered: boolean;
+  a: AddressSide97;
+  b: AddressSide97;
+}
+
+/**
+ * One street's chunk of `GeoStreetFind` (0x1102d737): sub-chunks of a delta
+ * added to a running level-9 cell id (0x1102d234: top bits 01 → four bytes
+ * & 0x3fffffff, else 0x11009b1d), an `n15` byte length and that many bytes of
+ * records. The record state is zeroed at each sub-chunk (0x1102ed40). A
+ * record (0x1102cf75) is a flags byte, then:
+ *   - a signed `n15` (low bit the sign, 0x1102d1e9) whose magnitude is the
+ *     vertex count; when positive, a signed `n15` vertex offset follows. The
+ *     first vertex is that offset plus (with neither flag 8 nor 0x10) the
+ *     previous record's first + count − 1;
+ *   - flag 4: an `n15`, hi byte = prefix × 10 + suffix direction, lo byte the type;
+ *   - flag 8: a byte, the geometry (part reset to 0);
+ *   - flag 0x10: an `n15` added to the part index;
+ *   - flags 0xc0: house numbers as zigzag varints (0x1102d1fd): side 0's from
+ *     (relative to the previous record's side-0 midpoint, which flags 8 and
+ *     0x10 reset to 0) and to (relative to from); 0x80 makes side 1 side 0 +
+ *     1, 0xc0 side 0 − 1, 0x40 reads side 1's from (relative to side 0's from)
+ *     and to (relative to its from);
+ *   - flags 3: when 1 a byte (the state), an `n15` (the place) and a zigzag
+ *     ZIP delta for side 0; flag 0x20 then a byte, an `n15` and a ZIP delta
+ *     (relative to side 0's) for side 1, else side 1 is side 0.
+ * Every sub-chunk must end exactly on its last record, and the chunk on its
+ * last sub-chunk.
+ */
+export function readStreetFindChunk97(data: Uint8Array): AddressRun97[] {
+  const out: AddressRun97[] = [];
+  const p = { p: 0 };
+  const u8 = () => {
+    const c = data[p.p++];
+    if (c === undefined) throw new MadError("street chunk runs out");
+    return c;
+  };
+  const n15 = () => {
+    const c = u8();
+    return c & 0x80 ? ((c << 8) | u8()) & 0x7fff : c;
+  };
+  const s15 = () => {
+    const u = n15();
+    return u & 1 ? -(u >> 1) : u >> 1;
+  };
+  const zz = () => {
+    const u = v22(data, p);
+    if (p.p > data.length) throw new MadError("street chunk runs out");
+    return u & 1 ? -(u >>> 1) : u >>> 1;
+  };
+  const i16 = (x: number) => (x << 16) >> 16;
+  let cell = 0;
+  while (p.p < data.length) {
+    const c0 = data[p.p] ?? 0;
+    if ((c0 & 0xc0) === 0x40) {
+      cell += ((u8() << 24) | (u8() << 16) | (u8() << 8) | u8()) & 0x3fffffff;
+    } else cell += v22(data, p);
+    const len = n15();
+    const end = p.p + len;
+    if (end > data.length) throw new MadError("street sub-chunk runs past its chunk");
+    let geometry = 0;
+    let part = 0;
+    let first = 0;
+    let count = 0;
+    let type = 0;
+    let prefix = 0;
+    let suffix = 0;
+    let a0 = 0;
+    let a1 = 0;
+    let sA = 0;
+    let pA = 0;
+    let zA = 0;
+    let sB = 0;
+    let pB = 0;
+    let zB = 0;
+    while (p.p < end) {
+      const fl = u8();
+      let mid = Math.trunc((a0 + a1) / 2);
+      const base = fl & 0x18 ? 0 : i16(first - 1 + count);
+      const d = s15();
+      let f = base;
+      if (d > 0) f = i16(s15() + base);
+      if (fl & 4) {
+        const u = n15();
+        prefix = Math.trunc((u >> 8) / 10);
+        suffix = (u >> 8) % 10;
+        type = u & 0xff;
+      }
+      if (fl & 8) {
+        part = 0;
+        geometry = u8();
+        mid = 0;
+      }
+      if (fl & 0x10) {
+        part = (part + n15()) & 0xffff;
+        mid = 0;
+      }
+      let b0 = 0;
+      let b1 = 0;
+      a0 = 0;
+      a1 = 0;
+      if (fl & 0xc0) {
+        a0 = zz() + mid;
+        a1 = zz() + a0;
+        const m = fl & 0xc0;
+        if (m === 0x80) {
+          b0 = a0 + 1;
+          b1 = a1 + 1;
+        } else if (m === 0xc0) {
+          b0 = a0 - 1;
+          b1 = a1 - 1;
+        } else {
+          b0 = zz() + a0;
+          b1 = zz() + b0;
+        }
+      }
+      if (fl & 3) {
+        if ((fl & 3) === 1) sA = u8();
+        pA = n15();
+        zA += zz();
+        sB = sA;
+        pB = pA;
+        zB = zA;
+        if (fl & 0x20) {
+          sB = u8();
+          pB = n15();
+          zB = zA + zz();
+        }
+      }
+      first = f;
+      count = Math.abs(d);
+      out.push({
+        cell,
+        geometry,
+        part,
+        first,
+        count,
+        type,
+        prefix,
+        suffix,
+        numbered: (fl & 0xc0) !== 0,
+        a: { from: a0, to: a1, place: pA, state: sA, zip: zA },
+        b: { from: b0, to: b1, place: pB, state: sB, zip: zB },
+      });
+    }
+    if (p.p !== end)
+      throw new MadError(`street sub-chunk ends at ${String(p.p)}, its length says ${String(end)}`);
+  }
+  return out;
+}

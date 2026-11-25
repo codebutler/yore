@@ -1,6 +1,7 @@
 import { promiseFrom } from "../../../std/promise.ts";
 import { fixturePromise } from "../../../std/testing/promise.ts";
-import { test, expect } from "bun:test";
+import { test, expect, spyOn } from "bun:test";
+import { bindStorageHost, type KeyValueStorage } from "../../../platform/storage-host.ts";
 import {
   downloadStream,
   CancelError,
@@ -597,4 +598,55 @@ test("installAppCore: a picked component's throwing preflight vetoes before ANY 
     expect(error).toBe(boom);
   }
   expect(fetched).toBe(false);
+});
+
+test("installDebug traces each phase only while its flag is set", async () => {
+  const store = new Map<string, string>();
+  const local: KeyValueStorage = {
+    get: (key) => store.get(key) ?? null,
+    set: (key, value) => {
+      store.set(key, value);
+    },
+    delete: (key) => {
+      store.delete(key);
+    },
+    clear: () => {
+      store.clear();
+    },
+    entries: () => [...store],
+  };
+  const release = bindStorageHost({ local, session: local, onLocalChange: () => () => {} });
+  const lines: string[] = [];
+  const debug = spyOn(console, "debug").mockImplementation((...args: unknown[]) => {
+    lines.push(args.map(String).join(" "));
+  });
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+  try {
+    await installCore(ENTRY, baseDeps());
+    await settle();
+    expect(lines).toEqual([]);
+
+    store.set("yore.packages.installDebug", "1");
+    await installCore(ENTRY, baseDeps());
+    await settle();
+    expect(lines.every((l) => l.startsWith("[packages-install] sample +"))).toBe(true);
+    const phases = lines.map((l) => l.replace(/^\[packages-install\] sample \+\d+ms /, ""));
+    expect(phases.map((p) => p.split(" ")[0])).toEqual([
+      "install",
+      "downloaded",
+      "verified",
+      "stored",
+      "mounted",
+    ]);
+
+    lines.length = 0;
+    await installCore(ENTRY, baseDeps({ verify: () => fixturePromise(() => false) })).catch(
+      () => undefined,
+    );
+    await settle();
+    expect(lines.at(-1)).toContain("failed: Error: Checksum mismatch");
+  } finally {
+    debug.mockRestore();
+    release();
+  }
 });

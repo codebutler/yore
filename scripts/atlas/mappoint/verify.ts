@@ -19,6 +19,12 @@ import {
   readLevels,
   readLookup,
   readObjectCell,
+  readLabelCell,
+  readStreetNames,
+  readStreetPieces,
+  readTables97,
+  readDrawKinds,
+  readGeometryCell97,
   readTypes,
   stream,
   type MadDirectory,
@@ -49,6 +55,52 @@ const part = (d: MadDirectory, b: Uint8Array, n: string) => {
   const s = stream(d, n);
   return b.subarray(s.offset, s.offset + s.size);
 };
+/** A stream from whichever file holds it (2005 keeps GeoObjGrid and Find in both). */
+const anyStream = (n: string): Uint8Array => {
+  const c = cdDir.streams.find((x) => x.name === n);
+  return c ? readRange(cdPath, c.offset, c.size) : part(hdDir, hd, n);
+};
+
+if (cdDir.version === 0x65) {
+  // MOBB 2.0/3.0 (1996–97): GeoGemGrid only; flag-2 streams are compressed whole.
+  const gs97 = stream(cdDir, "GeoGemGrid");
+  if (gs97.flags) {
+    console.log(
+      `${cdDir.tag}: GeoGemGrid has flags ${String(gs97.flags)} (block-compressed): not readable yet`,
+    );
+    process.exit(1);
+  }
+  const g97 = readRange(cdPath, gs97.offset, gs97.size);
+  const { tables, size } = readTables97(g97);
+  const kinds = readDrawKinds(part(hdDir, hd, "GeoDraw"));
+  const lk = readLookup(part(hdDir, hd, "GeoGemLookup"));
+  let e = size;
+  for (const b of lk.blocks) {
+    if (b.offset !== e) throw new MadError(`block at ${String(b.offset)}, expected ${String(e)}`);
+    e += b.size;
+  }
+  if (e !== gs97.size)
+    throw new MadError(`blocks end at ${String(e)}, stream is ${String(gs97.size)}`);
+  let bad = 0;
+  let parts = 0;
+  let verts = 0;
+  for (const b of lk.blocks) {
+    try {
+      const c = readGeometryCell97(tables, kinds, g97.subarray(b.offset, b.offset + b.size));
+      if (c.used !== b.size)
+        throw new MadError(`cell uses ${String(c.used)} of ${String(b.size)} bytes`);
+      parts += c.parts.length;
+      verts += c.vertices;
+    } catch (err) {
+      bad++;
+      if (bad <= 5) console.error(String(err));
+    }
+  }
+  console.log(
+    `${cdDir.tag}: ${String(kinds.length)} types; ${String(lk.blocks.length - bad)}/${String(lk.blocks.length)} blocks decode and use exactly their size, contiguous to ${String(gs97.size)} B; ${String(parts)} parts, ${String(verts)} vertices`,
+  );
+  process.exit(bad ? 1 : 0);
+}
 const types = readTypes(part(hdDir, hd, "PDCAttribute"));
 const levels = readLevels(part(hdDir, hd, "GeoFaceScale"));
 const lookup = readLookup(part(hdDir, hd, "GeoGemLookup"));
@@ -139,8 +191,7 @@ for (const [t, n] of top)
 for (const lcid of cdDir.streams
   .filter((s) => s.name.startsWith("GeoObjGrid"))
   .map((s) => s.name.slice(10))) {
-  const og = stream(cdDir, `GeoObjGrid${lcid}`);
-  const ob = readRange(cdPath, og.offset, og.size);
+  const ob = anyStream(`GeoObjGrid${lcid}`);
   const ol = readLookup(part(hdDir, hd, `GeoObjLookup${lcid}`));
   const ocb = readCodebook(ob);
   let rows = 0;
@@ -165,10 +216,8 @@ for (const lcid of cdDir.streams
     `${lcid}: ${String(refs.size)} object cells referenced by geometry, ${String(badRefs)} missing or too short`,
   );
   if (badRefs) fail++;
-  const fg = stream(cdDir, `Find Grid${lcid}`);
-  const fb = readRange(cdPath, fg.offset, fg.size);
-  const fn = stream(cdDir, `Find Ndx${lcid}`);
-  const fl = readLookup(readRange(cdPath, fn.offset, fn.size));
+  const fb = anyStream(`Find Grid${lcid}`);
+  const fl = readLookup(anyStream(`Find Ndx${lcid}`));
   const fcb = readCodebook(fb);
   let finds = 0;
   for (const b of fl.blocks) {
@@ -182,5 +231,55 @@ for (const lcid of cdDir.streams
   console.log(
     `${lcid}: GeoObjGrid ${String(ol.blocks.length)} blocks, ${String(rows)} named objects; Find Grid ${String(fl.blocks.length)} blocks, ${String(finds)} rows`,
   );
+}
+// Labels, street names and street pieces: every block must end exactly.
+{
+  const tagGrid = anyStream("GeoTag");
+  const tl = readLookup(anyStream("GeoTagLookup"));
+  const tcb = readCodebook(tagGrid);
+  let labels = 0;
+  for (const b of tl.blocks) {
+    try {
+      for (const g of readLabelCell(tcb, tagGrid.subarray(b.offset, b.offset + b.size)))
+        labels += g.labels.length;
+    } catch (err) {
+      fail++;
+      console.error(`GeoTag @${String(b.offset)}: ${String(err)}`);
+    }
+  }
+  console.log(`GeoTag: ${String(tl.blocks.length)} blocks, ${String(labels)} labels`);
+  for (const sb of cdDir.streams.filter((x) => x.name.startsWith("GeoStreetBodyGrid"))) {
+    const geo = sb.name.slice("GeoStreetBodyGrid".length);
+    const bg = anyStream(sb.name);
+    const bl = readLookup(anyStream(`GeoStreetBodyLookup${geo}`));
+    const bcb = readCodebook(bg);
+    const ng = anyStream(`GeoStreetNPGrid${geo}`);
+    const nl = readLookup(anyStream(`GeoStreetNPLookup${geo}`));
+    const ncb = readCodebook(ng);
+    let names = 0;
+    let pieces = 0;
+    for (const b of bl.blocks) {
+      try {
+        names += readStreetNames(bcb, bg.subarray(b.offset, b.offset + b.size)).length;
+      } catch (err) {
+        fail++;
+        console.error(`GeoStreetBodyGrid${geo} @${String(b.offset)}: ${String(err)}`);
+      }
+    }
+    // Street pieces (house-number ranges) are reported, not required: the
+    // US grid of 2005 has a layout this reader does not know yet.
+    let pieceBlocks = 0;
+    for (const b of nl.blocks) {
+      try {
+        pieces += readStreetPieces(ncb, ng.subarray(b.offset, b.offset + b.size));
+        pieceBlocks++;
+      } catch {
+        // counted below
+      }
+    }
+    console.log(
+      `country ${geo}: ${String(names)} street names in ${String(bl.blocks.length)} blocks; ${String(pieces)} street pieces in ${String(pieceBlocks)}/${String(nl.blocks.length)} blocks`,
+    );
+  }
 }
 if (fail) process.exit(1);

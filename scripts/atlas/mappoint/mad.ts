@@ -57,6 +57,8 @@ export interface MadStream {
   name: string;
   offset: number;
   size: number;
+  /** MOBB 2.0/3.0 only (2 marks a stream the engine decompresses whole); 0 for 0x2711. */
+  flags: number;
 }
 
 export interface MadDirectory {
@@ -73,21 +75,32 @@ function cstr(b: Uint8Array, start: number, end: number): string {
   return latin1.decode(b.subarray(start, e));
 }
 
-/** The stream directory of a 0x2711 `.mad` (its first 64 KiB suffice). */
+/**
+ * The stream directory of a `.mad` (its first 64 KiB suffice). 0x2711
+ * (2004 on): 48-byte entries of u32 offset, u32 size, name. 0x65, "MOBB -
+ * Version 2.0"/"3.0" (1996–97): the magic 0xabcd1234 at byte 0x1b, then
+ * 32-byte entries of u32 offset, u32 size, u32 flags, name[20].
+ */
 export function readDirectory(head: Uint8Array): MadDirectory {
   const v = new DataView(head.buffer, head.byteOffset, head.byteLength);
   const version = v.getUint32(0, true);
-  if (version !== 0x2711) throw new MadError(`not a 0x2711 .mad (version ${version.toString(16)})`);
+  const old = version === 0x65;
+  if (!old && version !== 0x2711)
+    throw new MadError(`unknown .mad version ${version.toString(16)}`);
+  if (old && v.getUint32(0x1b, true) !== 0xabcd1234)
+    throw new MadError("MOBB header without its magic");
   const count = v.getUint32(4, true);
-  const tag = cstr(head, 8, 0x40);
+  const tag = cstr(head, 8, old ? 0x1b : 0x40);
+  const stride = old ? 32 : 48;
   const streams: MadStream[] = [];
   for (let i = 0; i < count; i++) {
-    const e = 0x40 + 48 * i;
-    if (e + 48 > head.length) throw new MadError("directory runs past the header");
+    const e = 0x40 + stride * i;
+    if (e + stride > head.length) throw new MadError("directory runs past the header");
     streams.push({
       offset: v.getUint32(e, true),
       size: v.getUint32(e + 4, true),
-      name: cstr(head, e + 8, e + 48),
+      name: old ? cstr(head, e + 12, e + 32) : cstr(head, e + 8, e + 48),
+      flags: old ? v.getUint32(e + 8, true) : 0,
     });
   }
   return { version, tag, streams };
@@ -542,6 +555,8 @@ export function cellAt(l: Level, lon: number, lat: number): number {
 // ---------------------------------------------------------------- geometry cells
 
 export interface Part {
+  /** Index of the geometry this part belongs to, within its cell. */
+  geometry: number;
   /** The object this part's geometry belongs to (GeoObjGrid join key). */
   object: number;
   sub: number;
@@ -679,7 +694,7 @@ export function readGeometryCell(
       xy[2 * j + 1] = y[vi + j] ?? 0;
     }
     vi += k;
-    parts.push({ object, sub, type: typeIds[p] ?? 0, xy });
+    parts.push({ geometry: g, object, sub, type: typeIds[p] ?? 0, xy });
   }
   return { geometries: N, parts, vertices: P, planar, runCodes };
 }
@@ -804,4 +819,445 @@ export function readFindCell(cb: Codebook, data: Uint8Array): FindRow[] {
   }
   if (p !== text.length) throw new MadError(`find text has ${String(text.length - p)} bytes left`);
   return rows;
+}
+
+// ---------------------------------------------------------------- MOBB 3.0 (1997)
+
+// Expedia Streets 98's engine, mapobj03.dll (built 1997-07-02), reads its
+// GeoGemGrid differently. Everything below is from that DLL:
+//
+//   - The stream opens with exactly four Huffman tables (u32 size + bytes,
+//     the same row format; the u32 after the entry row is not a count) and
+//     no descriptors: table 0 gives part counts, 1 types, 2 vertex counts,
+//     3 coordinates. Symbols are used raw: there are no literal escapes.
+//   - A cell (0x110074df): N as a byte, or two bytes big-endian & 0x7fff
+//     when the first has its high bit (0x110074a2); object runs as plain
+//     bytes keyed by their top three bits (0x11007870); then a bit stream
+//     from the next byte, MSB first in little-endian u32 words, whose end is
+//     rounded up to a whole word (0x1100a790).
+//   - Part counts (0x110079cd): 0xff k = k + 3 geometries of one part each;
+//     0xfe hi lo = one geometry of hi·256 + lo + 1 parts; v = v + 1 parts.
+//   - Types (0x11007a7c): 0x7ff n t = n + 1 parts of type t; v = one part.
+//   - Vertex counts (0x11007ae1): a symbol for each part whose GeoDraw kind
+//     is non-zero; otherwise 1. GeoDraw (HD) is 41-byte records (0x11007277)
+//     whose first byte is the kind.
+//   - Coordinates (0x11007b90): two symbols per vertex, latitude first, each
+//     a second-order delta whose previous step is clamped to ±4
+//     (0x11007b40; v ≥ 0x40 is absolute v − 0x40); 0x4ad/0x4ae copy
+//     16-/10-bit distance, 8-/5-bit + 3 points forward from n − d − len;
+//     0x4af/0x4b0 copy them backward from n − d − 1. Copies leave the delta
+//     state alone.
+//   - Projection: f = (π/2)/n; lat = row·f + a·f/1023; lon = col·f +
+//     (b·f/1023) / (round(1023·cos lat)/1023), so a cell's x stretches by
+//     its row's quantised 1/cos; plane bits as above.
+
+/** The four tables at the head of a MOBB 3.0 GeoGemGrid, and where cells begin. */
+export function readTables97(b: Uint8Array): { tables: HuffTable[]; size: number } {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const tables: HuffTable[] = [];
+  let o = 0;
+  for (let i = 0; i < 4; i++) {
+    const size = v.getUint32(o, true);
+    const t = o + 4;
+    if (t + size > b.length) throw new MadError(`table ${String(i)} runs past its data`);
+    const entry = v.getUint32(t, true);
+    if ((entry - 4) % 12 !== 0 || entry + 16 > size)
+      throw new MadError(`table ${String(i)}: bad entry row ${String(entry)}`);
+    const rows = (entry - 4) / 12 + 1;
+    const limit = new Uint32Array(rows);
+    const base = new Int32Array(rows);
+    const len = new Uint8Array(rows);
+    for (let r = 0; r < rows; r++) {
+      limit[r] = v.getUint32(t + 4 + 12 * r, true);
+      base[r] = v.getInt32(t + 8 + 12 * r, true);
+      const l = v.getUint32(t + 12 + 12 * r, true);
+      if (l < 1 || l > 32) throw new MadError(`table ${String(i)}: code length ${String(l)}`);
+      len[r] = l;
+    }
+    const nsym = Math.floor((size - entry - 16) / 2);
+    const symbols = new Uint16Array(nsym);
+    for (let k = 0; k < nsym; k++) symbols[k] = v.getUint16(t + entry + 16 + 2 * k, true);
+    tables.push({ limit, base, len, symbols });
+    o = t + size;
+  }
+  return { tables, size: o };
+}
+
+/** GeoDraw (HD, MOBB 3.0): 41-byte records whose first byte is the kind (0 = point). */
+export function readDrawKinds(b: Uint8Array): Uint8Array {
+  if (b.length % 41 !== 0) throw new MadError(`GeoDraw is ${String(b.length)} bytes, not 41 × n`);
+  const out = new Uint8Array(b.length / 41);
+  for (let i = 0; i < out.length; i++) out[i] = b[41 * i] ?? 0;
+  return out;
+}
+
+export interface GeometryCell97 {
+  geometries: number;
+  parts: Part[];
+  vertices: number;
+  /** Bytes the cell used, rounded up to a word as the engine advances. */
+  used: number;
+}
+
+/** One MOBB 3.0 GeoGemGrid cell (0x110074df). `xy` holds (b, a) = (x, y) per vertex. */
+export function readGeometryCell97(
+  tables: HuffTable[],
+  kinds: Uint8Array,
+  data: Uint8Array,
+): GeometryCell97 {
+  const [t0, t1, t2, t3] = tables;
+  if (!t0 || !t1 || !t2 || !t3) throw new MadError("four tables needed");
+  let p = 0;
+  const byte = () => {
+    const x = data[p++];
+    if (x === undefined) throw new MadError("cell header runs out");
+    return x;
+  };
+  let N = byte();
+  if (N & 0x80) N = ((N << 8) | byte()) & 0x7fff;
+  // Object runs (0x11007870).
+  const geo: Array<[number, number]> = [];
+  let obj = 0;
+  let sub = 0;
+  while (geo.length < N) {
+    const c = byte();
+    const x = c & 0x1f;
+    let run = 0;
+    switch (c & 0xe0) {
+      case 0x00:
+        obj += 1 + x;
+        sub = 0;
+        break;
+      case 0x20:
+        obj += 1 + (x << 8) + byte();
+        sub = 0;
+        break;
+      case 0x40: {
+        const b1 = byte();
+        obj += 1 + (x * 0x100 + b1) * 0x100 + byte();
+        sub = 0;
+        break;
+      }
+      case 0x60: {
+        const v = (byte() << 16) | (byte() << 8) | byte();
+        obj += x * 0x1000000 + 1 + v;
+        sub = 0;
+        break;
+      }
+      case 0x80:
+        sub += 1 + x;
+        break;
+      case 0xa0:
+        sub += 1 + (x << 8) + byte();
+        break;
+      case 0xc0:
+        run = x + 1;
+        break;
+      default:
+        run = (x << 8) + 1 + byte();
+    }
+    for (let k = 0; k < run; k++) geo.push([obj, sub++]);
+  }
+  if (geo.length !== N)
+    throw new MadError(`object runs give ${String(geo.length)}, want ${String(N)}`);
+  // The bit stream starts at the next byte.
+  const start = p;
+  const rest = data.subarray(start);
+  const padded = new Uint8Array(Math.ceil(rest.length / 4) * 4 + 8);
+  padded.set(rest);
+  const b = new CellBits(padded);
+  const sym = (t: HuffTable) => b.symbol(t);
+  // Part counts.
+  const partCounts: number[] = [];
+  while (partCounts.length < N) {
+    const v = sym(t0);
+    if (v === 0xff) {
+      const k = sym(t0) + 3;
+      for (let i = 0; i < k; i++) partCounts.push(1);
+    } else if (v === 0xfe) {
+      const hi = sym(t0);
+      partCounts.push(hi * 0x100 + sym(t0) + 1);
+    } else partCounts.push(v + 1);
+  }
+  if (partCounts.length !== N)
+    throw new MadError(
+      `part counts give ${String(partCounts.length)} geometries, want ${String(N)}`,
+    );
+  let nParts = 0;
+  for (const c of partCounts) nParts += c;
+  // Types.
+  const types: number[] = [];
+  while (types.length < nParts) {
+    const v = sym(t1);
+    if (v === 0x7ff) {
+      const n = (sym(t1) & 0xffff) + 1;
+      const t = sym(t1);
+      for (let i = 0; i < n; i++) types.push(t);
+    } else types.push(v);
+  }
+  if (types.length !== nParts)
+    throw new MadError(`types give ${String(types.length)}, want ${String(nParts)}`);
+  // Vertex counts.
+  const nv: number[] = [];
+  let P = 0;
+  for (const t of types) {
+    if (t >= kinds.length) throw new MadError(`type ${String(t)} of ${String(kinds.length)}`);
+    const k = kinds[t] ? sym(t2) & 0xffff : 1;
+    nv.push(k);
+    P += k;
+  }
+  // Coordinates.
+  const xs = new Int32Array(P);
+  const ys = new Int32Array(P);
+  const st = { pa: 0, a: 0, pb: 0, b: 0 };
+  const step = (prev: number, acc: number, v: number): [number, number] => {
+    if (v > 0x3f) return [acc, v - 0x40];
+    let d = acc - prev;
+    if (d > 4) d = 4;
+    if (d < -4) d = -4;
+    return [acc, ((d + v - 0x20 + acc) << 16) >> 16];
+  };
+  let n = 0;
+  while (n < P) {
+    const s = sym(t3);
+    if (s < 0x4ad) {
+      [st.pa, st.a] = step(st.pa, st.a, s);
+      [st.pb, st.b] = step(st.pb, st.b, sym(t3));
+      ys[n] = st.a;
+      xs[n] = st.b;
+      n++;
+    } else if (s <= 0x4b0) {
+      const wide = s === 0x4ad || s === 0x4af;
+      const d = b.read(wide ? 16 : 10);
+      const len = b.read(wide ? 8 : 5) + 3;
+      if (n + len > P) throw new MadError("copy past the vertex count");
+      if (s <= 0x4ae) {
+        const src = n - d - len;
+        if (src < 0) throw new MadError("copy before the cell");
+        for (let j = 0; j < len; j++) {
+          xs[n + j] = xs[src + j] ?? 0;
+          ys[n + j] = ys[src + j] ?? 0;
+        }
+      } else {
+        for (let j = 0; j < len; j++) {
+          const src = n - d - 1 - j;
+          if (src < 0) throw new MadError("copy before the cell");
+          xs[n + j] = xs[src] ?? 0;
+          ys[n + j] = ys[src] ?? 0;
+        }
+      }
+      n += len;
+    } else throw new MadError(`coordinate symbol ${s.toString(16)}`);
+  }
+  const used = start + Math.floor((Math.floor((b.pos + 7) / 8) + 3) / 4) * 4;
+  const parts: Part[] = [];
+  let g = 0;
+  let left = partCounts[0] ?? 0;
+  let vi = 0;
+  for (let k = 0; k < nParts; k++) {
+    while (left === 0) left = partCounts[++g] ?? 0;
+    left--;
+    const [object, s] = geo[g] ?? [0, 0];
+    const c = nv[k] ?? 0;
+    const xy = new Int32Array(2 * c);
+    for (let j = 0; j < c; j++) {
+      xy[2 * j] = xs[vi + j] ?? 0;
+      xy[2 * j + 1] = ys[vi + j] ?? 0;
+    }
+    vi += c;
+    parts.push({ geometry: g, object, sub: s, type: types[k] ?? 0, xy });
+  }
+  return { geometries: N, parts, vertices: P, used };
+}
+
+/** Cell-local (x, y) → [lon, lat] for MOBB 3.0 (0x1100a930, 0x11007b90). */
+export function toLonLat97(p: CellPlace, x: number, y: number): [number, number] {
+  const f = Math.PI / 2 / p.n;
+  const lat = p.row * f + (y * f) / 1023;
+  const k = Math.round(1023 * Math.cos(lat)) / 1023;
+  const lonQ = ((p.col * f + (x * f) / 1023 / k) * 180) / Math.PI;
+  const latQ = (lat * 180) / Math.PI;
+  const pl = p.plane & 3;
+  const lon = pl === 0 ? lonQ : pl === 1 ? 180 - lonQ : pl === 2 ? -lonQ : lonQ - 180;
+  return [lon, p.plane & 4 ? -latQ : latQ];
+}
+
+/** GeoFaceScale (MOBB 3.0): 5-byte level records, u16 max/1000, u16 min/1000, u8 shift. */
+export function readLevels97(b: Uint8Array): Level[] {
+  if (b.length % 5 !== 0) throw new MadError(`GeoFaceScale is ${String(b.length)} bytes`);
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const out: Level[] = [];
+  let first = 0;
+  for (let k = 0; k < b.length / 5; k++) {
+    const n = 2 ** (b[5 * k + 4] ?? 0);
+    out.push({
+      level: k,
+      first,
+      last: first + 8 * n * n - 1,
+      n,
+      maxScale: v.getUint16(5 * k, true) * 1000,
+      minScale: v.getUint16(5 * k + 2, true) * 1000,
+    });
+    first += 8 * n * n;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- labels (GeoTag)
+
+export interface LabelGroup {
+  /** The label group (s3): which road-category geometry the references index. */
+  group: number;
+  labels: Array<{
+    text: string;
+    /** Part indices inside that group's geometry. */ refs: number[];
+    style: number;
+  }>;
+}
+
+/**
+ * One GeoTag block (the reader at 0x60125400): two u16 preamble lists, K
+ * groups (u16 group id, u16 label count), then per label three u16 columns,
+ * a byte text length, the text as u16 characters (codes below 0x20 are
+ * shield markers), a u16 reference count, the u16 references, and a byte
+ * style. A reference is a part index within the cell's geometry for that
+ * group's road category (verified by name match, spec § 5.5).
+ */
+export function readLabelCell(cb: Codebook, data: Uint8Array): LabelGroup[] {
+  const b = new CellBits(data);
+  const S = (k: number, n: number) => section(cb, b, k, n).values;
+  for (const k of [0, 1]) {
+    const n = S(k, 1)[0] ?? 0;
+    if (n) S(k, n);
+  }
+  const K = S(2, 1)[0] ?? 0;
+  const groupIds = S(3, K);
+  const counts = S(4, K);
+  let n = 0;
+  for (const c of counts) n += c;
+  S(5, n);
+  S(6, n);
+  S(7, n);
+  const lens = S(8, n);
+  let chars = 0;
+  for (const x of lens) chars += x & 0xff;
+  const text = S(9, chars);
+  const refCounts = S(10, n);
+  let nRefs = 0;
+  for (const x of refCounts) nRefs += x;
+  const refs = S(11, nRefs);
+  const style = S(12, n);
+  if (b.pos > b.bits || b.pos <= b.bits - 32)
+    throw new MadError(`label cell ends at bit ${String(b.pos)} of ${String(b.bits)}`);
+  const out: LabelGroup[] = [];
+  let li = 0;
+  let ci = 0;
+  let ri = 0;
+  for (let k = 0; k < K; k++) {
+    const g: LabelGroup = { group: groupIds[k] ?? 0, labels: [] };
+    for (let j = 0; j < (counts[k] ?? 0); j++, li++) {
+      const len = (lens[li] ?? 0) & 0xff;
+      const rc = refCounts[li] ?? 0;
+      g.labels.push({
+        text: String.fromCharCode(...text.subarray(ci, ci + len)),
+        refs: Array.from(refs.subarray(ri, ri + rc)),
+        style: (style[li] ?? 0) & 0xff,
+      });
+      ci += len;
+      ri += rc;
+    }
+    out.push(g);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- street names (GeoStreetBody)
+
+export interface StreetName {
+  name: string;
+  /** Level-9 cells the name occurs in, each with (s7, s8) pairs (suffix/locality ids, not part indices). */
+  cells: Array<{ cell: number; refs: Array<[number, number]> }>;
+}
+
+/**
+ * One GeoStreetBody<geoid> block (the reader at 0x601334b5): N names
+ * front-coded (keep-prefix bytes in section 9, new-character counts in 10,
+ * characters in 11); per name a count of cells (1), the cells as u32
+ * (2–5), per cell a count (6) of (s7, s8) u16 pairs (7, 8).
+ */
+export function readStreetNames(cb: Codebook, data: Uint8Array): StreetName[] {
+  const b = new CellBits(data);
+  const S = (k: number, n: number) => section(cb, b, k, n).values;
+  const N = S(0, 1)[0] ?? 0;
+  const cellCounts = S(1, N);
+  let T = 0;
+  for (const x of cellCounts) T += x;
+  const cells = u32Column(cb, b, 2, T);
+  const pairCounts = S(6, T);
+  let P = 0;
+  for (const x of pairCounts) P += x;
+  const s7 = S(7, P);
+  const s8 = S(8, P);
+  const keep = new Uint16Array(N);
+  if (N > 1) keep.set(S(9, N - 1), 1);
+  const add = S(10, N);
+  let C = 0;
+  for (const x of add) C += x & 0xff;
+  const chars = section(cb, b, 11, C).values;
+  if (b.pos > b.bits || b.pos <= b.bits - 32)
+    throw new MadError(`street-name cell ends at bit ${String(b.pos)} of ${String(b.bits)}`);
+  const out: StreetName[] = [];
+  let prev = "";
+  let ci = 0;
+  let ti = 0;
+  let pi = 0;
+  for (let i = 0; i < N; i++) {
+    const k = (keep[i] ?? 0) & 0xff;
+    const a = (add[i] ?? 0) & 0xff;
+    if (k > prev.length)
+      throw new MadError(`name ${String(i)} keeps ${String(k)} of ${String(prev.length)}`);
+    const name =
+      prev.slice(0, k) +
+      Array.from(chars.subarray(ci, ci + a), (c) => String.fromCharCode(c & 0xff)).join("");
+    ci += a;
+    prev = name;
+    const entry: StreetName = { name, cells: [] };
+    for (let j = 0; j < (cellCounts[i] ?? 0); j++, ti++) {
+      const refs: Array<[number, number]> = [];
+      for (let q = 0; q < (pairCounts[ti] ?? 0); q++, pi++) refs.push([s7[pi] ?? 0, s8[pi] ?? 0]);
+      entry.cells.push({ cell: cells[ti] ?? 0, refs });
+    }
+    out.push(entry);
+  }
+  return out;
+}
+
+/**
+ * One GeoStreetNP<geoid> block (the reader at 0x60134390): N rows of street
+ * pieces with house-number ranges (0x60133da0/0x60133e30 combine hundreds
+ * and units, zigzag offsets and the odd/even rules). Only the framing is
+ * checked here: the columns are decoded and the block must end exactly.
+ */
+export function readStreetPieces(cb: Codebook, data: Uint8Array): number {
+  const b = new CellBits(data);
+  const S = (k: number, n: number) => section(cb, b, k, n).values;
+  const N = S(0, 1)[0] ?? 0;
+  for (let k = 1; k <= 11; k++) S(k, N);
+  S(12, N);
+  S(13, N);
+  u32Column(cb, b, 14, N);
+  const c18 = S(18, N);
+  let M = 0;
+  for (const x of c18) if (x !== 0xfa00) M++;
+  if (M) {
+    S(19, M);
+    S(20, M);
+    S(21, M);
+  }
+  for (const k of [22, 23, 24]) S(k, N);
+  u32Column(cb, b, 25, N);
+  S(29, N);
+  if (b.pos > b.bits || b.pos <= b.bits - 32)
+    throw new MadError(`street-piece cell ends at bit ${String(b.pos)} of ${String(b.bits)}`);
+  return N;
 }

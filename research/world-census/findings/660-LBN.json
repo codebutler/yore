@@ -496,5 +496,212 @@
         "2026-11-25T01:25Z HTTP 202 challenge (after 60 s)"
       ]
     }
-  ]
+  ],
+  "directories": {
+    "state": "none-found",
+    "products": [],
+    "searches": [
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-ia-entity",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(\"لبنان\" OR \"Liban\" OR \"Lebanon\") OR subject:(\"لبنان\" OR \"Liban\" OR \"Lebanon\") OR description:(\"لبنان\" OR \"Liban\" OR \"Lebanon\")) AND (title:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"دليل الهاتف\" OR دليل OR annuaire OR \"pages jaunes\" OR minitel) OR subject:(telephone OR phone OR \"yellow pages\" OR directory OR phonebook OR kompass OR \"دليل الهاتف\" OR دليل OR annuaire OR \"pages jaunes\" OR minitel)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "numFound 0; candidates reviewed by title/metadata: none a 1980-2007 directory (phone accessories, 3D models, apps)"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-matrade-cd",
+        "where": "MATRADE library catalogue (seal.matrade.gov.my VuFind): all CD call-number holdings (528) + 'kompass', 'kompass on disc', 'telephone directory'",
+        "query": "type=CallNumber lookfor=CD (all pages); lookfor=kompass; lookfor='kompass on disc'; lookfor='telephone directory'",
+        "result": "none",
+        "note": "Print holdings (Countries Directories shelf) were excluded: Kompass Bahrain 1999, Lebanon 2000/2005, Turkey 2003/2004, Egypt 2003-05, Maroc 2004/2006 and UAE 2004-06 print; Qatar telephone directory 2003 and Syria yellow pages 2003 are print."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-bnf-kompass",
+        "where": "BnF SRU (catalogue.bnf.fr/api/SRU)",
+        "query": "bib.title all 'kompass' and (country names | disque optique cd-rom cédérom); bib.title all 'annuaire'/'pages jaunes'/'annuaire téléphonique' + Maghreb/Levant countries",
+        "result": "none",
+        "note": "Found print Kompass serials (Maroc, Lebanon, Israel, Algeria, Turkey, Egypt, Tunisia) and 'Middle East-Africa Kompass on disc' (MEAKOD, Kompass International, CD-ROM, editions to no. 10, 2007; cb402037892) whose country coverage the record does not give, so it is not assigned to any entity."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-ws-kompass",
+        "where": "WebSearch",
+        "query": "\"Kompass\" \"Middle East\" \"Africa\" \"on disc\" CD-ROM countries companies 1990s MEAKOD",
+        "result": "none",
+        "note": "Led to the MATRADE catalogue; also surfaced 'Major Companies of the Arab World 1996-97 CD-Rom' (Blackwells, bot challenge; DNB/BnF hold only print editions)."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ar",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-ia-arabic",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "title:(\"دليل\" OR \"تلفن\" OR \"דפי\" OR \"טלפון\" OR \"rehberi\") AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "56 items: religious texts, a modern Arabic commercial wiki, an undated Excel/PDF agents-and-importers list of unknown country; none a 1980-2007 directory product."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-dnb-arabworld",
+        "where": "DNB SRU (services.dnb.de/sru/dnb)",
+        "query": "tit=\"major companies of the arab world\"; num=1860990517",
+        "result": "none",
+        "note": "Only print editions (1988-1993/94, Graham & Whiteside / Springer); the 1996-97 CD-ROM edition is not catalogued there or at BnF."
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-ia-fr",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "(title:(annuaire) AND title:(maroc OR tunisie OR algérie OR algerie OR liban OR syrie)) AND mediatype:(software OR data)",
+        "result": "none",
+        "note": "0 results"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-ia-telcos",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "title:(etisalat OR batelco OR qtel OR omantel OR stc OR \"telecom egypt\" OR \"maroc telecom\" OR cyta OR \"tunisie telecom\" OR \"algerie telecom\" OR \"ogero\")",
+        "result": "none",
+        "note": "168 items: 3D models and an Etisalat USB-modem driver (2012); none a directory"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-ia-yp-mena",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "title:(\"yellow pages\") AND title:(egypt OR dubai OR gulf OR emirates OR arabia OR kuwait OR qatar OR oman OR bahrain OR lebanon OR jordan OR israel OR turkey OR cyprus OR iran OR morocco OR tunisia OR algeria)",
+        "result": "none",
+        "note": "0 results"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "lb-ia",
+        "where": "archive.org advancedsearch (software and data items)",
+        "query": "title:(\"lebanon pages\" OR \"arab business\" OR \"middle east business\" OR \"gulf directory\" OR \"arab world directory\")",
+        "result": "none",
+        "note": "Only the AME Info demo (recorded under the UAE); nothing Lebanese"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "ar",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-wp-ar-yp",
+        "where": "ar.wikipedia: الصفحات الصفراء",
+        "query": "الصفحات الصفراء",
+        "result": "none",
+        "note": "generic article (US/UK/Canada); nothing national"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-ia-meakod",
+        "where": "archive.org advancedsearch (all media types)",
+        "query": "(meakod OR \"kompass on disc\" OR \"middle east kompass\" OR \"Kompass Middle East\"); (title:(kompass) AND (israel OR turkey OR egypt OR maroc OR lebanon OR arab OR gulf OR \"middle east\"))",
+        "result": "none",
+        "note": "0 and 1 (an unrelated 1944 text) results"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-wp-en-generic",
+        "where": "en.wikipedia: Yellow pages; Etisalat; Kompass (company) 404; Kompass International 404",
+        "query": "Yellow pages (grep country names); Etisalat",
+        "result": "none",
+        "note": "Yellow pages: Israel's directory is called Golden Pages; nothing else national"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "dir-wp-fr-pj",
+        "where": "fr.wikipedia: Pages jaunes",
+        "query": "Pages jaunes",
+        "result": "none",
+        "note": "generic; nothing on the Maghreb or Levant"
+      },
+      {
+        "date": "2026-11-25",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "mena-dir"
+        },
+        "id": "lb-ws",
+        "where": "WebSearch",
+        "query": "\"Lebanon Pages\" OR \"Lebanese Yellow Pages\" OR \"Kompass Lebanon\" CD-ROM directory disc",
+        "result": "none",
+        "note": "Only an aggregator profile saying Yellow Pages Lebanon (PagesJaunes Liban) began 1997 with print and web directories; no CD and no dated online product confirmed"
+      }
+    ],
+    "manual": [],
+    "researchedBy": [
+      "mena-dir"
+    ],
+    "updated": "2026-11-25",
+    "note": "No digital directory product 1980-2007 found in archive.org, BnF, DNB, MATRADE's CD holdings or Wikipedia. Lead: 'Middle East-Africa Kompass on disc' (MEAKOD, Kompass International, CD-ROM, editions to no. 10 in 2007; BnF cb402037892, ISSN 1950-7909) may cover this country, but no record lists its countries, so it is not recorded here. Kompass Lebanon exists as print (BnF 1999-2005; MATRADE 2000/01, 2005)."
+  }
 }

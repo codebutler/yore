@@ -1,52 +1,87 @@
 {
   "schema": 1,
   "entity": "x-TCA",
-  "status": "seeded",
-  "researchedBy": [],
-  "updated": "2026-11-24",
-  "languagesSearched": [],
+  "status": "complete",
+  "researchedBy": [
+    "nam-car"
+  ],
+  "updated": "2026-11-25",
+  "languagesSearched": [
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
       "sources": [
         "vmap0",
-        "groads"
+        "groads",
+        "diva-rds"
       ],
       "searches": [
-        "dcw-original",
-        "natural-earth"
-      ],
-      "note": "seeded sources"
+        "diva-head",
+        "gm-github",
+        "ws-gm"
+      ]
     },
     "nma": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wb-cdx-gov",
+        "web-budget",
+        "ws-osi",
+        "ws-ukot",
+        "wiki-en"
+      ]
     },
     "statistics": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "wb-cdx-stats",
+        "ws-caricom"
+      ]
     },
     "historical-gis": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "crossref-h",
+        "ipums-i",
+        "ws-hgis"
+      ]
     },
     "commercial": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-search-com",
+        "ia-com-en"
+      ]
     },
     "archive": {
-      "state": "not-searched",
+      "state": "none-found",
       "sources": [],
-      "searches": []
+      "searches": [
+        "ia-search-arc",
+        "ia-arc-en"
+      ]
     },
     "academic": {
-      "state": "not-searched",
-      "sources": [],
-      "searches": []
+      "state": "found",
+      "sources": [
+        "gpw3",
+        "ciat-lac-pop"
+      ],
+      "searches": [
+        "crossref-a",
+        "dv-blocked",
+        "zenodo-robots",
+        "dv-gpw3",
+        "dv-ciat",
+        "dc-en",
+        "dv-en"
+      ]
     }
   },
   "sources": [
@@ -137,6 +172,141 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 gROADS v1"
       }
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "diva-rds",
+      "name": "DIVA-GIS country roads (VMap0 cut): Turks and Caicos Islands",
+      "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
+      "type": "open",
+      "category": "global",
+      "years": [
+        {
+          "from": 1975,
+          "to": 1990,
+          "basis": "content"
+        }
+      ],
+      "detail": "roads",
+      "format": "shapefile (zip)",
+      "datum": "WGS84",
+      "availability": {
+        "state": "downloadable",
+        "url": "https://geodata.ucdavis.edu/diva/rds/TCA_rds.zip",
+        "checked": "2026-11-25",
+        "method": "HEAD 200, 2,754 B"
+      },
+      "licence": "free for non-commercial use; see diva-gis.org",
+      "evidence": [
+        {
+          "url": "https://geodata.ucdavis.edu/diva/rds/TCA_rds.zip",
+          "note": "HEAD 200, 2,754 B (a few kB means a few road segments)"
+        }
+      ],
+      "verified": true,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A per-country cut of VMap0: the same data as the vmap0 source, not a second dataset. Do not count twice.",
+      "globalId": "diva-gis"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "gpw3",
+      "name": "Gridded Population of the World v3 / GRUMP v1 (administrative boundaries with population)",
+      "publisher": "CIESIN, Columbia University",
+      "type": "open",
+      "category": "academic",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "shapefile and grids",
+      "datum": null,
+      "availability": {
+        "state": "unknown",
+        "url": null,
+        "checked": null,
+        "method": "Harvard Dataverse search returned the GPWv3 / GRUMP records for this name; files not opened"
+      },
+      "licence": "CC BY (CIESIN)",
+      "evidence": [
+        {
+          "url": "https://dataverse.harvard.edu/api/search?q=%22Gridded+Population+of+the+World%2C+Version+3%22&type=dataset",
+          "note": "Dataverse search record (2026 re-publication)"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "Appeared in the Dataverse search for this entity name; per-country coverage and boundary level not checked. Administrative boundaries only.",
+      "globalId": "gpw3"
+    },
+    {
+      "extent": "national",
+      "routing": "unknown",
+      "names": "unknown",
+      "addressRanges": "unknown",
+      "languages": [
+        "en"
+      ],
+      "id": "ciat-lac-pop",
+      "name": "Latin American and Caribbean population database (administrative divisions with census counts)",
+      "publisher": "CIAT / Univ. of Georgia (Dataverse)",
+      "type": "open",
+      "category": "academic",
+      "years": [
+        {
+          "from": 1990,
+          "to": 2000,
+          "basis": "unknown"
+        }
+      ],
+      "detail": "boundaries",
+      "format": "vector and raster",
+      "datum": null,
+      "availability": {
+        "state": "downloadable",
+        "url": "https://doi.org/10.7910/DVN/AF4KGI",
+        "checked": "2026-11-25",
+        "method": "Dataverse record listed in search (16 files); files not opened"
+      },
+      "licence": null,
+      "evidence": [
+        {
+          "url": "https://doi.org/10.7910/DVN/AF4KGI",
+          "note": "Harvard Dataverse DOI 10.7910/DVN/AF4KGI: \"over 18,300 administrative districts\", census totals 1950–2000"
+        }
+      ],
+      "verified": false,
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car",
+        "date": "2026-11-25"
+      },
+      "caveats": "A CIAT report says its boundaries were mostly digitised in the 1990s from 1980s–90s paper maps at 1:50,000–1:1,125,000. It surfaced for this entity name in the Dataverse search; country coverage not confirmed.",
+      "globalId": "ciat-lac-pop"
     }
   ],
   "searches": [
@@ -167,8 +337,356 @@
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md"
       }
+    },
+    {
+      "id": "wb-cdx-gov",
+      "date": "2026-11-24",
+      "where": "Wayback CDX API (web.archive.org/cdx)",
+      "query": "domain captures 1996-2007: gov.tc",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "note": "Site existence only, no data products identified. gov.tc: 40 yearly captures 1996-2007, first 20040602",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "wb-cdx-stats",
+      "date": "2026-11-24",
+      "where": "Wayback CDX API (web.archive.org/cdx)",
+      "query": "same domains, looking for statistics/census-office GIS downloads",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "note": "CDX lists captures only; page contents not read. No census geography product identified.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "crossref-a",
+      "date": "2026-11-24",
+      "where": "Crossref works API (api.crossref.org)",
+      "query": "Turks and Caicos digital topographic map GIS road network dataset",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "note": "Top hits were irrelevant keyword matches (e.g. \"Road Map Extraction\", generic road-map papers); no dataset or national GIS project identified.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "crossref-h",
+      "date": "2026-11-24",
+      "where": "Crossref works API (api.crossref.org)",
+      "query": "Turks and Caicos historical GIS boundaries digital map database 1990s",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "note": "Top hits were irrelevant keyword matches (e.g. \"Road Map Extraction\", generic road-map papers); no dataset or national GIS project identified.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "ia-search-com",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "x-TCA street map / CD-ROM (title, subject, description)",
+      "language": "en",
+      "category": "commercial",
+      "result": "blocked",
+      "note": "archive.org (not web.archive.org) refused connections from this host (curl error 7) after a first batch of requests; not retried or evaded.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "ia-search-arc",
+      "date": "2026-11-24",
+      "where": "archive.org advancedsearch.php",
+      "query": "x-TCA digital map / GIS data / disc images",
+      "language": "en",
+      "category": "archive",
+      "result": "blocked",
+      "note": "as above",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "dv-blocked",
+      "date": "2026-11-24",
+      "where": "Harvard Dataverse",
+      "query": "x-TCA roads GIS",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "note": "robots.txt answered with an AWS WAF challenge (HTTP 202, x-amzn-waf-action: challenge); treated as bot-challenge and not used further.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "zenodo-robots",
+      "date": "2026-11-24",
+      "where": "Zenodo",
+      "query": "x-TCA roads GIS",
+      "language": "en",
+      "category": "academic",
+      "result": "blocked",
+      "note": "robots.txt disallows /api and /search for *; not queried.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "web-budget",
+      "date": "2026-11-24",
+      "where": "web search engine",
+      "query": "x-TCA national mapping agency digital topographic data GIS (local-language variants)",
+      "language": "en",
+      "category": "nma",
+      "result": "blocked",
+      "note": "The tool search budget was exhausted before any result was returned; local-language, national-library and Wikipedia searches were not made.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
+    },
+    {
+      "id": "diva-head",
+      "date": "2026-11-25",
+      "where": "DIVA-GIS (geodata.ucdavis.edu)",
+      "query": "diva/rds/TCA_rds.zip",
+      "language": "en",
+      "category": "global",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "diva-rds"
+      ],
+      "note": "HEAD 200, 2,754 B"
+    },
+    {
+      "id": "gm-github",
+      "date": "2026-11-25",
+      "where": "GitHub globalmaps org (raw.githubusercontent.com)",
+      "query": "globalmaps/gmtc{10,20,21,22}/README.md",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Global Map repository (v1.0, 2.0, 2.1, 2.2) for this ISO code"
+    },
+    {
+      "id": "dv-gpw3",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Gridded Population of the World, Version 3\" (surfaced by the name query)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "gpw3"
+      ],
+      "note": "surfaced in the name+GIS query; see dv-en"
+    },
+    {
+      "id": "dv-ciat",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Latin American and Caribbean population database\" (surfaced by the name query)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ciat-lac-pop"
+      ],
+      "note": "surfaced in the name+GIS query; see dv-en"
+    },
+    {
+      "id": "ipums-i",
+      "date": "2026-11-25",
+      "where": "IPUMS International GIS boundary page",
+      "query": "year-specific first-level geography, country list",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Page read 2026-11-25 lists no year-specific shapefile for this entity."
+    },
+    {
+      "id": "ia-com-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "\"Turks and Caicos Islands\" AND (\"CD-ROM\" OR \"street map\" OR \"road atlas\" OR \"route planner\" OR \"digital map\")",
+      "language": "en",
+      "category": "commercial",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "1 item(s). Top: detailincontempo0000mcle (Detail in contemporary timber architectu, 2015). None is a map product for this entity."
+    },
+    {
+      "id": "ia-arc-en",
+      "date": "2026-11-25",
+      "where": "archive.org advancedsearch",
+      "query": "title:\"Turks and Caicos Islands\" AND (map OR atlas OR GIS OR gazetteer)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "0 item(s). Top: no results. None is a map product for this entity."
+    },
+    {
+      "id": "dc-en",
+      "date": "2026-11-25",
+      "where": "DataCite REST API (api.datacite.org)",
+      "query": "\"Turks and Caicos Islands\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "13 record(s). Top: Infrastructure Climate Resilience Assessment Data  (2026); Infrastructure Climate Resilience Assessment Data  (2026); Chilabothrus chrysogaster subsp. chrysogaster (2026) None is a map dataset for this entity in the period."
+    },
+    {
+      "id": "dv-en",
+      "date": "2026-11-25",
+      "where": "Harvard Dataverse search API",
+      "query": "\"Turks and Caicos Islands\" AND (roads OR \"digital map\" OR GIS OR boundaries OR shapefile)",
+      "language": "en",
+      "category": "academic",
+      "result": "hit",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "sources": [
+        "ciat-lac-pop"
+      ],
+      "note": "30 record(s). Top: Latin American and Caribbean population database (2020); Gridded Population of the World, Version 3 (GPWv3) (2026); Global Rural-Urban Mapping Project, Version 1 (GRU (2026)"
+    },
+    {
+      "id": "ws-osi",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Ordnance Survey International Directorate of Overseas Surveys digital mapping Caribbean Cayman Islands Bermuda Turks and Caicos digital map 1990s",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "DOS became OS International in 1991 (ceased 2001); no digital map production documented for these territories."
+    },
+    {
+      "id": "ws-ukot",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "British Virgin Islands Anguilla Montserrat Turks and Caicos digital map GIS base map 1990s Survey Department digital topographic data",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "East View lists Anguilla 1:500,000 (1979–86) in digital vector form; nothing 1990s for any of the four."
+    },
+    {
+      "id": "ws-caricom",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "CARICOM 2000 round population and housing census GIS enumeration district digital boundary maps Caribbean statistical offices cartography",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "CARICOM publishes an ED map template (SVG/MXD); no 2000-round ED boundary files. CIAT regional database holds administrative boundaries only."
+    },
+    {
+      "id": "ws-hgis",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "historical GIS Caribbean islands digitized parish boundaries dataset Jamaica Barbados Trinidad Cuba historical administrative boundaries GIS project",
+      "language": "en",
+      "category": "historical-gis",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "No Caribbean historical-GIS project found; Barbados 2000 parish layer is modern, Harvard georeferenced maps are raster."
+    },
+    {
+      "id": "ws-gm",
+      "date": "2026-11-25",
+      "where": "WebSearch (web search tool)",
+      "query": "Global Map ISCGM participating countries Caribbean Jamaica Cuba Dominican Republic Trinidad Bahamas Barbados Global Map data released",
+      "language": "en",
+      "category": "global",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "Search returned only UN-GGIM CARIGEO material; the Global Map repositories were checked directly instead (gm-github)."
+    },
+    {
+      "id": "wiki-en",
+      "date": "2026-11-25",
+      "where": "Wikipedia article read (en.wikipedia.org/wiki/…; robots disallow only /w/ and Special:)",
+      "query": "Ordnance Survey International (Directorate of Overseas Surveys)",
+      "language": "en",
+      "category": "nma",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      },
+      "note": "History only: OS International from 1991 after the last aid-funded mapping projects; ceased 2001."
     }
   ],
   "manual": [],
-  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true."
+  "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false."
 }

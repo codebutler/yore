@@ -1600,7 +1600,9 @@ function readNameList97(b: Uint8Array, off: number, payload: boolean): NameList9
   const nBlocks = v.getUint32(off + 16, true);
   const firstBytes = v.getUint32(off + 20, true);
   if (dataOff !== 32 + 4 * nBlocks + firstBytes)
-    throw new MadError(`FLNI at ${String(off)}: data offset ${String(dataOff)} does not follow its index`);
+    throw new MadError(
+      `FLNI at ${String(off)}: data offset ${String(dataOff)} does not follow its index`,
+    );
   const firsts: string[] = [];
   for (let p = off + 32 + 4 * nBlocks; p < off + dataOff; ) {
     let s = "";
@@ -1609,7 +1611,9 @@ function readNameList97(b: Uint8Array, off: number, payload: boolean): NameList9
     firsts.push(s);
   }
   if (firsts.length !== nBlocks)
-    throw new MadError(`FLNI at ${String(off)}: ${String(firsts.length)} first names for ${String(nBlocks)} blocks`);
+    throw new MadError(
+      `FLNI at ${String(off)}: ${String(firsts.length)} first names for ${String(nBlocks)} blocks`,
+    );
   const names: string[] = [];
   const pay: number[] = [];
   const blockStart: number[] = [];
@@ -1635,15 +1639,20 @@ function readNameList97(b: Uint8Array, off: number, payload: boolean): NameList9
       pay.push(payload ? v22(b, cur) : 0);
       // The index holds a prefix of each block's first name (0x110040de searches it).
       if (n === 0 && !name.toUpperCase().startsWith((firsts[bi] ?? "").toUpperCase()))
-        throw new MadError(`FLNI block ${String(bi)} starts "${name}", index says "${firsts[bi] ?? ""}"`);
+        throw new MadError(
+          `FLNI block ${String(bi)} starts "${name}", index says "${firsts[bi] ?? ""}"`,
+        );
       names.push(name);
       n++;
     }
     if (n !== last - prevLast)
-      throw new MadError(`FLNI block ${String(bi)} holds ${String(n)} names, index says ${String(last - prevLast)}`);
+      throw new MadError(
+        `FLNI block ${String(bi)} holds ${String(n)} names, index says ${String(last - prevLast)}`,
+      );
     prevLast = last;
   }
-  if (prevLast !== lastId) throw new MadError(`FLNI ends at id ${String(prevLast)}, header says ${String(lastId)}`);
+  if (prevLast !== lastId)
+    throw new MadError(`FLNI ends at id ${String(prevLast)}, header says ${String(lastId)}`);
   return { names, payload: Uint32Array.from(pay), blockStart };
 }
 
@@ -1661,14 +1670,16 @@ export function readStreetFindLookup97(b: Uint8Array, streamSize: number): Stree
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const h = (i: number) => v.getUint32(i * 4, true);
   if (h(0) !== 0x0deadace) throw new MadError("GeoStreetFindLookup: no 0x0deadace");
-  for (let i = 11; i < 22; i++) if (h(i)) throw new MadError(`GeoStreetFindLookup header word ${String(i)} is not 0`);
+  for (let i = 11; i < 22; i++)
+    if (h(i)) throw new MadError(`GeoStreetFindLookup header word ${String(i)} is not 0`);
   if (h(6)) throw new MadError("GeoStreetFindLookup header word 6 is not 0");
-  const [gOff, gSize, sOff, pOff, stOff, tOff, tSize, dOff, dSize] = [1, 2, 3, 4, 5, 7, 8, 9, 10].map(h) as [
-    number, number, number, number, number, number, number, number, number,
-  ];
+  const [gOff, gSize, sOff, pOff, stOff, tOff, tSize, dOff, dSize] = [
+    1, 2, 3, 4, 5, 7, 8, 9, 10,
+  ].map(h) as [number, number, number, number, number, number, number, number, number];
   if (gOff !== 0x58 || gSize % 6) throw new MadError("GeoStreetFindLookup: bad geometry table");
   for (let p = gOff + gSize; p < tOff; p++)
-    if (b[p]) throw new MadError(`GeoStreetFindLookup: byte ${String(p)} before the types is not 0`);
+    if (b[p])
+      throw new MadError(`GeoStreetFindLookup: byte ${String(p)} before the types is not 0`);
   if (tOff + tSize !== dOff || dOff + dSize !== stOff || stOff >= pOff || pOff >= sOff)
     throw new MadError("GeoStreetFindLookup: parts are not in the expected order");
   const geometries: StreetFindLookup97["geometries"] = [];
@@ -1683,13 +1694,13 @@ export function readStreetFindLookup97(b: Uint8Array, streamSize: number): Stree
   const states = readNameList97(b, stOff, false);
   const places = readNameList97(b, pOff, false);
   const streets = readNameList97(b, sOff, true);
-  const ends = (l: NameList97, start: number) => {
-    // Each list ends where the next begins (its last block may stop short of 4 KiB).
+  const ends = (start: number) => {
+    // Each list's 4 KiB blocks end where the next list begins.
     const dataOff = v.getUint32(start + 8, true);
     const n = v.getUint32(start + 16, true);
     return start + dataOff + n * 0x1000;
   };
-  if (ends(states, stOff) !== pOff || ends(places, pOff) !== sOff || ends(streets, sOff) !== b.length)
+  if (ends(stOff) !== pOff || ends(pOff) !== sOff || ends(sOff) !== b.length)
     throw new MadError("GeoStreetFindLookup: name lists do not tile the stream");
   const n = streets.names.length;
   const offset = new Float64Array(n);
@@ -1701,7 +1712,9 @@ export function readStreetFindLookup97(b: Uint8Array, streamSize: number): Stree
   for (let i = 0; i < n; i++) {
     if (i === nextBlockFirst) {
       if (streets.blockStart[bi] !== o)
-        throw new MadError(`street block ${String(bi)} says offset ${String(streets.blockStart[bi])}, chunks give ${String(o)}`);
+        throw new MadError(
+          `street block ${String(bi)} says offset ${String(streets.blockStart[bi])}, chunks give ${String(o)}`,
+        );
       nextBlockFirst = lastOf(bi) + 1;
       bi++;
     }
@@ -1735,7 +1748,10 @@ export interface AddressSide97 {
  * One record of a street's chunk (0x1102cf75): vertices `first`..`first +
  * count - 1` of part `part` of geometry `geometries[geometry]` in level-9
  * cell `cell`, with a house-number range on each side. `a` is the range the
- * engine reads at +0x24 (side 0), `b` the one at +0x14 (side 1).
+ * engine reads at +0x24 (side 0), `b` the one at +0x14 (side 1). Side 0 is
+ * the right of the vertex order: against TIGER 1999 its parity is the right
+ * side's in 92–98% of matched runs in five counties
+ * (scripts/atlas/mappoint/address-check.ts).
  */
 export interface AddressRun97 {
   cell: number;
@@ -1801,7 +1817,13 @@ export function forEachStreetFindSub97(
     const c0 = data[p.p] ?? 0;
     if ((c0 & 0xc0) === 0x40) {
       if (p.p + 4 > data.length) throw new MadError("street chunk runs out");
-      cell += (((c0 << 24) | ((data[p.p + 1] ?? 0) << 16) | ((data[p.p + 2] ?? 0) << 8) | (data[p.p + 3] ?? 0)) & 0x3fffffff) >>> 0;
+      cell +=
+        (((c0 << 24) |
+          ((data[p.p + 1] ?? 0) << 16) |
+          ((data[p.p + 2] ?? 0) << 8) |
+          (data[p.p + 3] ?? 0)) &
+          0x3fffffff) >>>
+        0;
       p.p += 4;
     } else cell += v22(data, p);
     const c = data[p.p++];

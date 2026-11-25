@@ -71,6 +71,18 @@ export function expediaRoadCode(name: string): string {
   throw new MadError(`unknown road category: ${JSON.stringify(name)}`);
 }
 
+/**
+ * The house number `t` of the way along a range `from`→`to` (a piece cut
+ * from the middle of a GeoStreetFind run), rounded, keeping the side's
+ * parity when both ends share it.
+ */
+export function rangeAt(from: number, to: number, t: number): number {
+  const x = from + (to - from) * t;
+  const k = Math.round(x);
+  if ((to - from) % 2 !== 0 || (k - from) % 2 === 0) return k;
+  return x > k || k === Math.min(from, to) ? k + 1 : k - 1;
+}
+
 /** A part's full name as the map writes it: words[prefix] name words[type] words[suffix]. */
 export function labelFeature(
   words: readonly string[],
@@ -303,7 +315,9 @@ export function readExpedia(
     }
     return out;
   };
-  const findIndex = new Map(find.geometries.map((g, i) => [`${String(g.object)}/${String(g.sub)}`, i]));
+  const findIndex = new Map(
+    find.geometries.map((g, i) => [`${String(g.object)}/${String(g.sub)}`, i]),
+  );
   const runFeature = (r: AddressRun97 & { street: number }): Feature => ({
     dirp: find.dirs[r.prefix] ?? "",
     name: find.streets.names[r.street] ?? "",
@@ -429,7 +443,9 @@ export function readExpedia(
       }
       const label = names.get(key)?.get(i) ?? null;
       const fi = findIndex.get(key);
-      const runs = (fi === undefined ? [] : (byPart.get(`${String(fi)}/${String(i)}`) ?? [])).filter((r) => {
+      const runs = (
+        fi === undefined ? [] : (byPart.get(`${String(fi)}/${String(i)}`) ?? [])
+      ).filter((r) => {
         const ok = r.count >= 2 && r.first >= 0 && r.first + r.count <= n;
         if (!ok) stats.misfitRuns++;
         return ok;
@@ -475,7 +491,9 @@ export function readExpedia(
         }
         // Ranges: the runs of the primary's street (all of them when none is).
         const base = primary?.name.toUpperCase() ?? "";
-        const own = cover.filter((r) => (find.streets.names[r.street] ?? "").toUpperCase() === base);
+        const own = cover.filter(
+          (r) => (find.streets.names[r.street] ?? "").toUpperCase() === base,
+        );
         if (label && cover.length) {
           stats.labelAndFind++;
           if (own.length) stats.labelAgrees++;
@@ -491,7 +509,10 @@ export function readExpedia(
             for (let j = r.first; j < k; j++) {
               const a = verts[j] ?? [0, 0];
               const b = verts[j + 1] ?? a;
-              d += Math.hypot((b[0] - a[0]) * Math.cos((a[1] / 1e6) * (Math.PI / 180)), b[1] - a[1]);
+              d += Math.hypot(
+                (b[0] - a[0]) * Math.cos((a[1] / 1e6) * (Math.PI / 180)),
+                b[1] - a[1],
+              );
             }
             return d;
           };
@@ -499,13 +520,6 @@ export function readExpedia(
           const len = whole ? 1 : along(r.first + r.count - 1) || 1;
           const t0 = whole ? 0 : along(s0) / len;
           const t1 = whole ? 1 : along(s1) / len;
-          const lerp = (from: number, to: number, t: number) => {
-            const x = from + (to - from) * t;
-            const k = Math.round(x);
-            // Keep the side's parity when both ends share it.
-            if ((to - from) % 2 !== 0 || (k - from) % 2 === 0) return k;
-            return x > k || k === Math.min(from, to) ? k + 1 : k - 1;
-          };
           // Side 0 is the right of the vertex order (address-check.ts measures it against TIGER 1999).
           for (const [side, sd, st] of [
             ["R", r.a, state],
@@ -520,8 +534,8 @@ export function readExpedia(
             const place = sd.place ? String(sd.place) : "";
             ranges.push({
               side,
-              from: lerp(sd.from, sd.to, t0),
-              to: lerp(sd.from, sd.to, t1),
+              from: rangeAt(sd.from, sd.to, t0),
+              to: rangeAt(sd.from, sd.to, t1),
               imputed: !whole,
               zip: sd.zip ? String(sd.zip).padStart(5, "0") : "",
               place,
@@ -547,7 +561,10 @@ export function readExpedia(
           pts,
           stateL: state,
           stateR: state,
-          ranges: [...ranges.filter((x) => x.side === "L"), ...ranges.filter((x) => x.side === "R")],
+          ranges: [
+            ...ranges.filter((x) => x.side === "L"),
+            ...ranges.filter((x) => x.side === "R"),
+          ],
           skippedRanges: skipped,
           // Drawn only (no routing class), named and addressed.
           addressed: true,

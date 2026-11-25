@@ -491,18 +491,38 @@ describe("MOBB 2.0/3.0 compressed blocks, labels and objects", () => {
 describe("GeoStreetFind (MOBB 3.0)", () => {
   test("a street chunk: cells, parts, vertex runs, numbers and places", () => {
     // 0x11009b1d varints of zigzag values (0x1102d1fd).
-    const v = (n: number) => (n < 0x80 ? [n] : n < 0x4000 ? [0x80 | (n >> 8), n & 0xff] : [0xc0 | (n >> 16), (n >> 8) & 0xff, n & 0xff]);
+    const v = (n: number) =>
+      n < 0x80
+        ? [n]
+        : n < 0x4000
+          ? [0x80 | (n >> 8), n & 0xff]
+          : [0xc0 | (n >> 16), (n >> 8) & 0xff, n & 0xff];
     const zz = (n: number) => v(n < 0 ? -2 * n + 1 : 2 * n);
     // Sub-chunk 1: cell += 0x2fda10 (three-byte varint), 3 records.
     const recs1 = [
       // flags 0x8d: geometry byte, flag 4, numbers 0x80 (side 1 = side 0 + 1), places (flags 1).
-      0x8d, 7 /* count -3: no offset follows */, 0x81, 0x1e /* hi 0x01 → prefix 0, suffix 1; type 0x1e */,
-      4 /* geometry */, ...zz(100) /* a.from vs mid 0 */, ...zz(48) /* a.to */, 39 /* state */,
-      0x81, 0x00 /* place 256 */, ...zz(6475) /* ZIP */,
+      0x8d,
+      7 /* count -3: no offset follows */,
+      0x81,
+      0x1e /* hi 0x01 → prefix 0, suffix 1; type 0x1e */,
+      4 /* geometry */,
+      ...zz(100) /* a.from vs mid 0 */,
+      ...zz(48) /* a.to */,
+      39 /* state */,
+      0x81,
+      0x00 /* place 256 */,
+      ...zz(6475) /* ZIP */,
       // flags 0x50: part += 2, numbers 0x40 (side 1 read); count 2, no offset.
-      0x50, 5 /* count -2 */, 2 /* part */, ...zz(301), ...zz(20), ...zz(1), ...zz(20),
+      0x50,
+      5 /* count -2 */,
+      2 /* part */,
+      ...zz(301),
+      ...zz(20),
+      ...zz(1),
+      ...zz(20),
       // flags 0x00: continues the previous run: first = 0 + 2 - 1 = 1; no numbers.
-      0x00, 3 /* count 1 */,
+      0x00,
+      3 /* count 1 */,
     ];
     const sub1 = [0xef, 0xda, 0x10, recs1.length, ...recs1];
     // Sub-chunk 2: cell += 2 (one byte); state is reset; flag 0x10 with a positive count and offset.
@@ -533,10 +553,21 @@ describe("GeoStreetFind (MOBB 3.0)", () => {
       const firstBytes = firsts.map((f) => [...Buffer.from(f, "latin1"), 0]).flat();
       const head = new DataView(new ArrayBuffer(32 + 4 * lastIds.length));
       const dataOff = 32 + 4 * lastIds.length + firstBytes.length;
-      [0x494e4c46, 0, dataOff, lastIds.at(-1) ?? 0, lastIds.length, firstBytes.length, 0, 0].forEach((v, i) =>
-        head.setUint32(4 * i, v, true),
-      );
-      lastIds.forEach((v, i) => head.setUint32(32 + 4 * i, v, true));
+      [
+        0x494e4c46,
+        0,
+        dataOff,
+        lastIds.at(-1) ?? 0,
+        lastIds.length,
+        firstBytes.length,
+        0,
+        0,
+      ].forEach((v, i) => {
+        head.setUint32(4 * i, v, true);
+      });
+      lastIds.forEach((v, i) => {
+        head.setUint32(32 + 4 * i, v, true);
+      });
       const block = new Uint8Array(0x1000);
       block.set([...entries, 0xff], 4);
       return [...new Uint8Array(head.buffer), ...firstBytes, ...block];
@@ -544,7 +575,11 @@ describe("GeoStreetFind (MOBB 3.0)", () => {
     const states = flni([0x00, 0x02, 0x41, 0x4b], [1], [""]); // "", "AK"
     const places = flni([0x00, 0x03, ...Buffer.from("Ada")], [1], [""]);
     // Streets: "Main" (chunk 3 bytes), "Maple" (keeps "Ma", chunk 2 bytes).
-    const streets = flni([0x04, ...Buffer.from("Main"), 3, 0x23, ...Buffer.from("ple"), 2], [1], ["M"]);
+    const streets = flni(
+      [0x04, ...Buffer.from("Main"), 3, 0x23, ...Buffer.from("ple"), 2],
+      [1],
+      ["M"],
+    );
     const types = [0, ...Buffer.from("Ave"), 0];
     const dirs = [0, ...Buffer.from("N"), 0];
     const geo = new DataView(new ArrayBuffer(12));
@@ -556,15 +591,39 @@ describe("GeoStreetFind (MOBB 3.0)", () => {
     const pOff = stOff + states.length;
     const sOff = pOff + places.length;
     const h = new DataView(new ArrayBuffer(0x58));
-    [0x0deadace, 0x58, 12, sOff, pOff, stOff, 0, tOff, types.length, tOff + types.length, dirs.length].forEach((v, i) =>
-      h.setUint32(4 * i, v, true),
-    );
+    [
+      0x0deadace,
+      0x58,
+      12,
+      sOff,
+      pOff,
+      stOff,
+      0,
+      tOff,
+      types.length,
+      tOff + types.length,
+      dirs.length,
+    ].forEach((v, i) => {
+      h.setUint32(4 * i, v, true);
+    });
     const b = Uint8Array.from([
-      ...new Uint8Array(h.buffer), ...new Uint8Array(geo.buffer), 0, 0, 0, 0,
-      ...types, ...dirs, ...states, ...places, ...streets,
+      ...new Uint8Array(h.buffer),
+      ...new Uint8Array(geo.buffer),
+      0,
+      0,
+      0,
+      0,
+      ...types,
+      ...dirs,
+      ...states,
+      ...places,
+      ...streets,
     ]);
     const lk = readStreetFindLookup97(b, 5);
-    expect(lk.geometries).toEqual([{ object: 184989, sub: 0 }, { object: 1286, sub: 5 }]);
+    expect(lk.geometries).toEqual([
+      { object: 184989, sub: 0 },
+      { object: 1286, sub: 5 },
+    ]);
     expect(lk.types).toEqual(["", "Ave"]);
     expect(lk.dirs).toEqual(["", "N"]);
     expect(lk.states).toEqual(["", "AK"]);

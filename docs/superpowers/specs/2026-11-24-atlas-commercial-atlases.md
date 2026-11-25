@@ -443,6 +443,34 @@ The build is `scripts/atlas/build-expedia-edition.mjs` over
   - It renders at national zoom and in Hartford and Denver on the DOM renderer, and in Hartford on Skia.
 - **Fixture and pin:** Connecticut, `test-fixtures/atlas-1997-streets-ct.iso` with `test-fixtures/tiger/pins/atlas-1997-streets-ct.json`. It holds 73,351 road parts, 64,347 of them named (88%), and is 1.8 MB. Two builds are byte-identical.
 
+### 5.9 `GeoStreetFind` (1997): what is read so far
+
+Read statically from `mapobj03.dll`; not yet decoded end to end.
+
+- **Not compressed:** directory flags 0, raw bytes. Of its 129,700,789 bytes, none is a run of four lowercase letters, so it holds no names, only numbers.
+- **Readers:**
+  - `fcn.1102e5b4` is an address search: it looks up a street name through `fcn.1102c961`, then reads that street's records with `fcn.1102d737`.
+  - `fcn.1102e2d7` is the other caller.
+- **Chunks (`fcn.1102d737`, `fcn.1102d20e`):**
+  - a delta added to a running id (`fcn.1102d234`: a varint whose top two bits 01 select a 30-bit form, else the `0x11009b1d` varint);
+  - a u16 byte length (`n15`);
+  - then that many bytes of records.
+  - The running id appears to be the street name's id.
+- **Records (`fcn.1102cf75`, 0x34 bytes each once unpacked):**
+  - A flags byte, then fields delta-coded against the previous record.
+  - +8 is the first part index, signed varint `fcn.1102d1e9`.
+  - +10 is the part count (the sign is kept).
+  - Flag 4: an `n15` packed into +0xc/+0xe/+0x10.
+  - Flag 8: a byte into +4. +4 indexes a 6-byte (u32 object, u16 sub) table at `this+0x158`, compared with the road geometry's key.
+  - Flag 0x10: an `n15` added to +6. +6 is compared with the searched cell.
+  - Flags 0xc0: house numbers as zigzag varints (`fcn.1102d1fd`). +0x24/+0x28 hold one side's from/to, +0x14/+0x18 the other's. 0x80 means the other side is ±1 of the first, 0xc0 its −1, 0x40 two more varints.
+  - Flags 3: a byte, an `n15` and a varint into +0x30/+0x32/+0x2c (a ZIP or place code). Flag 0x20 repeats them for the other side.
+- **Meaning:** a record is a run of consecutive parts in one road geometry of one cell, with a house-number range per side. `fcn.1102e5b4` matches a part by cell (+6), by part index in [+8, +8 + count − 1), and by its geometry's (object, sub) through the +0x158 table, then interpolates the number. So the file is the address index and also names every part it covers (the chunk's street id).
+- **Still to read:**
+  - where the +0x158 table and the chunk byte ranges come from (`GeoStreetFindLookup`, 4.3 MB, and `fcn.1102c1a1`);
+  - how a chunk id maps to a name string (`fcn.1102c2d0`/`fcn.110039c3`, the name index);
+  - how +6 maps to a cell id.
+
 ### 5.7 Earlier next steps (superseded by § 5.6)
 
 1. **Decode `GeoStreetBodyGrid00b0` (Netherlands, 869 KB) and `GeoStreetNPGrid00b0` (5.5 MB)** with their readers above, and look for the key that a street part or the routing graph shares with them.

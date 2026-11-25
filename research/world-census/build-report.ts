@@ -122,7 +122,7 @@ function cellHtml(e: Entity, y: number): string {
   const s = c.source;
   const title = `${y}: ${s.name} — ${s.detail}${s.extent === "partial" ? " (partial)" : ""}, ${s.availability.state}`;
   const retro = s.years.some((r) => r.from <= y && y <= r.to && r.basis === "retro-filter");
-  return `<td class="c-${s.detail} a-${s.availability.state}${s.extent === "partial" ? " partial" : ""}" title="${esc(title)}${retro ? " (retro-filtered)" : ""}">${AV_LETTER[s.availability.state]}${s.extent === "partial" ? "½" : ""}${retro ? "r" : ""}</td>`;
+  return `<td class="c-${s.detail} a-${s.availability.state}${s.extent === "partial" ? " partial" : ""}${s.verified ? "" : " unver"}" title="${esc(title)}${retro ? " (retro-filtered)" : ""}${s.verified ? "" : " (NOT VERIFIED)"}">${AV_LETTER[s.availability.state]}${s.extent === "partial" ? "½" : ""}${retro ? "r" : ""}${s.verified ? "" : "*"}</td>`;
 }
 
 function bestOverall(e: Entity): Source | undefined {
@@ -193,10 +193,10 @@ function bestTable(): string {
     .map((e) => {
       const s = bestOverall(e);
       const f = findings.get(e.id);
-      return `<tr data-region="${esc(e.region)}"><td>${entityLink(e.id)}</td><td>${esc(REGIONS[e.region])}</td><td>${esc(f?.status ?? "missing")}</td><td data-sort="${s ? rank(s) : -1}">${s ? `<span class="badge c-${s.detail}">${esc(s.detail)}</span>` : "—"}</td><td>${s ? esc(s.name) : "—"}</td><td>${s ? esc(yearsText(s)) : ""}</td><td>${s ? esc(s.availability.state) : ""}</td><td>${s ? link(s.availability.url, "link") : ""}</td></tr>`;
+      return `<tr data-region="${esc(e.region)}"><td>${entityLink(e.id)}</td><td>${esc(REGIONS[e.region])}</td><td>${esc(f?.status ?? "missing")}</td><td data-sort="${s ? rank(s) : -1}">${s ? `<span class="badge c-${s.detail}">${esc(s.detail)}</span>` : "—"}</td><td>${s ? esc(s.name) : "—"}</td><td>${s ? esc(yearsText(s)) : ""}</td><td>${s ? esc(s.availability.state) : ""}</td><td>${s ? (s.verified ? "yes" : '<span class="badge unver-badge">no</span>') : ""}</td><td>${s ? link(s.availability.url, "link") : ""}</td></tr>`;
     })
     .join("");
-  return `<table class="sortable filterable"><thead><tr><th>Entity</th><th>Region</th><th>Research</th><th>Best detail</th><th>Source</th><th>Years</th><th>Availability</th><th>URL</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="sortable filterable"><thead><tr><th>Entity</th><th>Region</th><th>Research</th><th>Best detail</th><th>Source</th><th>Years</th><th>Availability</th><th>Verified</th><th>URL</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function manualTable(): string {
@@ -304,7 +304,7 @@ function entityPage(e: Entity): string {
   const sources = (f?.sources ?? [])
     .map(
       (s) =>
-        `<tr><td><b>${esc(s.name)}</b><br><small>${esc(s.publisher)} · ${esc(s.type)} · ${esc(CHECKLIST_LABEL[s.category])}</small></td><td>${esc(yearsText(s))}</td><td><span class="badge c-${s.detail}">${esc(s.detail)}</span>${s.extent === "partial" ? `<br><small>partial: ${esc(s.extentNote ?? "")}</small>` : ""}</td><td>routing ${esc(s.routing)}<br>names ${esc(s.names)}<br>ranges ${esc(s.addressRanges)}</td><td>${esc(s.format)}<br><small>${esc(s.datum ?? "")}</small></td><td>${esc(s.availability.state)}<br>${link(s.availability.url, "link")}<br><small>${esc(s.availability.checked ?? "not checked")}: ${esc(s.availability.method)}</small></td><td>${esc(s.licence ?? "—")}</td><td>${s.evidence.map((x) => `${link(x.url, "evidence")}: ${esc(x.note)}`).join("<br>")}${s.caveats ? `<br><small>${esc(s.caveats)}</small>` : ""}<br><small>${s.verified ? "verified" : "not verified"} · languages ${esc(s.languages.join(", "))} · ${esc(s.origin.kind === "seed" ? `seed: ${s.origin.ref}` : `agent: ${s.origin.region} ${s.origin.date}`)}</small></td></tr>`,
+        `<tr class="${s.verified ? "" : "unver-row"}"><td><b>${esc(s.name)}</b>${s.verified ? "" : ' <span class="badge unver-badge">not verified</span>'}<br><small>${esc(s.publisher)} · ${esc(s.type)} · ${esc(CHECKLIST_LABEL[s.category])}</small></td><td>${esc(yearsText(s))}</td><td><span class="badge c-${s.detail}">${esc(s.detail)}</span>${s.extent === "partial" ? `<br><small>partial: ${esc(s.extentNote ?? "")}</small>` : ""}</td><td>routing ${esc(s.routing)}<br>names ${esc(s.names)}<br>ranges ${esc(s.addressRanges)}</td><td>${esc(s.format)}<br><small>${esc(s.datum ?? "")}</small></td><td>${esc(s.availability.state)}<br>${link(s.availability.url, "link")}<br><small>${esc(s.availability.checked ?? "not checked")}: ${esc(s.availability.method)}</small></td><td>${esc(s.licence ?? "—")}</td><td>${s.evidence.map((x) => `${link(x.url, "evidence")}: ${esc(x.note)}`).join("<br>")}${s.caveats ? `<br><small>${esc(s.caveats)}</small>` : ""}<br><small>${s.verified ? "verified" : "not verified"} · languages ${esc(s.languages.join(", "))} · ${esc(s.origin.kind === "seed" ? `seed: ${s.origin.ref}` : `agent: ${s.origin.region} ${s.origin.date}`)}</small></td></tr>`,
     )
     .join("");
   const searches = (f?.searches ?? [])
@@ -325,7 +325,7 @@ function entityPage(e: Entity): string {
 <h3>Checklist</h3><table><thead><tr><th>Category</th><th>State</th><th>Sources</th><th>Note</th></tr></thead><tbody>${checklist}</tbody></table>
 <h3>Sources (${f?.sources.length ?? 0})</h3>${sources ? `<table class="sources"><thead><tr><th>Source</th><th>Years</th><th>Detail</th><th>Content</th><th>Format</th><th>Availability</th><th>Licence</th><th>Evidence</th></tr></thead><tbody>${sources}</tbody></table>` : "<p>None.</p>"}
 <h3>Searches (${f?.searches.length ?? 0}), including those with no result</h3>${searches ? `<table class="sortable"><thead><tr><th>Date</th><th>Category</th><th>Lang</th><th>Where</th><th>Query</th><th>Result</th><th>Note</th></tr></thead><tbody>${searches}</tbody></table>` : "<p>None.</p>"}
-${f?.manual.length ? `<h3>Manual downloads (${f.manual.length})</h3><table><thead><tr><th>Source</th><th>Reason</th><th>URL</th><th>Note</th></tr></thead><tbody>${f.manual.map((m) => `<tr><td>${esc(f.sources.find((x) => x.id === m.source)?.name ?? m.source)}</td><td>${esc(m.reason)}</td><td>${link(m.url)}</td><td>${esc(m.note)}</td></tr>`).join("")}</tbody></table>` : ""}
+${f?.manual.length ? `<h3>Manual downloads (${f.manual.length})</h3><table><thead><tr><th>Source</th><th>Reason</th><th>URL</th><th>Note</th></tr></thead><tbody>${f.manual.map((m) => `<tr><td>${esc(f.sources.find((x) => x.id === m.source)?.name ?? m.source)}</td><td>${esc(m.reason)}</td><td>${link(m.url)}</td><td>${esc(m.note)}</td></tr>`).join("")}</tbody></table>` : ""}${f?.problems?.length ? `<h3>Problems: searches still failing (${f.problems.length})</h3><table><thead><tr><th>Category</th><th>Lang</th><th>Host</th><th>Query</th><th>Reason</th><th>Error</th><th>Attempts</th></tr></thead><tbody>${f.problems.map((p) => `<tr><td>${esc(p.category)}</td><td>${esc(p.language ?? "")}</td><td>${esc(p.host)}</td><td>${esc(p.query)}</td><td>${esc(reasonOf(p.error))}</td><td>${esc(p.error)}</td><td>${esc(p.attempts.join("; "))}</td></tr>`).join("")}</tbody></table>` : ""}
 <p>Languages searched: ${esc(f?.languagesSearched.join(", ") || "none yet")}. ${f?.notes ? esc(f.notes) : ""}</p>
 </section>`;
 }
@@ -340,6 +340,97 @@ function entityIndex(): string {
     .join("");
   return `<table class="sortable filterable"><thead><tr><th>Entity</th><th>Id</th><th>Region</th><th>Status in range</th><th>From</th><th>To</th><th>Research</th><th>Sources</th><th>Searches</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
+
+// ------------------------------------------------------------------ problems
+
+/** Why a search failed, from its error text. Ordered: the first match wins. */
+function reasonOf(error: string): string {
+  const e = error.toLowerCase();
+  if (
+    /challenge|anubis|cloudflare|waf|interstitial|incapsula|captcha|bot-check|pardon our|attention required/.test(
+      e,
+    )
+  )
+    return "bot challenge";
+  if (/robots/.test(e) && /disallow|forbid|not queried|not fetched|not requested/.test(e))
+    return "robots";
+  if (/log ?in|logged|account|sign[- ]?up|register/.test(e)) return "account";
+  if (/\b403\b|forbidden/.test(e)) return "403";
+  if (/dns|resolve|enotfound|nxdomain|refuses connections|certificate/.test(e)) return "DNS / TLS";
+  if (/time(d)? ?out|curl 28|no connection|connection failed|reset/.test(e)) return "timeout";
+  if (/\b5\d\d\b|backend_error|server error/.test(e)) return "server error";
+  if (/robots/.test(e)) return "robots";
+  return "other";
+}
+const hostOf = (h: string): string =>
+  h
+    .split(/[\s;(]/)[0]!
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "") || h;
+
+interface ProblemRow {
+  entity: Entity;
+  p: NonNullable<Findings["problems"]>[number];
+  reason: string;
+}
+const problemRows: ProblemRow[] = [];
+for (const e of entities)
+  for (const p of findings.get(e.id)?.problems ?? [])
+    problemRows.push({ entity: e, p, reason: reasonOf(p.error) });
+const byHost = new Map<string, ProblemRow[]>();
+for (const r of problemRows) {
+  const h = hostOf(r.p.host);
+  byHost.set(h, [...(byHost.get(h) ?? []), r]);
+}
+const hostsSorted = [...byHost].sort(
+  (a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]),
+);
+
+function problemsSummary(): string {
+  const reasons = new Map<string, number>();
+  for (const r of problemRows) reasons.set(r.reason, (reasons.get(r.reason) ?? 0) + 1);
+  const blocking = hostsSorted.filter(([, rows]) =>
+    rows.some((r) => ["robots", "bot challenge", "403", "account"].includes(r.reason)),
+  );
+  return `<p>${problemRows.length} searches still fail after retries, on ${byHost.size} hosts, in ${new Set(problemRows.map((r) => r.entity.id)).size} entities. By reason: ${[
+    ...reasons,
+  ]
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, n]) => `${esc(k)} ${n}`)
+    .join(", ")}.</p>
+<p><b>Hosts that blocked automated access</b> (robots.txt, a bot challenge, a 403 or a login): ${blocking.map(([h, rows]) => `${esc(h)} (${[...new Set(rows.map((r) => r.reason))].join(", ")}; ${rows.length})`).join("; ")}.</p>
+<table class="sortable filterable"><thead><tr><th>Host</th><th>Reasons</th><th>Problems</th><th>Entities</th></tr></thead><tbody>${hostsSorted
+    .map(
+      ([h, rows]) =>
+        `<tr><td><a href="#host-${esc(h.replace(/[^A-Za-z0-9]/g, "_"))}">${esc(h)}</a></td><td>${esc([...new Set(rows.map((r) => r.reason))].join(", "))}</td><td>${rows.length}</td><td>${new Set(rows.map((r) => r.entity.id)).size}</td></tr>`,
+    )
+    .join("")}</tbody></table>`;
+}
+
+function problemsDetail(): string {
+  return hostsSorted
+    .map(([h, rows]) => {
+      const ents = [...new Set(rows.map((r) => r.entity.id))].sort((a, b) =>
+        byId.get(a)!.name.localeCompare(byId.get(b)!.name),
+      );
+      const body = ents
+        .flatMap((id) => rows.filter((r) => r.entity.id === id))
+        .map(
+          (r) =>
+            `<tr data-region="${esc(r.entity.region)}"><td>${entityLink(r.entity.id)}</td><td>${esc(r.p.category)}</td><td>${esc(r.p.language ?? "")}</td><td>${esc(r.p.query)}</td><td>${esc(r.reason)}</td><td>${esc(r.p.error)}</td><td><small>${esc(r.p.attempts.join("; "))}</small></td></tr>`,
+        )
+        .join("");
+      return `<details id="host-${esc(h.replace(/[^A-Za-z0-9]/g, "_"))}"><summary><b>${esc(h)}</b>: ${rows.length} problem(s), ${ents.length} entit${ents.length === 1 ? "y" : "ies"} (${esc([...new Set(rows.map((r) => r.reason))].join(", "))})</summary><table class="filterable"><thead><tr><th>Entity</th><th>Category</th><th>Lang</th><th>Query</th><th>Reason</th><th>Error</th><th>Attempts</th></tr></thead><tbody>${body}</tbody></table></details>`;
+    })
+    .join("\n");
+}
+
+const RELATED = `<ul>
+<li><b>CD-ROM catalogue</b> (PR #2488, <code>docs/superpowers/specs/2026-11-24-atlas-cdrom-map-catalogue.md</code> and <code>docs/superpowers/specs/atlas-cdrom-catalogue/</code>): 595 rows of map products on disc, 1984–2008, about 205 with a verified Internet Archive image. The regional agents folded its rows into each entity's <i>commercial</i> and <i>archive</i> categories (sources whose origin names a catalogue file).</li>
+<li><b>Commercial atlases and the MapPoint decode</b> (PR #2487, <code>docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md</code>, <code>scripts/atlas/mappoint/</code>): Microsoft's <code>.mad</code> format is decoded. MapPoint Europe 2006 (streets in 16 countries, NAVTEQ 2005) reads completely; Expedia Streets 98 (US, 1997 data) decodes completely and is Atlas's next US edition; Streets &amp; Trips 2005 and 2009 read with the same decoder. Those sources say "Decoded" in their caveats.</li>
+<li><b>The US editions Atlas already ships</b>: 1980 GBF/DIME city maps, TIGER/Line 1992–2006 vintages and every shapefile year from 2007, and the NHPN major-road gap years (see the United States page).</li>
+<li><b>Manual downloads</b>: <code>docs/superpowers/specs/atlas-manual-downloads.json</code> and its generated <code>.md</code> list every item a person must fetch, with NAS destinations.</li>
+</ul>`;
 
 // ------------------------------------------------------------------ page
 
@@ -375,6 +466,10 @@ th.yr{font-weight:normal;font-size:11px;padding:2px}
 td.a-manual,td.a-account{outline:2px solid #d07b00;outline-offset:-3px}
 td.a-lost{outline:2px dashed #b00;outline-offset:-3px}
 td.a-unknown{opacity:.75}
+td.unver{font-style:italic;background-image:repeating-linear-gradient(135deg,transparent,transparent 4px,rgba(255,255,255,.45) 4px,rgba(255,255,255,.45) 6px)}
+.unver-badge{background:#fde2e1;color:#8a1c1c;border:1px solid #e9a5a2}
+tr.unver-row td{background:#fff8f7}
+details{border-top:1px solid #eee;padding:2px 0}
 .badge{display:inline-block;padding:0 6px;border-radius:3px;font-size:12px}
 .legend span{display:inline-block;margin-right:12px}
 .legend i{display:inline-block;width:18px;height:14px;vertical-align:middle;margin-right:4px;border:1px solid #ccc}
@@ -425,12 +520,12 @@ const html = `<!doctype html>
 <header>
 <h1>World census of digital map data, ${RANGE.from}–${RANGE.to}</h1>
 <p>${entities.length} entities (sovereign states, dependencies, occupied/administered territories and a few unrecognised states); ${Math.min(...anyCounts)}–${Math.max(...anyCounts)} existed in any one year. Research: ${[...statusCounts].map(([s, n]) => `${esc(s)} ${n}`).join(", ")}. No OpenStreetMap data.</p>
-<nav><a href="#years">Years</a><a href="#matrix">Coverage matrix</a><a href="#best">Best source</a><a href="#manual">Manual downloads</a><a href="#gaps">Biggest gaps</a><a href="#entities">Entities</a></nav>
+<nav><a href="#years">Years</a><a href="#matrix">Coverage matrix</a><a href="#best">Best source</a><a href="#manual">Manual downloads</a><a href="#gaps">Biggest gaps</a><a href="#problems">Problems</a><a href="#related">Related surveys</a><a href="#entities">Entities</a></nav>
 </header>
 <main>
 <h2 id="legend">Legend</h2>
 <p class="legend"><span><i class="c-street"></i>street</span><span><i class="c-roads"></i>major roads</span><span><i class="c-boundaries"></i>boundaries only</span><span><i class="c-nothing"></i>searched, nothing</span><span><i class="c-unres"></i>not yet researched</span><span><i class="c-absent"></i>did not exist</span></p>
-<p>Letters: D downloadable · M manual (robots, challenge or by hand; orange frame) · A account (orange frame) · L lost (red dashed) · ? unknown. ½ = partial extent. r = a later database cut back to that date (retro-filter), not a period edition. A cell shows the best source covering that year: highest detail, then national over partial, then the easiest to get. Sources whose years have an unknown basis and are not verified are listed on entity pages but do not colour the matrix.</p>
+<p>Letters: D downloadable · M manual (robots, challenge or by hand; orange frame) · A account (orange frame) · L lost (red dashed) · ? unknown. ½ = partial extent. * = the best source that year is <b>not verified</b> for this entity (shown dimmed and italic; such sources carry a "not verified" badge on entity pages). r = a later database cut back to that date (retro-filter), not a period edition. A cell shows the best source covering that year: highest detail, then national over partial, then the easiest to get. Sources whose years have an unknown basis and are not verified are listed on entity pages but do not colour the matrix.</p>
 
 <h2 id="years">Year by year</h2>
 <p><label>Year <select id="year-select">${years.map((y) => `<option value="${y.year}">${y.year}</option>`).join("")}</select></label></p>
@@ -445,6 +540,13 @@ const html = `<!doctype html>
 <h2 id="manual">Manual-download list</h2>
 <p>Sources that robots.txt, a bot challenge, an account or size keep from automated fetching.</p>
 <div>${filterBar}${manualTable()}</div>
+
+<h2 id="problems">Problems: searches still failing</h2>
+<p>Each is a search a regional agent retried and could not run. They never count toward an entity being complete. Grouped by host, then by entity; the reason is read from the recorded error.</p>
+<div>${filterBar}${problemsSummary()}${problemsDetail()}</div>
+
+<h2 id="related">Related surveys</h2>
+${RELATED}
 
 <h2 id="gaps">Biggest gaps</h2>
 <p>Years an entity existed without a road-level source, weighted by research weight (sovereign 1, data-rich nations 2.5, dependencies 0.4, unrecognised 0.3).</p>

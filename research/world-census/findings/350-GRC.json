@@ -291,7 +291,7 @@
         }
       ],
       "detail": "street",
-      "format": "Microsoft .mad map container (undecoded)",
+      "format": "Microsoft .mad map container (decoded by scripts/atlas/mappoint)",
       "datum": null,
       "availability": {
         "state": "unknown",
@@ -307,7 +307,7 @@
         }
       ],
       "verified": true,
-      "caveats": "Streets in 16 countries, named by GeoStCountryData streams; data tag EU.ZE.CD.0905. Owner's NAS copy; the Archive's microsoft-map-point-2006 item does not state its coverage. Undecoded .mad format (Microsoft map engine). Correction (w-europe): the Archive item microsoft-map-point-2006 is the North America edition (CD2 holds USA_CD.MAD 578,329,479 B, tag NA.US.CD.1102, GeoStCountryData 0x0027, 0x00ca, 0x00f4), so it is not a public copy of this Europe disc.",
+      "caveats": "Streets in 16 countries, named by GeoStCountryData streams; data tag EU.ZE.CD.0905. Owner's NAS copy; the Archive's microsoft-map-point-2006 item does not state its coverage. Undecoded .mad format (Microsoft map engine). Correction (w-europe): the Archive item microsoft-map-point-2006 is the North America edition (CD2 holds USA_CD.MAD 578,329,479 B, tag NA.US.CD.1102, GeoStCountryData 0x0027, 0x00ca, 0x00f4), so it is not a public copy of this Europe disc. Decoded: scripts/atlas/mappoint/mad.ts reads every geometry block, named object and street label of EUR_CD.mad (363 M vertices; names match NWB at 81–96%) — PR #2487 (atlas-commercial-atlases, 639f27339) docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md §5.",
       "origin": {
         "kind": "seed",
         "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1 (NAS)"

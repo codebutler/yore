@@ -262,7 +262,7 @@
         }
       ],
       "detail": "street",
-      "format": "Microsoft .mad map container (undecoded)",
+      "format": "Microsoft .mad map container (decoded by scripts/atlas/mappoint)",
       "datum": null,
       "availability": {
         "state": "downloadable",
@@ -278,7 +278,7 @@
         }
       ],
       "verified": true,
-      "caveats": "1995 (Archive), 1997 Ed. = SEUSS5 (file 1996-08), Expedia Streets 98 (file 1997-06). MOBB 2.0/3.0 .mad containers.",
+      "caveats": "1995 (Archive), 1997 Ed. = SEUSS5 (file 1996-08), Expedia Streets 98 (file 1997-06). MOBB 2.0/3.0 .mad containers. Decoded: Expedia Streets 98 (1997 data, MOBB 3.0) decodes completely, the next Atlas edition (1997) — PR #2487 (atlas-commercial-atlases, 639f27339) docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md §5.",
       "origin": {
         "kind": "seed",
         "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1, §2.1"
@@ -305,7 +305,7 @@
         }
       ],
       "detail": "street",
-      "format": "Microsoft .mad map container (undecoded)",
+      "format": "Microsoft .mad map container (decoded by scripts/atlas/mappoint)",
       "datum": null,
       "availability": {
         "state": "downloadable",
@@ -321,7 +321,7 @@
         }
       ],
       "verified": true,
-      "caveats": "One disc per year on the Archive (identifiers in the survey).",
+      "caveats": "One disc per year on the Archive (identifiers in the survey). Decoded: Streets & Trips 2005 and 2009 discs read with the same decoder — PR #2487 (atlas-commercial-atlases, 639f27339) docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md §5.",
       "origin": {
         "kind": "seed",
         "ref": "branch atlas-commercial-atlases docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md (commit dd505f700) §1, §2.1"

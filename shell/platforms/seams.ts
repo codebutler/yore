@@ -163,6 +163,12 @@ export const SEAMS = [
     adapters: ["shell/bootstrap-storage.ts", BUN_DESKTOP],
   },
   {
+    seam: "bindAlertAnnouncer",
+    module: "sdk/system/dialog/internal/alert-announcer.ts",
+    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP],
+  },
+  {
     seam: "bindSpeechAudio",
     module: "sdk/platform/speech.ts",
     owner: { yoreos: "platform", "macos-app": "unavailable" },

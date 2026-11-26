@@ -22,6 +22,7 @@ import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-ho
 import { bindSpeechAudio } from "../../../sdk/platform/speech.ts";
 import { bindStorageHost, type StorageHost } from "../../../sdk/platform/storage-host.ts";
 import { bindWebDocumentHost } from "../../../sdk/platform/web-document-host.ts";
+import { bindAlertAnnouncer } from "../../../sdk/system/dialog/internal/alert-announcer.ts";
 
 const missing = (feature: string): never => unavailable(feature, "macos-app");
 /** The same, as the rejection of an answer a caller awaits. */
@@ -94,6 +95,11 @@ export function bindMacosAppPlatform(
     );
     releases.push(
       bindSeam("bindSpeechAudio", () => bindSpeechAudio(() => missing("Speech audio"))),
+    );
+    // An alert with Talking Alerts on says why it is silent; with them off
+    // the announcer is never asked.
+    releases.push(
+      bindSeam("bindAlertAnnouncer", () => bindAlertAnnouncer(() => missing("Talking Alerts"))),
     );
     releases.push(
       bindSeam("bindWebDocumentHost", () =>

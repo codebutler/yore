@@ -2,17 +2,16 @@
 // the classic Mac OS one): when enabled, alert dialogs are announced by
 // speaking a phrase and/or the alert text, after an optional delay.
 //
-// sdk/system/dialog.js calls announceAlert(message, until) on every alertDialog;
-// this module reads its own prefs and no-ops when disabled, so the dialog
-// path stays cheap. One module-level voice — alerts are a system-wide
-// stream, not per-app state (the same service-registry carve-out as
+// alertDialog (sdk/system/dialog.ts) asks the host's announcer while Talking
+// Alerts are on; YoreOS's (shell/talking-alerts.ts) calls announceAlert, which
+// reads its own prefs and no-ops when disabled. One module-level voice —
+// alerts are a system-wide stream, not per-app state (the same service-registry carve-out as
 // Mail's preview renderers), and only one alert announcement plays at a
 // time (a new alert supersedes the previous announcement).
 
 import { createVoice, preferredRate, preferredVoice } from "../../speech.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
-
-const PREFS_KEY = "yore.tts.alerts";
+import { TALKING_ALERTS_KEY as PREFS_KEY } from "../../dialog/internal/alert-announcer.ts";
 
 // The classic phrase list; "random" picks one per alert.
 export const ALERT_PHRASES = ["Alert!", "Attention!", "Excuse me!", "Pardon me!"];

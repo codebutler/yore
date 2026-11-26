@@ -42,6 +42,7 @@
  * @wren-service
  */
 
+import { announceAlert } from "./dialog/internal/alert-announcer.ts";
 import { Color } from "../std/color.ts";
 import type { ColorChange, Window as AppWindow } from "../gui/toolkit.ts";
 import { isMobile } from "./environment/internal/mobile.ts";
@@ -116,12 +117,14 @@ export interface MessageDialogOptions {
 export function alertDialog(message: string, opts: MessageDialogOptions = {}): Promise<void> {
   const p = openDialog({ ...opts, message, mode: "alert" });
   // Talking Alerts (Speech control panel): announce the alert through the
-  // system voice. The module reads its own prefs and no-ops when disabled;
-  // dynamic import keeps the tts service out of the dialog path until an
-  // alert actually fires. Passing `p` cancels the announcement on dismiss.
-  import("./speech/internal/alerts.ts")
-    .then((m) => m.announceAlert(message, p, opts.signal))
-    .catch(() => {});
+  // host's announcer (YoreOS's speaks it; a standalone app has none) while
+  // they are on. Passing `p` cancels the announcement on dismiss. A missing
+  // announcer is reported, never the alert's failure.
+  try {
+    announceAlert(message, p, opts.signal);
+  } catch (error) {
+    console.error("[dialog] Talking Alerts:", error);
+  }
   return p.then(() => undefined);
 }
 

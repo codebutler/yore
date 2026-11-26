@@ -31,6 +31,11 @@ import { encodePixels } from "../../sdk/platform/pixel-encoding.ts";
 import { serviceStorageHost } from "../../sdk/platform/service-storage-host.ts";
 import { createSpeechAudio } from "../../sdk/platform/speech.ts";
 import { webDocumentHost } from "../../sdk/platform/web-document-host.ts";
+import { writeLocalStorage } from "../../sdk/platform/storage.ts";
+import {
+  announceAlert,
+  TALKING_ALERTS_KEY,
+} from "../../sdk/system/dialog/internal/alert-announcer.ts";
 import { createNativeStorage } from "../../scripts/native/storage.ts";
 import { writeAppPackage } from "../../scripts/native/scriptc/standalone/build-app.ts";
 import { repository } from "../../scripts/native/scriptc/standalone/build.ts";
@@ -191,6 +196,13 @@ const STUBBED: Partial<Record<SeamName, ReadonlyArray<() => unknown>>> = {
     () => serviceStorageHost().transaction("web", [], "readonly", () => Promise.resolve(null)),
   ],
   bindSpeechAudio: [() => createSpeechAudio()],
+  // An alert with Talking Alerts on (with them off the announcer is not asked).
+  bindAlertAnnouncer: [
+    () => {
+      writeLocalStorage(TALKING_ALERTS_KEY, JSON.stringify({ textOn: true }));
+      announceAlert("Disk full.", Promise.resolve(), undefined);
+    },
+  ],
   bindWebDocumentHost: [() => webDocumentHost().prepare("")],
 };
 

@@ -111,7 +111,7 @@ export function createSingleAppInput(
         admission,
       );
     } else if (kind === 6 || kind === 7) {
-      const location = value(v, 15);
+      const location = value(v, 14);
       if (location !== 0 && location !== 1 && location !== 2 && location !== 3)
         throw new Error("Invalid native key location");
       const mapped = mapSdlShortcutKey({

@@ -1,10 +1,12 @@
-import { promiseFrom } from "../../sdk/std/promise.ts";
-import { required } from "../../sdk/std/testing/required.ts";
+import { promiseFrom } from "../../std/promise.ts";
+import { required } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, writeFile, rm, mkdir, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createExternalFileDrop, readDroppedFile } from "./external-file-drop.ts";
+
+const mimeOf = () => "application/octet-stream";
 
 test("host files preserve names and exact empty/binary bytes; directory trees preserve hierarchy and reject symbolic links", async () => {
   const directory = await mkdtemp(join(tmpdir(), "yore-file-drop-"));
@@ -15,12 +17,12 @@ test("host files preserve names and exact empty/binary bytes; directory trees pr
     ] as const) {
       const path = join(directory, name);
       await writeFile(path, bytes);
-      const file = await readDroppedFile(path);
+      const file = await readDroppedFile(path, mimeOf);
       expect(file.name).toBe(name);
       expect("bytes" in file && file.bytes).toEqual(bytes);
     }
     await mkdir(join(directory, "空"));
-    const tree = await readDroppedFile(directory);
+    const tree = await readDroppedFile(directory, mimeOf);
     expect("children" in tree && tree.children.map((child) => child.name).sort()).toEqual(
       ["empty.txt", "é.bin", "空"].sort(),
     );
@@ -30,7 +32,7 @@ test("host files preserve names and exact empty/binary bytes; directory trees pr
     });
     await symlink(directory, join(directory, "cycle"));
     {
-      expect(readDroppedFile(directory)).rejects.toThrow("Symbolic links");
+      expect(readDroppedFile(directory, mimeOf)).rejects.toThrow("Symbolic links");
       await Promise.resolve();
     }
   } finally {
@@ -43,6 +45,7 @@ test("retirement invalidates delivery and waits for every in-flight host read", 
   let delivered = false;
   let stopped = false;
   const drop = createExternalFileDrop({
+    mimeOf,
     over: () => true,
     accept: () => () => {
       delivered = true;
@@ -79,6 +82,7 @@ test("a failed batch reports its original failure and never delivers a partial b
   });
   let delivered = false;
   const drop = createExternalFileDrop({
+    mimeOf,
     over: () => true,
     accept: () => () => {
       delivered = true;
@@ -113,6 +117,7 @@ test("a throwing leave callback cannot abandon an in-flight read during retireme
   let settled = false;
   const failure = new Error("leave failed");
   const drop = createExternalFileDrop({
+    mimeOf,
     over: () => true,
     accept: () => () => {
       throw new Error("retired delivery");
@@ -150,6 +155,7 @@ function promiseDrop(
   const errors: unknown[] = [];
   let accepting = true;
   const drop = createExternalFileDrop({
+    mimeOf,
     over: () => true,
     accept: (x, y) => {
       log.push(`accept ${String(x)},${String(y)}`);
@@ -271,9 +277,9 @@ test("dropped names read as typed: a decomposed (NFD) name from a macOS file URL
     const decomposed = "e\u0301t\u00e9.txt".normalize("NFD");
     await mkdir(join(directory, "cafe\u0301"));
     await writeFile(join(directory, "cafe\u0301", decomposed), new Uint8Array([1]));
-    const file = await readDroppedFile(join(directory, "cafe\u0301", decomposed));
+    const file = await readDroppedFile(join(directory, "cafe\u0301", decomposed), mimeOf);
     expect(file.name).toBe("\u00e9t\u00e9.txt");
-    const tree = await readDroppedFile(join(directory, "cafe\u0301"));
+    const tree = await readDroppedFile(join(directory, "cafe\u0301"), mimeOf);
     expect(tree.name).toBe("caf\u00e9");
     expect(
       "children" in tree &&

@@ -1,0 +1,288 @@
+// The macOS app's presentation with every window an OS window of its own:
+// the packaged app runs through the native window host over a recording
+// native app (no window server), and closing its last window from the OS
+// (the Dock, ⌘W) quits it through the app runtime, as its close box would.
+
+import { expect, test } from "bun:test";
+import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import init from "../../../../vendor/canvaskit/canvaskit.cjs";
+import { bindStorageHost } from "../../../../sdk/platform/storage-host.ts";
+import { bindRealFileOperations } from "../../../../sdk/platform/real-files.ts";
+import { bunRealFileOperations } from "../../../../sdk/platform/native/real-files.ts";
+import type { NativeFilePanels } from "../../../../sdk/platform/native/macos/file-panels.ts";
+import { recordingNativeApp } from "../../../../sdk/platform/native/window-host/recording-native-app.ts";
+import type { createNativeSkiaFromBindings } from "../../../../sdk/platform/native/skia/objects.ts";
+import { wasmYogaEngine } from "../../../../sdk/platform/renderer/yoga-wasm-engine.ts";
+import { appWindows } from "../../../../sdk/system/apps.ts";
+import { windowSystem } from "../../../../sdk/gui/internal/window-system.ts";
+import { mountedEnvironmentOf } from "../../../../sdk/gui/environment.ts";
+import { Menu } from "../../../../sdk/gui/toolkit.ts";
+import { openContextMenu } from "../../../../sdk/gui/menu.ts";
+import { setWindowCloseAction } from "../../../../sdk/system/windows/internal/window-policy-state.ts";
+import type { StandaloneAppSpec } from "../../../../shell/platforms/macos-app/window.ts";
+import { presentPackage } from "../../../../shell/platforms/macos-app/presentation.ts";
+import { createNativeStorage } from "../../storage.ts";
+import type { AppPackage } from "./package.ts";
+import { writeAppPackage } from "./build-app.ts";
+import { repository } from "./build.ts";
+
+// The macOS app root is the Mac's: its external links, panels and windows
+// are macOS realizations, so these sessions run only on a Mac.
+const onMac = process.platform === "darwin";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+
+async function until(condition: () => boolean, what: string) {
+  for (let i = 0; i < 400; i++) {
+    if (condition()) return;
+    await Bun.sleep(25);
+  }
+  throw new Error(`Timed out waiting for ${what}`);
+}
+
+/** The packaged Glyphs app presented over a recording native app. */
+async function session(observe?: StandaloneAppSpec["observe"]) {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "yore-native-windows-")));
+  const home = join(root, "home");
+  await mkdir(join(home, "Documents"), { recursive: true });
+  await mkdir(join(root, "profile"));
+  const path = join(root, "package.ts");
+  await writeAppPackage("glyphs", path);
+  const { appPackage } = (await import(pathToFileURL(path).href)) as { appPackage: AppPackage };
+  const storage = createNativeStorage(join(root, "profile"));
+  const releaseStorage = bindStorageHost(storage);
+  const ops = bunRealFileOperations(() => Promise.resolve(null));
+  const releaseFiles = bindRealFileOperations({ ...ops, homeDirectory: () => home });
+  const recorded = recordingNativeApp(kit);
+  const panels: NativeFilePanels & { windowHandle(): number } = {
+    openFilePanel() {
+      throw new Error("No file panel in this test");
+    },
+    filePanelStatus: () => ({ state: "cancelled" }),
+    cancelFilePanel: () => false,
+    trash: () => {
+      throw new Error("No trash in this test");
+    },
+    windowHandle: () => 0,
+  };
+  // Only the members the presentation reads: its kit, its app and the panels.
+  const native = { kit, createApp: () => recorded.app, ...panels } as unknown as ReturnType<
+    typeof createNativeSkiaFromBindings
+  > &
+    NativeFilePanels;
+  const readAsset = async (asset: string) => {
+    const bytes = await readFile(resolve(repository, asset));
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  };
+  let returned = false;
+  const running = presentPackage(
+    appPackage,
+    native,
+    { engine: wasmYogaEngine, threaded: false },
+    readAsset,
+    join(root, "support"),
+    observe,
+  ).then(() => {
+    returned = true;
+  });
+  return {
+    recorded,
+    running,
+    returned: () => returned,
+    async dispose() {
+      releaseFiles();
+      releaseStorage();
+      storage.dispose();
+      await rm(root, { recursive: true, force: true });
+    },
+  };
+}
+
+/** Quits the app as the Dock's Close does, and waits for it to end. */
+async function quit(s: Awaited<ReturnType<typeof session>>) {
+  const os = s.recorded.windows[0];
+  if (!os) throw new Error("no OS window");
+  s.recorded.push(os, 1);
+  s.recorded.push(null, 1);
+  await until(() => s.returned(), "the app to quit");
+  await s.running;
+}
+
+test.skipIf(!onMac)(
+  "closing the packaged app's last window from the OS quits it",
+  async () => {
+    const s = await session();
+    try {
+      await until(
+        () => s.recorded.windows.some((window) => window.ops.includes("show")),
+        "the Glyphs window to show",
+      );
+      const [window] = appWindows("glyphs");
+      if (!window) throw new Error("Glyphs opened no window");
+      expect(s.recorded.windows).toHaveLength(1);
+      const os = s.recorded.windows[0];
+      if (!os) throw new Error("no OS window");
+      expect(os.options).toMatchObject({ borderless: true });
+      expect(os.title).toBe(window.label());
+      expect(Math.ceil(window.frame().width)).toBe(os.rect.width);
+      expect(windowSystem(window).frameState().visible).toBe(true);
+
+      // The Dock's Close: SDL reports the window's close request, then the
+      // app's quit. The window closes as its close box would, which quits
+      // the app (its last window), and the presentation returns.
+      await quit(s);
+      expect(window.lifecycle).toBe("disposed");
+      expect(os.disposed).toBe(true);
+    } finally {
+      await s.dispose();
+    }
+  },
+  30_000,
+);
+
+test.skipIf(!onMac)(
+  "macOS switching to dark mode repaints the packaged app dark on the next pump",
+  async () => {
+    const seen: { view: Parameters<NonNullable<StandaloneAppSpec["observe"]>>[0] | null } = {
+      view: null,
+    };
+    const s = await session((observed) => {
+      seen.view = observed;
+    });
+    try {
+      await until(
+        () => s.recorded.windows.some((window) => window.ops.includes("show")),
+        "the Glyphs window to show",
+      );
+      const [window] = appWindows("glyphs");
+      if (!window) throw new Error("Glyphs opened no window");
+      const environment = mountedEnvironmentOf(window);
+      const observed = seen.view;
+      if (!environment || !observed) throw new Error("no environment");
+      const os = s.recorded.windows[0];
+      if (!os) throw new Error("no OS window");
+      /** The window's mean luminance over a grid of its pixels. */
+      const luminance = () => {
+        const surface = observed.surfaceOf(window);
+        const image = surface.makeImageSnapshot();
+        try {
+          let total = 0;
+          let count = 0;
+          for (let y = 4; y < surface.height() - 4; y += 16)
+            for (let x = 4; x < surface.width() - 4; x += 16) {
+              const data = image.readPixels(x, y, {
+                width: 1,
+                height: 1,
+                colorType: kit.ColorType.RGBA_8888,
+                alphaType: kit.AlphaType.Unpremul,
+                colorSpace: kit.ColorSpace.SRGB,
+              });
+              if (!(data instanceof Uint8Array)) throw new Error("no pixels");
+              total += 0.2126 * (data[0] ?? 0) + 0.7152 * (data[1] ?? 0) + 0.0722 * (data[2] ?? 0);
+              count++;
+            }
+          return total / count;
+        } finally {
+          image.delete();
+        }
+      };
+      await until(() => os.presents > 0, "the first frame");
+      expect(environment.services.preferences.read().colorScheme).toBe("light");
+      const light = luminance();
+
+      // macOS goes dark (and stops reducing motion): the next pump reads it.
+      s.recorded.appStatus.dark = true;
+      s.recorded.appStatus.reducedMotion = false;
+      await until(
+        () => environment.services.preferences.read().colorScheme === "dark",
+        "the dark colour scheme",
+      );
+      expect(environment.services.preferences.read().reducedMotion).toBe(false);
+      const presents = os.presents;
+      await until(() => os.presents > presents && luminance() < light - 40, "a dark frame");
+
+      // With motion on, a menu still opens in its own window and closes.
+      openContextMenu(
+        20,
+        40,
+        new Menu("Context").add(new Menu("One")).add(new Menu("Two")),
+        environment,
+      );
+      await until(
+        () => s.recorded.windows.some((each) => each.options.kind === "menu" && each.onScreen),
+        "the menu's window",
+      );
+      const menu = s.recorded.windows.find((each) => each.options.kind === "menu");
+      if (!menu) throw new Error("no menu window");
+      s.recorded.push(menu, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+      await until(() => menu.disposed, "the menu to close");
+      await quit(s);
+    } finally {
+      await s.dispose();
+    }
+  },
+  30_000,
+);
+
+test.skipIf(!onMac)(
+  "the cursor under the pointer is shown through the app's own SDL",
+  async () => {
+    const s = await session();
+    try {
+      await until(
+        () => s.recorded.windows.some((window) => window.ops.includes("show")),
+        "the Glyphs window to show",
+      );
+      const os = s.recorded.windows[0];
+      if (!os) throw new Error("no OS window");
+      await until(() => os.presents > 0, "the first frame");
+      // A glyph tile is a pointer (SDL_SYSTEM_CURSOR_POINTER, 11).
+      s.recorded.push(os, 2, { 2: 400, 3: 300, 8: 0 });
+      await until(() => s.recorded.cursors.length > 0, "a cursor");
+      expect(s.recorded.cursors.at(-1)).toEqual({ type: "system", id: 11 });
+      // The sidebar's empty space below its rows: the arrow (0).
+      s.recorded.push(os, 2, { 2: 60, 3: 480, 8: 0 });
+      await until(
+        () =>
+          JSON.stringify(s.recorded.cursors.at(-1)) === JSON.stringify({ type: "system", id: 0 }),
+        "the arrow",
+      );
+      await quit(s);
+    } finally {
+      await s.dispose();
+    }
+  },
+  30_000,
+);
+
+test.skipIf(!onMac)(
+  "⌘Q quits the packaged app through its runtime, though its window only hides on close",
+  async () => {
+    const s = await session();
+    try {
+      await until(
+        () => s.recorded.windows.some((window) => window.ops.includes("show")),
+        "the Glyphs window to show",
+      );
+      const [window] = appWindows("glyphs");
+      if (!window) throw new Error("Glyphs opened no window");
+      // A tray app's window: its close (the close box, the Dock's Close)
+      // keeps the app running, the window put away.
+      setWindowCloseAction(window, () => {});
+      // ⌘Q (or the Dock's Quit): SDL's app-wide quit, no window's close.
+      s.recorded.push(null, 1);
+      await until(() => s.returned(), "the app to quit");
+      await s.running;
+      expect(window.lifecycle).toBe("disposed");
+    } finally {
+      await s.dispose();
+    }
+  },
+  30_000,
+);

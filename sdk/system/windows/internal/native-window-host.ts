@@ -1,0 +1,1005 @@
+// A standalone app's window root (`DesktopRootHost`): every top-level Yore
+// window is a borderless OS window of its own, wearing only the Yore frame.
+//
+// Yore moves and resizes the windows: a titlebar drag or an edge or grip
+// resize is the renderer's own frame gesture, with the pointer captured, and
+// the OS window follows by `setRect`. The OS window is not resizable and has
+// no drag or resize regions, so no AppKit tracking loop parks the app's one
+// thread (`osFrameGestures` restores them, to measure that stall).
+//
+// The host keeps the two in step and decides nothing. Yore's frame state
+// (minimized, maximized, shown, its size and title, its hit regions) is
+// carried to the OS window; what the OS does to a window (the Dock minimizes
+// it, the user drags or resizes it, it gains or loses the key window) is
+// handed to the window system, whose policy answers it as it answers the
+// same act on the desktop: focus raises the window, a close request closes
+// it with its prompts, and leaving the app paints every window inactive.
+//
+// Window policy is the window system's (`.claude/rules/platform-layering.md`);
+// the drawing is the renderer's (`NativeWindowRenderer`).
+
+import type {
+  NativeScreenRect,
+  NativeSkiaApp,
+  NativeSkiaAppEvent,
+  NativeSkiaWindow,
+} from "../../../platform/native/skia/objects.ts";
+import type {
+  NativeDesktopGeometry,
+  NativePopupBounds,
+  NativeWindowPlacement,
+  NativeWindowRenderer,
+} from "../../../platform/native/window-host/skia-window-renderer.ts";
+import type { FloatingArea, UiEnvironment, UiMount } from "../../../platform/ui-environment.ts";
+import type { WidgetMountOptions, WidgetNode } from "../../../gui/widget-kernel.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import type { Window } from "../../../gui/toolkit.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { frameHitRegions, frameResizes } from "../../../gui/internal/window-frame/hit-regions.ts";
+import type { DesktopRootHost } from "./semantic-window-mounts.ts";
+import type { WindowManifest } from "./window-mount-contract.ts";
+import type {
+  WindowPresentationPeer,
+  WindowPresentationRequest,
+} from "./window-presentation-contract.ts";
+import { Surface, foregroundColor } from "../../../gui/toolkit.ts";
+import { mountedEnvironmentOf } from "../../../gui/environment.ts";
+import { SHEET_DIM_OPACITY } from "../../../platform/renderer/dialog-layout.ts";
+import type { DesktopWindowSystem } from "./desktop-window-system.ts";
+import { closeWindow, minimizeWindow, restoreWindow } from "../../windows.ts";
+
+/** The window system's answers to what the OS did to a window. */
+export interface NativeWindowPolicy {
+  /** The window became the key window: it comes to the front, active. */
+  activate(win: Window): void;
+  /** The app has no key window any more (another app is frontmost). */
+  deactivate(): void;
+  /** The OS asked to close the window (the Dock, ⌘W): close it as its
+   *  close box would, prompts included. */
+  close(win: Window): void;
+  /** The OS minimized the window (the Dock, ⌘M). */
+  minimize(win: Window): void;
+  /** The OS restored the minimized window (a Dock click). */
+  restore(win: Window): void;
+  /** The window `win` belongs to (a dock panel's float its layout's
+   *  window), or null. */
+  ownerOf(win: Window): Window | null;
+  /** Whether `win` takes pointer input now: not while a modal of the app
+   *  (or a sheet of its, beyond its frame) has it (the desktop router's
+   *  admission). */
+  acceptsPointer(win: Window): boolean;
+  /** Whether `win` takes keys and text now (not while a modal has them). */
+  acceptsInput(win: Window): boolean;
+  /** Whether keys go to `win` (it is the window system's input lead). */
+  isInputLead(win: Window): boolean;
+  /** The app's own quit (⌘Q, the Dock's Quit): the app runtime's quit, with
+   *  its documents' close prompts, which may cancel it. Not a close of each
+   *  window: a window that only hides when closed (a tray app's) would keep
+   *  the app running with nothing on screen. */
+  quit(): void;
+}
+
+/** The desktop window system's policy, read when it is needed (the host is
+ *  made before the runtime that owns the window system). `quit` is the app
+ *  runtime's quit (`requestQuit`). */
+export function desktopNativeWindowPolicy(
+  windows: () => DesktopWindowSystem,
+  quit: () => void,
+): NativeWindowPolicy {
+  return Object.freeze({
+    activate: (win: Window) => void windows().bringToFront(win),
+    deactivate: () => {
+      windows().deactivateDesktop();
+    },
+    close: (win: Window) => void closeWindow(win),
+    minimize: (win: Window) => {
+      minimizeWindow(win);
+    },
+    restore: (win: Window) => {
+      restoreWindow(win);
+    },
+    ownerOf: (win: Window) => windows().ownerOf(win),
+    acceptsPointer: (win: Window) => windows().acceptsWindowPointer(win),
+    acceptsInput: (win: Window) => windows().acceptsWindowInput(win),
+    isInputLead: (win: Window) => windows().inputLead() === win,
+    quit,
+  });
+}
+
+/** What one OS window was last told, and what it last reported. */
+interface WindowRecord {
+  readonly win: Window;
+  readonly os: NativeSkiaWindow;
+  /** The OS window's place and size on the screen, points. */
+  screen: NativeScreenRect;
+  revision: number;
+  /** Its display's scale, as its OS window last reported it. */
+  scale: number;
+  shown: boolean;
+  minimized: boolean;
+  maximized: boolean;
+  /** Whether this host believes the window holds the OS keyboard focus. */
+  key: boolean;
+  /** The frame's active state when last carried to the OS window. */
+  active: boolean;
+  /** Where the frame was moved while the OS owned its place (maximized or
+   *  minimized): applied once it is a plain window again (a restore puts
+   *  the frame back where it was before the zoom). */
+  pending: { x: number; y: number } | null;
+  title: string | null;
+  /** What the hit regions were last computed from, and what was sent. */
+  regionsFrom: string;
+  regions: string;
+  /** Whether its frame's edges resize it (`render.edgeResize`). */
+  edgeResize: boolean;
+  /** Where a window Yore maximized was before (its OS window takes the
+   *  usable area by `setRect`, not by the OS's zoom). */
+  unzoomed: NativeScreenRect | null;
+  /** The window it is a child of (`setParent`): a sheet's parent, a tool
+   *  window's owner. */
+  parent: WindowRecord | null;
+  /** A screen modal: centred on `display` (its opener's), whatever place
+   *  the shared policy `asked` for (which is what it reads back). */
+  modal: { readonly display: NativeScreenRect; asked: { left: number; top: number } } | null;
+  /** Its sheets: while one is open it only drags (`setParent` modal). */
+  readonly sheets: Set<WindowRecord>;
+  /** The OS gave its keyboard to one of its popups (a menu opening): the
+   *  focus gained when the popup gives it back is not news. */
+  lentToPopup: boolean;
+  /** A press it took is still held (its moves and release are delivered
+   *  whatever modal opened meanwhile). */
+  pressing: boolean;
+  disposed: boolean;
+}
+
+/** A floating root shown in a popup OS window of the window it was opened
+ *  from (`kind: "menu"` or `"tooltip"`). */
+interface PopupRecord {
+  readonly root: WidgetNode;
+  readonly kind: "menu" | "tooltip";
+  /** The window whose coordinates it lies in, and whose child it is. */
+  readonly base: WindowRecord;
+  os: NativeSkiaWindow | null;
+  /** Where its window is, in `base`'s coordinates. */
+  bounds: NativePopupBounds | null;
+  disposed: boolean;
+}
+
+/** Which popup window a root that is not an app window gets, from what it
+ *  declares: a popover or a menu is a menu, a tooltip a tooltip. Anything
+ *  else (a modal's backdrop, the dock's drag guides) is drawn over a
+ *  window. */
+function popupKind(root: WidgetNode): "menu" | "tooltip" | null {
+  const state = widgetKernel(root).state;
+  if (state.semantics.role === "tooltip") return "tooltip";
+  if (root.kind === "popover" || state.semantics.role === "menu") return "menu";
+  return null;
+}
+
+/** A `size` rect centred on `display`, screen points. */
+function centredOn(
+  display: NativeScreenRect,
+  size: { readonly width: number; readonly height: number },
+): NativeScreenRect {
+  return {
+    x: display.x + (display.width - size.width) / 2,
+    y: display.y + (display.height - size.height) / 2,
+    width: size.width,
+    height: size.height,
+  };
+}
+
+/** Until a window says which display the app is on. */
+const FALLBACK_DESKTOP: NativeDesktopGeometry = Object.freeze({
+  width: 1280,
+  height: 800,
+  scale: 2,
+});
+
+const PROVISIONAL_SIZE = { width: 320, height: 200 } as const;
+
+export interface NativeWindowHost extends DesktopRootHost {
+  /** Reads the OS windows' events, hands them on, and brings every OS window
+   *  in step with its frame, then draws. Call once per frame. */
+  pump(): void;
+  /** The OS window that realizes `win`, or null. */
+  nativeWindow(win: Window): NativeSkiaWindow | null;
+  /** The usable part of the app's display, which the windows are placed on. */
+  desktop(): NativeDesktopGeometry;
+  /** Hears the desktop change size. */
+  onDesktopChange(listener: () => void): () => void;
+  /** The window keys go to, or the last one opened. */
+  keyWindow(): Window | null;
+  /** Every window still open, oldest first. */
+  windows(): Window[];
+  /** Mounts a root that is not an app window (`UiEnvironment`'s root mount):
+   *  a menu, popover or tooltip in a popup window of the window it was
+   *  opened from; anything else over the key window. */
+  mountRoot(
+    widget: WidgetNode,
+    environment: UiEnvironment,
+    options: WidgetMountOptions | undefined,
+  ): UiMount;
+  /** Where popup root `root` may lie: its display, in its window's
+   *  coordinates (`geometry.floatingArea`); null for any other root. */
+  floatingArea(root: WidgetNode): FloatingArea | null;
+  /** The scale of the display root `root`'s window is on (a window's frame,
+   *  or a popup of it), or null for a root that is not one
+   *  (`geometry.scaleOf`). */
+  scaleOf(root: WidgetNode): number | null;
+  /** Closes every OS window. */
+  dispose(): void;
+}
+
+export function createNativeWindowHost(
+  app: NativeSkiaApp,
+  render: NativeWindowRenderer,
+  policy: NativeWindowPolicy,
+  options: {
+    readonly revealReady?: () => Promise<void>;
+    /** Measurement only (`YORE_NATIVE_OS_DRAG=1`): the OS moves and resizes
+     *  windows from their frames' hit regions, in AppKit's tracking loops,
+     *  instead of Yore. */
+    readonly osFrameGestures?: boolean;
+  } = {},
+): NativeWindowHost {
+  const records = new Map<Window, WindowRecord>();
+  const byOs = new Map<NativeSkiaWindow, WindowRecord>();
+  const popups = new Map<WidgetNode, PopupRecord>();
+  const popupsByOs = new Map<NativeSkiaWindow, PopupRecord>();
+  /** The window whose input was dispatched last: a menu or tooltip opened
+   *  now is opened from it. */
+  let inputWindow: WindowRecord | null = null;
+  /** The window a root that is not a popup is drawn over, while one is
+   *  opened for a particular window (a sheet's dim). */
+  let overlayOver: Window | null = null;
+  /** The screen modals up now (`presentWindow` with no parent). */
+  const screenModals = new Set<WindowRecord>();
+  let desktop = FALLBACK_DESKTOP;
+  /** The screen point the desktop's (0, 0) is: the display's usable origin. */
+  let origin: { x: number; y: number } | null = null;
+  const desktopListeners = new Set<() => void>();
+  let focused: Window | null = null;
+  /** What this pump's events did: the OS took the key window from one of
+   *  ours (a field, as the events are read in helpers). */
+  const batch = { focusLost: false };
+  let disposed = false;
+  const osFrameGestures = options.osFrameGestures === true;
+
+  function adoptDisplay(os: NativeSkiaWindow) {
+    if (origin) return;
+    const display = os.displayBounds();
+    origin = { x: display.usable.x, y: display.usable.y };
+    desktop = Object.freeze({
+      width: display.usable.width,
+      height: display.usable.height,
+      scale: display.scale,
+    });
+    render.desktopChanged();
+    for (const listener of desktopListeners) listener();
+  }
+
+  function at(): { x: number; y: number } {
+    return origin ?? { x: 0, y: 0 };
+  }
+
+  function setRect(record: WindowRecord, rect: NativeScreenRect) {
+    const next = {
+      x: Math.round(rect.x),
+      y: Math.round(rect.y),
+      width: Math.max(1, Math.ceil(rect.width)),
+      height: Math.max(1, Math.ceil(rect.height)),
+    };
+    const was = record.screen;
+    if (
+      next.x === was.x &&
+      next.y === was.y &&
+      next.width === was.width &&
+      next.height === was.height
+    )
+      return;
+    record.screen = next;
+    record.os.setRect(next);
+  }
+
+  function placement(record: () => WindowRecord): NativeWindowPlacement {
+    return {
+      position() {
+        const current = record();
+        // A screen modal's place is its display's centre; the policy's own
+        // place for it is what it reads back.
+        if (current.modal) return current.modal.asked;
+        const { screen } = current;
+        return { left: screen.x - at().x, top: screen.y - at().y };
+      },
+      screenPosition() {
+        const { screen } = record();
+        return { left: screen.x - at().x, top: screen.y - at().y };
+      },
+      dragTo(left, top) {
+        const current = record();
+        // Dragged by its user, a screen modal stays where it is put.
+        if (current.modal) current.modal = null;
+        this.moveTo(left, top);
+      },
+      moveTo(left, top) {
+        const current = record();
+        if (current.disposed) return;
+        if (current.modal) {
+          current.modal.asked = { left, top };
+          setRect(current, centredOn(current.modal.display, current.screen));
+          return;
+        }
+        const x = left + at().x;
+        const y = top + at().y;
+        // A maximized or minimized window's place is the OS's until it is
+        // a plain window again.
+        const state = windowSystem(current.win).frameMounted()
+          ? windowSystem(current.win).frameState()
+          : null;
+        if (state?.maximized || state?.minimized) {
+          current.pending = { x, y };
+          return;
+        }
+        current.pending = null;
+        setRect(current, { ...current.screen, x, y });
+      },
+    };
+  }
+
+  function forget(record: WindowRecord) {
+    if (record.disposed) return;
+    record.disposed = true;
+    records.delete(record.win);
+    byOs.delete(record.os);
+    if (focused === record.win) focused = null;
+    if (inputWindow === record) inputWindow = null;
+    record.parent?.sheets.delete(record);
+    record.parent = null;
+    screenModals.delete(record);
+    // Its popups close with it (the OS closes a window's children with
+    // it), and so do their roots: a menu with no window to show in is not
+    // left open.
+    for (const popup of popups.values())
+      if (popup.base === record) {
+        forgetPopup(popup);
+        if (popup.root.lifecycle !== "disposed") popup.root.dispose();
+      }
+    // A window parented to it (a sheet, a tool window) is the window
+    // system's to close: it is unparented first, so the OS does not close
+    // it underneath its window.
+    for (const child of records.values())
+      if (child.parent === record) {
+        child.parent = null;
+        record.sheets.delete(child);
+        child.os.setParent(null, false);
+      }
+    // Its accessibility, text accessibility and file drop let go of the OS
+    // window before it closes.
+    try {
+      render.release(record.win);
+    } finally {
+      record.os.dispose();
+    }
+  }
+
+  function forgetPopup(popup: PopupRecord) {
+    if (popup.disposed) return;
+    popup.disposed = true;
+    popups.delete(popup.root);
+    if (popup.os) {
+      popupsByOs.delete(popup.os);
+      const os = popup.os;
+      try {
+        render.releasePopup(popup.root);
+      } finally {
+        os.dispose();
+      }
+    }
+  }
+
+  function isSheet(record: WindowRecord): boolean {
+    return !!record.parent?.sheets.has(record);
+  }
+
+  /** A modal or sheet (`DesktopRootHost.presentWindow`): a sheet is a modal
+   *  child of its parent's OS window, so it moves with it and the parent
+   *  takes no input while it is open; a screen modal is a window of its
+   *  own. Where each goes is the shared policy's. The backdrop: a sheet dims
+   *  its parent's content, drawn in the parent; a screen modal has none (no
+   *  window of the app covers the screen). */
+  function presentWindow(win: Window, request: WindowPresentationRequest): WindowPresentationPeer {
+    const record = records.get(win);
+    if (!record) throw new Error("A transient window must be mounted first");
+    const parent = request.sheet ? records.get(request.sheet) : undefined;
+    let dim: Surface | null = null;
+    if (!parent) {
+      // App-modal: on the display of the window it was opened from (the
+      // key window's, else its own), and the app's other windows only drag
+      // while it is up.
+      const from = opener(record);
+      const display = (from ?? record).os.displayBounds().usable;
+      const frame = win.frame();
+      record.modal = { display, asked: { left: frame.left, top: frame.top } };
+      screenModals.add(record);
+    }
+    if (parent) {
+      record.parent = parent;
+      parent.sheets.add(record);
+      record.os.setParent(parent.os, true);
+      const environment = mountedEnvironmentOf(parent.win);
+      if (environment) {
+        const shade = new Surface()
+          .fixed()
+          .background(foregroundColor())
+          .opacity(SHEET_DIM_OPACITY);
+        overlayOver = parent.win;
+        try {
+          shade.open(environment);
+        } finally {
+          overlayOver = null;
+        }
+        dim = shade;
+      }
+    }
+    const release = () => {
+      if (!parent) {
+        screenModals.delete(record);
+        record.modal = null;
+        return;
+      }
+      parent.sheets.delete(record);
+      if (record.parent === parent) record.parent = null;
+      if (!record.disposed) record.os.setParent(null, false);
+    };
+    return {
+      backdrop(rect) {
+        if (!dim || !parent) return;
+        // The policy's rect is on the desktop; the dim is in its parent.
+        const at = parent.win.frame();
+        dim
+          .left(rect.left - at.left)
+          .top(rect.top - at.top)
+          .w(rect.width)
+          .h(rect.height);
+      },
+      async appear(motion) {
+        if (motion) await motion.slide();
+      },
+      async dismiss(hide, motion) {
+        if (motion) await motion.slide();
+        const receipt = hide();
+        return !!receipt?.current() && !receipt.visible;
+      },
+      setVisible(visible) {
+        dim?.hidden(!visible);
+      },
+      dispose() {
+        dim?.dispose();
+        dim = null;
+        release();
+      },
+    };
+  }
+
+  /** Whether one of the window's popups holds its keyboard (a menu). */
+  function hasPopups(record: WindowRecord): boolean {
+    for (const popup of popups.values())
+      if (popup.base === record && popup.os && popup.kind === "menu") return true;
+    return false;
+  }
+
+  /** The window a menu or tooltip opened now is opened from: the one whose
+   *  input was dispatched last, else the key window, else the newest. */
+  function opener(except: WindowRecord | null = null): WindowRecord | null {
+    if (inputWindow && !inputWindow.disposed && inputWindow !== except) return inputWindow;
+    const key = focused && records.get(focused);
+    if (key && key !== except) return key;
+    return [...records.values()].filter((each) => each !== except).at(-1) ?? null;
+  }
+
+  function mountRoot(
+    widget: WidgetNode,
+    environment: UiEnvironment,
+    mountOptions: WidgetMountOptions | undefined,
+  ): UiMount {
+    const kind = popupKind(widget);
+    const base = opener();
+    if (!kind || !base)
+      return render.mountOverlay(widget, environment, mountOptions, overlayOver ?? keyWindow());
+    const popup: PopupRecord = {
+      root: widget,
+      kind,
+      base,
+      os: null,
+      bounds: null,
+      disposed: false,
+    };
+    popups.set(widget, popup);
+    try {
+      // A popup menu (and so a popover) takes the keyboard while it is open
+      // (SDL_WINDOW_POPUP_MENU); a tooltip never does.
+      const mounted = render.mountPopup(
+        widget,
+        environment,
+        mountOptions,
+        base.win,
+        kind === "menu",
+      );
+      widget.own(() => {
+        forgetPopup(popup);
+      });
+      return mounted;
+    } catch (error) {
+      forgetPopup(popup);
+      throw error;
+    }
+  }
+
+  function scaleOf(root: WidgetNode): number | null {
+    const popup = popups.get(root);
+    if (popup && !popup.disposed) return popup.base.scale;
+    for (const record of records.values())
+      if (root === record.win || root.id === windowSystem(record.win).frameId())
+        return record.scale;
+    return null;
+  }
+
+  function floatingArea(root: WidgetNode): FloatingArea | null {
+    const popup = popups.get(root);
+    if (!popup || popup.disposed) return null;
+    const { usable } = popup.base.os.displayBounds();
+    const at = popup.base.screen;
+    return {
+      left: usable.x - at.x,
+      top: usable.y - at.y,
+      width: usable.width,
+      height: usable.height,
+    };
+  }
+
+  /** Gives a popup root its window once it has a size, and keeps the
+   *  window where the root is. */
+  function reconcilePopup(popup: PopupRecord) {
+    const bounds = render.popupBounds(popup.root);
+    if (!bounds) return;
+    const rect = {
+      x: Math.round(bounds.left),
+      y: Math.round(bounds.top),
+      width: Math.max(1, Math.ceil(bounds.width)),
+      height: Math.max(1, Math.ceil(bounds.height)),
+    };
+    const placed = { left: rect.x, top: rect.y, width: rect.width, height: rect.height };
+    if (!popup.os) {
+      const os = app.createWindow({
+        width: rect.width,
+        height: rect.height,
+        borderless: true,
+        kind: popup.kind,
+        parent: popup.base.os,
+        offset: { x: rect.x, y: rect.y },
+        hidden: true,
+      });
+      popup.os = os;
+      popup.bounds = placed;
+      popupsByOs.set(os, popup);
+      render.showPopup(popup.root, os, placed);
+      os.show();
+      return;
+    }
+    const was = popup.bounds;
+    if (
+      was &&
+      was.left === placed.left &&
+      was.top === placed.top &&
+      was.width === placed.width &&
+      was.height === placed.height
+    )
+      return;
+    popup.bounds = placed;
+    // A popup's place is in its parent's coordinates.
+    popup.os.setRect(rect);
+    render.showPopup(popup.root, popup.os, placed);
+  }
+
+  /** What the OS sent a popup window: its pointer and keys are its base
+   *  window's input; its focus is its base window's (a popup menu takes the
+   *  keyboard from it while it is open, and gives it back). */
+  function popupEvent(popup: PopupRecord, event: NativeSkiaAppEvent) {
+    const kind = event.values[0];
+    if (kind === 10) {
+      // Focus moves between the window and its popups as they open and
+      // close; the app leaving with a menu open is the app leaving.
+      if (!app.status().active) {
+        if (focused === popup.base.win) focused = null;
+        batch.focusLost = true;
+      }
+      return;
+    }
+    if (kind === 11 || kind === 1) return;
+    if (kind !== undefined && kind >= 2 && kind <= 9) {
+      inputWindow = popup.base;
+      render.popupInput(popup.root, event);
+    }
+    // VoiceOver pressing or focusing an item of a menu.
+    if (kind === 20 || kind === 21) render.popupInput(popup.root, event);
+  }
+
+  function mountWindow(win: Window, presentation?: WindowManifest) {
+    if (disposed) throw new Error("The native window host is disposed");
+    // Yore moves and resizes the window (its frame's own drag and edges,
+    // pointer capture, `setRect`): the OS window is not resizable, so no
+    // AppKit live-resize loop parks the app's one thread.
+    const resizable = osFrameGestures && frameResizes(win);
+    const os = app.createWindow({
+      ...PROVISIONAL_SIZE,
+      borderless: true,
+      resizable,
+      // A tool window (a dock panel's float) is one the OS keeps above its
+      // owner and out of the Dock's window list. An app's own utility-framed
+      // window (`utility`: Yore's compact frame) is an ordinary window.
+      ...(presentation?.toolWindow ? { kind: "utility" as const } : {}),
+      hidden: true,
+    });
+    let record: WindowRecord | undefined;
+    try {
+      adoptDisplay(os);
+      const status = os.poll();
+      const created: WindowRecord = {
+        win,
+        os,
+        screen: os.screenRect(),
+        revision: status.revision,
+        scale: status.geometry.geometry.scale,
+        shown: false,
+        minimized: false,
+        maximized: false,
+        key: false,
+        active: false,
+        pending: null,
+        title: null,
+        regionsFrom: "",
+        regions: "",
+        edgeResize: true,
+        unzoomed: null,
+        parent: null,
+        modal: null,
+        sheets: new Set(),
+        lentToPopup: false,
+        pressing: false,
+        disposed: false,
+      };
+      record = created;
+      records.set(win, created);
+      byOs.set(os, created);
+      const mounted = render.mount(
+        win,
+        windowSystem(win).frameId(),
+        os,
+        placement(() => created),
+      );
+      win.own(() => {
+        forget(created);
+      });
+      return mounted;
+    } catch (error) {
+      if (record) forget(record);
+      else os.dispose();
+      throw error;
+    }
+  }
+
+  /** Carries what the OS did to a window to the window system. */
+  /** Whether the window system takes input event `kind` for the window now:
+   *  while a modal of the app is up, the app's other windows take no
+   *  presses, moves or wheel, keys or text (as the desktop router refuses
+   *  them). A release, a key's release and focus changes always pass, so a
+   *  press begun before the modal is not left captured. */
+  function admitted(record: WindowRecord, kind: number): boolean {
+    switch (kind) {
+      case 2:
+        return record.pressing || policy.acceptsPointer(record.win);
+      case 3:
+      case 5:
+        return policy.acceptsPointer(record.win);
+      case 6:
+      case 8:
+      case 9:
+        return policy.acceptsInput(record.win);
+      default:
+        return true;
+    }
+  }
+
+  function osEvent(record: WindowRecord, event: NativeSkiaAppEvent) {
+    const v = event.values;
+    const kind = v[0];
+    const { win } = record;
+    if (kind !== undefined && kind >= 2 && kind <= 9) {
+      if (!admitted(record, kind)) return;
+      inputWindow = record;
+      if (kind === 3) record.pressing = true;
+      else if (kind === 4) record.pressing = false;
+    }
+    switch (kind) {
+      case 1:
+        policy.close(win);
+        return;
+      case 11:
+        // The keyboard back from one of its own popups: it never left.
+        if (record.lentToPopup) {
+          record.lentToPopup = false;
+          return;
+        }
+        // Another window took the keyboard: one lent to a popup is gone too.
+        for (const other of records.values()) other.lentToPopup = false;
+        focused = win;
+        record.key = true;
+        render.input(win, event);
+        // Keys follow the key window, also between windows painted active
+        // together (an owner and its tool windows).
+        if (!windowSystem(win).frameState().active || !policy.isInputLead(win))
+          policy.activate(win);
+        return;
+      case 10:
+        // The keyboard went to one of its own popups (a menu opening): the
+        // window stays the app's key window, its roots keep their focus.
+        if (hasPopups(record) && app.status().active) {
+          record.lentToPopup = true;
+          return;
+        }
+        record.lentToPopup = false;
+        if (focused === win) {
+          focused = null;
+          batch.focusLost = true;
+        }
+        record.key = false;
+        record.pressing = false;
+        render.input(win, event);
+        return;
+      case 28: {
+        const x = v[2];
+        const y = v[3];
+        if (x !== undefined && y !== undefined && Number.isFinite(x) && Number.isFinite(y))
+          record.screen = { ...record.screen, x, y };
+        render.moved(win);
+        return;
+      }
+      case 29:
+        if (record.minimized) return;
+        record.minimized = true;
+        if (!windowSystem(win).frameState().minimized) policy.minimize(win);
+        return;
+      case 31:
+        if (record.minimized) {
+          record.minimized = false;
+          if (windowSystem(win).frameState().minimized) policy.restore(win);
+        } else if (record.maximized) {
+          record.maximized = false;
+          if (windowSystem(win).frameState().maximized)
+            windowSystem(win).applyFrameState({ maximized: false });
+        }
+        return;
+      case 30:
+        record.maximized = true;
+        if (!windowSystem(win).frameState().maximized)
+          windowSystem(win).applyFrameState({ maximized: true });
+        return;
+      case 32:
+      case 33:
+      case 34:
+        return;
+      default:
+        render.input(win, event);
+    }
+  }
+
+  /** The OS window's size changed (or its scale): the frame takes it. */
+  function observeSize(record: WindowRecord) {
+    const status = record.os.poll();
+    if (status.revision === record.revision) return;
+    record.revision = status.revision;
+    const { width, height, scale } = status.geometry.geometry;
+    // Moved to a display of another scale: what is drawn at the display's
+    // density in it (a canvas) hears it.
+    if (scale !== record.scale) {
+      record.scale = scale;
+      for (const listener of desktopListeners) listener();
+    }
+    record.screen = { ...record.screen, width: Math.round(width), height: Math.round(height) };
+    render.resized(record.win, status);
+    if (width > 0 && height > 0 && windowSystem(record.win).frameMounted()) {
+      const frame = record.win.frame();
+      if (
+        Math.ceil(frame.width) !== Math.round(width) ||
+        Math.ceil(frame.height) !== Math.round(height)
+      )
+        record.win.setGeometry({ width, height });
+    }
+  }
+
+  /** The OS's hit regions, only when the OS moves and resizes windows (the
+   *  measurement mode): recomputed when the frame's state, size, title or
+   *  modality changes, not every pump. */
+  function reconcileRegions(record: WindowRecord, state: { readonly maximized: boolean }) {
+    const { win, os } = record;
+    // While a sheet is open the window only drags: the sheet is modal. So
+    // does every other window while a screen modal is up (app-modal).
+    const blocked = record.sheets.size > 0 || [...screenModals].some((modal) => modal !== record);
+    const frame = win.frame();
+    const from = [
+      windowSystem(win).frameStateRevision(),
+      frame.width,
+      frame.height,
+      win.label(),
+      blocked,
+      state.maximized,
+    ].join("|");
+    if (from === record.regionsFrom) return;
+    record.regionsFrom = from;
+    const regions = frameHitRegions(win).map((region) =>
+      blocked && region.kind !== "drag" ? { ...region, kind: "normal" as const } : region,
+    );
+    const key = JSON.stringify(regions);
+    if (key !== record.regions) {
+      record.regions = key;
+      os.setHitRegions(regions);
+    }
+  }
+
+  /** Carries the frame's state to its OS window. */
+  function reconcile(record: WindowRecord) {
+    const { win, os } = record;
+    if (!windowSystem(win).frameMounted()) return;
+    const state = windowSystem(win).frameState();
+    if (state.minimized !== record.minimized) {
+      record.minimized = state.minimized;
+      if (state.minimized) os.minimize();
+      else os.restore();
+    } else if (!state.minimized && state.maximized !== record.maximized) {
+      record.maximized = state.maximized;
+      if (osFrameGestures) {
+        if (state.maximized) os.maximize();
+        else os.restore();
+      } else if (state.maximized) {
+        // A window that is not resizable is not zoomed by the OS: it takes
+        // its display's usable area itself.
+        record.unzoomed = record.screen;
+        const { usable } = os.displayBounds();
+        setRect(record, usable);
+      } else {
+        // Back where it was, unless Yore moved it meanwhile.
+        const unzoomed = record.unzoomed;
+        record.unzoomed = null;
+        if (unzoomed && !record.pending) record.pending = { x: unzoomed.x, y: unzoomed.y };
+      }
+    }
+    if (!state.minimized && !state.maximized) {
+      const frame = win.frame();
+      const place = record.pending ?? record.screen;
+      record.pending = null;
+      if (frame.width > 0 && frame.height > 0) {
+        const size = { width: frame.width, height: frame.height };
+        setRect(
+          record,
+          record.modal
+            ? centredOn(record.modal.display, size)
+            : { x: place.x, y: place.y, ...size },
+        );
+      }
+    }
+    const title = win.label();
+    if (title !== record.title) {
+      record.title = title;
+      os.setTitle(title);
+    }
+    // An owned window (a dock float) stays above its owner.
+    const owner = policy.ownerOf(win);
+    const ownerRecord = owner ? (records.get(owner) ?? null) : null;
+    if (!isSheet(record) && ownerRecord !== record.parent) {
+      record.parent = ownerRecord;
+      os.setParent(ownerRecord?.os ?? null, false);
+    }
+    if (osFrameGestures) reconcileRegions(record, state);
+    // While a sheet is open the window only drags: its edges do not resize
+    // it (its grip is under the sheet's dim).
+    const resizes = record.sheets.size === 0;
+    if (resizes !== record.edgeResize) {
+      record.edgeResize = resizes;
+      render.edgeResize(win, resizes);
+    }
+    const shown = state.visible && !state.closed;
+    if (shown !== record.shown) {
+      record.shown = shown;
+      if (shown) os.show();
+      else if (!state.minimized) os.hide();
+    }
+    // Yore activated the window (a new window, a close that activates the
+    // one behind): it becomes the key window. Only on the change: a dialog
+    // keeps its owner painted active beside it, and asking for both would
+    // pass the key window back and forth for ever.
+    if (shown && !state.minimized) {
+      const activated = state.active && !record.active;
+      record.active = state.active;
+      if (activated && !record.key) {
+        record.key = true;
+        focused = win;
+        os.focus();
+      }
+    }
+  }
+
+  function pump() {
+    if (disposed) return;
+    const events = app.events();
+    const closing = events.some((event) => event.values[0] === 1 && event.window !== null);
+    let quitting = false;
+    for (const event of events) {
+      if (event.window === null) {
+        // The quit that follows the last window's close request is that
+        // request's: the window's close (and its prompt) decides. A quit of
+        // its own (⌘Q, the Dock's Quit) is the app runtime's quit.
+        if (event.values[0] === 1 && !closing && !quitting) {
+          quitting = true;
+          policy.quit();
+        }
+        continue;
+      }
+      const record = byOs.get(event.window);
+      if (record && !record.disposed) osEvent(record, event);
+      else {
+        const popup = popupsByOs.get(event.window);
+        if (popup && !popup.disposed) popupEvent(popup, event);
+      }
+    }
+    // Losing the key window to another of the app's windows hands it over in
+    // the same batch; losing it with no window of ours gaining it is the app
+    // going to the background. A key window that closed lost nothing: the
+    // window system has already activated the one behind it.
+    if (batch.focusLost && focused === null) policy.deactivate();
+    batch.focusLost = false;
+    for (const record of records.values()) {
+      observeSize(record);
+      reconcile(record);
+    }
+    for (const record of records.values()) render.draw(record.win);
+    for (const popup of popups.values()) {
+      if (popup.disposed) continue;
+      reconcilePopup(popup);
+      if (popup.os) render.drawPopup(popup.root);
+    }
+  }
+
+  function keyWindow(): Window | null {
+    if (focused && records.has(focused)) return focused;
+    return [...records.keys()].at(-1) ?? null;
+  }
+
+  return {
+    mountWindow,
+    presentWindow,
+    attachWindow() {},
+    revealReady: options.revealReady ?? (() => Promise.resolve()),
+    pump,
+    nativeWindow: (win) => records.get(win)?.os ?? null,
+    desktop: () => desktop,
+    onDesktopChange(listener) {
+      desktopListeners.add(listener);
+      return () => {
+        desktopListeners.delete(listener);
+      };
+    },
+    keyWindow,
+    windows: () => [...records.keys()],
+    mountRoot,
+    floatingArea,
+    scaleOf,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const popup of popups.values()) forgetPopup(popup);
+      for (const record of records.values()) forget(record);
+      desktopListeners.clear();
+    },
+  };
+}

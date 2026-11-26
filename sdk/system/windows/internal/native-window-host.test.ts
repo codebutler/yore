@@ -1,0 +1,1818 @@
+// A standalone app's windows as real OS windows: each Yore window gets one
+// borderless OS window, and the two stay in step both ways. The OS side is a
+// recording fake of the native app; the window system and the Skia renderer
+// are the real ones.
+
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import init from "../../../../vendor/canvaskit/canvaskit.cjs";
+import { fixturePromise } from "../../../std/testing/promise.ts";
+import {
+  recordingNativeApp,
+  USABLE,
+  type FakeOsWindow,
+} from "../../../platform/native/window-host/recording-native-app.ts";
+import { createSkiaWindowRenderer } from "../../../platform/native/window-host/skia-window-renderer.ts";
+import { createExternalFileDrop } from "../../../platform/native/external-file-drop.ts";
+import type { PaintState } from "../../../platform/renderer/types.ts";
+import { wasmYogaEngine } from "../../../platform/renderer/yoga-wasm-engine.ts";
+import { SkiaText } from "../../../platform/renderer/skia-text.ts";
+import { themePalette } from "../../../platform/theme-palette.ts";
+import { UiEnvironment } from "../../../platform/ui-environment.ts";
+import { shellViewport } from "../../../platform/viewport.ts";
+import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
+import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
+import { Box, Button, Input, Menu, Text, type Window } from "../../../gui/toolkit.ts";
+import { openContextMenu } from "../../../gui/menu.ts";
+import { displayScale } from "../../../gui/internal/display-scale.ts";
+import { openPopover } from "../../../gui/internal/widgets/popover.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { frameHitRegions } from "../../../gui/internal/window-frame/hit-regions.ts";
+import { windowTitlebarHeight } from "../../../gui/internal/window-frame/application-window.ts";
+import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { installDesktopEnvironment } from "../../environment/internal/ui-environment.ts";
+import { bindAppRuntime } from "../../apps.ts";
+import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
+import { bindWindowMounts } from "../mount.ts";
+import { minimizeWindow, snapWindow, toggleMaximize } from "../../windows.ts";
+import { alertDialog, promptDialog } from "../../dialog.ts";
+import { setWindowCloseAction } from "./window-policy-state.ts";
+import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
+import { bindDesktopWindowSystem, createDesktopWindowSystem } from "./desktop-window-binding.ts";
+import { createNativeWindowHost, desktopNativeWindowPolicy } from "./native-window-host.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+
+let releaseStorage: () => void;
+beforeEach(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterEach(() => {
+  releaseStorage();
+});
+
+function standalone(
+  options: {
+    /** What the app's quit does (the runtime's `quitApp`). */
+    readonly quit?: () => void;
+    /** The OS moves and resizes windows from their hit regions (the debug
+     *  measurement mode) instead of Yore. */
+    readonly osFrameGestures?: boolean;
+  } = {},
+) {
+  const native = recordingNativeApp(kit);
+  /** Every place and size the window system saved for a window to reopen at. */
+  const saved: { left: number; top: number; width: number; height: number }[] = [];
+  /** The cursors the OS was asked to show, and the failures reported. */
+  const cursors: (PaintState["cursor"] | null)[] = [];
+  const errors: unknown[] = [];
+  const scheduler = new ManualUiScheduler();
+  const keyboard = new UiKeyboard();
+  const text = new SkiaText(kit, { ui: face, mono: face, display: face });
+  /** The appearance the renderer draws in (a test switches it). */
+  const appearance = { palette: themePalette("light"), scheme: "light" as "light" | "dark" };
+  let host: ReturnType<typeof createNativeWindowHost>;
+  let environment: UiEnvironment;
+  const render = createSkiaWindowRenderer({
+    kit,
+    text,
+    layout: { engine: wasmYogaEngine, threaded: false },
+    keyboard,
+    clock: scheduler,
+    assets: { read: () => fixturePromise(() => new Uint8Array()) },
+    palette: () => appearance.palette,
+    colorScheme: () => appearance.scheme,
+    reducedMotion: () => true,
+    desktop: () => host.desktop(),
+    environment: () => environment,
+    cursor: (value) => {
+      cursors.push(value);
+    },
+    fileDrop: (drop) => createExternalFileDrop({ ...drop, mimeOf: () => "text/plain" }),
+    onError: (error) => {
+      errors.push(error);
+    },
+  });
+  const system = createDesktopWindowSystem(scheduler);
+  host = createNativeWindowHost(
+    native.app,
+    render,
+    desktopNativeWindowPolicy(
+      () => system,
+      options.quit ??
+        (() => {
+          throw new Error("This test does not quit the app");
+        }),
+    ),
+    { osFrameGestures: options.osFrameGestures === true },
+  );
+  environment = new UiEnvironment(
+    {
+      scheduler,
+      keyboard,
+      geometry: {
+        read: () => host.desktop(),
+        subscribe: (listener) => host.onDesktopChange(listener),
+        floatingArea: (root) => host.floatingArea(root),
+        scaleOf: (root) => host.scaleOf(root),
+      },
+      fonts: { ready: () => Promise.resolve() },
+      preferences: {
+        read: () => ({
+          palette: appearance.palette,
+          colorScheme: appearance.scheme,
+          reducedMotion: true,
+        }),
+        subscribe: () => () => {},
+      },
+      assets: { read: () => fixturePromise(() => new Uint8Array()) },
+    },
+    (widget, owner, options) => host.mountRoot(widget, owner, options),
+  );
+  const uninstall = installDesktopEnvironment(environment);
+  // The desktop runtime's viewport (Tile and maximize read it): the display.
+  const releaseViewport = shellViewport.install({
+    read: () => host.desktop(),
+    subscribe: (listener) => host.onDesktopChange(listener),
+    scrollY: () => 0,
+  });
+  const unbindSystem = bindDesktopWindowSystem(system);
+  const mounts = createDesktopWindowMounts({
+    environment,
+    windowSystem: system,
+    geometry: {
+      load: () => null,
+      save: (
+        _key: string | number,
+        geometry: { left: number; top: number; width: number; height: number },
+      ) => {
+        saved.push({ ...geometry });
+      },
+    },
+    root: host,
+  });
+  const unbindMounts = bindWindowMounts(mounts);
+  const unbindApps = bindAppRuntime({ captureProcessScope: () => null } as unknown as AppRuntime);
+  const settle = async (milliseconds = 0) => {
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      scheduler.advance(milliseconds);
+      host.pump();
+    }
+  };
+  return {
+    native,
+    saved,
+    host,
+    render,
+    appearance,
+    cursors,
+    errors,
+    system,
+    environment,
+    settle,
+    mount: (title: string, extra: Record<string, unknown> = {}) =>
+      mounts.mountWindow(
+        { app: "probe", title, width: 240, height: 140, body: new Text(title), ...extra },
+        null,
+      ),
+    dispose() {
+      unbindApps();
+      unbindMounts();
+      mounts.dispose();
+      unbindSystem();
+      system.dispose();
+      host.dispose();
+      releaseViewport();
+      uninstall();
+      environment.dispose();
+      text.dispose();
+      scheduler.dispose();
+      keyboard.dispose();
+    },
+  };
+}
+
+test("each Yore window is one borderless OS window, sized and placed as its frame", async () => {
+  const s = standalone({ osFrameGestures: true });
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    expect(s.native.windows).toHaveLength(1);
+    const osA = s.native.windows[0];
+    if (!osA) throw new Error("no OS window");
+    expect(osA.options).toMatchObject({ borderless: true, hidden: true, resizable: true });
+    const frame = a.frame();
+    expect(osA.rect.width).toBe(Math.ceil(frame.width));
+    expect(osA.rect.height).toBe(Math.ceil(frame.height));
+    expect(frame.width).toBe(240);
+    // The frame's place on the desktop is the OS window's, from the usable
+    // area's origin.
+    expect(frame.left).toBe(osA.rect.x - USABLE.x);
+    expect(frame.top).toBe(osA.rect.y - USABLE.y);
+    expect(osA.ops).toContain("show");
+    expect(osA.title).toBe("Alpha");
+    expect(osA.regions).toEqual(frameHitRegions(a));
+    expect(osA.regions.some((region) => region.kind === "drag")).toBe(true);
+
+    const b = await s.mount("Beta");
+    await s.settle();
+    expect(s.native.windows).toHaveLength(2);
+    expect(s.native.windows[1]?.title).toBe("Beta");
+    expect(b.frame().width).toBe(240);
+
+    // Moving the frame (Tile, a program's setGeometry) moves the OS window.
+    a.setGeometry({ left: 100, top: 40 });
+    expect(osA.rect).toMatchObject({ x: USABLE.x + 100, y: USABLE.y + 40 });
+    expect(a.frame()).toMatchObject({ left: 100, top: 40, width: 240 });
+    // The OS moving it (a titlebar drag) moves the frame.
+    s.native.push(osA, 28, { 2: 300, 3: 225 });
+    osA.rect = { ...osA.rect, x: 300, y: 225 };
+    await s.settle();
+    expect(a.frame()).toMatchObject({ left: 300, top: 200 });
+    // The OS resizing it resizes the frame.
+    osA.osResize(400, 300);
+    await s.settle();
+    expect(a.frame()).toMatchObject({ width: 400, height: 300 });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("minimize: from Yore to the Dock, and from the Dock to Yore", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    const b = await s.mount("Beta");
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+
+    minimizeWindow(a);
+    await s.settle(600);
+    expect(windowSystem(a).frameState().minimized).toBe(true);
+    expect(osA.ops.filter((op) => op === "minimize")).toHaveLength(1);
+
+    // The Dock (or ⌘M) minimizes B: Yore follows, and asks nothing back.
+    s.native.push(osB, 29);
+    await s.settle(600);
+    expect(windowSystem(b).frameState().minimized).toBe(true);
+    expect(osB.ops).not.toContain("minimize");
+
+    // A Dock click restores it.
+    s.native.push(osB, 31);
+    await s.settle(600);
+    expect(windowSystem(b).frameState()).toMatchObject({ minimized: false, visible: true });
+    expect(osB.ops).not.toContain("restore");
+  } finally {
+    s.dispose();
+  }
+});
+
+test("the active look follows the OS key window and the app's activation", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    const b = await s.mount("Beta");
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+
+    s.native.push(osA, 11);
+    await s.settle();
+    expect(windowSystem(a).frameState().active).toBe(true);
+    expect(windowSystem(b).frameState().active).toBe(false);
+
+    // The key window moves to B within the app.
+    s.native.push(osA, 10);
+    s.native.push(osB, 11);
+    await s.settle();
+    expect(windowSystem(b).frameState().active).toBe(true);
+    expect(windowSystem(a).frameState().active).toBe(false);
+
+    // Another Mac app comes to the front: the app keeps no key window.
+    s.native.push(osB, 10);
+    await s.settle();
+    expect(windowSystem(a).frameState().active).toBe(false);
+    expect(windowSystem(b).frameState().active).toBe(false);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("an OS close request closes the window through the window system", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    const b = await s.mount("Beta");
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+
+    // The window system's close: a close action the window holds answers it.
+    let asked = 0;
+    setWindowCloseAction(a, () => {
+      asked++;
+    });
+    s.native.push(osA, 1);
+    await s.settle(300);
+    expect(asked).toBe(1);
+    expect(a.lifecycle).toBe("mounted");
+    setWindowCloseAction(a, null);
+
+    // The quit SDL posts after a window's close request is that request's,
+    // not a second close of every window.
+    let bAsked = 0;
+    setWindowCloseAction(b, () => {
+      bAsked++;
+    });
+    s.native.push(osA, 1);
+    s.native.push(null, 1);
+    await s.settle(300);
+    expect(bAsked).toBe(0);
+    setWindowCloseAction(b, null);
+    expect(a.lifecycle).toBe("disposed");
+    expect(osA.disposed).toBe(true);
+    expect(b.lifecycle).toBe("mounted");
+    expect(osB.disposed).toBe(false);
+    expect(s.host.windows()).toEqual([b]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("⌘Q and the Dock's Quit quit the app through its runtime, not by closing each window", async () => {
+  let quits = 0;
+  const s = standalone({
+    quit: () => {
+      quits++;
+    },
+  });
+  try {
+    // A tray app's window only hides when it is closed.
+    let hidden = 0;
+    const tray = await s.mount("Tray", {
+      onClose: () => {
+        hidden++;
+      },
+    });
+    const b = await s.mount("Beta");
+    await s.settle();
+    let bAsked = 0;
+    setWindowCloseAction(b, () => {
+      bAsked++;
+    });
+    // The app's own quit (⌘Q, the Dock's Quit): no window's close request.
+    s.native.push(null, 1);
+    await s.settle(300);
+    expect(quits).toBe(1);
+    expect(hidden).toBe(0);
+    expect(bAsked).toBe(0);
+    setWindowCloseAction(b, null);
+    expect(tray.lifecycle).toBe("mounted");
+
+    // With no window open, the quit still quits.
+    tray.dispose();
+    b.dispose();
+    await s.settle();
+    s.native.push(null, 1);
+    await s.settle();
+    expect(quits).toBe(2);
+  } finally {
+    s.dispose();
+  }
+});
+
+// ── Move and resize: Yore drives them, never AppKit's tracking loops ──
+
+/** The pointer at screen point (x, y), sent as SDL does: in the points of
+ *  `os` where it is now (a captured pointer may be outside it). */
+function pointerAt(
+  s: ReturnType<typeof standalone>,
+  os: FakeOsWindow,
+  kind: 2 | 3 | 4,
+  x: number,
+  y: number,
+) {
+  s.native.push(os, kind, { 2: x - os.rect.x, 3: y - os.rect.y, 4: kind === 2 ? 0 : 1, 8: 0 });
+}
+
+/** A press at screen (x, y), moved by (dx, dy) in steps, then released, a
+ *  pump after each step (the OS window moves between events). */
+async function dragBy(
+  s: ReturnType<typeof standalone>,
+  os: FakeOsWindow,
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+) {
+  pointerAt(s, os, 2, x, y);
+  pointerAt(s, os, 3, x, y);
+  await s.settle();
+  const steps = 6;
+  for (let i = 1; i <= steps; i++) {
+    pointerAt(s, os, 2, x + (dx * i) / steps, y + (dy * i) / steps);
+    await s.settle();
+  }
+  pointerAt(s, os, 4, x + dx, y + dy);
+  await s.settle();
+}
+
+/** A screen point on `win`'s titlebar that drags: not a caption button or
+ *  the title. */
+function titlebarPoint(win: Window, os: FakeOsWindow) {
+  const regions = frameHitRegions(win);
+  const band = regions.find((region) => region.kind === "drag");
+  if (!band) throw new Error("no titlebar");
+  // Not a caption button or the title, nor a resizing edge over the band.
+  const pressable = regions.filter((region) => region.kind !== "drag");
+  for (let x = band.x + 2; x < band.x + band.width; x += 2) {
+    const y = band.y + band.height / 2;
+    const covered = pressable.some(
+      (region) =>
+        x >= region.x &&
+        x < region.x + region.width &&
+        y >= region.y &&
+        y < region.y + region.height,
+    );
+    if (!covered) return { x: os.rect.x + x, y: os.rect.y + y };
+  }
+  throw new Error("no free titlebar point");
+}
+
+test("a titlebar drag moves the OS window by the pointer's travel, with no OS drag region", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 300, 200, { width: 240, height: 140 });
+    // AppKit is given nothing to move or resize the window with.
+    expect(osA.options.resizable).toBe(false);
+    expect(osA.regions.every((region) => region.kind === "normal")).toBe(true);
+    const start = { ...osA.rect };
+    const at = titlebarPoint(a, osA);
+    // Up and left: the window system's clamp is in desktop points.
+    await dragBy(s, osA, at.x, at.y, -60, -40);
+    expect(osA.rect).toMatchObject({ x: start.x - 60, y: start.y - 40, width: start.width });
+    expect(a.frame()).toMatchObject({
+      left: start.x - 60 - USABLE.x,
+      top: start.y - 40 - USABLE.y,
+    });
+    // And right and down.
+    const again = titlebarPoint(a, osA);
+    await dragBy(s, osA, again.x, again.y, 80, 50);
+    expect(osA.rect).toMatchObject({ x: start.x + 20, y: start.y + 10 });
+    // The clamp keeps the titlebar on the display: no higher than its top.
+    const top = titlebarPoint(a, osA);
+    await dragBy(s, osA, top.x, top.y, 0, -1000);
+    expect(osA.rect.y).toBe(USABLE.y);
+    expect(a.frame().top).toBe(0);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("an edge drag resizes the window within its minimum size", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 300, 200, { width: 400, height: 300 });
+    const start = { ...osA.rect };
+    // The right edge: wider, the left edge stays.
+    await dragBy(s, osA, start.x + start.width - 1, start.y + 150, 40, 0);
+    expect(osA.rect).toMatchObject({ x: start.x, width: start.width + 40, height: start.height });
+    expect(a.frame().width).toBe(start.width + 40);
+    // The left edge: the window grows leftward, its right edge stays.
+    const wide = { ...osA.rect };
+    await dragBy(s, osA, wide.x + 1, wide.y + 150, -30, 0);
+    expect(osA.rect).toMatchObject({ x: wide.x - 30, width: wide.width + 30 });
+    // Dragged far right, the left edge stops at the minimum width.
+    const before = { ...osA.rect };
+    await dragBy(s, osA, before.x + 1, before.y + 150, 1000, 0);
+    expect(osA.rect.width).toBeGreaterThan(100);
+    expect(osA.rect.width).toBeLessThan(before.width);
+    expect(osA.rect.x + osA.rect.width).toBe(before.x + before.width);
+    // The bottom edge.
+    const low = { ...osA.rect };
+    await dragBy(s, osA, low.x + 100, low.y + low.height - 1, 0, 25);
+    expect(osA.rect).toMatchObject({ y: low.y, height: low.height + 25, width: low.width });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a frame gesture saves the place and size the window reopens at", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 300, 200, {
+      width: 400,
+      height: 300,
+      instanceKey: "alpha",
+    });
+    const last = () => s.saved.at(-1);
+    const at = titlebarPoint(a, osA);
+    await dragBy(s, osA, at.x, at.y, 50, 30);
+    expect(last()).toEqual({ left: 350, top: 230, width: 400, height: 300 });
+    // Pushed against the display's top: it does not move, and what is saved
+    // is still where it is.
+    a.setGeometry({ top: 0 });
+    await s.settle();
+    const top = titlebarPoint(a, osA);
+    await dragBy(s, osA, top.x, top.y, 0, -50);
+    expect(osA.rect.y).toBe(USABLE.y);
+    expect(last()).toMatchObject({ left: 350, top: 0 });
+    // The right edge: the place stays, the size is saved.
+    await dragBy(s, osA, osA.rect.x + osA.rect.width - 1, osA.rect.y + 150, 40, 0);
+    expect(last()).toEqual({ left: 350, top: 0, width: 440, height: 300 });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window with a sheet open still drags, its sheet with it, and does not resize", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 300, 200, { width: 400, height: 300 });
+    const answered = alertDialog("Save changes?", { title: "Sheet", parent: a });
+    for (let i = 0; i < 6; i++) await s.settle(100);
+    const osSheet = s.native.windows.find((each) => each.title === "Sheet");
+    if (!osSheet) throw new Error("no sheet window");
+    const start = { ...osA.rect };
+    // Its edges do not resize it: the right one (under the sheet's dim), and
+    // the top one, which is its titlebar's edge, drags it instead.
+    await dragBy(s, osA, start.x + start.width - 1, start.y + 250, 40, 0);
+    expect(osA.rect).toEqual(start);
+    await dragBy(s, osA, start.x + 200, start.y + 1, 0, -40);
+    expect(osA.rect).toEqual({ ...start, y: start.y - 40 });
+    // Its titlebar moves it, the sheet still hung under the titlebar.
+    const at = titlebarPoint(a, osA);
+    await dragBy(s, osA, at.x, at.y, 60, 30);
+    expect(osA.rect).toMatchObject({ x: start.x + 60, y: start.y - 10, width: start.width });
+    expect(osA.rect.height).toBe(start.height);
+    for (let i = 0; i < 3; i++) await s.settle(50);
+    expect(osSheet.rect.y).toBe(osA.rect.y + windowTitlebarHeight(requiredFrame(a)));
+    s.native.push(osSheet, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(osSheet, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    for (let i = 0; i < 8; i++) await s.settle(100);
+    await answered;
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window that cannot resize refuses an edge drag, and still moves", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Fixed", 300, 200, { noResize: true });
+    const start = { ...osA.rect };
+    await dragBy(s, osA, start.x + start.width - 1, start.y + start.height / 2, 40, 0);
+    await dragBy(s, osA, start.x + 1, start.y + start.height / 2, -40, 0);
+    expect(osA.rect).toEqual(start);
+    const at = titlebarPoint(a, osA);
+    await dragBy(s, osA, at.x, at.y, 30, 20);
+    expect(osA.rect).toMatchObject({ x: start.x + 30, y: start.y + 20, width: start.width });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("the OS's hit regions are read again when the frame changes, not every pump", async () => {
+  const s = standalone({ osFrameGestures: true });
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    // Each reading of the regions measures the frame.
+    const frame = windowFrameNode(a);
+    const measure = frame.measureLayout.bind(frame);
+    let reads = 0;
+    frame.measureLayout = () => {
+      reads++;
+      return measure();
+    };
+    for (let i = 0; i < 10; i++) s.host.pump();
+    expect(reads).toBe(0);
+    // A resize changes them.
+    a.setGeometry({ width: 300 });
+    await s.settle();
+    expect(reads).toBeGreaterThan(0);
+    expect(osA.regions).toEqual(frameHitRegions(a));
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window that cannot resize gets a fixed OS window with no resize regions", async () => {
+  const s = standalone({ osFrameGestures: true });
+  try {
+    await s.mount("Fixed", { noResize: true });
+    await s.settle();
+    const os = s.native.windows[0];
+    if (!os) throw new Error("no OS window");
+    expect(os.options.resizable).toBe(false);
+    expect(os.regions.every((region) => region.kind === "drag" || region.kind === "normal")).toBe(
+      true,
+    );
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a dialog over its window asks for the key window once, with no tug of war", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    s.system.bringToFront(a);
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    // An alert keeps its owner painted active beside it: two active windows.
+    void alertDialog("Second window", { title: "Probe" });
+    for (let i = 0; i < 10; i++) await s.settle(100);
+    const osDialog = s.native.windows[1];
+    const dialog = s.host.windows()[1];
+    if (!osDialog || !dialog) throw new Error("no dialog OS window");
+    expect(windowSystem(dialog).frameState().active).toBe(true);
+    expect(windowSystem(a).frameState().active).toBe(true);
+    // Each OS window was asked to become key once: the OS's answer (focus
+    // lost on the other) does not make the host ask again.
+    expect(osA.ops.filter((op) => op === "focus")).toHaveLength(1);
+    expect(osDialog.ops.filter((op) => op === "focus")).toHaveLength(1);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("maximize: Yore's zoom gives the OS window the usable area, and a restore puts it back", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    const before = { ...osA.rect };
+    toggleMaximize(a);
+    await s.settle(400);
+    expect(windowSystem(a).frameState().maximized).toBe(true);
+    // A window that is not resizable is not zoomed by the OS.
+    expect(osA.ops).not.toContain("maximize");
+    expect(osA.rect).toEqual(USABLE);
+    expect(a.frame()).toMatchObject({ width: USABLE.width, height: USABLE.height });
+    toggleMaximize(a);
+    await s.settle(400);
+    expect(windowSystem(a).frameState().maximized).toBe(false);
+    expect(osA.ops).not.toContain("restore");
+    expect(osA.rect).toEqual(before);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("maximize and Tile when the OS resizes: Yore's zoom is the OS window's, and the OS's is Yore's", async () => {
+  const s = standalone({ osFrameGestures: true });
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+
+    const before = { ...osA.rect };
+    const zoom = () => {
+      osA.rect = { ...USABLE };
+      osA.osResize(USABLE.width, USABLE.height);
+      s.native.push(osA, 28, { 2: USABLE.x, 3: USABLE.y });
+      s.native.push(osA, 30);
+    };
+    toggleMaximize(a);
+    await s.settle(400);
+    expect(windowSystem(a).frameState().maximized).toBe(true);
+    expect(osA.ops.filter((op) => op === "maximize")).toHaveLength(1);
+    // The OS zoomed it to the usable area: the frame takes that size.
+    zoom();
+    await s.settle(400);
+    expect(a.frame()).toMatchObject({ width: USABLE.width, height: USABLE.height });
+    // Yore's restore: the OS window unzooms back where it was.
+    toggleMaximize(a);
+    await s.settle(400);
+    expect(windowSystem(a).frameState().maximized).toBe(false);
+    expect(osA.ops.filter((op) => op === "restore")).toHaveLength(1);
+    expect(osA.rect).toEqual(before);
+
+    // The OS zooms it (the green button, a titlebar double-click): Yore
+    // follows, and asks nothing back.
+    zoom();
+    await s.settle(400);
+    expect(windowSystem(a).frameState().maximized).toBe(true);
+    expect(osA.ops.filter((op) => op === "maximize")).toHaveLength(1);
+    // The OS restores it: Yore follows.
+    s.native.push(osA, 31);
+    await s.settle(400);
+    expect(windowSystem(a).frameState().maximized).toBe(false);
+    expect(osA.ops.filter((op) => op === "restore")).toHaveLength(1);
+
+    // Tile left: the left half of the display's usable area.
+    snapWindow(a, "left");
+    await s.settle(400);
+    const tiled = a.frame();
+    expect(tiled.left).toBeLessThanOrEqual(0);
+    expect(Math.abs(tiled.width - USABLE.width / 2)).toBeLessThanOrEqual(2);
+    expect(osA.rect).toMatchObject({
+      x: USABLE.x + Math.round(tiled.left),
+      y: USABLE.y + Math.round(tiled.top),
+      width: Math.ceil(tiled.width),
+    });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("closing the key window is not the app going to the background", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    const b = await s.mount("Beta");
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+    s.native.focus(osA);
+    await s.settle();
+    expect(windowSystem(a).frameState().active).toBe(true);
+    const focusesOfB = osB.ops.filter((op) => op === "focus").length;
+
+    // The window's close goes at once, inside the pump that read the OS's
+    // close request, as a program's own close does: the window behind it is
+    // activated and the window goes.
+    setWindowCloseAction(a, () => {
+      s.system.bringToFront(b);
+      a.dispose();
+    });
+    s.native.push(osA, 1);
+    await s.settle(300);
+    expect(a.lifecycle).toBe("disposed");
+    expect(windowSystem(b).frameState().active).toBe(true);
+    // ...and the OS is asked to make it the key window, once.
+    expect(osB.ops.filter((op) => op === "focus").length).toBe(focusesOfB + 1);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window off screen is not redrawn every pump", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    minimizeWindow(a);
+    await s.settle(600);
+    expect(osA.onScreen).toBe(false);
+    // Minimized, it has no drawable: nothing is drawn while it stays so,
+    // however often the host pumps.
+    const presents = osA.presents;
+    for (let i = 0; i < 10; i++) s.host.pump();
+    expect(osA.presents).toBe(presents);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a dialog the host makes the key window takes typed text", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    s.system.bringToFront(a);
+    await s.settle();
+    const answer = promptDialog("Name?", { title: "Prompt" });
+    for (let i = 0; i < 6; i++) await s.settle(100);
+    const osPrompt = s.native.windows.find((each) => each.title === "Prompt");
+    if (!osPrompt) throw new Error("no prompt window");
+    expect(osPrompt.ops).toContain("focus");
+    // Typed text reaches the dialog's field (its window holds the focus).
+    s.native.push(osPrompt, 8, {}, "Ada");
+    await s.settle();
+    s.native.push(osPrompt, 6, { 6: 13, 7: 40, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(osPrompt, 7, { 6: 13, 7: 40, 8: 0, 9: 0, 13: 0, 14: 0 });
+    for (let i = 0; i < 6; i++) await s.settle(100);
+    expect(await answer).toBe("Ada");
+  } finally {
+    s.dispose();
+  }
+});
+
+// ── Menus, popovers and tooltips: popup windows of their own ──
+
+/** `win`'s frame options (its titlebar's height, for one). */
+function requiredFrame(win: Window) {
+  const frame = widgetKernel(windowFrameNode(win)).state.content.windowFrame;
+  if (!frame) throw new Error("no window frame");
+  return frame;
+}
+
+/** The live popup OS windows of `kind`. */
+function popups(s: ReturnType<typeof standalone>, kind: "menu" | "tooltip") {
+  return s.native.windows.filter((each) => each.options.kind === kind && !each.disposed);
+}
+
+/** `win` placed at (left, top) on the desktop, and made the key window. */
+async function placedAt(
+  s: ReturnType<typeof standalone>,
+  title: string,
+  left: number,
+  top: number,
+  extra: Record<string, unknown> = {},
+) {
+  const win = await s.mount(title, extra);
+  await s.settle();
+  win.setGeometry({ left, top });
+  s.system.bringToFront(win);
+  await s.settle();
+  const os = s.native.windows.find((each) => each.title === title);
+  if (!os) throw new Error("no OS window");
+  return { win, os };
+}
+
+test("a context menu opens in a popup window of the window it was opened from", async () => {
+  const s = standalone();
+  try {
+    await placedAt(s, "Beta", 100, 100);
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 600, 300);
+    // The pointer that opens it is over Alpha: the menu is Alpha's.
+    s.native.push(osA, 2, { 2: 100, 3: 60, 8: 0 });
+    await s.settle();
+    let picked = 0;
+    openContextMenu(
+      100,
+      60,
+      new Menu("Context").add(
+        new Menu("First").onClick(() => {
+          picked++;
+        }),
+      ),
+      s.environment,
+    );
+    await s.settle();
+    const [menu] = popups(s, "menu");
+    if (!menu) throw new Error("no menu window");
+    expect(menu.options).toMatchObject({
+      kind: "menu",
+      borderless: true,
+      parent: s.native.handleOf(osA),
+      offset: { x: 100, y: 60 },
+    });
+    expect(menu.ops).toContain("show");
+    // The popup took the keyboard (the OS's focus moves to a popup menu);
+    // its owner keeps the active look, and the menu stays open.
+    expect(windowSystem(a).frameState().active).toBe(true);
+    expect(menu.disposed).toBe(false);
+    // The menu is drawn in its own window, not over Alpha.
+    expect(menu.presents).toBeGreaterThan(0);
+    // A click in the popup window, in its own coordinates, lands on its row.
+    const { width, height } = menu.rect;
+    expect(width / 2).toBeLessThan(100);
+    s.native.push(menu, 3, { 2: width / 2, 3: height / 2, 4: 1, 8: 0 });
+    s.native.push(menu, 4, { 2: width / 2, 3: height / 2, 4: 1, 8: 0 });
+    await s.settle(300);
+    expect(picked).toBe(1);
+    expect(menu.disposed).toBe(true);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a press outside the menu, or Escape, dismisses it and its window", async () => {
+  const s = standalone();
+  try {
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.push(osA, 2, { 2: 10, 3: 10, 8: 0 });
+    await s.settle();
+    openContextMenu(20, 20, new Menu("Context").add(new Menu("First")), s.environment);
+    await s.settle();
+    const [first] = popups(s, "menu");
+    if (!first) throw new Error("no menu window");
+    s.native.push(osA, 3, { 2: 200, 3: 100, 4: 1, 8: 0 });
+    s.native.push(osA, 4, { 2: 200, 3: 100, 4: 1, 8: 0 });
+    await s.settle(300);
+    expect(first.disposed).toBe(true);
+
+    openContextMenu(20, 20, new Menu("Context").add(new Menu("First")), s.environment);
+    await s.settle();
+    const [second] = popups(s, "menu");
+    if (!second) throw new Error("no menu window");
+    // The popup holds the keyboard: Escape arrives there.
+    s.native.push(second, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(second, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    await s.settle(300);
+    expect(second.disposed).toBe(true);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a menu past its window's edge stays there while the display has room", async () => {
+  const s = standalone();
+  try {
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.push(osA, 2, { 2: 230, 3: 10, 8: 0 });
+    await s.settle();
+    openContextMenu(230, 10, new Menu("Context").add(new Menu("A longer item")), s.environment);
+    await s.settle();
+    const [menu] = popups(s, "menu");
+    if (!menu) throw new Error("no menu window");
+    // Wider than the 10 px left of a 240 px window: it runs past the
+    // window's edge, not flipped back inside it.
+    expect(menu.rect.width).toBeGreaterThan(10);
+    expect(menu.options.offset).toEqual({ x: 230, y: 10 });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a menu that would leave the display flips onto it, whatever the window", async () => {
+  const s = standalone();
+  try {
+    // Alpha's right edge is the display's.
+    const { os: osA } = await placedAt(s, "Alpha", USABLE.width - 240, 300);
+    s.native.push(osA, 2, { 2: 230, 3: 10, 8: 0 });
+    await s.settle();
+    openContextMenu(230, 10, new Menu("Context").add(new Menu("A longer item")), s.environment);
+    await s.settle();
+    const [menu] = popups(s, "menu");
+    if (!menu) throw new Error("no menu window");
+    const width = menu.rect.width;
+    // Flipped to the left of the point, on the display.
+    expect(menu.options.offset).toEqual({ x: 230 - width, y: 10 });
+    expect(osA.rect.x + 230 - width + width).toBeLessThanOrEqual(USABLE.x + USABLE.width);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a popover past the display's left edge is kept on the display", async () => {
+  const s = standalone();
+  try {
+    // Alpha hangs 100 px off the display's left edge.
+    const { os: osA } = await placedAt(s, "Alpha", -100, 300);
+    expect(osA.rect.x).toBe(USABLE.x - 100);
+    s.native.push(osA, 2, { 2: 50, 3: 30, 8: 0 });
+    await s.settle();
+    openPopover(
+      { anchor: { left: 50, right: 90, top: 30, bottom: 40 }, content: new Text("Popover") },
+      s.environment,
+    );
+    await s.settle();
+    const [popover] = popups(s, "menu");
+    if (!popover) throw new Error("no popover window");
+    // Not at the anchor's x (50, off the display), but inside the display.
+    const offset = popover.options.offset ?? { x: 0, y: 0 };
+    expect(osA.rect.x + offset.x).toBeGreaterThanOrEqual(USABLE.x);
+    expect(offset.y).toBe(40);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a tooltip opens above its window when the display has room there", async () => {
+  const s = standalone();
+  try {
+    const hint = new Text("Hover me").tooltip("A hint");
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300, { body: hint });
+    const at = hint.measure();
+    s.native.push(osA, 2, { 2: at.left + 4, 3: at.top + 4, 8: 0 });
+    for (let i = 0; i < 4; i++) await s.settle(200);
+    const [tip] = popups(s, "tooltip");
+    if (!tip) throw new Error("no tooltip window");
+    expect(tip.options.parent).toBe(s.native.handleOf(osA));
+    // Above the anchor, which is near the window's top: above the window.
+    const offset = tip.options.offset ?? { x: 0, y: 0 };
+    expect(offset.y + tip.rect.height).toBeLessThanOrEqual(at.top);
+    expect(offset.y).toBeLessThan(0);
+    // The owner keeps its look; a tooltip takes no keyboard.
+    expect(tip.ops).not.toContain("focus");
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a tooltip at the display's top edge opens below its anchor", async () => {
+  const s = standalone();
+  try {
+    const hint = new Text("Hover me").tooltip("A hint");
+    const { os: osA } = await placedAt(s, "Alpha", 600, 0, { body: hint });
+    const at = hint.measure();
+    s.native.push(osA, 2, { 2: at.left + 4, 3: at.top + 4, 8: 0 });
+    for (let i = 0; i < 4; i++) await s.settle(200);
+    const [tip] = popups(s, "tooltip");
+    if (!tip) throw new Error("no tooltip window");
+    const offset = tip.options.offset ?? { x: 0, y: 0 };
+    expect(offset.y).toBeGreaterThanOrEqual(at.bottom);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a tooltip lends no keyboard: the key window leaving and coming back is real", async () => {
+  const s = standalone();
+  try {
+    const { os: osB } = await placedAt(s, "Beta", 100, 100);
+    const hint = new Text("Hover me").tooltip("A hint");
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 600, 300, { body: hint });
+    s.native.focus(osA);
+    await s.settle();
+    const at = hint.measure();
+    s.native.push(osA, 2, { 2: at.left + 4, 3: at.top + 4, 8: 0 });
+    for (let i = 0; i < 4; i++) await s.settle(200);
+    expect(popups(s, "tooltip")).toHaveLength(1);
+    // The key window goes to Beta and comes back to Alpha.
+    s.native.focus(osB);
+    await s.settle();
+    s.native.focus(osA);
+    await s.settle();
+    expect(windowSystem(a).frameState().active).toBe(true);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("text input follows the keyboard into a popup menu and back", async () => {
+  const s = standalone();
+  try {
+    const field = new Input();
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300, { body: field });
+    s.native.focus(osA);
+    field.focus();
+    await s.settle();
+    expect(osA.textInputActive).toBe(true);
+    // A popover takes the keyboard (SDL gives a popup menu the keyboard
+    // focus): typed text reaches the field only if text input is on there.
+    s.native.push(osA, 2, { 2: 20, 3: 40, 8: 0 });
+    await s.settle();
+    const popover = openPopover(
+      { anchor: { left: 20, right: 60, top: 40, bottom: 50 }, content: new Text("Popover") },
+      s.environment,
+    );
+    await s.settle();
+    const [window] = popups(s, "menu");
+    if (!window) throw new Error("no popover window");
+    expect(window.textInputActive).toBe(true);
+    expect(osA.textInputActive).toBe(false);
+    popover.close();
+    await s.settle(300);
+    expect(window.disposed).toBe(true);
+    expect(osA.textInputActive).toBe(true);
+  } finally {
+    s.dispose();
+  }
+});
+
+// ── Sheets, modals and utility windows ──
+
+test("a sheet is a modal child of its window, under its titlebar, moving with it", async () => {
+  const s = standalone({ osFrameGestures: true });
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 300, 200, { width: 400, height: 300 });
+    const resizable = (os: FakeOsWindow) =>
+      os.regions.filter((region) => region.kind !== "normal" && region.kind !== "drag");
+    expect(resizable(osA).length).toBeGreaterThan(0);
+    const answered = alertDialog("Save changes?", { title: "Sheet", parent: a });
+    for (let i = 0; i < 6; i++) await s.settle(100);
+    const osSheet = s.native.windows.find((each) => each.title === "Sheet");
+    if (!osSheet) throw new Error("no sheet window");
+    expect(osSheet.options).toMatchObject({ borderless: true });
+    expect(osSheet.parented).toEqual({ parent: s.native.handleOf(osA), modal: true });
+    // Hung from the parent's titlebar, centred on it.
+    const title = windowTitlebarHeight(requiredFrame(a));
+    expect(osSheet.rect.y).toBe(osA.rect.y + title);
+    expect(
+      Math.abs(osSheet.rect.x + osSheet.rect.width / 2 - (osA.rect.x + osA.rect.width / 2)),
+    ).toBeLessThanOrEqual(1);
+    // While it is open the parent only drags: no edge resizes it.
+    expect(resizable(osA)).toEqual([]);
+    expect(osA.regions.some((region) => region.kind === "drag")).toBe(true);
+    // The sheet keeps its parent painted active beside it.
+    expect(windowSystem(a).frameState().active).toBe(true);
+
+    // The parent moves (a titlebar drag): the sheet goes with it.
+    osA.rect = { ...osA.rect, x: osA.rect.x + 50, y: osA.rect.y + 30 };
+    s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+    for (let i = 0; i < 3; i++) await s.settle(50);
+    expect(osSheet.rect.y).toBe(osA.rect.y + title);
+    expect(
+      Math.abs(osSheet.rect.x + osSheet.rect.width / 2 - (osA.rect.x + osA.rect.width / 2)),
+    ).toBeLessThanOrEqual(1);
+
+    // Dismissed: the sheet's window goes, the parent resizes again.
+    s.native.push(osSheet, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(osSheet, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    for (let i = 0; i < 8; i++) await s.settle(100);
+    await answered;
+    expect(osSheet.disposed).toBe(true);
+    expect(resizable(osA).length).toBeGreaterThan(0);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a modal with no parent is app-modal, centred on its opener's display", async () => {
+  const s = standalone({ osFrameGestures: true });
+  try {
+    const { os: osB } = await placedAt(s, "Beta", 40, 40);
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    // Alpha is on a second display, right of the first.
+    const second = {
+      bounds: { x: 1440, y: 0, width: 1920, height: 1080 },
+      usable: { x: 1440, y: 25, width: 1920, height: 1055 },
+      scale: 2,
+    };
+    osA.display = second;
+    osA.rect = { ...osA.rect, x: 2000, y: 300 };
+    s.native.push(osA, 28, { 2: 2000, 3: 300 });
+    s.native.push(osA, 2, { 2: 10, 3: 10, 8: 0 });
+    await s.settle();
+    const resizable = (os: FakeOsWindow) =>
+      os.regions.filter((region) => region.kind !== "normal" && region.kind !== "drag");
+    expect(resizable(osB).length).toBeGreaterThan(0);
+    const answered = alertDialog("Something happened.", { title: "Modal" });
+    for (let i = 0; i < 6; i++) await s.settle(100);
+    const osModal = s.native.windows.find((each) => each.title === "Modal");
+    if (!osModal) throw new Error("no modal window");
+    expect(osModal.parented).toBe(null);
+    // Centred on the display of the window it was opened from.
+    const centre = {
+      x: osModal.rect.x + osModal.rect.width / 2,
+      y: osModal.rect.y + osModal.rect.height / 2,
+    };
+    expect(Math.abs(centre.x - (second.usable.x + second.usable.width / 2))).toBeLessThanOrEqual(1);
+    expect(Math.abs(centre.y - (second.usable.y + second.usable.height / 2))).toBeLessThanOrEqual(
+      1,
+    );
+    // App-modal: while it is up, no other window of the app resizes (their
+    // content already takes no input).
+    expect(resizable(osA)).toEqual([]);
+    expect(resizable(osB)).toEqual([]);
+    expect(osA.regions.some((region) => region.kind === "drag")).toBe(true);
+    s.native.push(osModal, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(osModal, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    for (let i = 0; i < 8; i++) await s.settle(100);
+    await answered;
+    expect(osModal.disposed).toBe(true);
+    expect(resizable(osB).length).toBeGreaterThan(0);
+  } finally {
+    s.dispose();
+  }
+});
+
+/** A left click at `widget`'s centre, through `os`. */
+function clickOn(
+  s: ReturnType<typeof standalone>,
+  os: FakeOsWindow,
+  widget: { measure(): { left: number; top: number; width: number; height: number } },
+) {
+  const at = widget.measure();
+  const x = at.left + at.width / 2;
+  const y = at.top + at.height / 2;
+  s.native.push(os, 2, { 2: x, 3: y, 8: 0 });
+  s.native.push(os, 3, { 2: x, 3: y, 4: 1, 8: 0 });
+  s.native.push(os, 4, { 2: x, 3: y, 4: 1, 8: 0 });
+}
+
+test("an app-modal dialog takes the app's other windows' presses and keys", async () => {
+  const s = standalone();
+  try {
+    let pressed = 0;
+    const button = new Button("Go").onClick(() => {
+      pressed++;
+    });
+    const field = new Input();
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 100, 100, {
+      width: 300,
+      height: 200,
+      body: new Box().flexCol().child(button).child(field),
+    });
+    clickOn(s, osA, button);
+    await s.settle(100);
+    expect(pressed).toBe(1);
+
+    const answered = alertDialog("Wait.", { title: "Modal" });
+    for (let i = 0; i < 6; i++) await s.settle(100);
+    const osModal = s.native.windows.find((each) => each.title === "Modal");
+    if (!osModal) throw new Error("no modal window");
+    // A press in Alpha while the modal is up reaches nothing in Alpha.
+    clickOn(s, osA, button);
+    await s.settle(100);
+    expect(pressed).toBe(1);
+    // Nor do keys typed while the OS holds Alpha key: Escape does not answer
+    // the modal from there, and text does not reach Alpha's field.
+    s.native.push(osA, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(osA, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(osA, 8, {}, "x");
+    for (let i = 0; i < 4; i++) await s.settle(100);
+    expect(osModal.disposed).toBe(false);
+    expect(field.getValue()).toBe("");
+    expect(a.lifecycle).toBe("mounted");
+
+    // Dismissed: Alpha takes presses again.
+    s.native.push(osModal, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(osModal, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    for (let i = 0; i < 8; i++) await s.settle(100);
+    await answered;
+    clickOn(s, osA, button);
+    await s.settle(100);
+    expect(pressed).toBe(2);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("keys follow the OS key window between a window and its tool window", async () => {
+  const s = standalone();
+  try {
+    const { win: owner, os: osOwner } = await placedAt(s, "Burst", 100, 100);
+    const float = await s.mount("Tools", { utility: true, toolWindow: true });
+    s.system.setOwner(float, owner, { tool: true });
+    await s.settle();
+    const osFloat = s.native.windows.find((each) => each.title === "Tools");
+    if (!osFloat) throw new Error("no float window");
+    const heard: string[] = [];
+    owner.onKey((key) => {
+      heard.push(`Burst ${key.key}`);
+    });
+    float.onKey((key) => {
+      heard.push(`Tools ${key.key}`);
+    });
+    /** Presses "a" (SDL keycode 97, scancode 4) in `os`. */
+    const typeA = (os: FakeOsWindow) => {
+      s.native.push(os, 6, { 6: 97, 7: 4, 8: 0, 9: 0, 13: 0, 14: 0 });
+      s.native.push(os, 7, { 6: 97, 7: 4, 8: 0, 9: 0, 13: 0, 14: 0 });
+    };
+    s.native.focus(osOwner);
+    await s.settle();
+    // Both are painted active: the float shares its owner's look.
+    expect(windowSystem(owner).frameState().active).toBe(true);
+    expect(windowSystem(float).frameState().active).toBe(true);
+
+    // The OS makes the float key (nothing else, as ⌘\` would): keys go there.
+    s.native.focus(osFloat);
+    await s.settle();
+    typeA(osFloat);
+    await s.settle();
+    expect(heard).toEqual(["Tools a"]);
+
+    // And back to the owner.
+    s.native.focus(osOwner);
+    await s.settle();
+    typeA(osOwner);
+    await s.settle();
+    expect(heard).toEqual(["Tools a", "Burst a"]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("an app's own utility window (a compact frame) is a normal OS window", async () => {
+  const s = standalone();
+  try {
+    await s.mount("Tips", { utility: true });
+    await s.settle();
+    const os = s.native.windows.find((each) => each.title === "Tips");
+    if (!os) throw new Error("no OS window");
+    expect(os.options.kind ?? "normal").toBe("normal");
+    expect(os.parented).toBe(null);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("an owned tool window (a dock float) is a utility window parented to its owner", async () => {
+  const s = standalone();
+  try {
+    const { win: owner, os: osOwner } = await placedAt(s, "Burst", 100, 100);
+    // As floatDockPanel makes one: a tool window, owned once it mounts.
+    const float = await s.mount("Tools", { utility: true, toolWindow: true });
+    s.system.setOwner(float, owner, { tool: true });
+    await s.settle();
+    const osFloat = s.native.windows.find((each) => each.title === "Tools");
+    if (!osFloat) throw new Error("no float window");
+    expect(osFloat.options.kind).toBe("utility");
+    expect(osFloat.parented).toEqual({ parent: s.native.handleOf(osOwner), modal: false });
+    // The OS makes it the key window (a click in it): its owner keeps the
+    // active look, as it does beside a sheet.
+    s.native.focus(osFloat);
+    await s.settle();
+    expect(windowSystem(owner).frameState().active).toBe(true);
+    expect(windowSystem(float).frameState().active).toBe(true);
+  } finally {
+    s.dispose();
+  }
+});
+
+// ── Children of a window that goes ──
+
+test("a tool window outlives its owner's OS window instead of breaking the pump", async () => {
+  const s = standalone();
+  try {
+    const { win: owner } = await placedAt(s, "Burst", 100, 100);
+    const float = await s.mount("Tools", { utility: true, toolWindow: true });
+    s.system.setOwner(float, owner, { tool: true });
+    await s.settle();
+    const osFloat = s.native.windows.find((each) => each.title === "Tools");
+    if (!osFloat) throw new Error("no float window");
+    expect(osFloat.parented?.parent).not.toBe(null);
+    // The owner goes by a path that does not take its float with it first.
+    owner.dispose();
+    await s.settle();
+    expect(osFloat.disposed).toBe(false);
+    expect(osFloat.parented?.parent ?? null).toBe(null);
+    expect(s.host.windows()).toEqual([float]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window's menus and popovers close with it", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.push(osA, 2, { 2: 20, 3: 40, 8: 0 });
+    await s.settle();
+    const popover = openPopover(
+      { anchor: { left: 20, right: 60, top: 40, bottom: 50 }, content: new Text("Popover") },
+      s.environment,
+    );
+    await s.settle();
+    const [window] = popups(s, "menu");
+    if (!window) throw new Error("no popover window");
+    a.dispose();
+    await s.settle();
+    expect(window.disposed).toBe(true);
+    expect(popover.lifecycle).toBe("disposed");
+  } finally {
+    s.dispose();
+  }
+});
+
+// ── Per-window platform features ──
+
+/** The RGBA pixel at (x, y) of `surface`. */
+function pixel(
+  surface: ReturnType<ReturnType<typeof standalone>["render"]["surfaceOf"]>,
+  x: number,
+  y: number,
+) {
+  const image = surface.makeImageSnapshot();
+  try {
+    const data = image.readPixels(x, y, {
+      width: 1,
+      height: 1,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    });
+    if (!(data instanceof Uint8Array)) throw new Error("no pixels");
+    return [...data];
+  } finally {
+    image.delete();
+  }
+}
+
+test("a window moved to a display of another scale redraws at that scale, its hit regions unchanged", async () => {
+  const s = standalone({ osFrameGestures: true });
+  try {
+    const a = await s.mount("Probe", { body: new Text("") });
+    const b = await s.mount("Probe", { body: new Text("") });
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+    const regions = osB.regions;
+    const presents = osB.presents;
+    // B moves to a Retina display, in the same pump as A stays at 1x.
+    osB.osRescale(2);
+    s.native.push(osB, 34);
+    await s.settle();
+    const surfaceA = s.render.surfaceOf(a);
+    const surfaceB = s.render.surfaceOf(b);
+    expect(surfaceA.width()).toBe(osA.rect.width);
+    expect(surfaceB.width()).toBe(osB.rect.width * 2);
+    expect(surfaceB.height()).toBe(osB.rect.height * 2);
+    expect(osB.presents).toBeGreaterThan(presents);
+    // Drawn at 2x, not at 1x in a corner: each point of A's 1x picture is
+    // the 2x2 block of B's at twice the place (the two windows show the
+    // same frame and body).
+    const { width, height } = osA.rect;
+    for (const [x, y] of [
+      [width - 1, height - 1],
+      [width - 1, Math.floor(height / 2)],
+      [Math.floor(width / 2), height - 1],
+      [Math.floor(width / 2), Math.floor(height / 2)],
+      [2, 2],
+    ] as const) {
+      expect(pixel(surfaceB, 2 * x + 1, 2 * y + 1)).toEqual(pixel(surfaceA, x, y));
+    }
+    // Hit regions are in points: the same frame answers the same.
+    expect(osB.regions).toEqual(regions);
+    expect(osB.regions).toEqual(frameHitRegions(b));
+  } finally {
+    s.dispose();
+  }
+});
+
+test("text input in a window puts the IME's area in that window, in its own points", async () => {
+  const s = standalone();
+  try {
+    const fieldA = new Input();
+    const fieldB = new Input();
+    const { os: osA } = await placedAt(s, "Alpha", 100, 100, { body: fieldA });
+    const { os: osB } = await placedAt(s, "Beta", 500, 300, { body: fieldB });
+    s.native.focus(osB);
+    fieldB.focus();
+    await s.settle();
+    expect(osB.textInputActive).toBe(true);
+    expect(osA.textInputActive).toBe(false);
+    const rect = osB.textInputRect;
+    if (!rect) throw new Error("no IME area in Beta");
+    // Window-local: inside Beta's own surface, not at its desktop place.
+    expect(rect.left).toBeGreaterThanOrEqual(0);
+    expect(rect.left).toBeLessThan(osB.rect.width);
+    expect(rect.top).toBeGreaterThanOrEqual(0);
+    expect(rect.top).toBeLessThan(osB.rect.height);
+
+    // The keyboard moves to Alpha: so does the IME.
+    s.native.focus(osA);
+    fieldA.focus();
+    await s.settle();
+    expect(osA.textInputActive).toBe(true);
+    expect(osB.textInputActive).toBe(false);
+  } finally {
+    s.dispose();
+  }
+});
+
+/** A body that takes files from Finder and keeps what it was given. */
+function dropZone(label: string) {
+  const received: { names: string[]; point: { x: number; y: number } }[] = [];
+  const zone = new Box().grow().child(new Text(label));
+  widgetKernel(zone).fileDropTarget({
+    accepts: () => true,
+    onDrop: () => {},
+    onExternalDrop: (files, point) => {
+      received.push({ names: files.map((file) => file.name), point: { x: point.x, y: point.y } });
+    },
+  });
+  return { zone, received };
+}
+
+test("a file dropped from Finder goes to the window it was dropped on, at its points", async () => {
+  const s = standalone();
+  const directory = mkdtempSync(join(tmpdir(), "yore-native-drop-"));
+  try {
+    const file = join(directory, "notes.txt");
+    writeFileSync(file, "hello");
+    const a = dropZone("Alpha");
+    const b = dropZone("Beta");
+    const { os: osA } = await placedAt(s, "Alpha", 100, 100, { body: a.zone });
+    const { os: osB } = await placedAt(s, "Beta", 500, 300, { body: b.zone });
+    void osA;
+    // SDL's drop on Beta: begin, over, the path, dropped — in Beta's points.
+    s.native.push(osB, 13, { 2: 120, 3: 80 });
+    s.native.push(osB, 14, { 2: 120, 3: 80 });
+    s.native.push(osB, 15, { 2: 120, 3: 80 }, file);
+    s.native.push(osB, 16, { 2: 120, 3: 80 });
+    for (let i = 0; i < 20 && b.received.length === 0; i++) {
+      await s.settle();
+      await new Promise((done) => setTimeout(done, 10));
+    }
+    expect(s.errors).toEqual([]);
+    expect(b.received).toEqual([{ names: ["notes.txt"], point: { x: 120, y: 80 } }]);
+    expect(a.received).toEqual([]);
+  } finally {
+    s.dispose();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a file dragged from one window drops on the window under the pointer, at its points", async () => {
+  const s = standalone();
+  try {
+    const source = new Box().w(80).h(40).child(new Text("notes.txt"));
+    widgetKernel(source).fileDragSource({ paths: () => ["/Home/notes.txt"] });
+    const dropped: { paths: readonly string[]; x: number; y: number }[] = [];
+    const zone = new Box().grow().child(new Text("Drop here"));
+    widgetKernel(zone).fileDropTarget({
+      accepts: () => true,
+      onDrop: (paths, point) => {
+        dropped.push({ paths, x: point.x, y: point.y });
+      },
+    });
+    const { os: osA } = await placedAt(s, "Alpha", 100, 100, { body: source });
+    const { os: osB } = await placedAt(s, "Beta", 600, 300, { body: zone });
+    // Pressed in Alpha (the pointer captured there), released over Beta.
+    const at = source.measure();
+    const from = { x: osA.rect.x + at.left + 20, y: osA.rect.y + at.top + 20 };
+    const to = { x: osB.rect.x + 120, y: osB.rect.y + 80 };
+    pointerAt(s, osA, 2, from.x, from.y);
+    pointerAt(s, osA, 3, from.x, from.y);
+    await s.settle();
+    for (let i = 1; i <= 6; i++) {
+      pointerAt(s, osA, 2, from.x + ((to.x - from.x) * i) / 6, from.y + ((to.y - from.y) * i) / 6);
+      await s.settle();
+    }
+    pointerAt(s, osA, 4, to.x, to.y);
+    await s.settle();
+    expect(dropped).toEqual([{ paths: ["/Home/notes.txt"], x: 120, y: 80 }]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a file dropped from Finder goes to the window under the drop point, whichever window reports it", async () => {
+  const s = standalone();
+  const directory = mkdtempSync(join(tmpdir(), "yore-native-drop-"));
+  try {
+    const file = join(directory, "notes.txt");
+    writeFileSync(file, "hello");
+    const a = dropZone("Alpha");
+    const b = dropZone("Beta");
+    const { os: osA } = await placedAt(s, "Alpha", 100, 100, { body: a.zone });
+    const { os: osB } = await placedAt(s, "Beta", 600, 300, { body: b.zone });
+    // The last input was Alpha's; the drop's points are reported in
+    // Alpha's window but lie over Beta.
+    s.native.push(osA, 2, { 2: 30, 3: 60, 8: 0 });
+    await s.settle();
+    const x = osB.rect.x + 120 - osA.rect.x;
+    const y = osB.rect.y + 80 - osA.rect.y;
+    s.native.push(osA, 13, { 2: x, 3: y });
+    s.native.push(osA, 14, { 2: x, 3: y });
+    s.native.push(osA, 15, { 2: x, 3: y }, file);
+    s.native.push(osA, 16, { 2: x, 3: y });
+    for (let i = 0; i < 20 && b.received.length === 0; i++) {
+      await s.settle();
+      await new Promise((done) => setTimeout(done, 10));
+    }
+    expect(s.errors).toEqual([]);
+    expect(b.received).toEqual([{ names: ["notes.txt"], point: { x: 120, y: 80 } }]);
+    expect(a.received).toEqual([]);
+  } finally {
+    s.dispose();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+/** The node named `name` in an accessibility tree publication, with its root. */
+function accessible(json: string, name: string): { root: number; id: number } | null {
+  const roots = JSON.parse(json || "[]") as { root: number; nodes: AccessibleWire[] }[];
+  const find = (nodes: AccessibleWire[]): number | null => {
+    for (const node of nodes) {
+      if (node.name === name) return node.id;
+      const inner = find(node.children);
+      if (inner !== null) return inner;
+    }
+    return null;
+  };
+  for (const { root, nodes } of roots) {
+    const id = find(nodes);
+    if (id !== null) return { root, id };
+  }
+  return null;
+}
+interface AccessibleWire {
+  id: number;
+  name: string;
+  children: AccessibleWire[];
+}
+
+test("each window tells VoiceOver its own controls, framed in its own points", async () => {
+  const s = standalone();
+  try {
+    let pressed = 0;
+    const { os: osA } = await placedAt(s, "Alpha", 100, 100, { body: new Button("Alpha OK") });
+    const { os: osB } = await placedAt(s, "Beta", 500, 300, {
+      body: new Button("Beta OK").onClick(() => {
+        pressed++;
+      }),
+    });
+    expect(accessible(osA.accessibility, "Alpha OK")).not.toBeNull();
+    expect(accessible(osA.accessibility, "Beta OK")).toBeNull();
+    const button = accessible(osB.accessibility, "Beta OK");
+    if (!button) throw new Error("Beta's button is not published to Beta");
+    expect(accessible(osB.accessibility, "Alpha OK")).toBeNull();
+    // Its frame is in Beta's own points, inside Beta.
+    const frame = osB.accessibleFrame?.(button.root, button.id);
+    if (!frame) throw new Error("no frame");
+    expect(frame.left).toBeGreaterThanOrEqual(0);
+    expect(frame.left + frame.width).toBeLessThanOrEqual(osB.rect.width);
+    expect(frame.top).toBeGreaterThan(0);
+    expect(frame.top + frame.height).toBeLessThanOrEqual(osB.rect.height);
+    // VoiceOver presses it in Beta.
+    s.native.push(osB, 20, { 1: button.root, 2: button.id });
+    await s.settle();
+    expect(pressed).toBe(1);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("VoiceOver reads and presses a popover's controls in the popover's own window", async () => {
+  const s = standalone();
+  try {
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.push(osA, 2, { 2: 20, 3: 40, 8: 0 });
+    await s.settle();
+    let pressed = 0;
+    const popover = openPopover(
+      {
+        anchor: { left: 20, right: 60, top: 40, bottom: 50 },
+        content: new Button("Go").onClick(() => {
+          pressed++;
+        }),
+      },
+      s.environment,
+    );
+    // Past its opening animation (when motion is on), where it rests.
+    await s.settle(300);
+    const [window] = popups(s, "menu");
+    if (!window) throw new Error("no popover window");
+    const button = accessible(window.accessibility, "Go");
+    if (!button) throw new Error("the popover's button is not published to its window");
+    expect(accessible(osA.accessibility, "Go")).toBeNull();
+    // Framed in the popover window's points, not its opener's.
+    const frame = window.accessibleFrame?.(button.root, button.id);
+    if (!frame) throw new Error("no frame");
+    expect(frame.left).toBeGreaterThanOrEqual(0);
+    expect(frame.left + frame.width).toBeLessThanOrEqual(window.rect.width);
+    expect(frame.top).toBeGreaterThanOrEqual(0);
+    expect(frame.top + frame.height).toBeLessThanOrEqual(window.rect.height);
+    s.native.push(window, 20, { 1: button.root, 2: button.id });
+    await s.settle();
+    expect(pressed).toBe(1);
+    popover.close();
+    await s.settle(300);
+    expect(window.disposed).toBe(true);
+    expect(window.accessibility).toBe("");
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a closing window's accessibility lets go of its OS window first", async () => {
+  const s = standalone();
+  try {
+    const { win, os } = await placedAt(s, "Alpha", 100, 100, { body: new Button("OK") });
+    expect(os.accessibility).not.toBe("");
+    win.dispose();
+    await s.settle();
+    expect(os.disposed).toBe(true);
+    expect(os.accessibility).toBe("");
+    expect(os.accessibleFrame).toBeNull();
+  } finally {
+    s.dispose();
+  }
+});
+
+test("the cursor is the one under the pointer, in the window it is over", async () => {
+  const s = standalone();
+  try {
+    const { os: osA } = await placedAt(s, "Alpha", 100, 100, {
+      body: new Box().grow().cursor("crosshair"),
+    });
+    const { os: osB } = await placedAt(s, "Beta", 500, 300, {
+      body: new Box().grow().cursor("text"),
+    });
+    s.native.push(osB, 2, { 2: 120, 3: 80, 8: 0 });
+    await s.settle();
+    expect(s.cursors.at(-1)).toBe("text");
+    s.native.push(osA, 2, { 2: 120, 3: 80, 8: 0 });
+    await s.settle();
+    expect(s.cursors.at(-1)).toBe("crosshair");
+  } finally {
+    s.dispose();
+  }
+});
+
+test("VoiceOver reads the field being edited in the window that edits it", async () => {
+  const s = standalone();
+  try {
+    const fieldA = new Input();
+    const fieldB = new Input().placeholder("Name");
+    const { os: osA } = await placedAt(s, "Alpha", 100, 100, { body: fieldA });
+    const { os: osB } = await placedAt(s, "Beta", 500, 300, { body: fieldB });
+    s.native.focus(osB);
+    fieldB.focus();
+    await s.settle();
+    expect(osB.textAccessibility).not.toBeNull();
+    expect(osA.textAccessibility).toBeNull();
+
+    s.native.focus(osA);
+    fieldA.focus();
+    await s.settle();
+    expect(osA.textAccessibility).not.toBeNull();
+    expect(osB.textAccessibility).toBeNull();
+  } finally {
+    s.dispose();
+  }
+});
+
+test("each window reports its own display's scale, and a move to another display updates it", async () => {
+  const s = standalone();
+  try {
+    const bodyA = new Text("Alpha");
+    const bodyB = new Text("Beta");
+    const a = await s.mount("Alpha", { body: bodyA });
+    void a;
+    await s.mount("Beta", { body: bodyB });
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+    let heard = 0;
+    const stop = s.environment.services.geometry.subscribe(() => {
+      heard++;
+    });
+    // Beta is on a Retina display, Alpha on a 1x one.
+    osB.osRescale(2);
+    s.native.push(osB, 34);
+    await s.settle();
+    expect(displayScale(bodyB)).toBe(2);
+    expect(displayScale(bodyA)).toBe(1);
+    expect(heard).toBeGreaterThan(0);
+    // Alpha moves to the Retina display too.
+    osA.osRescale(2);
+    s.native.push(osA, 34);
+    await s.settle();
+    expect(displayScale(bodyA)).toBe(2);
+    // And Beta back to the 1x one.
+    osB.osRescale(1);
+    s.native.push(osB, 34);
+    await s.settle();
+    expect(displayScale(bodyB)).toBe(1);
+    stop();
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window prints with its own OS window's print panel, and a popup with its window's", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 100, 100);
+    const { win: b, os: osB } = await placedAt(s, "Beta", 500, 300);
+    void a;
+    const document = new Uint8Array([37, 80, 68, 70]);
+    const printOf = (win: Window) => {
+      const print = s.render.renderer.tree(windowSystem(win).frameId()).target.printDocument;
+      if (!print) throw new Error("the window's target cannot print");
+      return print;
+    };
+    await printOf(b)(Promise.resolve(document), { title: "Report", orientation: "landscape" });
+    expect(osB.prints).toEqual([{ pdf: document, title: "Report", landscape: true }]);
+    expect(osA.prints).toEqual([]);
+
+    // A popover opened from Beta prints with Beta's panel.
+    s.native.push(osB, 2, { 2: 20, 3: 40, 8: 0 });
+    await s.settle();
+    const content = new Text("Popover");
+    const popover = openPopover(
+      { anchor: { left: 20, right: 60, top: 40, bottom: 50 }, content },
+      s.environment,
+    );
+    await s.settle();
+    const print = s.render.renderer.tree(content._root?.node?.id ?? content.id).target
+      .printDocument;
+    if (!print) throw new Error("the popover's target cannot print");
+    await print(Promise.resolve(document), { title: "From the popover" });
+    expect(osB.prints.map((each) => each.title)).toEqual(["Report", "From the popover"]);
+    expect(osA.prints).toEqual([]);
+    expect(popups(s, "menu")[0]?.prints).toEqual([]);
+    popover.close();
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a new appearance repaints every window, though no widget changed", async () => {
+  const s = standalone();
+  try {
+    const { win } = await placedAt(s, "Alpha", 100, 100, { body: new Box().grow() });
+    const surface = () => s.render.surfaceOf(win);
+    const before = pixel(surface(), 120, 100);
+    // The host's preferences change (macOS went dark): the environment's
+    // subscribers are not told here, only the renderer.
+    s.appearance.palette = themePalette("dark");
+    s.appearance.scheme = "dark";
+    s.render.appearanceChanged();
+    await s.settle();
+    const after = pixel(surface(), 120, 100);
+    expect(after).not.toEqual(before);
+    const luminance = ([r = 0, g = 0, b = 0]: number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    expect(luminance(after)).toBeLessThan(luminance(before) - 40);
+  } finally {
+    s.dispose();
+  }
+});

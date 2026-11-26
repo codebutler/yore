@@ -15,6 +15,8 @@
 // the next one.
 
 import { flagLog } from "../../platform/perf-debug.ts";
+import type { FloatingArea, UiEnvironment } from "../../platform/ui-environment.ts";
+import type { WidgetNode } from "../widget-kernel.ts";
 import { Z_LAYERS } from "../../platform/z-bands.ts";
 
 /** The bands a toolkit floating layer may sit in. */
@@ -165,4 +167,16 @@ export function computePlacement(
   }
 
   return { left, top };
+}
+
+/** Where the floating root `root` may lie, in its own coordinates: the
+ *  host's area for it (`geometry.floatingArea`), else the viewport at
+ *  (0, 0). Placement works inside it, so a host whose roots do not start at
+ *  the viewport's corner keeps them on its screen. */
+export function floatingArea(root: WidgetNode, environment: UiEnvironment): FloatingArea {
+  const { geometry } = environment.services;
+  const hosted = geometry.floatingArea?.(root);
+  if (hosted) return hosted;
+  const viewport = geometry.read();
+  return { left: 0, top: 0, width: viewport.width, height: viewport.height };
 }

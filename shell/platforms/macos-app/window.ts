@@ -10,10 +10,7 @@ import {
   NativeSkiaGeometryChanged,
   type createNativeSkiaFromBindings,
 } from "../../../sdk/platform/native/skia/objects.ts";
-import {
-  mapSdlShortcutKey,
-  nativeShortcutModifiers,
-} from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
+import { dispatchNativeInput } from "../../../sdk/platform/native/native-input-dispatch.ts";
 import {
   SkiaWidgetRenderer,
   type SkiaLayoutProvider,
@@ -21,10 +18,23 @@ import {
   type SkiaTree,
 } from "../../../sdk/platform/renderer/skia-renderer-core.ts";
 import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
-import { themePalette } from "../../../sdk/platform/theme-palette.ts";
+import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
+import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
+import { createExternalFileDrop } from "../../../sdk/platform/native/external-file-drop.ts";
+import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
+import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
+import { notify } from "../../../sdk/system/notify.ts";
+import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
+import { basename } from "node:path";
 import { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
+import { createSkiaWindowRenderer } from "../../../sdk/platform/native/window-host/skia-window-renderer.ts";
+import {
+  createNativeWindowHost,
+  type NativeWindowHost,
+  type NativeWindowPolicy,
+} from "../../../sdk/system/windows/internal/native-window-host.ts";
 
 function metrics(width: number, height: number) {
   return {
@@ -38,12 +48,6 @@ function metrics(width: number, height: number) {
   };
 }
 
-function eventValue(values: Float64Array, index: number): number {
-  const value = values[index];
-  if (value === undefined || !Number.isFinite(value)) throw new Error("Invalid native event field");
-  return value;
-}
-
 export interface StandaloneWindow {
   readonly root: Window | null;
   closed(): boolean;
@@ -55,6 +59,9 @@ export interface StandaloneWindow {
 }
 
 export interface StandaloneApp {
+  /** Where the user's appearance choices are (accent, Light/Dark); the rest
+   *  follows macOS. */
+  storage: Pick<StorageHost, "local" | "onLocalChange">;
   width: number;
   height: number;
   inset: number;
@@ -83,9 +90,13 @@ export async function runStandaloneWindow(
     }
   }
   const renderer = new WindowRenderer(layout, "broker");
-  const palette = themePalette("light", "blue");
   const peer = native.createWindow(app.width, app.height);
   let status = peer.poll();
+  // macOS's appearance (dark mode, reduced motion) with the user's choices.
+  const preferences = createAppearancePreferences(app.storage, status);
+  const stopRepaint = preferences.subscribe(() => {
+    dirty = true;
+  });
   function newSurface() {
     const pixels = status.geometry.surfacePixels;
     const surface = native.kit.MakeSurface(pixels.width, pixels.height);
@@ -121,10 +132,16 @@ export async function runStandaloneWindow(
     },
     pictureContext: native.kit,
     text,
-    palette,
-    colorScheme: "light" as const,
+    get palette() {
+      return preferences.read().palette;
+    },
+    get colorScheme() {
+      return preferences.read().colorScheme;
+    },
     clock: scheduler,
-    reducedMotion: true,
+    get reducedMotion() {
+      return preferences.read().reducedMotion;
+    },
     get scale() {
       return status.geometry.geometry.scale;
     },
@@ -136,13 +153,6 @@ export async function runStandaloneWindow(
     },
   };
   const trees: SkiaTree[] = [];
-  function hitTree(x: number, y: number) {
-    for (let i = trees.length - 1; i >= 0; i--) {
-      const tree = trees[i];
-      if (tree && renderer.pointerHit(tree, x, y)) return tree;
-    }
-    return undefined;
-  }
   let pointerOwner: SkiaTree | undefined;
   let standalone: StandaloneWindow | undefined;
   const geometryListeners = new Set<() => void>();
@@ -169,8 +179,8 @@ export async function runStandaloneWindow(
         },
       },
       preferences: {
-        read: () => ({ palette, colorScheme: "light", reducedMotion: true }),
-        subscribe: () => () => {},
+        read: () => preferences.read(),
+        subscribe: (listener) => preferences.subscribe(listener),
       },
       links: {
         open(url) {
@@ -242,6 +252,7 @@ export async function runStandaloneWindow(
         }
       }
       const next = peer.poll();
+      preferences.updateOs(next);
       if (next.revision !== status.revision) {
         status = next;
         const { width, height } = status.geometry.geometry;
@@ -272,109 +283,26 @@ export async function runStandaloneWindow(
         const root = standalone.root;
         const tree = root && renderer.tree(windowSystem(root).frameId());
         if (!tree) continue;
-        if (kind === 2 || kind === 3 || kind === 4) {
-          const button = v[4] === 3 ? 2 : v[4] === 2 ? 1 : 0;
-          let capture: "confirmed" | "refused" | undefined;
-          if (kind === 3) {
-            try {
-              peer.capture(true);
-              capture = "confirmed";
-            } catch {
-              capture = "refused";
-            }
-          }
-          const x = eventValue(v, 2);
-          const y = eventValue(v, 3);
-          const destination = pointerOwner ?? hitTree(x, y) ?? tree;
-          if (kind === 3) pointerOwner = destination;
-          renderer.pointer(destination, {
-            type: kind === 2 ? "move" : kind === 3 ? "down" : "up",
-            x,
-            y,
-            pointerId: 1,
-            pointerType: "mouse",
-            primary: true,
-            button,
-            modifiers: nativeShortcutModifiers(eventValue(v, 8)),
-            streamCapture: capture,
-          });
-          if (kind === 4) {
-            pointerOwner = undefined;
-            peer.capture(false);
-          }
-        } else if (kind === 5) {
-          const x = eventValue(v, 2);
-          const y = eventValue(v, 3);
-          const destination = hitTree(x, y) ?? tree;
-          renderer.wheel(destination, {
-            x,
-            y,
-            deltaX: -eventValue(v, 10),
-            deltaY: -eventValue(v, 11),
-            unit: "line",
-            lineStep: 16,
-            modifiers: nativeShortcutModifiers(eventValue(v, 8)),
-          });
-        } else if (kind === 6 || kind === 7) {
-          const location = v[15];
-          if (location !== 0 && location !== 1 && location !== 2 && location !== 3)
-            throw new Error("Invalid native key location");
-          const key = mapSdlShortcutKey({
-            phase: kind === 6 ? 1 : 2,
-            location,
-            scancode: eventValue(v, 7),
-            keycode: eventValue(v, 6),
-            raw: eventValue(v, 13),
-            modifiers: eventValue(v, 8),
-            repeat: v[9] !== 0,
-          });
-          if (key.status === "mapped") {
-            const value = key.value;
-            const editor = renderer.editingTarget();
-            keyboard.dispatch({
-              kind: value.kind,
-              key: value.key,
-              code: value.code,
-              keyCode: value.keyCode,
-              location: value.location,
-              repeat: value.repeat,
-              ...value.modifiers,
-              inText: editor !== null,
-              inMultilineText: editor?.multiline ?? false,
-              composing: editor?.composing ?? false,
-              consume() {},
-              preventDefault() {},
-            });
-          }
-        } else if (kind === 8) {
-          renderer.textInput({ type: "text", text: e.text });
-        } else if (kind === 9) {
-          const offset = (count: number) =>
-            Array.from(e.text).slice(0, Math.max(0, count)).join("").length;
-          const start = eventValue(v, 13);
-          renderer.textInput({
-            type: "preedit",
-            text: e.text,
-            start: offset(start),
-            length: offset(start + Math.max(0, eventValue(v, 14))) - offset(start),
-          });
-        } else if (kind === 10 || kind === 11) {
-          renderer.textInput({ type: "focus", focused: kind === 11 });
-          if (kind === 10) {
-            renderer.pointer(pointerOwner ?? tree, {
-              type: "cancel",
-              x: 0,
-              y: 0,
-              pointerId: 1,
-              pointerType: "mouse",
-              primary: true,
-            });
-            pointerOwner = undefined;
-            keyboard.captureCancellation().finish();
-            for (const mounted of trees) renderer.observeHostBlur(mounted);
-          }
-          standalone.activate(kind === 11);
-        }
+        dispatchNativeInput(
+          renderer,
+          keyboard,
+          {
+            root: tree,
+            trees: () => trees,
+            hit: (each, x, y) => renderer.pointerHit(each, x, y),
+            get pointerOwner() {
+              return pointerOwner;
+            },
+            set pointerOwner(owner) {
+              pointerOwner = owner;
+            },
+            capture: (value) => {
+              peer.capture(value);
+            },
+          },
+          e,
+        );
+        if (kind === 10 || kind === 11) standalone.activate(kind === 11);
       }
       if (standalone.closed()) break;
       standalone.root?.flush();
@@ -417,8 +345,176 @@ export async function runStandaloneWindow(
         }
       } finally {
         clearInterval(timer);
+        stopRepaint();
+        preferences.dispose();
         surface.dispose();
         peer.dispose();
+        scheduler.dispose();
+        keyboard.dispose();
+        try {
+          await text.layoutsSettled();
+        } finally {
+          text.dispose();
+        }
+      }
+    }
+  }
+}
+
+/** A standalone app of many windows, each one an OS window of its own. */
+export interface StandaloneSession {
+  /** Whether the app has ended (its last window closed, or a restart). */
+  closed(): boolean;
+  dispose(): Promise<void> | void;
+}
+
+export interface StandaloneAppSpec {
+  /** What the window system answers the OS with (`desktopNativeWindowPolicy`). */
+  readonly policy: NativeWindowPolicy;
+  /** Where the user's appearance choices are (accent, Light/Dark); the rest
+   *  follows macOS (`app.status()`). */
+  readonly storage: Pick<StorageHost, "local" | "onLocalChange">;
+  /** Saves every print to this PDF instead of showing the print panel. */
+  readonly printDestination?: string;
+  openLink(url: string): void;
+  /** Starts the app's session: its windows mount through `root`. */
+  mount(environment: UiEnvironment, root: NativeWindowHost): Promise<StandaloneSession>;
+  /** Hears the host and renderer once they exist (a probe's screenshots). */
+  observe?(view: {
+    readonly host: NativeWindowHost;
+    readonly surfaceOf: (win: Window) => ReturnType<SkiaTarget["kit"]["MakeSurface"]>;
+  }): void;
+}
+
+/** Runs a standalone app whose every Yore window is a borderless OS window
+ *  (`createNativeWindowHost`): one Skia renderer, text engine and clock,
+ *  a target per OS window. */
+export async function runStandaloneApp(
+  native: ReturnType<typeof createNativeSkiaFromBindings>,
+  layout: SkiaLayoutProvider,
+  readAsset: (path: string) => Promise<ArrayBuffer>,
+  spec: StandaloneAppSpec,
+) {
+  const fonts = await loadCoreFontAssets(readAsset);
+  const text = new SkiaText(native.kit, fonts);
+  const scheduler = new ManualUiScheduler();
+  const keyboard = new UiKeyboard();
+  const assets = {
+    async read(path: string, signal?: AbortSignal) {
+      signal?.throwIfAborted();
+      const bytes = await readAsset(path);
+      signal?.throwIfAborted();
+      return new Uint8Array(bytes);
+    },
+  };
+  const app = native.createApp();
+  const cursor = createAppCursor(app, skiaCursorDecoder(native.kit));
+  // macOS's appearance (dark mode, reduced motion), read before the first
+  // frame and on every pump, with the user's own choices over it.
+  const preferences = createAppearancePreferences(spec.storage, app.status());
+  let environment: UiEnvironment | undefined;
+  const render = createSkiaWindowRenderer({
+    kit: native.kit,
+    text,
+    layout,
+    keyboard,
+    clock: scheduler,
+    assets,
+    palette: () => preferences.read().palette,
+    colorScheme: () => preferences.read().colorScheme,
+    reducedMotion: () => preferences.read().reducedMotion,
+    desktop: () => host.desktop(),
+    environment: () => {
+      if (!environment) throw new Error("The standalone environment is not ready");
+      return environment;
+    },
+    // The cursor under the pointer, in the window it is over: the app's SDL,
+    // inside the Skia library (the compiled app has no SDL of its own).
+    cursor: (value) => {
+      cursor.apply(value);
+    },
+    ...(spec.printDestination ? { printDestination: spec.printDestination } : {}),
+    fileDrop: (drop) =>
+      createExternalFileDrop({ ...drop, mimeOf: (path) => mimeForName(basename(path)) }),
+    onError: (error) => {
+      console.error("[native-file-transfer]", error);
+      notify(`File transfer failed: ${error instanceof Error ? error.message : String(error)}`);
+    },
+  });
+  const fontsReady = (roles: Parameters<UiEnvironment["services"]["fonts"]["ready"]>[0]) =>
+    promiseFrom(() => {
+      requireNativeFontRoles<string>(fonts, roles);
+    });
+  const host = createNativeWindowHost(app, render, spec.policy, {
+    revealReady: () => fontsReady(["ui", "mono", "display"]),
+    // Yore moves and resizes the windows. `YORE_NATIVE_OS_DRAG=1` hands that
+    // back to AppKit (hit regions, a resizable window) to measure its
+    // tracking loops' stall.
+    osFrameGestures: process.env["YORE_NATIVE_OS_DRAG"] === "1",
+  });
+  environment = new UiEnvironment(
+    {
+      scheduler,
+      keyboard,
+      textInput: true,
+      geometry: {
+        read: () => host.desktop(),
+        subscribe: (listener) => host.onDesktopChange(listener),
+        floatingArea: (root) => host.floatingArea(root),
+        scaleOf: (root) => host.scaleOf(root),
+      },
+      assets,
+      fonts: { ready: fontsReady },
+      preferences: {
+        read: () => preferences.read(),
+        subscribe: (listener) => preferences.subscribe(listener),
+      },
+      links: {
+        open(url) {
+          spec.openLink(url);
+        },
+      },
+    },
+    // A menu, popover or tooltip in a popup window of its own; any other
+    // root that is not an app window over the key window.
+    (widget, owner, options) => host.mountRoot(widget, owner, options),
+  );
+  // A new palette, colour scheme or motion setting repaints every window.
+  const stopRepaint = preferences.subscribe(() => {
+    render.appearanceChanged();
+  });
+  spec.observe?.({ host, surfaceOf: render.surfaceOf });
+  // Desktop lifecycle calls can await frames during both launch and shutdown.
+  let previousTime = performance.now();
+  const timer = setInterval(() => {
+    const now = performance.now();
+    scheduler.advance(Math.min(250, Math.max(0, now - previousTime)));
+    previousTime = now;
+  }, 8);
+  let session: StandaloneSession | undefined;
+  try {
+    session = await spec.mount(environment, host);
+    while (!session.closed()) {
+      preferences.updateOs(app.status());
+      host.pump();
+      await new Promise<void>((done) => setTimeout(done, 8));
+    }
+  } finally {
+    try {
+      await session?.dispose();
+    } finally {
+      try {
+        try {
+          environment.dispose();
+        } finally {
+          await environment.retirement.settled();
+        }
+      } finally {
+        clearInterval(timer);
+        stopRepaint();
+        preferences.dispose();
+        host.dispose();
+        app.dispose();
         scheduler.dispose();
         keyboard.dispose();
         try {

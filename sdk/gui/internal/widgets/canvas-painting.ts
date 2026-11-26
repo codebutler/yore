@@ -34,6 +34,7 @@ import { frameStatsEnabled, recordCanvasFrame } from "../../../platform/drawing/
 import type { PictureCommand, PixelsSpec } from "../../../platform/drawing/surfaces.ts";
 import { canvasModes, type Canvas } from "./canvas.ts";
 import { mountedEnvironmentOf } from "../../environment.ts";
+import { displayScale } from "../display-scale.ts";
 
 import { Window } from "./window.ts";
 import { windowDrawing } from "../window-drawing.ts";
@@ -282,8 +283,24 @@ export class CanvasPainting {
   }
 
   #density(): number {
-    return mountedEnvironmentOf(this.#canvas)?.services.geometry.read().scale || 1;
+    // A window moved to a display of another scale draws at its density:
+    // the backing is remade when the display changes.
+    if (!this.#densityWatched) {
+      const environment = mountedEnvironmentOf(this.#canvas);
+      if (environment) {
+        this.#densityWatched = true;
+        this.#cleanups.push(
+          environment.services.geometry.subscribe(() => {
+            const size = this.#size;
+            if (size && !this.#fixed && size.density !== displayScale(this.#canvas))
+              this.resized(size.width, size.height);
+          }),
+        );
+      }
+    }
+    return displayScale(this.#canvas);
   }
+  #densityWatched = false;
 
   /** Hand the surface over once there is a thread, a painter and a size.
    *  True when it did so now. */

@@ -13,6 +13,7 @@ import { bindStorageHost } from "../../../../sdk/platform/storage-host.ts";
 import { bindRealFileOperations } from "../../../../sdk/platform/real-files.ts";
 import { bunRealFileOperations } from "../../../../sdk/platform/native/real-files.ts";
 import type { NativeFilePanels } from "../../../../sdk/platform/native/macos/file-panels.ts";
+import type { MenuBarDescription } from "../../../../sdk/platform/native/macos/menu-bar.ts";
 import { recordingNativeApp } from "../../../../sdk/platform/native/window-host/recording-native-app.ts";
 import type { createNativeSkiaFromBindings } from "../../../../sdk/platform/native/skia/objects.ts";
 import { wasmYogaEngine } from "../../../../sdk/platform/renderer/yoga-wasm-engine.ts";
@@ -374,6 +375,58 @@ test.skipIf(!onMac)(
       await s.running;
       expect(s.recorded.terminateReplies).toEqual([false, true]);
       expect(asked).toEqual([0, 1, 1, 2]);
+    } finally {
+      await s.dispose();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!onMac)(
+  "the menu bar is the focused window's commands, and its Undo undoes the document's typing",
+  async () => {
+    const s = await session(undefined, "text");
+    try {
+      await until(() => textWindows().length === 1, "Text's first window");
+      const os = s.recorded.windows.find((each) => !each.disposed && each.onScreen);
+      if (!os) throw new Error("no OS window");
+      const bar = () => {
+        const last = s.recorded.menus.at(-1);
+        if (!last) throw new Error("no menu bar pushed");
+        return JSON.parse(last) as MenuBarDescription;
+      };
+      const items = (title: string) =>
+        bar().menus.find((menu) => menu.title === title)?.items ?? [];
+      await until(() => bar().menus.some((menu) => menu.title === "File"), "Text's menu bar");
+      const titles = bar().menus.map((menu) => menu.title);
+      expect(titles.slice(0, 3)).toEqual(["File", "Edit", "View"]);
+      expect(titles.slice(-2)).toEqual(["Window", "Help"]);
+      expect(bar().menus.find((menu) => menu.title === "Edit")?.role).toBe("edit");
+      expect(items("View").some((item) => item.label === "Word Wrap")).toBe(true);
+      expect(items("File").some((item) => item.id === "doc.save")).toBe(true);
+      expect(items("Window").find((item) => item.id === "window.close")?.shortcut).toBe("mod+w");
+
+      // Typing in the document enables the menu bar's Undo; choosing it
+      // undoes the typing, and Undo goes grey again.
+      await until(() => os.presents > 0, "the first frame");
+      await Bun.sleep(500);
+      s.recorded.focus(os);
+      await Bun.sleep(200);
+      const undo = () => items("Edit").find((item) => item.id === "edit.undo");
+      expect(undo()?.enabled).toBe(false);
+      s.recorded.push(os, 8, {}, "hello");
+      await until(() => undo()?.enabled === true, "Undo to be enabled");
+      s.recorded.push(null, 38, {}, "edit.undo");
+      await until(() => undo()?.enabled === false, "the typing to be undone");
+
+      // The edited draft would be saved as it closes; this test quits without.
+      for (const each of textWindows()) {
+        setWindowClosePrompt(each, () => Promise.resolve(true));
+        setWindowCloseAction(each, () => {});
+      }
+      s.recorded.push(null, 1);
+      await until(() => s.returned(), "the app to quit");
+      await s.running;
     } finally {
       await s.dispose();
     }

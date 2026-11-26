@@ -8,8 +8,10 @@ import {
 } from "../../../sdk/platform/font-assets.ts";
 import {
   NativeSkiaGeometryChanged,
+  type NativeSkiaApp,
   type createNativeSkiaFromBindings,
 } from "../../../sdk/platform/native/skia/objects.ts";
+import type { MenuBar } from "./menu-bar-controller.ts";
 import { dispatchNativeInput } from "../../../sdk/platform/native/native-input-dispatch.ts";
 import {
   SkiaWidgetRenderer,
@@ -379,6 +381,9 @@ export interface StandaloneAppSpec {
   openLink(url: string): void;
   /** Starts the app's session: its windows mount through `root`. */
   mount(environment: UiEnvironment, root: NativeWindowHost): Promise<StandaloneSession>;
+  /** Starts the app's menu bar over its native app and windows: refreshed
+   *  after every pump, its chosen items (app event 38) run through it. */
+  menuBar?(app: NativeSkiaApp, host: NativeWindowHost): MenuBar;
   /** Hears the host and renderer once they exist (a probe's screenshots). */
   observe?(view: {
     readonly host: NativeWindowHost;
@@ -453,8 +458,12 @@ export async function runStandaloneApp(
     promiseFrom(() => {
       requireNativeFontRoles<string>(fonts, roles);
     });
+  let menuBar: MenuBar | null = null;
   const host = createNativeWindowHost(app, render, spec.policy, {
     revealReady: () => fontsReady(["ui", "mono", "display"]),
+    menuCommand: (id) => {
+      menuBar?.run(id);
+    },
     // Yore moves and resizes the windows. `YORE_NATIVE_OS_DRAG=1` hands that
     // back to AppKit (hit regions, a resizable window) to measure its
     // tracking loops' stall.
@@ -501,13 +510,17 @@ export async function runStandaloneApp(
   }, 8);
   let session: StandaloneSession | undefined;
   try {
+    menuBar = spec.menuBar?.(app, host) ?? null;
     session = await spec.mount(environment, host);
     while (!session.closed()) {
       preferences.updateOs(app.status());
       host.pump();
+      menuBar?.refresh();
       await new Promise<void>((done) => setTimeout(done, 8));
     }
   } finally {
+    menuBar?.dispose();
+    menuBar = null;
     try {
       await session?.dispose();
     } finally {

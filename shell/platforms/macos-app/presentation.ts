@@ -23,6 +23,7 @@ import { notify } from "../../../sdk/system/notify.ts";
 import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { createOpenRequests, type OpenRequest } from "./open-requests.ts";
 import { createQuitRequests } from "./quit.ts";
+import { startMenuBar } from "./menu-bar-controller.ts";
 
 export async function presentPackage(
   pkg: AppPackage,
@@ -81,6 +82,17 @@ export async function presentPackage(
     });
     await runStandaloneApp(native, layout, readAsset, {
       policy,
+      // The menu bar is the focused window's commands: a tool window's are
+      // its owner's (the History float shows the document's File and Edit).
+      menuBar: (app, root) =>
+        startMenuBar(
+          app,
+          () => {
+            const key = root.keyWindow();
+            return key ? (windows?.ownerOf(key) ?? key) : null;
+          },
+          pkg.catalog[pkg.initialApp]?.label ?? "",
+        ),
       storage: storageHost(),
       ...(observe ? { observe } : {}),
       openLink: (url) => {

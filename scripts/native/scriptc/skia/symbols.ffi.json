@@ -1041,6 +1041,18 @@
       "returns": "i32"
     },
     {
+      "name": "sc_ys_app_set_menu",
+      "symbol": "ys_app_set_menu",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_app_menu_test",
+      "symbol": "ys_app_menu_test",
+      "params": ["u32", "i32", "mutable-bytes", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_app_poll",
       "symbol": "ys_app_poll",
       "params": ["u32", "mutable-bytes"],

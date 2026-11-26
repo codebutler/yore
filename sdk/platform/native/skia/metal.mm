@@ -4,6 +4,7 @@
 #import "file-receive.h"
 #import "print.h"
 #import "../macos/file-panels.h"
+#import "../macos/menu-bar.h"
 #import "text-accessibility.h"
 #import "accessibility-tree.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
@@ -373,6 +374,33 @@ struct MetalApp : Object {
   // a logout never waits on an app that cannot answer.
   std::vector<std::pair<NSAppleEventManagerSuspensionID, double>> terminations;
   double terminationTimeout = 60;
+  // The menu bar (../macos/menu-bar.mm) runs a shortcut itself: SDL's copy of
+  // a key-down it took is dropped, with that key's release, so the key is
+  // not also the window's. `menuTaken` holds the virtual key codes of the
+  // key-downs the menu bar took since the last pump (each pump reads every
+  // key SDL queued for them); `menuHeld` the keys whose release is due.
+  std::vector<unsigned short> menuTaken;
+  std::vector<unsigned short> menuHeld;
+  // Whether SDL's key event with virtual key code `raw` is the one a key
+  // the menu bar took (SDL swaps two codes on an ISO keyboard).
+  static bool sameKey(unsigned short taken, uint32_t raw) {
+    return raw == taken || ((taken == 10 || taken == 50) && raw == 60u - taken);
+  }
+  bool takenByMenu(const SDL_KeyboardEvent &key) {
+    if (key.down) {
+      auto it = std::find_if(menuTaken.begin(), menuTaken.end(),
+                             [&](unsigned short taken) { return sameKey(taken, key.raw); });
+      if (it == menuTaken.end()) return false;
+      menuHeld.push_back(*it);
+      menuTaken.erase(it);
+      return true;
+    }
+    auto it = std::find_if(menuHeld.begin(), menuHeld.end(),
+                           [&](unsigned short held) { return sameKey(held, key.raw); });
+    if (it == menuHeld.end()) return false;
+    menuHeld.erase(it);
+    return true;
+  }
   // Answers one waiting quit event (see replyTerminate).
   static void answerTermination(NSAppleEventManagerSuspensionID suspension, bool allow) {
     NSAppleEventManager *manager = NSAppleEventManager.sharedAppleEventManager;
@@ -753,6 +781,7 @@ void MetalApp::pump() {
       break;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP: {
+      if (systemRequests && takenByMenu(e.key)) continue;
       uint32_t modifiers = 0;
       require(
           yore::native::input::NormalizeSdlModifiers(e.key.mod, &modifiers),
@@ -848,6 +877,9 @@ void MetalApp::pump() {
     }
     push(std::move(out));
   }
+  // A key the menu bar took whose key-down SDL never queued (no window had
+  // the keyboard) is not waited for.
+  menuTaken.clear();
 }
 
 struct Frame : Surface {
@@ -1087,6 +1119,135 @@ YORE_EXPORT int ys_app_reply_terminate(uint32_t app, int allow) noexcept {
   return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       return get<MetalApp>(app)->replyTerminate(allow != 0);
+    }
+  });
+}
+// The app's menu bar (../macos/menu-bar.mm) from `json`, the description
+// sdk/platform/native/macos/menu-bar.ts sends. Choosing an item queues
+// app-wide event 38 with its command id as the text; a key-down the menu bar
+// takes is not also queued as the window's key. A many-window app's only.
+YORE_EXPORT int ys_app_set_menu(uint32_t app, const uint8_t *json, size_t bytes) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto owner = get<MetalApp>(app);
+      require(owner->systemRequests, "only a many-window app has a menu bar");
+      require(json && bytes > 0, "missing menu bar description");
+      YoreMenuBar *bar = YoreMenuBar.shared;
+      // No C++ exception may unwind through AppKit's frames (a full event
+      // queue throws): the choice is then dropped, with a warning.
+      bar.onCommand = ^(NSString *command) {
+        try {
+          if (auto live = liveApp.lock()) {
+            Event out;
+            out.values[0] = 38;
+            out.values[1] = CACurrentMediaTime() * 1000;
+            out.text = command.UTF8String ?: "";
+            live->push(std::move(out));
+          }
+        } catch (const std::exception &error) {
+          fprintf(stderr, "[yore-skia] warning: a menu choice could not be queued (%s)\n",
+                  error.what());
+        } catch (...) {
+          fprintf(stderr, "[yore-skia] warning: a menu choice could not be queued\n");
+        }
+      };
+      bar.onKeyTaken = ^(unsigned short keyCode) {
+        if (auto live = liveApp.lock()) {
+          // Bounded: each pump forgets what it did not find.
+          if (live->menuTaken.size() < 64) live->menuTaken.push_back(keyCode);
+        }
+      };
+      NSString *failure = nil;
+      require([bar apply:[NSData dataWithBytes:json length:bytes] failure:&failure],
+              failure.UTF8String ?: "menu bar description unreadable");
+      return 1;
+    }
+  });
+}
+// Test hooks on an app made with failure stage 5 (refused on any other).
+// op 1: NSApp's main menu as NUL-terminated JSON in `out` (3 when `out` is
+// too short: its first four bytes hold the size needed, little-endian);
+// `in` unused. op 2: chooses the item at `in`, a JSON array of indices from
+// the main menu down, as a click would (1 when chosen, 0 when there is none
+// or it is disabled). op 3: a key press as the system delivers it: SDL's
+// key-down for a window, then the NSEvent through NSApp (the menu bar's key
+// equivalents); `in` is {"window", "scancode", "keyCode", "characters",
+// "modifiers": ["cmd","shift","alt","ctrl"]}.
+YORE_EXPORT int ys_app_menu_test(uint32_t app, int op, const uint8_t *in, size_t inBytes,
+                                 uint8_t *out, size_t outBytes) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto owner = get<MetalApp>(app);
+      require(owner->testHooks, "app test hooks are off");
+      id input = nil;
+      if (op != 1) {
+        require(in && inBytes > 0, "missing menu test input");
+        input = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:in length:inBytes]
+                                                options:0
+                                                  error:nil];
+      }
+      switch (op) {
+      case 1: {
+        NSData *json = [[YoreMenuBar.shared snapshot] dataUsingEncoding:NSUTF8StringEncoding];
+        if (outBytes < json.length + 1) {
+          require(out && outBytes >= 4, "short menu snapshot buffer");
+          const uint32_t needed = uint32_t(json.length + 1);
+          memcpy(out, &needed, 4);
+          return 3;
+        }
+        memcpy(out, json.bytes, json.length);
+        out[json.length] = 0;
+        return 1;
+      }
+      case 2:
+        require([input isKindOfClass:NSArray.class], "menu path is not an array");
+        return [YoreMenuBar.shared performItemAtPath:input] ? 1 : 0;
+      case 3: {
+        require([input isKindOfClass:NSDictionary.class], "key press is not an object");
+        NSDictionary *press = input;
+        auto host = get<MetalHost>(uint32_t([press[@"window"] unsignedIntValue]));
+        require(host->app == owner, "window of another app");
+        NSEventModifierFlags flags = 0;
+        SDL_Keymod mod = SDL_KMOD_NONE;
+        for (NSString *name in press[@"modifiers"]) {
+          if ([name isEqual:@"cmd"]) flags |= NSEventModifierFlagCommand, mod |= SDL_KMOD_LGUI;
+          if ([name isEqual:@"shift"]) flags |= NSEventModifierFlagShift, mod |= SDL_KMOD_LSHIFT;
+          if ([name isEqual:@"alt"]) flags |= NSEventModifierFlagOption, mod |= SDL_KMOD_LALT;
+          if ([name isEqual:@"ctrl"]) flags |= NSEventModifierFlagControl, mod |= SDL_KMOD_LCTRL;
+        }
+        const auto scancode = SDL_Scancode([press[@"scancode"] intValue]);
+        const unsigned short keyCode = [press[@"keyCode"] unsignedShortValue];
+        NSString *characters = press[@"characters"];
+        require([characters isKindOfClass:NSString.class], "key press has no characters");
+        SDL_Event key{};
+        key.type = SDL_EVENT_KEY_DOWN;
+        key.key.timestamp = SDL_GetTicksNS();
+        key.key.windowID = SDL_GetWindowID(host->window);
+        key.key.scancode = scancode;
+        key.key.key = SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, false);
+        key.key.mod = mod;
+        key.key.raw = keyCode;
+        key.key.down = true;
+        require(SDL_PushEvent(&key), SDL_GetError());
+        NSWindow *window = (__bridge NSWindow *)SDL_GetPointerProperty(
+            SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+        NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                          location:NSZeroPoint
+                                     modifierFlags:flags
+                                         timestamp:NSProcessInfo.processInfo.systemUptime
+                                      windowNumber:window.windowNumber
+                                           context:nil
+                                        characters:characters
+                       charactersIgnoringModifiers:characters
+                                         isARepeat:NO
+                                           keyCode:keyCode];
+        [NSApp sendEvent:event];
+        return 1;
+      }
+      default:
+        require(false, "unknown app menu test hook");
+        return 0;
+      }
     }
   });
 }

@@ -253,6 +253,8 @@ export function createNativeWindowHost(
      *  windows from their frames' hit regions, in AppKit's tracking loops,
      *  instead of Yore. */
     readonly osFrameGestures?: boolean;
+    /** Runs the menu bar item the user chose (app event 38: its command id). */
+    readonly menuCommand?: (id: string) => void;
   } = {},
 ): NativeWindowHost {
   const records = new Map<Window, WindowRecord>();
@@ -980,7 +982,7 @@ export function createNativeWindowHost(
   }
 
   /** An app-wide event: a quit, a terminate request to answer, something
-   *  to open. */
+   *  to open, a menu bar item chosen. */
   function appEvent(event: NativeSkiaAppEvent, closing: boolean, quitting: boolean) {
     switch (event.values[0]) {
       case 1:
@@ -994,6 +996,9 @@ export function createNativeWindowHost(
         return;
       case 36:
         if (event.text) policy.open({ kind: "url", value: event.text });
+        return;
+      case 38:
+        if (event.text) options.menuCommand?.(event.text);
         return;
       case 37:
         // The Dock's Quit or a logout, waiting for the answer: the app's quit

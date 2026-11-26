@@ -74,6 +74,8 @@ function standalone(
     /** The OS moves and resizes windows from their hit regions (the debug
      *  measurement mode) instead of Yore. */
     readonly osFrameGestures?: boolean;
+    /** Hears the menu bar items chosen (app event 38). */
+    readonly menuCommand?: (id: string) => void;
   } = {},
 ) {
   const native = recordingNativeApp(kit);
@@ -124,7 +126,10 @@ function standalone(
           throw new Error("This test opens nothing");
         }),
     ),
-    { osFrameGestures: options.osFrameGestures === true },
+    {
+      osFrameGestures: options.osFrameGestures === true,
+      ...(options.menuCommand ? { menuCommand: options.menuCommand } : {}),
+    },
   );
   environment = new UiEnvironment(
     {
@@ -477,6 +482,25 @@ test("a file or URL macOS opens with the app reaches its open, in order", async 
       { kind: "url", value: "text:new" },
       { kind: "file", value: "/Users/someone/two.md" },
     ]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a menu bar item chosen reaches the menu bar's command, once each, in order", async () => {
+  const chosen: string[] = [];
+  const s = standalone({
+    menuCommand: (id) => {
+      chosen.push(id);
+    },
+  });
+  try {
+    await s.mount("Alpha");
+    await s.settle();
+    s.native.push(null, 38, {}, "edit.undo");
+    s.native.push(null, 38, {}, "doc.save");
+    await s.settle();
+    expect(chosen).toEqual(["edit.undo", "doc.save"]);
   } finally {
     s.dispose();
   }

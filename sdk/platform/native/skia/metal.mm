@@ -247,15 +247,18 @@ struct GpuAttribution {
 }
 @end
 namespace {
-struct MetalHost : Host {
-  SDL_Window *window = nullptr;
-  SDL_MetalView view = nullptr;
-  YoreFileDragPeer *fileDrag = nil;
-  YoreFilePromiseDestination *filePromises = nil;
-  YorePrintPeer *print = nil;
-  YoreTextAccessibilityPeer *textAccessibility = nil;
-  YoreAccessibilityTree *accessibilityTree = nil;
-  CAMetalLayer *layer = nil;
+struct MetalHost;
+// One per process: SDL, the Metal device and queue, the Skia context every
+// window draws with, the GPU-time instrument and the one event queue. Each
+// window (MetalHost) holds its app, so the app ends with its last window or
+// handle. Events are routed to their window by SDL window ID and carry its
+// handle in values[15]; app-wide events (quit, gamepads) carry 0.
+struct MetalApp : Object {
+  bool initialized = false;
+  // ys_app_create / ys_host_create failure stage (tests): 2 and 4 apply to
+  // each window the app makes, 5 gives every window its test hooks.
+  int failStage = 0;
+  bool testHooks = false;
   id<MTLDevice> device = nil;
   id<MTLCommandQueue> queue = nil;
   // Skia's view of `queue` (YoreTimedCommandQueue). The marker and present
@@ -264,7 +267,8 @@ struct MetalHost : Host {
   // ys_host_create flags 1 (bit 0; ffi.ts sets it when the process has
   // YORE_SKIA_GPU_TIME=1 at window creation): Skia gets the timing wrapper, each
   // frame commits a marker and its present is tracked. Off, Skia draws on the
-  // raw queue and no frame is measured.
+  // raw queue and no frame is measured. The queue is the app's: with several
+  // windows their frames share one attribution.
   bool gpuTime = false;
   std::shared_ptr<GpuSpanLog> spans = std::make_shared<GpuSpanLog>();
   GpuAttribution attribution;
@@ -273,53 +277,11 @@ struct MetalHost : Host {
   GpuFrameTiming gpuLast{};
   uint32_t gpuTimed = 0;
   sk_sp<GrDirectContext> context;
-  // The persistent output texture (Skia output damage, Task 9). When on, a
-  // frame draws into one BGRA8 texture the host keeps for the geometry
-  // revision, not into the drawable: the texture keeps its pixels, so a
-  // frame repaints only its damage (buffer age 1), and present copies the
-  // whole texture into a fresh drawable (whose contents CAMetalLayer leaves
-  // unknown). Off, a frame draws straight into the drawable (age 0, today's
-  // direct path). ys_host_create flags 2 / 4 (bits 1 / 2) force it on / off; otherwise
-  // kOutputTextureDefault. Its memory (4 bytes a device pixel, 11.8 MB at
-  // 2048x1440) is the host's, outside every PictureBudget.
-  bool outputMode = false;
-  id<MTLTexture> outputTexture = nil;
-  sk_sp<SkSurface> outputSurface;
-  // The texture's Surface handle, the one JS wraps once and hands every
-  // frame: the renderer keys its previous frame by that object. The handle
-  // holds the host (shared_ptr), so the host keeps only its id; JS releases
-  // it before ys_host_close.
-  uint32_t output = 0, outputRevision = 0;
-  // The texture holds a complete presented frame (buffer age 1). False when
-  // it is new and while a present is under way.
-  bool outputComplete = false;
-  // Presents that found no drawable (or a stale one): the texture is right,
-  // the screen is not, until the next present copies it.
-  uint32_t skippedPresents = 0;
-  // Test hooks (ys_host_create failure stage 5, `ys_host_test`); off on every
-  // other host, so none of these is ever set in production.
-  bool testHooks = false, testFailAcquire = false;
-  uint32_t testDropDrawables = 0;
-  // Each present's drawable copied into a shared buffer on its present
-  // buffer, for `ys_host_test` op 4.
-  id<MTLBuffer> testReadback = nil;
-  id<MTLCommandBuffer> testReadbackCommand = nil;
-  NSUInteger testReadbackWidth = 0, testReadbackHeight = 0;
-  std::vector<Presented> pending;
   std::deque<Event> events;
   std::unordered_map<SDL_JoystickID, SDL_Gamepad *> gamepads;
-  std::deque<std::shared_ptr<Timing>> timings;
-  uint32_t revision = 1, active = 0, submitted = 0, completed = 0;
-  int width = 0, height = 0, logicalWidth = 0, logicalHeight = 0;
-  bool initialized = false, failInitialPoll = false;
+  // Live windows by SDL window ID; a window leaves as it is destroyed.
+  std::unordered_map<SDL_WindowID, MetalHost *> windows;
   double eventClockOffset = 0;
-  double lastPresented = 0;
-  uint32_t lastPresentedFrame = 0;
-  // Commit to GPUEndTime of the last completed presentation command buffer,
-  // ms. It includes Skia's queued work (its own command buffers run ahead of
-  // the present buffer on the same queue) AND present pacing, so it is a
-  // latency, not a cost; the cost is measureGpu's below.
-  double gpuLatencyMs = 0;
   // GPU time of a frame (GPU-drag-idle Task 1), host clock seconds in, ms out.
   // A frame's Skia buffers are those created since the previous measured
   // present's commit and before its own (GpuAttribution). Its GPU window
@@ -373,6 +335,101 @@ struct MetalHost : Host {
       gpuTimings.push_back(timing);
     }
   }
+  void push(Event event) {
+    require(events.size() < 8192, "native input queue overflow");
+    events.push_back(std::move(event));
+  }
+  // Drops what is still queued for a window that is going away.
+  void purge(uint32_t window) {
+    std::erase_if(events, [&](const Event &event) { return event.values[15] == window; });
+  }
+  void pump();
+  ~MetalApp() {
+    @autoreleasepool {
+      for (auto &[id, pad] : gamepads)
+        SDL_CloseGamepad(pad);
+      gamepads.clear();
+      gpuPending.clear();
+      if (context) {
+        context->flushAndSubmit(GrSyncCpu::kYes);
+        context->releaseResourcesAndAbandonContext();
+        context.reset();
+      }
+      skiaQueue = nil;
+      queue = nil;
+      device = nil;
+      if (initialized)
+        SDL_Quit();
+    }
+  }
+};
+// The one live app, if any: a process has one SDL.
+std::weak_ptr<MetalApp> liveApp;
+// One OS window: its SDL window, Metal layer and swap chain, output texture
+// and macOS peers. Draws with its app's Skia context.
+struct MetalHost : Host {
+  // First, so it is destroyed last: the window's members release Skia and
+  // Metal objects of the app's context and device.
+  std::shared_ptr<MetalApp> app;
+  // This window's handle (values[15] of its events), set once it has one.
+  uint32_t handle = 0;
+  SDL_Window *window = nullptr;
+  SDL_MetalView view = nullptr;
+  YoreFileDragPeer *fileDrag = nil;
+  YoreFilePromiseDestination *filePromises = nil;
+  YorePrintPeer *print = nil;
+  YoreTextAccessibilityPeer *textAccessibility = nil;
+  YoreAccessibilityTree *accessibilityTree = nil;
+  CAMetalLayer *layer = nil;
+  // The app's, held here for the window's own Metal and Skia calls.
+  id<MTLDevice> device = nil;
+  id<MTLCommandQueue> queue = nil;
+  bool gpuTime = false;
+  sk_sp<GrDirectContext> context;
+  // The persistent output texture (Skia output damage, Task 9). When on, a
+  // frame draws into one BGRA8 texture the host keeps for the geometry
+  // revision, not into the drawable: the texture keeps its pixels, so a
+  // frame repaints only its damage (buffer age 1), and present copies the
+  // whole texture into a fresh drawable (whose contents CAMetalLayer leaves
+  // unknown). Off, a frame draws straight into the drawable (age 0, today's
+  // direct path). ys_host_create flags 2 / 4 (bits 1 / 2) force it on / off; otherwise
+  // kOutputTextureDefault. Its memory (4 bytes a device pixel, 11.8 MB at
+  // 2048x1440) is the host's, outside every PictureBudget.
+  bool outputMode = false;
+  id<MTLTexture> outputTexture = nil;
+  sk_sp<SkSurface> outputSurface;
+  // The texture's Surface handle, the one JS wraps once and hands every
+  // frame: the renderer keys its previous frame by that object. The handle
+  // holds the host (shared_ptr), so the host keeps only its id; JS releases
+  // it before ys_host_close.
+  uint32_t output = 0, outputRevision = 0;
+  // The texture holds a complete presented frame (buffer age 1). False when
+  // it is new and while a present is under way.
+  bool outputComplete = false;
+  // Presents that found no drawable (or a stale one): the texture is right,
+  // the screen is not, until the next present copies it.
+  uint32_t skippedPresents = 0;
+  // Test hooks (ys_host_create failure stage 5, `ys_host_test`); off on every
+  // other host, so none of these is ever set in production.
+  bool testHooks = false, testFailAcquire = false;
+  uint32_t testDropDrawables = 0;
+  // Each present's drawable copied into a shared buffer on its present
+  // buffer, for `ys_host_test` op 4.
+  id<MTLBuffer> testReadback = nil;
+  id<MTLCommandBuffer> testReadbackCommand = nil;
+  NSUInteger testReadbackWidth = 0, testReadbackHeight = 0;
+  std::vector<Presented> pending;
+  std::deque<std::shared_ptr<Timing>> timings;
+  uint32_t revision = 1, active = 0, submitted = 0, completed = 0;
+  int width = 0, height = 0, logicalWidth = 0, logicalHeight = 0;
+  bool failInitialPoll = false;
+  double lastPresented = 0;
+  uint32_t lastPresentedFrame = 0;
+  // Commit to GPUEndTime of the last completed presentation command buffer,
+  // ms. It includes Skia's queued work (its own command buffers run ahead of
+  // the present buffer on the same queue) AND present pacing, so it is a
+  // latency, not a cost; the cost is MetalApp::measureGpu's.
+  double gpuLatencyMs = 0;
   uint64_t gpuDeviceId() override { return device.registryID; }
   GrDirectContext *gpu() override { return context.get(); }
   void flush(SkSurface *surface) override {
@@ -408,7 +465,7 @@ struct MetalHost : Host {
       } else
         ++it;
     }
-    measureGpu();
+    app->measureGpu();
     for (auto it = timings.begin(); it != timings.end();) {
       // Metal reports dropped/occluded drawables too, with presentedTime=0.
       // Completion and a physical presentation timestamp are distinct facts.
@@ -423,138 +480,14 @@ struct MetalHost : Host {
       } else
         ++it;
     }
-    SDL_Event e;
-    while (SDL_PollEvent(&e)) {
-      Event out;
-      out.values[1] = e.common.timestamp / 1e6 + eventClockOffset;
-      switch (e.type) {
-      case SDL_EVENT_GAMEPAD_ADDED: {
-        if (gamepads.contains(e.gdevice.which))
-          continue;
-        SDL_Gamepad *pad = SDL_OpenGamepad(e.gdevice.which);
-        if (!pad)
-          continue;
-        gamepads[e.gdevice.which] = pad;
-        out.values[0] = 22;
-        out.values[2] = e.gdevice.which;
-        break;
-      }
-      case SDL_EVENT_GAMEPAD_REMOVED: {
-        auto pad = gamepads.find(e.gdevice.which);
-        if (pad != gamepads.end()) {
-          SDL_CloseGamepad(pad->second);
-          gamepads.erase(pad);
-        }
-        out.values[0] = 23;
-        out.values[2] = e.gdevice.which;
-        break;
-      }
-      case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-      case SDL_EVENT_GAMEPAD_BUTTON_UP:
-        out.values[0] = 24;
-        out.values[2] = e.gbutton.which;
-        out.values[3] = e.gbutton.button;
-        out.values[4] = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ? 1 : 0;
-        break;
-      case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-        out.values[0] = 25;
-        out.values[2] = e.gaxis.which;
-        out.values[3] = e.gaxis.axis;
-        out.values[4] = e.gaxis.value;
-        break;
-      case SDL_EVENT_QUIT:
-      case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-        out.values[0] = 1;
-        break;
-      case SDL_EVENT_MOUSE_MOTION:
-        out.values[0] = 2;
-        out.values[2] = e.motion.x;
-        out.values[3] = e.motion.y;
-        out.values[5] = e.motion.state;
-        out.values[6] = e.motion.xrel;
-        out.values[7] = e.motion.yrel;
-        break;
-      case SDL_EVENT_MOUSE_BUTTON_DOWN:
-      case SDL_EVENT_MOUSE_BUTTON_UP:
-        out.values[0] = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? 3 : 4;
-        out.values[2] = e.button.x;
-        out.values[3] = e.button.y;
-        out.values[4] = e.button.button;
-        break;
-      case SDL_EVENT_MOUSE_WHEEL:
-        out.values[0] = 5;
-        out.values[2] = e.wheel.mouse_x;
-        out.values[3] = e.wheel.mouse_y;
-        out.values[10] = e.wheel.x;
-        out.values[11] = e.wheel.y;
-        break;
-      case SDL_EVENT_KEY_DOWN:
-      case SDL_EVENT_KEY_UP: {
-        uint32_t modifiers = 0;
-        require(
-            yore::native::input::NormalizeSdlModifiers(e.key.mod, &modifiers),
-            "unsupported SDL modifiers");
-        out.values[0] = e.type == SDL_EVENT_KEY_DOWN ? 6 : 7;
-        out.values[6] = e.key.key;
-        out.values[7] = e.key.scancode;
-        out.values[8] = modifiers;
-        out.values[13] = e.key.raw;
-        out.values[15] =
-            uint32_t(yore::native::input::SdlKeyLocation(e.key.scancode));
-        out.values[9] = e.key.repeat;
-        out.text = SDL_GetKeyName(e.key.key);
-        break;
-      }
-      case SDL_EVENT_TEXT_INPUT:
-        out.values[0] = 8;
-        out.text = e.text.text;
-        break;
-      case SDL_EVENT_DROP_BEGIN:
-      case SDL_EVENT_DROP_POSITION:
-      case SDL_EVENT_DROP_FILE:
-      case SDL_EVENT_DROP_COMPLETE:
-        out.values[0] = e.type == SDL_EVENT_DROP_BEGIN ? 13 :
-                        e.type == SDL_EVENT_DROP_POSITION ? 14 :
-                        e.type == SDL_EVENT_DROP_FILE ? 15 : 16;
-        out.values[2] = e.drop.x;
-        out.values[3] = e.drop.y;
-        if (e.type == SDL_EVENT_DROP_FILE && e.drop.data) out.text = e.drop.data;
-        break;
-      case SDL_EVENT_TEXT_EDITING:
-        out.values[0] = 9;
-        out.text = e.edit.text;
-        out.values[13] = e.edit.start;
-        out.values[14] = e.edit.length;
-        break;
-      case SDL_EVENT_WINDOW_FOCUS_LOST:
-        out.values[0] = 10;
-        break;
-      case SDL_EVENT_WINDOW_FOCUS_GAINED:
-        out.values[0] = 11;
-        break;
-      case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-      case SDL_EVENT_WINDOW_RESIZED:
-        out.values[0] = 12;
-        break;
-      default:
-        continue;
-      }
-      require(events.size() < 8192, "native input queue overflow");
-      out.values[12] = out.text.size();
-      if (out.values[0] >= 2 && out.values[0] <= 5) {
-        uint32_t modifiers = 0;
-        require(yore::native::input::NormalizeSdlModifiers(SDL_GetModState(), &modifiers),
-                "unsupported SDL pointer modifiers");
-        out.values[8] = modifiers;
-      }
-      events.push_back(std::move(out));
-    }
+    app->pump();
   }
   ~MetalHost() {
     @autoreleasepool {
-      for (auto &[id, pad] : gamepads)
-        SDL_CloseGamepad(pad);
-      gamepads.clear();
+      if (app) {
+        app->windows.erase(SDL_GetWindowID(window));
+        app->purge(handle);
+      }
       [accessibilityTree detach];
       accessibilityTree = nil;
       [textAccessibility detach];
@@ -568,28 +501,182 @@ struct MetalHost : Host {
       for (auto &p : pending)
         [p.command waitUntilCompleted];
       pending.clear();
-      gpuPending.clear();
-      if (context) {
-        context->flushAndSubmit(GrSyncCpu::kYes);
-        outputSurface.reset();
-        context->releaseResourcesAndAbandonContext();
-        context.reset();
-      }
       outputSurface.reset();
+      // The app's context outlives this window: finish what this window
+      // queued on it, then drop the window's own GPU objects.
+      if (context && !context->abandoned())
+        context->flushAndSubmit(GrSyncCpu::kYes);
+      context.reset();
       outputTexture = nil;
       layer = nil;
-      skiaQueue = nil;
       queue = nil;
       device = nil;
       if (view)
         SDL_Metal_DestroyView(view);
       if (window)
         SDL_DestroyWindow(window);
-      if (initialized)
-        SDL_Quit();
     }
   }
 };
+// The SDL window an event belongs to, 0 for none. Read from the event, not
+// looked up: a destroyed window's events must still name it to be dropped.
+SDL_WindowID eventWindow(const SDL_Event &e) {
+  switch (e.type) {
+  case SDL_EVENT_MOUSE_MOTION: return e.motion.windowID;
+  case SDL_EVENT_MOUSE_BUTTON_DOWN:
+  case SDL_EVENT_MOUSE_BUTTON_UP: return e.button.windowID;
+  case SDL_EVENT_MOUSE_WHEEL: return e.wheel.windowID;
+  case SDL_EVENT_KEY_DOWN:
+  case SDL_EVENT_KEY_UP: return e.key.windowID;
+  case SDL_EVENT_TEXT_INPUT: return e.text.windowID;
+  case SDL_EVENT_TEXT_EDITING: return e.edit.windowID;
+  case SDL_EVENT_DROP_BEGIN:
+  case SDL_EVENT_DROP_POSITION:
+  case SDL_EVENT_DROP_FILE:
+  case SDL_EVENT_DROP_COMPLETE: return e.drop.windowID;
+  default:
+    if (e.type >= SDL_EVENT_WINDOW_FIRST && e.type <= SDL_EVENT_WINDOW_LAST) return e.window.windowID;
+    return 0;
+  }
+}
+// Drains SDL's queue into the app's, each event under its window.
+void MetalApp::pump() {
+  SDL_Event e;
+  while (SDL_PollEvent(&e)) {
+    Event out;
+    out.values[1] = e.common.timestamp / 1e6 + eventClockOffset;
+    // An event of a window this app does not know (one already destroyed)
+    // is dropped; one of no window (quit, gamepads) is app-wide.
+    if (const SDL_WindowID id = eventWindow(e)) {
+      auto it = windows.find(id);
+      if (it == windows.end()) continue;
+      out.values[15] = it->second->handle;
+    }
+    switch (e.type) {
+    case SDL_EVENT_GAMEPAD_ADDED: {
+      if (gamepads.contains(e.gdevice.which))
+        continue;
+      SDL_Gamepad *pad = SDL_OpenGamepad(e.gdevice.which);
+      if (!pad)
+        continue;
+      gamepads[e.gdevice.which] = pad;
+      out.values[0] = 22;
+      out.values[2] = e.gdevice.which;
+      break;
+    }
+    case SDL_EVENT_GAMEPAD_REMOVED: {
+      auto pad = gamepads.find(e.gdevice.which);
+      if (pad != gamepads.end()) {
+        SDL_CloseGamepad(pad->second);
+        gamepads.erase(pad);
+      }
+      out.values[0] = 23;
+      out.values[2] = e.gdevice.which;
+      break;
+    }
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+      out.values[0] = 24;
+      out.values[2] = e.gbutton.which;
+      out.values[3] = e.gbutton.button;
+      out.values[4] = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ? 1 : 0;
+      break;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+      out.values[0] = 25;
+      out.values[2] = e.gaxis.which;
+      out.values[3] = e.gaxis.axis;
+      out.values[4] = e.gaxis.value;
+      break;
+    case SDL_EVENT_QUIT:
+    case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+      // Both quit; values[15] tells a window's close (its handle) from the
+      // app's (0).
+      out.values[0] = 1;
+      break;
+    case SDL_EVENT_MOUSE_MOTION:
+      out.values[0] = 2;
+      out.values[2] = e.motion.x;
+      out.values[3] = e.motion.y;
+      out.values[5] = e.motion.state;
+      out.values[6] = e.motion.xrel;
+      out.values[7] = e.motion.yrel;
+      break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+      out.values[0] = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? 3 : 4;
+      out.values[2] = e.button.x;
+      out.values[3] = e.button.y;
+      out.values[4] = e.button.button;
+      break;
+    case SDL_EVENT_MOUSE_WHEEL:
+      out.values[0] = 5;
+      out.values[2] = e.wheel.mouse_x;
+      out.values[3] = e.wheel.mouse_y;
+      out.values[10] = e.wheel.x;
+      out.values[11] = e.wheel.y;
+      break;
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP: {
+      uint32_t modifiers = 0;
+      require(
+          yore::native::input::NormalizeSdlModifiers(e.key.mod, &modifiers),
+          "unsupported SDL modifiers");
+      out.values[0] = e.type == SDL_EVENT_KEY_DOWN ? 6 : 7;
+      out.values[6] = e.key.key;
+      out.values[7] = e.key.scancode;
+      out.values[8] = modifiers;
+      out.values[13] = e.key.raw;
+      out.values[14] =
+          uint32_t(yore::native::input::SdlKeyLocation(e.key.scancode));
+      out.values[9] = e.key.repeat;
+      out.text = SDL_GetKeyName(e.key.key);
+      break;
+    }
+    case SDL_EVENT_TEXT_INPUT:
+      out.values[0] = 8;
+      out.text = e.text.text;
+      break;
+    case SDL_EVENT_DROP_BEGIN:
+    case SDL_EVENT_DROP_POSITION:
+    case SDL_EVENT_DROP_FILE:
+    case SDL_EVENT_DROP_COMPLETE:
+      out.values[0] = e.type == SDL_EVENT_DROP_BEGIN ? 13 :
+                      e.type == SDL_EVENT_DROP_POSITION ? 14 :
+                      e.type == SDL_EVENT_DROP_FILE ? 15 : 16;
+      out.values[2] = e.drop.x;
+      out.values[3] = e.drop.y;
+      if (e.type == SDL_EVENT_DROP_FILE && e.drop.data) out.text = e.drop.data;
+      break;
+    case SDL_EVENT_TEXT_EDITING:
+      out.values[0] = 9;
+      out.text = e.edit.text;
+      out.values[13] = e.edit.start;
+      out.values[14] = e.edit.length;
+      break;
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+      out.values[0] = 10;
+      break;
+    case SDL_EVENT_WINDOW_FOCUS_GAINED:
+      out.values[0] = 11;
+      break;
+    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+    case SDL_EVENT_WINDOW_RESIZED:
+      out.values[0] = 12;
+      break;
+    default:
+      continue;
+    }
+    out.values[12] = out.text.size();
+    if (out.values[0] >= 2 && out.values[0] <= 5) {
+      uint32_t modifiers = 0;
+      require(yore::native::input::NormalizeSdlModifiers(SDL_GetModState(), &modifiers),
+              "unsupported SDL pointer modifiers");
+      out.values[8] = modifiers;
+    }
+    push(std::move(out));
+  }
+}
+
 struct Frame : Surface {
   id<CAMetalDrawable> drawable = nil;
   id<MTLCommandBuffer> marker = nil; // committed at acquire; see measureGpu
@@ -609,99 +696,200 @@ struct Frame : Surface {
   }
   ~Frame() override { end(); }
 };
+// The app: SDL, Metal and the shared Skia context. `gpuTime` is the GPU-time
+// instrument (ys_host_create flags bit 0).
+std::shared_ptr<MetalApp> makeApp(int failStage, bool gpuTime) {
+  require(liveApp.expired(), "one SDL app per process");
+  auto app = std::make_shared<MetalApp>();
+  app->failStage = failStage;
+  require(SDL_SetHintWithPriority(SDL_HINT_KEYCODE_OPTIONS, "none",
+                                  SDL_HINT_OVERRIDE),
+          SDL_GetError());
+  require(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD), SDL_GetError());
+  app->initialized = true;
+  require(failStage != 1, "injected SDL initialization failure");
+  app->device = MTLCreateSystemDefaultDevice();
+  app->queue = [app->device newCommandQueue];
+  require(app->device && app->queue, "Metal unavailable");
+  GrMtlBackendContext backend;
+  backend.fDevice.reset(SkCFSafeRetain((__bridge GrMTLHandle)app->device));
+  app->gpuTime = gpuTime;
+  if (app->gpuTime)
+    app->skiaQueue = [[YoreTimedCommandQueue alloc] initWithQueue:app->queue
+                                                              log:app->spans];
+  backend.fQueue.reset(SkCFSafeRetain(
+      (__bridge GrMTLHandle)(app->gpuTime ? app->skiaQueue : app->queue)));
+  app->context = GrDirectContexts::MakeMetal(backend);
+  require(bool(app->context), "Skia Metal unavailable");
+  app->context->setResourceCacheLimit(256 * 1024 * 1024);
+  require(failStage != 3, "injected Metal initialization failure");
+  app->testHooks = failStage == 5;
+  app->eventClockOffset = CACurrentMediaTime() * 1000 - SDL_GetTicksNS() / 1e6;
+  liveApp = app;
+  return app;
+}
+// ys_window_create flags.
+constexpr int kWindowBorderless = 1 << 0, kWindowResizable = 1 << 1, kWindowUtility = 1 << 2,
+              kWindowPopupMenu = 1 << 3, kWindowTooltip = 1 << 4, kWindowHidden = 1 << 5;
+// One window of `app`, registered under its handle. `outputMode` is the
+// persistent output texture (MetalHost::outputMode). A popup menu or tooltip
+// is a child of `parent` at (offsetX, offsetY) in its coordinates.
+uint32_t makeWindow(const std::shared_ptr<MetalApp> &app, int w, int h, int flags,
+                    MetalHost *parent, int offsetX, int offsetY, bool outputMode) {
+  require(w > 0 && h > 0, "invalid window dimensions");
+  require((flags & ~0x3f) == 0, "unknown window flags");
+  const bool popup = flags & (kWindowPopupMenu | kWindowTooltip);
+  require(!(flags & kWindowPopupMenu) || !(flags & kWindowTooltip), "a window is a menu or a tooltip");
+  require(!popup || parent, "a popup window needs a parent");
+  auto host = std::make_shared<MetalHost>();
+  host->app = app;
+  host->device = app->device;
+  host->queue = app->queue;
+  host->gpuTime = app->gpuTime;
+  host->context = app->context;
+  host->testHooks = app->testHooks;
+  host->outputMode = outputMode;
+  host->pending.reserve(2);
+  SDL_WindowFlags sdl = SDL_WINDOW_METAL | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+  if (flags & kWindowBorderless) sdl |= SDL_WINDOW_BORDERLESS;
+  if (flags & kWindowResizable) sdl |= SDL_WINDOW_RESIZABLE;
+  if (flags & kWindowUtility) sdl |= SDL_WINDOW_UTILITY;
+  if (flags & kWindowPopupMenu) sdl |= SDL_WINDOW_POPUP_MENU;
+  if (flags & kWindowTooltip) sdl |= SDL_WINDOW_TOOLTIP;
+  if (flags & kWindowHidden) sdl |= SDL_WINDOW_HIDDEN;
+  host->window = popup ? SDL_CreatePopupWindow(parent->window, offsetX, offsetY, w, h, sdl)
+                       : SDL_CreateWindow("Yore", w, h, sdl);
+  require(host->window, SDL_GetError());
+  if (parent && !popup) require(SDL_SetWindowParent(host->window, parent->window), SDL_GetError());
+  require(app->failStage != 2, "injected window initialization failure");
+  host->view = SDL_Metal_CreateView(host->window);
+  require(host->view, SDL_GetError());
+  NSWindow *nativeWindow = (__bridge NSWindow *)SDL_GetPointerProperty(
+      SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+  require(nativeWindow, "native window unavailable");
+  host->fileDrag = [[YoreFileDragPeer alloc] initWithView:nativeWindow.contentView];
+  host->print = [[YorePrintPeer alloc] initWithWindow:nativeWindow];
+  MetalHost *owner = host.get();
+  // Above SDL's Metal view; SDL's window still takes every path drop.
+  host->filePromises = [[YoreFilePromiseDestination alloc] initWithContent:nativeWindow.contentView emit:^(int kind, double x, double y, uint64_t token, NSString *text) {
+    Event event;
+    event.values[0] = kind;
+    event.values[2] = x;
+    event.values[3] = y;
+    event.values[4] = token;
+    event.values[15] = owner->handle;
+    if (text) {
+      NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
+      event.text.assign(static_cast<const char *>(data.bytes), data.length);
+    }
+    event.values[12] = event.text.size();
+    owner->app->events.push_back(std::move(event));
+  }];
+  host->textAccessibility = [[YoreTextAccessibilityPeer alloc] initWithView:nativeWindow.contentView action:^(uint64_t token, uint64_t revision, int kind, NSUInteger start, NSUInteger length, NSString *text) {
+    Event event;
+    event.values[0] = 16 + kind;
+    event.values[1] = token;
+    event.values[2] = revision;
+    event.values[3] = start;
+    event.values[4] = start + length;
+    event.values[15] = owner->handle;
+    if (text) {
+      NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
+      event.text.assign(static_cast<const char *>(data.bytes), data.length);
+    }
+    owner->app->events.push_back(std::move(event));
+  }];
+  host->accessibilityTree = [[YoreAccessibilityTree alloc] initWithView:nativeWindow.contentView text:host->textAccessibility action:^(int kind, uint64_t root, uint64_t widget) {
+    // 20: press, 21: focus — the shared renderer decides what they do.
+    Event event;
+    event.values[0] = 20 + kind;
+    event.values[1] = root;
+    event.values[2] = widget;
+    event.values[15] = owner->handle;
+    owner->app->events.push_back(std::move(event));
+  }];
+  host->layer = (__bridge CAMetalLayer *)SDL_Metal_GetLayer(host->view);
+  host->layer.device = host->device;
+  host->layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+  host->layer.framebufferOnly = NO;
+  host->failInitialPoll = app->failStage == 4;
+  host->geometry();
+  app->windows[SDL_GetWindowID(host->window)] = owner;
+  host->handle = put(host);
+  // Text input is enabled only when an editing session owns it. Shortcut
+  // events are not committed text; this host has no editing session yet.
+  return host->handle;
+}
+// Closes a window handle: refused while it has a frame, an export, a print
+// or GPU resources out.
+int closeWindow(uint32_t h) {
+  auto host = get<MetalHost>(h);
+  require(!host->active, "host has active frame");
+  require(![host->fileDrag pending], "host has pending file export");
+  require(![host->print pending], "host has a print in progress");
+  require(host.use_count() == 2, "host has live GPU resources");
+  handles.erase(h);
+  return 1;
+}
 } // namespace
+// A one-window app: the full desktop's window (resizable, with a title bar).
 YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) noexcept {
   return mainBoundary<uint32_t>(0, [&] {
     @autoreleasepool {
       require(w > 0 && h > 0, "invalid window dimensions");
-      for (auto &item : handles)
-        require(!std::dynamic_pointer_cast<Host>(item.second),
-                "one SDL host per process");
-      auto host = std::make_shared<MetalHost>();
-      host->pending.reserve(2);
-      require(SDL_SetHintWithPriority(SDL_HINT_KEYCODE_OPTIONS, "none",
-                                      SDL_HINT_OVERRIDE),
-              SDL_GetError());
-      require(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD), SDL_GetError());
-      host->initialized = true;
-      require(failStage != 1, "injected SDL initialization failure");
-      host->window =
-          SDL_CreateWindow("Yore", w, h,
-                           SDL_WINDOW_METAL | SDL_WINDOW_HIGH_PIXEL_DENSITY |
-                               SDL_WINDOW_RESIZABLE);
-      require(host->window, SDL_GetError());
-      require(failStage != 2, "injected window initialization failure");
-      host->view = SDL_Metal_CreateView(host->window);
-      require(host->view, SDL_GetError());
-      NSWindow *nativeWindow = (__bridge NSWindow *)SDL_GetPointerProperty(
-          SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
-      require(nativeWindow, "native window unavailable");
-      host->fileDrag = [[YoreFileDragPeer alloc] initWithView:nativeWindow.contentView];
-      host->print = [[YorePrintPeer alloc] initWithWindow:nativeWindow];
-      MetalHost *owner = host.get();
-      // Above SDL's Metal view; SDL's window still takes every path drop.
-      host->filePromises = [[YoreFilePromiseDestination alloc] initWithContent:nativeWindow.contentView emit:^(int kind, double x, double y, uint64_t token, NSString *text) {
-        Event event;
-        event.values[0] = kind;
-        event.values[2] = x;
-        event.values[3] = y;
-        event.values[4] = token;
-        if (text) {
-          NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
-          event.text.assign(static_cast<const char *>(data.bytes), data.length);
-        }
-        event.values[12] = event.text.size();
-        owner->events.push_back(std::move(event));
-      }];
-      host->textAccessibility = [[YoreTextAccessibilityPeer alloc] initWithView:nativeWindow.contentView action:^(uint64_t token, uint64_t revision, int kind, NSUInteger start, NSUInteger length, NSString *text) {
-        Event event;
-        event.values[0] = 16 + kind;
-        event.values[1] = token;
-        event.values[2] = revision;
-        event.values[3] = start;
-        event.values[4] = start + length;
-        if (text) {
-          NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
-          event.text.assign(static_cast<const char *>(data.bytes), data.length);
-        }
-        owner->events.push_back(std::move(event));
-      }];
-      host->accessibilityTree = [[YoreAccessibilityTree alloc] initWithView:nativeWindow.contentView text:host->textAccessibility action:^(int kind, uint64_t root, uint64_t widget) {
-        // 20: press, 21: focus — the shared renderer decides what they do.
-        Event event;
-        event.values[0] = 20 + kind;
-        event.values[1] = root;
-        event.values[2] = widget;
-        owner->events.push_back(std::move(event));
-      }];
-      host->layer = (__bridge CAMetalLayer *)SDL_Metal_GetLayer(host->view);
-      host->device = MTLCreateSystemDefaultDevice();
-      host->queue = [host->device newCommandQueue];
-      require(host->device && host->queue, "Metal unavailable");
-      host->layer.device = host->device;
-      host->layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
-      host->layer.framebufferOnly = NO;
-      GrMtlBackendContext backend;
-      backend.fDevice.reset(SkCFSafeRetain((__bridge GrMTLHandle)host->device));
-      host->gpuTime = (flags & 1) != 0;
-      host->outputMode = (flags & 2) ? true : (flags & 4) ? false : kOutputTextureDefault;
-      if (host->gpuTime)
-        host->skiaQueue = [[YoreTimedCommandQueue alloc] initWithQueue:host->queue
-                                                                   log:host->spans];
-      backend.fQueue.reset(SkCFSafeRetain(
-          (__bridge GrMTLHandle)(host->gpuTime ? host->skiaQueue : host->queue)));
-      host->context = GrDirectContexts::MakeMetal(backend);
-      require(bool(host->context), "Skia Metal unavailable");
-      host->context->setResourceCacheLimit(256 * 1024 * 1024);
-      require(failStage != 3, "injected Metal initialization failure");
-      host->failInitialPoll = failStage == 4;
-      host->testHooks = failStage == 5;
-      host->eventClockOffset =
-          CACurrentMediaTime() * 1000 - SDL_GetTicksNS() / 1e6;
-      host->geometry();
-      // Text input is enabled only when an editing session owns it. Shortcut
-      // events are not committed text; this host has no editing session yet.
-      return put(host);
+      auto app = makeApp(failStage, (flags & 1) != 0);
+      return makeWindow(app, w, h, kWindowResizable, nullptr, 0, 0,
+                        (flags & 2) ? true : (flags & 4) ? false : kOutputTextureDefault);
+    }
+  });
+}
+YORE_EXPORT uint32_t ys_app_create(int failStage) noexcept {
+  return mainBoundary<uint32_t>(0, [&] {
+    @autoreleasepool {
+      return put(makeApp(failStage, false));
+    }
+  });
+}
+YORE_EXPORT int ys_app_close(uint32_t app) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    get<MetalApp>(app);
+    handles.erase(app);
+    return 1;
+  });
+}
+YORE_EXPORT uint32_t ys_window_create(uint32_t app, int w, int h, int flags, uint32_t parent,
+                                      int offsetX, int offsetY) noexcept {
+  return mainBoundary<uint32_t>(0, [&] {
+    @autoreleasepool {
+      auto owner = get<MetalApp>(app);
+      std::shared_ptr<MetalHost> parentHost = parent ? get<MetalHost>(parent) : nullptr;
+      require(!parentHost || parentHost->app == owner, "parent window of another app");
+      return makeWindow(owner, w, h, flags, parentHost.get(), offsetX, offsetY,
+                        kOutputTextureDefault);
+    }
+  });
+}
+YORE_EXPORT int ys_window_destroy(uint32_t window) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      return closeWindow(window);
+    }
+  });
+}
+// dark, reducedMotion, active (the app is frontmost). Also drains SDL's
+// queue into the app's, as every window poll does.
+YORE_EXPORT int ys_app_poll(uint32_t app, double *out, size_t bytes) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      require(out && bytes >= 3 * sizeof(double), "short app status");
+      auto owner = get<MetalApp>(app);
+      owner->pump();
+      out[0] = [[NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[
+        NSAppearanceNameAqua, NSAppearanceNameDarkAqua
+      ]] isEqualToString:NSAppearanceNameDarkAqua];
+      out[1] = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+      out[2] = NSApp.isActive;
+      return 1;
     }
   });
 }
@@ -709,7 +897,7 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) noex
 // latestPresentedTimeMs,latestPresentedFrame,SDL monotonic time ms,
 // dark,reducedMotion,hidden,focused,gpuLatencyMs, then the last measured
 // frame's gpuFrameMs,gpuBusyMs,gpuIdleGapMs,gpuTailMs,gpuBuffers,gpuFrame and
-// the count of frames measured (see MetalHost::measureGpu), then whether the
+// the count of frames measured (see MetalApp::measureGpu), then whether the
 // output texture is on and the presents it skipped (no drawable).
 YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
   return mainBoundary<int>(-1, [&] {
@@ -737,13 +925,13 @@ YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
       out[13] = (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0;
       out[14] = (flags & SDL_WINDOW_INPUT_FOCUS) != 0;
       out[15] = host->gpuLatencyMs;
-      out[16] = host->gpuLast.frameMs;
-      out[17] = host->gpuLast.busyMs;
-      out[18] = host->gpuLast.idleGapMs;
-      out[19] = host->gpuLast.tailMs;
-      out[20] = host->gpuLast.buffers;
-      out[21] = host->gpuLast.frame;
-      out[22] = host->gpuTimed;
+      out[16] = host->app->gpuLast.frameMs;
+      out[17] = host->app->gpuLast.busyMs;
+      out[18] = host->app->gpuLast.idleGapMs;
+      out[19] = host->app->gpuLast.tailMs;
+      out[20] = host->app->gpuLast.buffers;
+      out[21] = host->app->gpuLast.frame;
+      out[22] = host->app->gpuTimed;
       out[23] = host->outputMode;
       out[24] = host->skippedPresents;
       return 1;
@@ -757,11 +945,11 @@ YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
 YORE_EXPORT int ys_host_gpu_frames(uint32_t h, double *out, size_t bytes) noexcept {
   return mainBoundary<int>(-1, [&] {
     auto host = get<MetalHost>(h);
-    host->measureGpu();
+    host->app->measureGpu();
     const size_t room = out ? bytes / (7 * sizeof(double)) : 0;
     int n = 0;
-    while (n < int(room) && !host->gpuTimings.empty()) {
-      const auto &t = host->gpuTimings.front();
+    while (n < int(room) && !host->app->gpuTimings.empty()) {
+      const auto &t = host->app->gpuTimings.front();
       double *row = out + n * 7;
       row[0] = t.frame;
       row[1] = t.frameMs;
@@ -770,7 +958,7 @@ YORE_EXPORT int ys_host_gpu_frames(uint32_t h, double *out, size_t bytes) noexce
       row[4] = t.tailMs;
       row[5] = t.buffers;
       row[6] = t.lateSpans;
-      host->gpuTimings.pop_front();
+      host->app->gpuTimings.pop_front();
       ++n;
     }
     return n;
@@ -812,24 +1000,44 @@ YORE_EXPORT int ys_gpu_time_replay(const double *events, size_t eventBytes, uint
     return n;
   });
 }
+namespace {
+// Moves the oldest event of `app` out: its 16 values (values[15] its window's
+// handle, 0 for app-wide) and its text. 2 when `text` is too short (the event
+// stays; values[12] is the length needed), 0 when none is queued.
+int takeEvent(MetalApp &app, double *out, size_t n, uint8_t *text, size_t length) {
+  if (app.events.empty())
+    return 0;
+  require(out && n >= 16 * sizeof(double), "short event result");
+  auto &event = app.events.front();
+  memcpy(out, event.values.data(), 16 * sizeof(double));
+  out[12] = event.text.size();
+  if (length < event.text.size())
+    return 2;
+  if (!event.text.empty()) {
+    require(text, "missing event text buffer");
+    memcpy(text, event.text.data(), event.text.size());
+  }
+  app.events.pop_front();
+  return 1;
+}
+} // namespace
+// The app's events, through any of its windows (a one-window app's only).
 YORE_EXPORT int ys_host_event(uint32_t h, double *out, size_t n, uint8_t *text,
                               size_t length) noexcept {
   return mainBoundary<int>(-1, [&] {
-    auto host = get<MetalHost>(h);
-    if (host->events.empty())
-      return 0;
-    require(out && n >= 16 * sizeof(double), "short event result");
-    auto &event = host->events.front();
-    memcpy(out, event.values.data(), 16 * sizeof(double));
-    out[12] = event.text.size();
-    if (length < event.text.size())
-      return 2;
-    if (!event.text.empty()) {
-      require(text, "missing event text buffer");
-      memcpy(text, event.text.data(), event.text.size());
+    return takeEvent(*get<MetalHost>(h)->app, out, n, text, length);
+  });
+}
+// Drains SDL's queue first when the app's is empty, so an app need not poll
+// a window to see its events.
+YORE_EXPORT int ys_app_event(uint32_t app, double *out, size_t n, uint8_t *text,
+                             size_t length) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto owner = get<MetalApp>(app);
+      if (owner->events.empty()) owner->pump();
+      return takeEvent(*owner, out, n, text, length);
     }
-    host->events.pop_front();
-    return 1;
   });
 }
 YORE_EXPORT int ys_host_resize(uint32_t h, int w, int height) noexcept {
@@ -859,13 +1067,7 @@ YORE_EXPORT int ys_host_relative_mouse(uint32_t h, int enabled) noexcept {
 YORE_EXPORT int ys_host_close(uint32_t h) noexcept {
   return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
-      auto host = get<MetalHost>(h);
-      require(!host->active, "host has active frame");
-      require(![host->fileDrag pending], "host has pending file export");
-      require(![host->print pending], "host has a print in progress");
-      require(host.use_count() == 2, "host has live GPU resources");
-      handles.erase(h);
-      return 1;
+      return closeWindow(h);
     }
   });
 }
@@ -1190,8 +1392,8 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
         // lastCommitted at an older present, so the dropped frame's spans are
         // counted in the next measured frame as its own (inside spans, not
         // late ones), never lost.
-        if (host->gpuPending.size() >= 16) host->gpuPending.pop_front();
-        host->gpuPending.push_back(
+        if (host->app->gpuPending.size() >= 16) host->app->gpuPending.pop_front();
+        host->app->gpuPending.push_back(
             {h, frame->marker, command, flushedMedia, committedMedia, done});
       }
       host->pending.push_back({h, SDL_GetTicksNS() / 1e6,

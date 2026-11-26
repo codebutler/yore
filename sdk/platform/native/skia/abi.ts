@@ -315,6 +315,18 @@ export const symbols = {
     returns: "i32",
   },
   ys_host_close: { args: ["u32"], returns: "i32" },
+  ys_app_create: { args: ["i32"], returns: "u32" },
+  ys_app_close: { args: ["u32"], returns: "i32" },
+  ys_app_poll: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_app_event: {
+    args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
+    returns: "i32",
+  },
+  ys_window_create: {
+    args: ["u32", "i32", "i32", "i32", "u32", "i32", "i32"],
+    returns: "u32",
+  },
+  ys_window_destroy: { args: ["u32"], returns: "i32" },
   ys_frame_acquire: { args: ["u32", "u32", "buffer", "buffer_length"], returns: "u32" },
   ys_frame_present: { args: ["u32", "buffer", "buffer_length", "i32"], returns: "i32" },
 } as const;

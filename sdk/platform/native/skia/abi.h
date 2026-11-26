@@ -435,6 +435,25 @@ YORE_EXPORT uint32_t ys_surface_snapshot_rect(uint32_t h, const int32_t *bounds,
 // Metal initialization; 4 fails the first poll; 5 creates the host with its
 // test hooks (ys_host_test) on.
 YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) YORE_NOEXCEPT;
+/* An app with many windows (metal.mm MetalApp): SDL, the Metal device and the
+   Skia context they share, and one event queue. failStage as ys_host_create's,
+   applied to each window. ys_host_create is a one-window app. */
+YORE_EXPORT uint32_t ys_app_create(int failStage) YORE_NOEXCEPT;
+YORE_EXPORT int ys_app_close(uint32_t app) YORE_NOEXCEPT;
+/* out: dark, reducedMotion, active (frontmost). Drains SDL's queue too. */
+YORE_EXPORT int ys_app_poll(uint32_t app, double *out, size_t bytes) YORE_NOEXCEPT;
+/* As ys_host_event, for the whole app: values[15] is the window's handle
+   (0 for app-wide events: quit, gamepads). Drains SDL's queue first when the
+   app's is empty. */
+YORE_EXPORT int ys_app_event(uint32_t app, double *out, size_t n, uint8_t *text,
+                             size_t length) YORE_NOEXCEPT;
+/* flags: 1 borderless, 2 resizable, 4 utility, 8 popup menu, 16 tooltip,
+   32 hidden. A popup menu or tooltip is a child of `parent` at (offsetX,
+   offsetY) in its points; any other window with a parent stays above it. The
+   result is a host handle (ys_host_poll, ys_frame_acquire, ...). */
+YORE_EXPORT uint32_t ys_window_create(uint32_t app, int w, int h, int flags, uint32_t parent,
+                                      int offsetX, int offsetY) YORE_NOEXCEPT;
+YORE_EXPORT int ys_window_destroy(uint32_t window) YORE_NOEXCEPT;
 /* Test-only, stage-5 hosts: op 1 drops the next present's drawable, 2 fails the
    next acquire after its output handle, 3 abandons the Skia context, 4 reads
    the RGBA of (x, y) in the last presented drawable into out (metal.mm). */

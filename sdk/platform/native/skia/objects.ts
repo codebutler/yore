@@ -255,6 +255,39 @@ export interface NativeMetalTestHooks {
   drawablePixel(x: number, y: number): number[];
 }
 
+/** How an app window is made (`NativeSkiaApp.createWindow`). A `menu` or
+ *  `tooltip` is a popup child of `parent` at `offset` in its points; any other
+ *  window with a `parent` stays above it. */
+export interface NativeSkiaWindowOptions {
+  readonly width: number;
+  readonly height: number;
+  readonly borderless?: boolean;
+  readonly resizable?: boolean;
+  readonly kind?: "normal" | "utility" | "menu" | "tooltip";
+  readonly parent?: NativeSkiaWindow;
+  readonly offset?: { readonly x: number; readonly y: number };
+  readonly hidden?: boolean;
+}
+/** An app event and the window it belongs to (null: app-wide, such as quit
+ *  or a gamepad). */
+export interface NativeSkiaAppEvent extends NativeSkiaEvent {
+  readonly window: NativeSkiaWindow | null;
+}
+/** One native app with many windows (metal.mm MetalApp). */
+export interface NativeSkiaApp {
+  createWindow(options: NativeSkiaWindowOptions): NativeSkiaWindow;
+  /** Every queued event of every window, in arrival order. */
+  events(): NativeSkiaAppEvent[];
+  /** The system's appearance and whether this app is frontmost. */
+  status(): { dark: boolean; reducedMotion: boolean; active: boolean };
+  /** Destroys its windows, then the app. */
+  dispose(): void;
+}
+interface NativeAppMembership {
+  adopt(handle: number, window: NativeSkiaWindow): void;
+  forget(handle: number): void;
+}
+
 export interface NativeSkiaWindow {
   /** Test-only; see NativeMetalTestHooks. Absent on every ordinary window. */
   readonly testHooks?: NativeMetalTestHooks;
@@ -665,6 +698,9 @@ export function createNativeSkiaFromBindings(
   let disposed = false;
   const resources = new Set<NativeResource>();
   const windows = new Set<NativeSkiaWindow>();
+  const apps = new Set<NativeSkiaApp>();
+  // Each live window's native handle, for an app's parent windows.
+  const windowHandles = new WeakMap<NativeSkiaWindow, () => number>();
   const srgb = Object.freeze({ nativeSkiaColorSpace: "sRGB" });
   function error(): Error {
     return new Error(s.ys_error());
@@ -1642,7 +1678,7 @@ export function createNativeSkiaFromBindings(
     // the library's build-time default.
     const outputTexture = (globalThis as { process?: { env?: Record<string, string | undefined> } })
       .process?.env?.YORE_METAL_OUTPUT_TEXTURE;
-    let h = allocated(
+    const h = allocated(
       s.ys_host_create(
         width,
         height,
@@ -1650,6 +1686,16 @@ export function createNativeSkiaFromBindings(
         (gpuTime ? 1 : 0) | (outputTexture === "1" ? 2 : outputTexture === "0" ? 4 : 0),
       ),
     );
+    return adoptWindow(h, failureStage === 5, null);
+  }
+  /** Wraps a native window handle. An app's window (`app`) reads its events
+   *  through the app and is destroyed with ys_window_destroy. */
+  function adoptWindow(
+    handle: number,
+    withTestHooks: boolean,
+    app: NativeAppMembership | null,
+  ): NativeSkiaWindow {
+    let h = handle;
     // The output texture's surface, wrapped once per native handle: every
     // frame of one geometry revision hands the renderer this same object
     // (it keys its previous frame by the surface).
@@ -1695,15 +1741,14 @@ export function createNativeSkiaFromBindings(
       status(s.ys_host_test(h, op, x, y, out, out));
       return out;
     };
-    const testHooks: NativeMetalTestHooks | undefined =
-      failureStage === 5
-        ? Object.freeze({
-            dropNextDrawable: () => void hook(1),
-            failNextAcquire: () => void hook(2),
-            abandonContext: () => void hook(3),
-            drawablePixel: (x: number, y: number) => Array.from(hook(4, x, y)),
-          })
-        : undefined;
+    const testHooks: NativeMetalTestHooks | undefined = withTestHooks
+      ? Object.freeze({
+          dropNextDrawable: () => void hook(1),
+          failNextAcquire: () => void hook(2),
+          abandonContext: () => void hook(3),
+          drawablePixel: (x: number, y: number) => Array.from(hook(4, x, y)),
+        })
+      : undefined;
     const window: NativeSkiaWindow = {
       testHooks,
       importWorkerSurface(surface) {
@@ -1818,25 +1863,8 @@ export function createNativeSkiaFromBindings(
       },
       events() {
         assertWindow();
-        const events: NativeSkiaEvent[] = [];
-        for (;;) {
-          const values = new Float64Array(16);
-          let text = new Uint8Array(256);
-          let result = status(s.ys_host_event(h, values, values, text, text));
-          if (!result) break;
-          if (result === 2) {
-            text = new Uint8Array(requiredNumberAt(values, 12, "Skia native output"));
-            result = status(s.ys_host_event(h, values, values, text, text));
-          }
-          if (result !== 1) throw new Error("Native event changed during transfer");
-          events.push({
-            values,
-            text: decoder.decode(
-              text.subarray(0, requiredNumberAt(values, 12, "Skia native output")),
-            ),
-          });
-        }
-        return events;
+        if (app) throw new Error("An app window's events are read from its app");
+        return drainEvents((values, text) => s.ys_host_event(h, values, values, text, text));
       },
       acquireFrame(expected) {
         assertWindow();
@@ -2122,7 +2150,8 @@ export function createNativeSkiaFromBindings(
         // The output texture's handle holds the host: release it first.
         output?.dispose();
         output = null;
-        status(s.ys_host_close(h));
+        status(app ? s.ys_window_destroy(h) : s.ys_host_close(h));
+        app?.forget(h);
         h = 0;
         windows.delete(window);
         workerImport?.close();
@@ -2135,6 +2164,11 @@ export function createNativeSkiaFromBindings(
       },
     };
     windows.add(window);
+    windowHandles.set(window, () => {
+      assertWindow();
+      return h;
+    });
+    app?.adopt(h, window);
     try {
       window.poll();
       return window;
@@ -2149,6 +2183,111 @@ export function createNativeSkiaFromBindings(
       }
       throw initializationError;
     }
+  }
+  /** Reads queued events through `take` (ys_host_event or ys_app_event). */
+  function drainEvents(
+    take: (values: Float64Array, text: Uint8Array) => number,
+  ): NativeSkiaEvent[] {
+    const events: NativeSkiaEvent[] = [];
+    for (;;) {
+      const values = new Float64Array(16);
+      let text = new Uint8Array(256);
+      let result = status(take(values, text));
+      if (!result) break;
+      if (result === 2) {
+        text = new Uint8Array(requiredNumberAt(values, 12, "Skia native output"));
+        result = status(take(values, text));
+      }
+      if (result !== 1) throw new Error("Native event changed during transfer");
+      events.push({
+        values,
+        text: decoder.decode(text.subarray(0, requiredNumberAt(values, 12, "Skia native output"))),
+      });
+    }
+    return events;
+  }
+  const windowKinds = { normal: 0, utility: 4, menu: 8, tooltip: 16 } as const;
+  /** An app of many windows sharing one Skia context and one event queue
+   *  (metal.mm MetalApp). One per process, beside no `createWindow` window.
+   *  `failureStage` as `createWindow`'s, applied to each window (5: test hooks). */
+  function createApp(failureStage = 0): NativeSkiaApp {
+    live();
+    let a = allocated(s.ys_app_create(failureStage));
+    const members = new Map<number, NativeSkiaWindow>();
+    const membership: NativeAppMembership = {
+      adopt: (handle, window) => void members.set(handle, window),
+      forget: (handle) => void members.delete(handle),
+    };
+    const statusValues = new Float64Array(3);
+    function assertApp() {
+      live();
+      if (!a) throw new Error("Native app disposed");
+    }
+    const app: NativeSkiaApp = {
+      createWindow(options) {
+        assertApp();
+        const parent = options.parent ? handleOfWindow(options.parent) : 0;
+        const kind = options.kind ?? "normal";
+        if ((kind === "menu" || kind === "tooltip") && !options.parent)
+          throw new Error(`A ${kind} window needs a parent`);
+        const flags =
+          (options.borderless ? 1 : 0) |
+          (options.resizable ? 2 : 0) |
+          windowKinds[kind] |
+          (options.hidden ? 32 : 0);
+        const handle = allocated(
+          s.ys_window_create(
+            a,
+            options.width,
+            options.height,
+            flags,
+            parent,
+            options.offset?.x ?? 0,
+            options.offset?.y ?? 0,
+          ),
+        );
+        return adoptWindow(handle, failureStage === 5, membership);
+      },
+      events() {
+        assertApp();
+        return drainEvents((values, text) => s.ys_app_event(a, values, values, text, text)).map(
+          (event) => {
+            const handle = requiredNumberAt(event.values, 15, "Skia native event window");
+            return { ...event, window: handle === 0 ? null : (members.get(handle) ?? null) };
+          },
+        );
+      },
+      status() {
+        assertApp();
+        status(s.ys_app_poll(a, statusValues, statusValues));
+        return {
+          dark: requiredNumberAt(statusValues, 0, "Skia native app status") !== 0,
+          reducedMotion: requiredNumberAt(statusValues, 1, "Skia native app status") !== 0,
+          active: requiredNumberAt(statusValues, 2, "Skia native app status") !== 0,
+        };
+      },
+      dispose() {
+        if (!a) return;
+        const errors: unknown[] = [];
+        for (const window of members.values())
+          try {
+            window.dispose();
+          } catch (error) {
+            errors.push(error);
+          }
+        if (errors.length) throw new AggregateError(errors, "Native app window cleanup failed");
+        status(s.ys_app_close(a));
+        a = 0;
+        apps.delete(app);
+      },
+    };
+    apps.add(app);
+    return app;
+  }
+  function handleOfWindow(window: NativeSkiaWindow): number {
+    const handle = windowHandles.get(window);
+    if (!handle) throw new Error("Foreign native window");
+    return handle();
   }
   const effects: SkiaEffectMeshBackend = {
     program(vertex, fragment) {
@@ -2190,6 +2329,7 @@ export function createNativeSkiaFromBindings(
     kit,
     effects,
     createWindow,
+    createApp,
     /** Starts an Open or Save panel for a JSON request (built by
      *  `sdk/platform/native/macos/file-panels.ts`): a sheet on the window
      *  whose host handle is `host`, or free-standing when it is 0. One panel
@@ -2274,6 +2414,12 @@ export function createNativeSkiaFromBindings(
       for (const window of windows)
         try {
           window.dispose();
+        } catch (error) {
+          errors.push(error);
+        }
+      for (const app of apps)
+        try {
+          app.dispose();
         } catch (error) {
           errors.push(error);
         }

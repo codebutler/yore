@@ -409,6 +409,20 @@ declare function sc_ys_host_file_panel_status(a0: Uint8Array): number;
 declare function sc_ys_host_file_panel_cancel(): number;
 declare function sc_ys_host_trash(a0: Uint8Array, a2: Uint8Array): number;
 declare function sc_ys_host_close(a0: number): number;
+declare function sc_ys_app_create(a0: number): number;
+declare function sc_ys_app_close(a0: number): number;
+declare function sc_ys_app_poll(a0: number, a1: Uint8Array): number;
+declare function sc_ys_app_event(a0: number, a1: Uint8Array, a3: Uint8Array): number;
+declare function sc_ys_window_create(
+  a0: number,
+  a1: number,
+  a2: number,
+  a3: number,
+  a4: number,
+  a5: number,
+  a6: number,
+): number;
+declare function sc_ys_window_destroy(a0: number): number;
 declare function sc_ys_frame_acquire(a0: number, a1: number, a2: Uint8Array): number;
 declare function sc_ys_frame_present(a0: number, a1: Uint8Array, a3: number): number;
 declare function sc_strlen(pointer: bigint): bigint;
@@ -941,6 +955,27 @@ export const staticSymbols: NativeSkiaBindings["symbols"] = {
     a3: NativeSkiaBuffer,
   ) => sc_ys_host_trash(span(a0, a1), span(a2, a3)),
   ys_host_close: (a0: number) => sc_ys_host_close(a0),
+  ys_app_create: (a0: number) => sc_ys_app_create(a0),
+  ys_app_close: (a0: number) => sc_ys_app_close(a0),
+  ys_app_poll: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
+    sc_ys_app_poll(a0, span(a1, a2)),
+  ys_app_event: (
+    a0: number,
+    a1: NativeSkiaBuffer,
+    a2: NativeSkiaBuffer,
+    a3: NativeSkiaBuffer,
+    a4: NativeSkiaBuffer,
+  ) => sc_ys_app_event(a0, span(a1, a2), span(a3, a4)),
+  ys_window_create: (
+    a0: number,
+    a1: number,
+    a2: number,
+    a3: number,
+    a4: number,
+    a5: number,
+    a6: number,
+  ) => sc_ys_window_create(a0, a1, a2, a3, a4, a5, a6),
+  ys_window_destroy: (a0: number) => sc_ys_window_destroy(a0),
   ys_frame_acquire: (a0: number, a1: number, a2: NativeSkiaBuffer, a3: NativeSkiaBuffer) =>
     sc_ys_frame_acquire(a0, a1, span(a2, a3)),
   ys_frame_present: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer, a3: number) =>

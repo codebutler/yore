@@ -1023,6 +1023,42 @@
       "returns": "i32"
     },
     {
+      "name": "sc_ys_app_create",
+      "symbol": "ys_app_create",
+      "params": ["i32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_app_close",
+      "symbol": "ys_app_close",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_app_poll",
+      "symbol": "ys_app_poll",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_app_event",
+      "symbol": "ys_app_event",
+      "params": ["u32", "mutable-bytes", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_window_create",
+      "symbol": "ys_window_create",
+      "params": ["u32", "i32", "i32", "i32", "u32", "i32", "i32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_window_destroy",
+      "symbol": "ys_window_destroy",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_frame_acquire",
       "symbol": "ys_frame_acquire",
       "params": ["u32", "u32", "mutable-bytes"],

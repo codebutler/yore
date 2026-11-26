@@ -1901,7 +1901,7 @@ export async function startNativeDesktop(options: {
         } else if (kind === 6 || kind === 7) {
           const mapped = mapSdlShortcutKey({
             phase: kind === 6 ? 1 : 2,
-            location: eventValue(15) as 0 | 1 | 2 | 3,
+            location: eventValue(14) as 0 | 1 | 2 | 3,
             scancode: eventValue(7),
             keycode: eventValue(6),
             raw: eventValue(13),
@@ -1919,7 +1919,7 @@ export async function startNativeDesktop(options: {
               console.debug("[native-key] dropped", mapped.reason, {
                 scancode: eventValue(7),
                 keycode: eventValue(6),
-                location: eventValue(15),
+                location: eventValue(14),
               });
             continue;
           }

@@ -1,30 +1,30 @@
-import { promiseFrom } from "../../../../sdk/std/promise.ts";
-import { Window } from "../../../../sdk/gui/internal/widgets/window.ts";
-import { windowSystem } from "../../../../sdk/gui/internal/window-system.ts";
+import { promiseFrom } from "../../../sdk/std/promise.ts";
+import { Window } from "../../../sdk/gui/toolkit.ts";
+import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
 import {
   loadCoreFontAssets,
   requireNativeFontRoles,
   WINDOW_TYPOGRAPHY,
-} from "../../../../sdk/platform/font-assets.ts";
+} from "../../../sdk/platform/font-assets.ts";
 import {
   NativeSkiaGeometryChanged,
   type createNativeSkiaFromBindings,
-} from "../../../../sdk/platform/native/skia/objects.ts";
+} from "../../../sdk/platform/native/skia/objects.ts";
 import {
   mapSdlShortcutKey,
   nativeShortcutModifiers,
-} from "../../../../sdk/platform/native/native-sdl-shortcut-key.ts";
+} from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import {
   SkiaWidgetRenderer,
   type SkiaLayoutProvider,
   type SkiaTarget,
   type SkiaTree,
-} from "../../../../sdk/platform/renderer/skia-renderer-core.ts";
-import { SkiaText } from "../../../../sdk/platform/renderer/skia-text.ts";
-import { themePalette } from "../../../../sdk/platform/theme-palette.ts";
-import { UiEnvironment } from "../../../../sdk/platform/ui-environment.ts";
-import { UiKeyboard } from "../../../../sdk/platform/ui-keyboard.ts";
-import { ManualUiScheduler } from "../../../../sdk/platform/ui-scheduler.ts";
+} from "../../../sdk/platform/renderer/skia-renderer-core.ts";
+import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
+import { themePalette } from "../../../sdk/platform/theme-palette.ts";
+import { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
+import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
 
 function metrics(width: number, height: number) {
   return {
@@ -144,7 +144,7 @@ export async function runStandaloneWindow(
     return undefined;
   }
   let pointerOwner: SkiaTree | undefined;
-  let window: StandaloneWindow | undefined;
+  let standalone: StandaloneWindow | undefined;
   const geometryListeners = new Set<() => void>();
   const environment = new UiEnvironment(
     {
@@ -189,7 +189,7 @@ export async function runStandaloneWindow(
         const index = trees.indexOf(mounted);
         if (index >= 0) trees.splice(index, 1);
         if (pointerOwner === mounted) pointerOwner = undefined;
-        if (trees.length === 1) window?.restoreInputLead();
+        if (trees.length === 1) standalone?.restoreInputLead();
         dirty = true;
       });
       dirty = true;
@@ -204,7 +204,7 @@ export async function runStandaloneWindow(
     previousTime = now;
   }, 8);
   try {
-    window = await app.mount(environment);
+    standalone = await app.mount(environment);
 
     let fitInitial = app.fitInitialWindow;
     let fitted: Window | undefined;
@@ -227,8 +227,8 @@ export async function runStandaloneWindow(
     }
     for (;;) {
       if (closeFailure) throw closeFailure.cause;
-      if (closed() || window.closed()) break;
-      const root = window.root;
+      if (closed() || standalone.closed()) break;
+      const root = standalone.root;
       if (fitInitial && root) {
         // Adopt the lead window's declared geometry once. Later windows keep
         // their desktop positions, and the OS owns user-initiated resizes.
@@ -248,7 +248,7 @@ export async function runStandaloneWindow(
         if (fitted && windowSystem(fitted).frameMounted() && width > 0 && height > 0) {
           fitted.setGeometry({ left: 0, top: 0, width, height });
         }
-        window.resize?.(width, height);
+        standalone.resize?.(width, height);
         const replacement = newSurface();
         const previous = surface;
         surface = replacement;
@@ -266,10 +266,10 @@ export async function runStandaloneWindow(
         const kind = v[0];
         dirty = true;
         if (kind === 1) {
-          requestClose(window);
+          requestClose(standalone);
           continue;
         }
-        const root = window.root;
+        const root = standalone.root;
         const tree = root && renderer.tree(windowSystem(root).frameId());
         if (!tree) continue;
         if (kind === 2 || kind === 3 || kind === 4) {
@@ -373,11 +373,11 @@ export async function runStandaloneWindow(
             keyboard.captureCancellation().finish();
             for (const mounted of trees) renderer.observeHostBlur(mounted);
           }
-          window.activate(kind === 11);
+          standalone.activate(kind === 11);
         }
       }
-      if (window.closed()) break;
-      window.root?.flush();
+      if (standalone.closed()) break;
+      standalone.root?.flush();
       for (const tree of trees) tree.flush();
       if (dirty) {
         dirty = false;
@@ -407,7 +407,7 @@ export async function runStandaloneWindow(
     }
   } finally {
     try {
-      await window?.dispose();
+      await standalone?.dispose();
     } finally {
       try {
         try {

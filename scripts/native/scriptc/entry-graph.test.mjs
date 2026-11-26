@@ -13,7 +13,7 @@ test("the slice reaches the real shell and Wren without full app/engine tables o
   expect(result.logs).toEqual([]);
   expect(result.success).toBe(true);
   const inputs = Object.keys(result.metafile.inputs);
-  expect(inputs).toContain("shell/desktop-runtime-composition.ts");
+  expect(inputs).toContain("shell/platforms/yoreos.ts");
   expect(inputs).toContain("shell/run-desktop.ts");
   expect(inputs).toContain("sdk/wren/runtime/runtime.ts");
   for (const forbidden of [

@@ -63,7 +63,12 @@ import type { Window } from "../../../gui/toolkit.ts";
 // null if there's no selection, so Enter-without-selection cancels.
 
 import { acceptsFile } from "./file-accept.ts";
-import { folder } from "../../files.ts";
+import { folder, moveToTrash } from "../../files.ts";
+import {
+  filePanelHost,
+  type FilePanelHost,
+  type FilePanelRequest,
+} from "../../../platform/file-panels.ts";
 import { customDialog, customDialogWindow, type CustomDialog } from "./open-dialog.ts";
 import { loadPickerBrowseView } from "./file-picker-browse.ts";
 import { pushHandler, isTextInput } from "../../keyboard.ts";
@@ -137,7 +142,8 @@ export interface OpenFileOptions {
  *
  * @wren-name openFile
  */
-export function openFileDialog(opts: OpenFileOptions = {}): Promise<string | null> {
+export async function openFileDialog(opts: OpenFileOptions = {}): Promise<string | null> {
+  boundFilePanels();
   return pickPath({
     title: opts.title || "Open",
     mode: "file",
@@ -155,7 +161,8 @@ export function openFileDialog(opts: OpenFileOptions = {}): Promise<string | nul
  *
  * @wren-name openFiles
  */
-export function openFilesDialog(opts: OpenFileOptions = {}): Promise<string[] | null> {
+export async function openFilesDialog(opts: OpenFileOptions = {}): Promise<string[] | null> {
+  boundFilePanels();
   return pickPath({
     title: opts.title || "Open Files",
     mode: "file",
@@ -209,7 +216,8 @@ export interface SaveFileOptions {
  *
  * @wren-name saveFile
  */
-export function saveFileDialog(opts: SaveFileOptions = {}): Promise<string | null> {
+export async function saveFileDialog(opts: SaveFileOptions = {}): Promise<string | null> {
+  boundFilePanels();
   return pickPath({
     description: opts.description,
     title: opts.title || "Save As",
@@ -251,7 +259,8 @@ export interface OpenFolderOptions {
  *
  * @wren-name openFolder
  */
-export function openFolderDialog(opts: OpenFolderOptions = {}): Promise<string | null> {
+export async function openFolderDialog(opts: OpenFolderOptions = {}): Promise<string | null> {
+  boundFilePanels();
   return pickPath({
     title: opts.title || "Choose Folder",
     mode: "directory",
@@ -283,7 +292,82 @@ export interface PickPathOpts {
  *  programs use openFileDialog / openFolderDialog / saveFileDialog). */
 export async function pickPath(opts: PickPathOpts & { multi: true }): Promise<string[] | null>;
 export async function pickPath(opts?: PickPathOpts): Promise<string | null>;
-export async function pickPath({
+export async function pickPath(opts: PickPathOpts = {}): Promise<string | string[] | null> {
+  const host = boundFilePanels();
+  // The request is the narrow protocol every host's panels answer. The Yore
+  // picker is given the dialog's own options instead: its button label, the
+  // kinds of file it offers and the window it hangs from as a sheet.
+  if (host === yoreFilePanelHost) return yorePickPath(opts);
+  const picked = await host.pick(panelRequest(opts), opts.signal);
+  if (!picked?.length) return null;
+  return opts.multi ? picked : (picked[0] ?? null);
+}
+
+/** The bound file panels; throws when the platform bound none. */
+function boundFilePanels(): FilePanelHost {
+  const host = filePanelHost();
+  if (!host) throw new Error("File panels are not bound");
+  return host;
+}
+
+const FILE_KINDS: readonly string[] = ["note", "image", "music", "movie", "file"];
+
+/** A dialog's options as the request every host's panels answer. */
+function panelRequest(opts: PickPathOpts): FilePanelRequest {
+  const types = [
+    ...(opts.accept ?? []),
+    ...(opts.fileAccept ?? "")
+      .split(",")
+      .map((type) => type.trim())
+      .filter(Boolean),
+  ];
+  const mode = opts.multi
+    ? "files"
+    : opts.mode === "directory" || opts.mode === "save"
+      ? opts.mode
+      : "file";
+  return {
+    mode,
+    ...(opts.title ? { title: opts.title } : {}),
+    ...(opts.description ? { message: opts.description } : {}),
+    ...(opts.startPath ? { startPath: opts.startPath } : {}),
+    ...(opts.defaultName ? { defaultName: opts.defaultName } : {}),
+    ...(types.length ? { types } : {}),
+    // A native window handle comes from the window host; a Yore window has none.
+    parent: null,
+  };
+}
+
+/**
+ * The Yore file picker as a platform's file panels: YoreOS binds it. A
+ * request made through `pick` opens the same picker the dialogs open, and
+ * `trash` is the Files service's Move to Trash.
+ */
+export const yoreFilePanelHost: FilePanelHost = {
+  async pick(request, signal) {
+    const types = request.types ?? [];
+    const kinds = types.filter((type) => FILE_KINDS.includes(type));
+    const accept = types.filter((type) => !FILE_KINDS.includes(type));
+    const picked = await yorePickPath({
+      mode: request.mode === "files" ? "file" : request.mode,
+      multi: request.mode === "files",
+      ...(request.title ? { title: request.title } : {}),
+      ...(request.message ? { description: request.message } : {}),
+      ...(request.startPath ? { startPath: request.startPath } : {}),
+      ...(request.defaultName ? { defaultName: request.defaultName } : {}),
+      ...(kinds.length ? { accept: kinds } : {}),
+      ...(accept.length ? { fileAccept: accept.join(",") } : {}),
+      ...(signal ? { signal } : {}),
+    });
+    if (picked === null) return null;
+    return typeof picked === "string" ? [picked] : picked;
+  },
+  trash(path) {
+    return moveToTrash(path);
+  },
+};
+
+async function yorePickPath({
   description,
   title,
   mode = "any",
@@ -295,7 +379,7 @@ export async function pickPath({
   defaultName = "",
   parent,
   signal,
-}: PickPathOpts = {}) {
+}: PickPathOpts = {}): Promise<string | string[] | null> {
   // Lazily pull in the `.ts` deps (see the import-section note above) — safe
   // here because pickPath only runs on user action, long after sw.js controls
   // the page and transpiles `.ts`.

@@ -2,7 +2,7 @@
   "extends": "../../../../tsconfig.json",
   "include": [],
   "exclude": [],
-  "files": ["launch.ts", "wren.ts", "wren-worker.ts"],
+  "files": ["../../../../shell/platforms/macos-app/launch.ts", "wren.ts", "wren-worker.ts"],
   "compilerOptions": {
     "types": ["node"],
     "typeRoots": ["../../../../node_modules/@types"]

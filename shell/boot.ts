@@ -27,7 +27,7 @@ import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { AppRuntime } from "../sdk/system/apps/internal/app-runtime.ts";
 import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import type { DesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-system.ts";
-import type { DesktopHostPlatform } from "./desktop-runtime-composition.ts";
+import type { DesktopHostPlatform } from "./platforms/yoreos.ts";
 import type { DesktopBootService, DesktopBootServices } from "./boot-services.ts";
 
 // Promise rejection handlers forward the logger's opaque completion; keep

@@ -27,6 +27,14 @@ import {
   type WindowFrameGeometry,
 } from "../../renderer/window-frame-contract.ts";
 import { WINDOW_TYPOGRAPHY } from "../../font-assets.ts";
+import {
+  createNativeAccessibilityTree,
+  type NativeAccessibleSource,
+} from "../accessibility-tree.ts";
+import type { ExternalDropFile } from "../../renderer/file-transfer-contract.ts";
+import { createNativeTextAccessibility } from "../text-accessibility.ts";
+import { skiaAccessibleRoot } from "../../renderer/skia-desktop-queries.ts";
+import type { PaintState, PrintOptions } from "../../renderer/types.ts";
 import type { UiEnvironment, UiMount } from "../../ui-environment.ts";
 import type { UiKeyboard } from "../../ui-keyboard.ts";
 
@@ -68,6 +76,11 @@ export interface NativeWindowRenderer {
   /** The palette, colour scheme or motion setting changed: every window and
    *  popup repaints. */
   appearanceChanged(): void;
+  /** `win`'s OS window is about to close: its accessibility, text
+   *  accessibility and file drop let go of it first. */
+  release(win: Window): void;
+  /** Popup root `root`'s window is about to close. */
+  releasePopup(root: WidgetNode): void;
   /** Mounts a floating root (a menu, a popover, a tooltip) that a popup OS
    *  window shows: it lies in `base`'s coordinates, where it was opened. */
   mountPopup(
@@ -119,6 +132,32 @@ export interface SkiaWindowRendererOptions {
   readonly desktop: () => NativeDesktopGeometry;
   /** The environment windows and overlays are owned by (built after this). */
   readonly environment: () => UiEnvironment;
+  /** Shows the cursor the pointer is over, in the window it last moved in
+   *  (null: the default arrow). The OS shows one cursor, over that window. */
+  readonly cursor?: (value: PaintState["cursor"] | null) => void;
+  /** Saves every print to this PDF instead of showing the print panel. */
+  readonly printDestination?: string;
+  /** Reads the files a window is given from Finder (the host's file IO:
+   *  `createExternalFileDrop`), into the roots `drop` names. */
+  readonly fileDrop: (drop: NativeFileDropTarget) => NativeFileDrop;
+  /** A file drop that failed (the files could not be read). */
+  readonly onError: (error: unknown) => void;
+}
+
+/** Where files dropped onto one window go: its roots, in its points. */
+export interface NativeFileDropTarget {
+  over(x: number, y: number): boolean;
+  accept(x: number, y: number): ((files: readonly ExternalDropFile[]) => boolean) | null;
+  cancel(): void;
+  onError(error: unknown): void;
+}
+
+/** One window's drop from Finder: SDL's 13 begin, 14 over, 15 a path, 16
+ *  dropped; a file promise's 26 accepted and 27 its files. */
+export interface NativeFileDrop {
+  event(kind: number, x: number, y: number, text: string, token: number): void;
+  cancel(): void;
+  dispose(): Promise<void>;
 }
 
 interface WindowView {
@@ -147,6 +186,11 @@ interface WindowView {
   tree: SkiaTree | undefined;
   pointerOwner: SkiaTree | undefined;
   dirty: boolean;
+  /** What VoiceOver reads of the window, and of the field it edits. */
+  readonly accessibility: ReturnType<typeof createNativeAccessibilityTree>;
+  readonly text: ReturnType<typeof createNativeTextAccessibility>;
+  /** Files dragged onto the window from Finder. */
+  readonly drop: NativeFileDrop;
 }
 
 /** A floating root a popup OS window shows. */
@@ -166,6 +210,8 @@ interface PopupView {
   /** It holds its base window's keyboard while it is open (a menu). */
   readonly takesKeyboard: boolean;
   dirty: boolean;
+  /** What VoiceOver reads of it, once it has a window. */
+  accessibility: ReturnType<typeof createNativeAccessibilityTree> | null;
 }
 
 /** Where text is being edited, for the IME (`editingHost.textInput`). */
@@ -277,7 +323,17 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       }
     }
   }
-  const renderer = new WindowRenderer(options.layout, "broker");
+  /** The window whose input (or file drag) was handled last: a file drag
+   *  inside a window, or from Finder onto it, lands in its roots. */
+  let inputView: WindowView | null = null;
+  /** The window whose field holds the editing session (its text input is
+   *  on): VoiceOver reads that field there. */
+  let editingView: WindowView | null = null;
+  /** Where the pointer last was, in its window's coordinates. */
+  let pointer: { view: WindowView; x: number; y: number } | null = null;
+  const renderer = new WindowRenderer(options.layout, "broker", () =>
+    inputView ? topmostFirst(inputTreesOf(inputView)) : [],
+  );
 
   function newSurface(status: NativeSkiaStatus) {
     const pixels = status.geometry.surfacePixels;
@@ -308,6 +364,63 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     return [...treesOf(view), ...view.popups];
   }
 
+  /** `trees` (bottom first) topmost first, as hit testing walks them. */
+  function topmostFirst(trees: readonly SkiaTree[]): SkiaTree[] {
+    return [...trees].reverse();
+  }
+
+  /** What VoiceOver is told of `trees`, a window's or a popup's, whose
+   *  points are `origin` away from its OS window's. */
+  function accessibleSource(
+    trees: () => readonly SkiaTree[],
+    role: (tree: SkiaTree) => "window" | "surface",
+    origin: () => { readonly left: number; readonly top: number },
+  ): NativeAccessibleSource {
+    const find = (root: number) => trees().find((tree) => tree.scene.rootId === root);
+    return {
+      roots: () =>
+        topmostFirst(trees()).flatMap((tree) => skiaAccessibleRoot(tree, role(tree)) ?? []),
+      frame(root, widget) {
+        const tree = find(root);
+        const id = widget as WidgetId;
+        if (!tree || tree.stopped || !tree.visible || !tree.scene.has(id)) return null;
+        const rect = tree.visualRect(id);
+        const at = origin();
+        return { ...rect, left: rect.left - at.left, top: rect.top - at.top };
+      },
+      action(root, widget, action) {
+        const tree = find(root);
+        if (tree) renderer.assistiveAction(tree.scene.rootId, widget as WidgetId, action);
+      },
+    };
+  }
+
+  /** The OS shows the cursor `pointer` is over. */
+  function updateCursor() {
+    if (!options.cursor || !pointer || views.get(pointer.view.win) !== pointer.view) return;
+    const { view, x, y } = pointer;
+    let value: PaintState["cursor"] | null = null;
+    for (const tree of topmostFirst(inputTreesOf(view))) {
+      if (tree.stopped || !renderer.pointerHit(tree, x, y)) continue;
+      value = renderer.pointerCursor(tree);
+      break;
+    }
+    options.cursor(value);
+  }
+
+  /** Prints with `os`'s print panel, a sheet on that window. */
+  function printDocument(os: NativeSkiaWindow) {
+    return async (pdf: Promise<Uint8Array>, print: PrintOptions) => {
+      os.printPdf(await pdf, {
+        title: print.title ?? "",
+        landscape: print.orientation === "landscape",
+        ...(options.printDestination ? { destination: options.printDestination } : {}),
+      });
+      while (os.printStatus() === "pending")
+        await new Promise<void>((done) => setTimeout(done, 50));
+    };
+  }
+
   /** A target drawing into `backing`'s surface at its scale; changes
    *  mark it dirty. Clipboard and text input are `os`'s. */
   function makeTarget(
@@ -335,6 +448,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
         return backing.surface();
       },
       pictureContext: options.kit,
+      printDocument: printDocument(os),
       text: options.text,
       get palette() {
         return options.palette();
@@ -405,6 +519,23 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       tree: undefined,
       pointerOwner: undefined,
       dirty: true,
+      accessibility: createNativeAccessibilityTree(
+        accessibleSource(
+          () => treesOf(current()),
+          (tree) => (tree === current().tree ? "window" : "surface"),
+          () => ({ left: 0, top: 0 }),
+        ),
+        os,
+      ),
+      text: createNativeTextAccessibility(renderer, os),
+      drop: options.fileDrop({
+        over: (x, y) => renderer.externalFileOver(x, y),
+        accept: (x, y) => renderer.acceptExternalFileDrop(x, y),
+        cancel: () => {
+          renderer.cancelExternalFileDrag();
+        },
+        onError: options.onError,
+      }),
     };
     view = created;
     views.set(win, created);
@@ -429,7 +560,40 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     views.delete(view.win);
     byRoot.delete(view.frameId);
     for (const [root, owner] of overlayViews) if (owner === view) overlayViews.delete(root);
+    if (inputView === view) inputView = null;
+    if (editingView === view) editingView = null;
+    if (pointer?.view === view) pointer = null;
     view.surface.dispose();
+    const failures: unknown[] = [];
+    for (const release of [
+      () => {
+        view.accessibility.dispose();
+      },
+      () => {
+        view.text.dispose();
+      },
+    ])
+      try {
+        release();
+      } catch (error) {
+        failures.push(error);
+      }
+    void view.drop.dispose().catch(options.onError);
+    if (failures.length === 1) throw failures[0];
+    if (failures.length) throw new AggregateError(failures, "Native window peers failed to close");
+  }
+
+  function release(win: Window) {
+    const view = views.get(win);
+    if (view) forget(view);
+  }
+
+  function releasePopup(root: WidgetNode) {
+    const popup = popupViews.get(root.id);
+    const accessibility = popup?.accessibility;
+    if (!popup || !accessibility) return;
+    popup.accessibility = null;
+    accessibility.dispose();
   }
 
   function popupOf(root: WidgetNode): PopupView {
@@ -480,6 +644,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       revision: -1,
       takesKeyboard,
       dirty: true,
+      accessibility: null,
     };
     popup = created;
     const mounted = widget._mountAsRoot(renderer, target, environment, mountOptions);
@@ -488,6 +653,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     popupViews.set(widget.id, created);
     view.popups.push(tree);
     widget.own(() => {
+      releasePopup(widget);
       popupViews.delete(widget.id);
       const index = view.popups.indexOf(tree);
       if (index >= 0) view.popups.splice(index, 1);
@@ -520,6 +686,14 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     popup.os = os;
     popup.origin = origin;
     popup.dirty = true;
+    popup.accessibility ??= createNativeAccessibilityTree(
+      accessibleSource(
+        () => (popup.tree && !popup.tree.stopped ? [popup.tree] : []),
+        () => "surface",
+        () => popup.origin,
+      ),
+      os,
+    );
     applyTextInput(popup.base);
   }
 
@@ -541,6 +715,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
    *  that window's coordinates, and off the one that held it before. */
   function applyTextInput(view: WindowView) {
     if (views.get(view.win) !== view) return;
+    if (view.textInput.active) editingView = view;
+    else if (editingView === view) editingView = null;
     const holder = keyboardHolder(view);
     const { rect, active } = view.textInput;
     const previous = view.textInputOn;
@@ -571,6 +747,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     const popup = popupOf(root);
     if (!popup.os) return;
     const kind = event.values[0];
+    if (kind === 20 || kind === 21) {
+      popup.accessibility?.event(kind, event.values[1] ?? 0, event.values[2] ?? 0);
+      return;
+    }
     // Pointer positions come in the popup window's coordinates: the base
     // window's are where the popup's corner lies, plus them.
     if (kind === 2 || kind === 3 || kind === 4 || kind === 5) {
@@ -596,6 +776,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       previous.dispose();
       popup.dirty = true;
     }
+    popup.accessibility?.update();
     if (!popup.dirty || status.hidden || status.inFlight >= 2) return;
     popup.dirty = false;
     present(popup, os, status, [tree], { left: popup.origin.left, top: popup.origin.top });
@@ -628,7 +809,30 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
 
   function input(win: Window, event: NativeSkiaAppEvent) {
     const view = views.get(win);
-    if (view) dispatch(view, event, view.os);
+    if (!view) return;
+    const v = event.values;
+    const kind = v[0];
+    // Files from Finder: SDL's drop (13 begin, 14 over, 15 a path, 16
+    // dropped) and a file promise (26 accepted, 27 its files), at points in
+    // this window.
+    if (kind !== undefined && ((kind >= 13 && kind <= 16) || kind === 26 || kind === 27)) {
+      inputView = view;
+      view.drop.event(kind, v[2] ?? 0, v[3] ?? 0, event.text, v[4] ?? 0);
+      return;
+    }
+    // VoiceOver: an edit in the field it reads (17–19), a press or focus
+    // (20, 21).
+    if (kind === 17 || kind === 18 || kind === 19) {
+      if (editingView === view) view.text.event(v, event.text);
+      return;
+    }
+    if (kind === 20 || kind === 21) {
+      view.accessibility.event(kind, v[1] ?? 0, v[2] ?? 0);
+      return;
+    }
+    // The keyboard left the window: a drag from Finder over it ended.
+    if (kind === 10) view.drop.cancel();
+    dispatch(view, event, view.os);
   }
 
   /** Input in `view`'s coordinates, from `source` (its window or a popup's). */
@@ -636,6 +840,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     const tree = frameTree(view);
     if (!tree) return;
     view.dirty = true;
+    inputView = view;
     dispatchNativeInput(
       renderer,
       options.keyboard,
@@ -655,6 +860,13 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       },
       event,
     );
+    const kind = event.values[0];
+    const x = event.values[2];
+    const y = event.values[3];
+    if ((kind === 2 || kind === 3 || kind === 4) && x !== undefined && y !== undefined) {
+      pointer = { view, x, y };
+      updateCursor();
+    }
   }
 
   function resized(win: Window, status: NativeSkiaStatus) {
@@ -703,6 +915,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     win.flush();
     const trees = treesOf(view);
     for (const each of trees) each.flush();
+    view.accessibility.update();
+    view.text.update(editingView === view);
     if (!view.dirty) return;
     // Off screen (hidden, minimized) the window has no drawable to present
     // into: it draws when it shows again, not every pump meanwhile. Two
@@ -712,6 +926,9 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     if (status.hidden || status.inFlight >= 2) return;
     view.dirty = false;
     present(view, view.os, view.status, trees, null);
+    // Content (a link's hover, a busy cursor) may change the cursor with no
+    // motion.
+    if (pointer?.view === view) updateCursor();
   }
 
   /** Composes `trees` on `into`'s backing surface and presents it in `os`;
@@ -771,6 +988,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
   return {
     renderer,
     mount,
+    release,
+    releasePopup,
     appearanceChanged,
     mountOverlay,
     mountPopup,

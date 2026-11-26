@@ -41,6 +41,20 @@ export class FakeOsWindow {
   textInputRect: { left: number; top: number; width: number; height: number } | null = null;
   /** Its backing scale: points to pixels (a display's). */
   scale = 1;
+  /** The accessibility tree last published to it (JSON, "" when cleared),
+   *  and how VoiceOver asks for an element's frame. */
+  accessibility = "";
+  accessibleFrame:
+    | ((
+        root: number,
+        widget: number,
+      ) => { left: number; top: number; width: number; height: number } | null)
+    | null = null;
+  /** The field VoiceOver was last told it edits (null: none). */
+  textAccessibility: unknown = null;
+  /** The documents printed through it, and what its print panel answers. */
+  readonly prints: { pdf: Uint8Array; title: string; landscape: boolean }[] = [];
+  printStatus: "pending" | "printed" | "cancelled" = "printed";
   /** What `setParent` last made it: above `parent`, blocking its input
    *  when `modal`. */
   parented: { parent: NativeSkiaWindow | null; modal: boolean } | null = null;
@@ -97,6 +111,10 @@ export class FakeOsWindow {
     this.display = { ...this.display, scale };
     this.revision++;
   }
+  /** Like the real wrapper: a closed window refuses its peers. */
+  private alive() {
+    if (this.disposed) throw new Error("Native window disposed");
+  }
   window(): NativeSkiaWindow {
     const op = (name: string, onScreen?: boolean) => () => {
       this.ops.push(name);
@@ -130,6 +148,26 @@ export class FakeOsWindow {
         this.textInputActive = active;
         this.textInputRect = rect ? { ...rect } : null;
       },
+      accessibilityTree: (json) => {
+        this.alive();
+        this.accessibility = json;
+      },
+      accessibilityTreeFrames: (frame) => {
+        this.alive();
+        this.accessibleFrame = frame;
+      },
+      textAccessibility: (snapshot) => {
+        this.alive();
+        this.textAccessibility = snapshot;
+      },
+      textAccessibilityGeometry: () => {
+        this.alive();
+      },
+      printPdf: (pdf, options) => {
+        this.alive();
+        this.prints.push({ pdf, title: options.title, landscape: options.landscape });
+      },
+      printStatus: () => this.printStatus,
       readClipboardText: () => null,
       writeClipboardText: () => true,
       setHitRegions: (regions) => {

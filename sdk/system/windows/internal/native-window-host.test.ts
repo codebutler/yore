@@ -4,7 +4,9 @@
 // are the real ones.
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import init from "../../../../vendor/canvaskit/canvaskit.cjs";
 import { fixturePromise } from "../../../std/testing/promise.ts";
@@ -14,6 +16,8 @@ import {
   type FakeOsWindow,
 } from "../../../platform/native/window-host/recording-native-app.ts";
 import { createSkiaWindowRenderer } from "../../../platform/native/window-host/skia-window-renderer.ts";
+import { createExternalFileDrop } from "../../../platform/native/external-file-drop.ts";
+import type { PaintState } from "../../../platform/renderer/types.ts";
 import { wasmYogaEngine } from "../../../platform/renderer/yoga-wasm-engine.ts";
 import { SkiaText } from "../../../platform/renderer/skia-text.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
@@ -22,7 +26,7 @@ import { shellViewport } from "../../../platform/viewport.ts";
 import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
-import { Input, Menu, Text, type Window } from "../../../gui/toolkit.ts";
+import { Box, Button, Input, Menu, Text, type Window } from "../../../gui/toolkit.ts";
 import { openContextMenu } from "../../../gui/menu.ts";
 import { openPopover } from "../../../gui/internal/widgets/popover.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
@@ -58,6 +62,9 @@ afterEach(() => {
 
 function standalone() {
   const native = recordingNativeApp(kit);
+  /** The cursors the OS was asked to show, and the failures reported. */
+  const cursors: (PaintState["cursor"] | null)[] = [];
+  const errors: unknown[] = [];
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
   const text = new SkiaText(kit, { ui: face, mono: face, display: face });
@@ -76,6 +83,13 @@ function standalone() {
     reducedMotion: () => true,
     desktop: () => host.desktop(),
     environment: () => environment,
+    cursor: (value) => {
+      cursors.push(value);
+    },
+    fileDrop: (drop) => createExternalFileDrop({ ...drop, mimeOf: () => "text/plain" }),
+    onError: (error) => {
+      errors.push(error);
+    },
   });
   const system = createDesktopWindowSystem(scheduler);
   host = createNativeWindowHost(
@@ -128,6 +142,8 @@ function standalone() {
     native,
     host,
     render,
+    cursors,
+    errors,
     system,
     environment,
     settle,
@@ -1009,6 +1025,202 @@ test("text input in a window puts the IME's area in that window, in its own poin
     await s.settle();
     expect(osA.textInputActive).toBe(true);
     expect(osB.textInputActive).toBe(false);
+  } finally {
+    s.dispose();
+  }
+});
+
+/** A body that takes files from Finder and keeps what it was given. */
+function dropZone(label: string) {
+  const received: { names: string[]; point: { x: number; y: number } }[] = [];
+  const zone = new Box().grow().child(new Text(label));
+  widgetKernel(zone).fileDropTarget({
+    accepts: () => true,
+    onDrop: () => {},
+    onExternalDrop: (files, point) => {
+      received.push({ names: files.map((file) => file.name), point: { x: point.x, y: point.y } });
+    },
+  });
+  return { zone, received };
+}
+
+test("a file dropped from Finder goes to the window it was dropped on, at its points", async () => {
+  const s = standalone();
+  const directory = mkdtempSync(join(tmpdir(), "yore-native-drop-"));
+  try {
+    const file = join(directory, "notes.txt");
+    writeFileSync(file, "hello");
+    const a = dropZone("Alpha");
+    const b = dropZone("Beta");
+    const { os: osA } = await placedAt(s, "Alpha", 100, 100, { body: a.zone });
+    const { os: osB } = await placedAt(s, "Beta", 500, 300, { body: b.zone });
+    void osA;
+    // SDL's drop on Beta: begin, over, the path, dropped — in Beta's points.
+    s.native.push(osB, 13, { 2: 120, 3: 80 });
+    s.native.push(osB, 14, { 2: 120, 3: 80 });
+    s.native.push(osB, 15, { 2: 120, 3: 80 }, file);
+    s.native.push(osB, 16, { 2: 120, 3: 80 });
+    for (let i = 0; i < 20 && b.received.length === 0; i++) {
+      await s.settle();
+      await new Promise((done) => setTimeout(done, 10));
+    }
+    expect(s.errors).toEqual([]);
+    expect(b.received).toEqual([{ names: ["notes.txt"], point: { x: 120, y: 80 } }]);
+    expect(a.received).toEqual([]);
+  } finally {
+    s.dispose();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+/** The node named `name` in an accessibility tree publication, with its root. */
+function accessible(json: string, name: string): { root: number; id: number } | null {
+  const roots = JSON.parse(json || "[]") as { root: number; nodes: AccessibleWire[] }[];
+  const find = (nodes: AccessibleWire[]): number | null => {
+    for (const node of nodes) {
+      if (node.name === name) return node.id;
+      const inner = find(node.children);
+      if (inner !== null) return inner;
+    }
+    return null;
+  };
+  for (const { root, nodes } of roots) {
+    const id = find(nodes);
+    if (id !== null) return { root, id };
+  }
+  return null;
+}
+interface AccessibleWire {
+  id: number;
+  name: string;
+  children: AccessibleWire[];
+}
+
+test("each window tells VoiceOver its own controls, framed in its own points", async () => {
+  const s = standalone();
+  try {
+    let pressed = 0;
+    const { os: osA } = await placedAt(s, "Alpha", 100, 100, { body: new Button("Alpha OK") });
+    const { os: osB } = await placedAt(s, "Beta", 500, 300, {
+      body: new Button("Beta OK").onClick(() => {
+        pressed++;
+      }),
+    });
+    expect(accessible(osA.accessibility, "Alpha OK")).not.toBeNull();
+    expect(accessible(osA.accessibility, "Beta OK")).toBeNull();
+    const button = accessible(osB.accessibility, "Beta OK");
+    if (!button) throw new Error("Beta's button is not published to Beta");
+    expect(accessible(osB.accessibility, "Alpha OK")).toBeNull();
+    // Its frame is in Beta's own points, inside Beta.
+    const frame = osB.accessibleFrame?.(button.root, button.id);
+    if (!frame) throw new Error("no frame");
+    expect(frame.left).toBeGreaterThanOrEqual(0);
+    expect(frame.left + frame.width).toBeLessThanOrEqual(osB.rect.width);
+    expect(frame.top).toBeGreaterThan(0);
+    expect(frame.top + frame.height).toBeLessThanOrEqual(osB.rect.height);
+    // VoiceOver presses it in Beta.
+    s.native.push(osB, 20, { 1: button.root, 2: button.id });
+    await s.settle();
+    expect(pressed).toBe(1);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("VoiceOver reads and presses a popover's controls in the popover's own window", async () => {
+  const s = standalone();
+  try {
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.push(osA, 2, { 2: 20, 3: 40, 8: 0 });
+    await s.settle();
+    let pressed = 0;
+    const popover = openPopover(
+      {
+        anchor: { left: 20, right: 60, top: 40, bottom: 50 },
+        content: new Button("Go").onClick(() => {
+          pressed++;
+        }),
+      },
+      s.environment,
+    );
+    await s.settle();
+    const [window] = popups(s, "menu");
+    if (!window) throw new Error("no popover window");
+    const button = accessible(window.accessibility, "Go");
+    if (!button) throw new Error("the popover's button is not published to its window");
+    expect(accessible(osA.accessibility, "Go")).toBeNull();
+    // Framed in the popover window's points, not its opener's.
+    const frame = window.accessibleFrame?.(button.root, button.id);
+    if (!frame) throw new Error("no frame");
+    expect(frame.left).toBeGreaterThanOrEqual(0);
+    expect(frame.left + frame.width).toBeLessThanOrEqual(window.rect.width);
+    expect(frame.top).toBeGreaterThanOrEqual(0);
+    expect(frame.top + frame.height).toBeLessThanOrEqual(window.rect.height);
+    s.native.push(window, 20, { 1: button.root, 2: button.id });
+    await s.settle();
+    expect(pressed).toBe(1);
+    popover.close();
+    await s.settle(300);
+    expect(window.disposed).toBe(true);
+    expect(window.accessibility).toBe("");
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a closing window's accessibility lets go of its OS window first", async () => {
+  const s = standalone();
+  try {
+    const { win, os } = await placedAt(s, "Alpha", 100, 100, { body: new Button("OK") });
+    expect(os.accessibility).not.toBe("");
+    win.dispose();
+    await s.settle();
+    expect(os.disposed).toBe(true);
+    expect(os.accessibility).toBe("");
+    expect(os.accessibleFrame).toBeNull();
+  } finally {
+    s.dispose();
+  }
+});
+
+test("the cursor is the one under the pointer, in the window it is over", async () => {
+  const s = standalone();
+  try {
+    const { os: osA } = await placedAt(s, "Alpha", 100, 100, {
+      body: new Box().grow().cursor("crosshair"),
+    });
+    const { os: osB } = await placedAt(s, "Beta", 500, 300, {
+      body: new Box().grow().cursor("text"),
+    });
+    s.native.push(osB, 2, { 2: 120, 3: 80, 8: 0 });
+    await s.settle();
+    expect(s.cursors.at(-1)).toBe("text");
+    s.native.push(osA, 2, { 2: 120, 3: 80, 8: 0 });
+    await s.settle();
+    expect(s.cursors.at(-1)).toBe("crosshair");
+  } finally {
+    s.dispose();
+  }
+});
+
+test("VoiceOver reads the field being edited in the window that edits it", async () => {
+  const s = standalone();
+  try {
+    const fieldA = new Input();
+    const fieldB = new Input().placeholder("Name");
+    const { os: osA } = await placedAt(s, "Alpha", 100, 100, { body: fieldA });
+    const { os: osB } = await placedAt(s, "Beta", 500, 300, { body: fieldB });
+    s.native.focus(osB);
+    fieldB.focus();
+    await s.settle();
+    expect(osB.textAccessibility).not.toBeNull();
+    expect(osA.textAccessibility).toBeNull();
+
+    s.native.focus(osA);
+    fieldA.focus();
+    await s.settle();
+    expect(osA.textAccessibility).not.toBeNull();
+    expect(osB.textAccessibility).toBeNull();
   } finally {
     s.dispose();
   }

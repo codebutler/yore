@@ -1,8 +1,5 @@
-import type { SkiaWidgetRenderer } from "../../sdk/platform/renderer/skia-renderer.ts";
-import type {
-  NativeSkiaWindow,
-  NativeTextAccessibility,
-} from "../../sdk/platform/native/skia/objects.ts";
+import type { SkiaWidgetRenderer } from "../renderer/skia-renderer.ts";
+import type { NativeSkiaWindow, NativeTextAccessibility } from "./skia/objects.ts";
 
 type Renderer = Pick<
   SkiaWidgetRenderer,
@@ -45,8 +42,9 @@ export function createNativeTextAccessibility(
       const changedOwner = !published || next.session !== published.session;
       const nextToken = changedOwner ? token + 1 : token;
       if (!Number.isSafeInteger(nextToken)) throw new Error("Native accessibility token exhausted");
+      const primary = next.selections[next.primarySelection];
       let selections: NativeTextAccessibility["selections"] = [
-        next.selections[next.primarySelection],
+        ...(primary ? [primary] : []),
         ...next.selections.filter((_, index) => index !== next.primarySelection),
       ].map((range) => [range.anchor, range.focus] as const);
       const previousWire = wire;
@@ -55,8 +53,8 @@ export function createNativeTextAccessibility(
         selections.length === previousWire.selections.length &&
         selections.every(
           (range, index) =>
-            range[0] === previousWire.selections[index][0] &&
-            range[1] === previousWire.selections[index][1],
+            range[0] === previousWire.selections.at(index)?.[0] &&
+            range[1] === previousWire.selections.at(index)?.[1],
         )
       )
         selections = previousWire.selections;
@@ -92,11 +90,13 @@ export function createNativeTextAccessibility(
     event(values: Float64Array, text: string): boolean {
       if (disposed || !published || values[1] !== token || values[2] !== published.revision)
         return false;
-      if (values[0] === 17)
+      const anchor = values[3];
+      const focus = values[4];
+      if (values[0] === 17 && anchor !== undefined && focus !== undefined)
         return renderer.editingAccessibilityAction(published, {
           type: "select",
-          anchor: values[3],
-          focus: values[4],
+          anchor,
+          focus,
         });
       if (values[0] === 18)
         return renderer.editingAccessibilityAction(published, {

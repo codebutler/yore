@@ -20,6 +20,11 @@ import {
 import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
+import { createExternalFileDrop } from "../../../sdk/platform/native/external-file-drop.ts";
+import type { PaintState } from "../../../sdk/platform/renderer/types.ts";
+import { notify } from "../../../sdk/system/notify.ts";
+import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
+import { basename } from "node:path";
 import { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
@@ -368,6 +373,11 @@ export interface StandaloneAppSpec {
   /** Where the user's appearance choices are (accent, Light/Dark); the rest
    *  follows macOS (`app.status()`). */
   readonly storage: Pick<StorageHost, "local" | "onLocalChange">;
+  /** The OS pointer cursor (`createSdlCursor`), given the cursor under the
+   *  pointer in the window it is over; none: the OS keeps its arrow. */
+  readonly cursor?: (value: PaintState["cursor"] | null) => void;
+  /** Saves every print to this PDF instead of showing the print panel. */
+  readonly printDestination?: string;
   openLink(url: string): void;
   /** Starts the app's session: its windows mount through `root`. */
   mount(environment: UiEnvironment, root: NativeWindowHost): Promise<StandaloneSession>;
@@ -418,6 +428,14 @@ export async function runStandaloneApp(
     environment: () => {
       if (!environment) throw new Error("The standalone environment is not ready");
       return environment;
+    },
+    ...(spec.cursor ? { cursor: spec.cursor } : {}),
+    ...(spec.printDestination ? { printDestination: spec.printDestination } : {}),
+    fileDrop: (drop) =>
+      createExternalFileDrop({ ...drop, mimeOf: (path) => mimeForName(basename(path)) }),
+    onError: (error) => {
+      console.error("[native-file-transfer]", error);
+      notify(`File transfer failed: ${error instanceof Error ? error.message : String(error)}`);
     },
   });
   const fontsReady = (roles: Parameters<UiEnvironment["services"]["fonts"]["ready"]>[0]) =>

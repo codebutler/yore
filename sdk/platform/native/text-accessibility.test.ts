@@ -1,15 +1,12 @@
-import { required } from "../../sdk/std/testing/required.ts";
+import { required } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { createNativeTextAccessibility } from "./text-accessibility.ts";
-import { TextEditingSession } from "../../sdk/gui/internal/text-editing.ts";
+import { TextEditingSession } from "../../gui/internal/text-editing.ts";
 import {
   editingAccessibility,
   editingAccessibilityInput,
-} from "../../sdk/platform/renderer/editing-accessibility.ts";
-import type {
-  NativeTextAccessibility,
-  NativeSkiaWindow,
-} from "../../sdk/platform/native/skia/ffi.ts";
+} from "../renderer/editing-accessibility.ts";
+import type { NativeTextAccessibility, NativeSkiaWindow } from "./skia/ffi.ts";
 
 test("native text publication leases reject stale revisions and focus epochs", () => {
   const session = new TextEditingSession("one two");

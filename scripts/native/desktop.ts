@@ -35,9 +35,9 @@ import { revokeRemoteDesktopControl } from "../../sdk/net/remote-desktop-host.ts
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
 import type { SessionAction } from "../../sdk/platform/session.ts";
-import { createNativeTextAccessibility } from "./text-accessibility.ts";
-import { createNativeAccessibilityTree } from "./accessibility-tree.ts";
-import { createExternalFileDrop } from "./external-file-drop.ts";
+import { createNativeTextAccessibility } from "../../sdk/platform/native/text-accessibility.ts";
+import { createNativeAccessibilityTree } from "../../sdk/platform/native/accessibility-tree.ts";
+import { createExternalFileDrop } from "../../sdk/platform/native/external-file-drop.ts";
 import { createRecordStore } from "./record-store.ts";
 import { createNativeStorage } from "./storage.ts";
 export { createNativeStorage } from "./storage.ts";
@@ -52,6 +52,9 @@ import type {
   SkiaWorkerSurfaces,
 } from "../../sdk/platform/renderer/skia-renderer.ts";
 import {
+  skiaAccessibleAction,
+  skiaAccessibleDesktop,
+  skiaAccessibleFrame,
   skiaControlBounds,
   skiaKeyboardIngress,
   skiaDesktopBackgroundAt,
@@ -834,7 +837,17 @@ export async function createNativeRenderer(options: {
     cleanups.push(() => {
       accessibility.dispose();
     });
-    const accessibilityTree = createNativeAccessibilityTree(host, window);
+    // The desktop's one window shows every visible root.
+    const accessibilityTree = createNativeAccessibilityTree(
+      {
+        roots: () => skiaAccessibleDesktop(host),
+        frame: (root, widget) => skiaAccessibleFrame(host, root, widget),
+        action: (root, widget, action) => {
+          skiaAccessibleAction(host, root, widget, action);
+        },
+      },
+      window,
+    );
     cleanups.push(() => {
       accessibilityTree.dispose();
     });
@@ -1543,6 +1556,7 @@ export async function startNativeDesktop(options: {
       }
     });
     const externalDrop = createExternalFileDrop({
+      mimeOf: (path) => Bun.file(path).type || "application/octet-stream",
       over: (x, y) => renderer.host.renderer.externalFileOver(x, y),
       accept: (x, y) => renderer.host.renderer.acceptExternalFileDrop(x, y),
       cancel: () => {

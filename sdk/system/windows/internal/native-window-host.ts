@@ -314,7 +314,13 @@ export function createNativeWindowHost(
         record.sheets.delete(child);
         child.os.setParent(null, false);
       }
-    record.os.dispose();
+    // Its accessibility, text accessibility and file drop let go of the OS
+    // window before it closes.
+    try {
+      render.release(record.win);
+    } finally {
+      record.os.dispose();
+    }
   }
 
   function forgetPopup(popup: PopupRecord) {
@@ -323,7 +329,12 @@ export function createNativeWindowHost(
     popups.delete(popup.root);
     if (popup.os) {
       popupsByOs.delete(popup.os);
-      popup.os.dispose();
+      const os = popup.os;
+      try {
+        render.releasePopup(popup.root);
+      } finally {
+        os.dispose();
+      }
     }
   }
 
@@ -541,6 +552,8 @@ export function createNativeWindowHost(
       inputWindow = popup.base;
       render.popupInput(popup.root, event);
     }
+    // VoiceOver pressing or focusing an item of a menu.
+    if (kind === 20 || kind === 21) render.popupInput(popup.root, event);
   }
 
   function mountWindow(win: Window, presentation?: WindowManifest) {

@@ -1,19 +1,16 @@
-// Publishes the native desktop's accessibility tree to macOS
+// Publishes an accessibility tree to one macOS window
 // (sdk/platform/native/skia/accessibility-tree.mm) and carries VoiceOver's
-// actions back to the shared renderer. The tree is the shared derivation
-// (sdk/platform/renderer/accessible-tree.ts) over every visible root; it is
-// recomputed at most every 100 ms (about 0.5 ms for a desktop with Page open,
-// since frames are measured only when asked) and sent only when it changed.
+// actions back. The tree is the shared derivation
+// (sdk/platform/renderer/accessible-tree.ts) over the roots the window shows:
+// every visible root of the full desktop's one window, or one window of a
+// standalone app. It is recomputed at most every 100 ms (about 0.5 ms for a
+// desktop with Page open, since frames are measured only when asked) and sent
+// only when it changed.
 // `yore.a11y.debug` = "1" traces each publication and action (`[native-a11y]`).
-import type { NativeSkiaWindow } from "../../sdk/platform/native/skia/objects.ts";
-import type { AccessibleNode } from "../../sdk/platform/renderer/accessible-tree.ts";
-import type { SkiaDesktopEnvironment } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
-import {
-  skiaAccessibleAction,
-  skiaAccessibleDesktop,
-  skiaAccessibleFrame,
-} from "../../sdk/platform/renderer/skia-desktop-queries.ts";
-import { flagLog } from "../../sdk/platform/perf-debug.ts";
+import type { NativeSkiaWindow } from "./skia/objects.ts";
+import type { AccessibleNode } from "../renderer/accessible-tree.ts";
+import type { SkiaAccessibleRoot } from "../renderer/skia-desktop-queries.ts";
+import { flagLog } from "../perf-debug.ts";
 
 const dbg = (...values: unknown[]) => {
   flagLog("yore.a11y.debug", "native-a11y", ...values);
@@ -25,13 +22,26 @@ function wire(node: AccessibleNode): unknown {
   return { ...rest, children: children.map(wire) };
 }
 
+/** What one window's accessibility tree is made of, in its own points. */
+export interface NativeAccessibleSource {
+  /** The roots the window shows, topmost first. */
+  roots(): readonly SkiaAccessibleRoot[];
+  /** Where a root's widget is drawn in the window, or null when it is gone. */
+  frame(
+    root: number,
+    widget: number,
+  ): { left: number; top: number; width: number; height: number } | null;
+  /** VoiceOver pressed or focused a root's widget. */
+  action(root: number, widget: number, action: "press" | "focus"): void;
+}
+
 export function createNativeAccessibilityTree(
-  host: SkiaDesktopEnvironment,
+  source: NativeAccessibleSource,
   window: Pick<NativeSkiaWindow, "accessibilityTree" | "accessibilityTreeFrames">,
   intervalMs = 100,
 ) {
   // An element's frame is measured when VoiceOver asks for it.
-  window.accessibilityTreeFrames((root, widget) => skiaAccessibleFrame(host, root, widget));
+  window.accessibilityTreeFrames((root, widget) => source.frame(root, widget));
   let published = "";
   let checked = -Infinity;
   let disposed = false;
@@ -40,7 +50,7 @@ export function createNativeAccessibilityTree(
     update(now = performance.now()): void {
       if (disposed || now - checked < intervalMs) return;
       checked = now;
-      const roots = skiaAccessibleDesktop(host).map((root) => ({
+      const roots = source.roots().map((root) => ({
         root: root.rootId,
         nodes: root.nodes.map(wire),
       }));
@@ -54,7 +64,7 @@ export function createNativeAccessibilityTree(
     event(kind: number, root: number, widget: number): void {
       if (disposed) return;
       dbg(kind === 20 ? "press" : "focus", { root, widget });
-      skiaAccessibleAction(host, root, widget, kind === 20 ? "press" : "focus");
+      source.action(root, widget, kind === 20 ? "press" : "focus");
       checked = -Infinity; // show the result at once
     },
     dispose(): void {

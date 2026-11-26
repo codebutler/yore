@@ -138,9 +138,11 @@ test("closing the packaged app's last window from the OS quits it", async () => 
 }, 30_000);
 
 test("macOS switching to dark mode repaints the packaged app dark on the next pump", async () => {
-  let view: Parameters<NonNullable<StandaloneAppSpec["observe"]>>[0] | null = null;
+  const seen: { view: Parameters<NonNullable<StandaloneAppSpec["observe"]>>[0] | null } = {
+    view: null,
+  };
   const s = await session((observed) => {
-    view = observed;
+    seen.view = observed;
   });
   try {
     await until(
@@ -150,8 +152,8 @@ test("macOS switching to dark mode repaints the packaged app dark on the next pu
     const [window] = appWindows("glyphs");
     if (!window) throw new Error("Glyphs opened no window");
     const environment = mountedEnvironmentOf(window);
-    if (!environment || !view) throw new Error("no environment");
-    const observed: Parameters<NonNullable<StandaloneAppSpec["observe"]>>[0] = view;
+    const observed = seen.view;
+    if (!environment || !observed) throw new Error("no environment");
     const os = s.recorded.windows[0];
     if (!os) throw new Error("no OS window");
     /** The window's mean luminance over a grid of its pixels. */

@@ -5,7 +5,26 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-11-25T17:40:45Z</updated>
+  <updated>2026-11-26T14:49:46Z</updated>
+  <entry>
+    <title>Yore apps become Mac apps (without bringing the desktop along)</title>
+    <id>2026-11-26-yore-apps-become-mac-apps</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-26-yore-apps-become-mac-apps.md"/>
+    <published>2026-11-26T14:49:46Z</published>
+    <updated>2026-11-26T14:49:46Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="standalone"/>
+    <category term="macos"/>
+    <category term="native"/>
+    <category term="platforms"/>
+    <category term="files"/>
+    <category term="windows"/>
+    <category term="measurement"/>
+    <summary>A Yore app compiled on its own used to be a whole desktop in a box. Six plans later it is a Mac app: every Yore window is a real borderless macOS window, files are real files behind native Open/Save panels, Finder and the Dock talk to it, ⌘Q asks about unsaved documents, the menu bar is generated from the window&#39;s commands — and Glyphs ships 738 files instead of 1,730. Most of the interesting parts were the numbers that didn&#39;t match the plan.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2508" title="Pull request"/>
+    <link rel="related" href="6b2c1c15-d6f3-4f41-aa38-4919bc266013" title="Session"/>
+    <content type="text/markdown" src="2026-11-26-yore-apps-become-mac-apps.md"/>
+  </entry>
   <entry>
     <title>The world&#39;s phone books, 1980–2007: a census of what was on disc</title>
     <id>2026-11-25-atlas-census-phone-directories</id>

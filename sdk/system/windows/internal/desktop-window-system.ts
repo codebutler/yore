@@ -44,6 +44,9 @@ interface WindowOwnerLink {
   readonly owner: Window;
   readonly childGeneration: number;
   readonly ownerGeneration: number;
+  /** A tool window (a dock panel's float): part of its owner, as a sheet
+   *  is, so it shares its owner's active look. */
+  readonly tool: boolean;
 }
 
 /** Exact ownership token for one semantic Window registration generation. */
@@ -199,7 +202,11 @@ export class DesktopWindowSystem {
     return this.#ownerFor(win);
   }
 
-  setOwner(win: Window, owner: Window | null): void {
+  /** Makes `owner` own `win` (it stays above it, closes and hides with
+   *  it). A `tool` window (a dock panel's float) shares its owner's active
+   *  look: raising or pressing it leaves the owner painted active, and it
+   *  is active exactly while the owner is. */
+  setOwner(win: Window, owner: Window | null, options: { readonly tool?: boolean } = {}): void {
     if (!this.#isRegistered(win)) return;
     if (owner === null || owner === win || !this.#isRegistered(owner)) {
       this.#owners.delete(win);
@@ -214,12 +221,18 @@ export class DesktopWindowSystem {
     const childRecord = this.#registrations.get(win);
     const ownerRecord = this.#registrations.get(owner);
     if (childRecord?.active && ownerRecord?.active) {
+      const tool = options.tool === true;
       this.#owners.set(win, {
         owner,
         childGeneration: childRecord.generation,
         ownerGeneration: ownerRecord.generation,
+        tool,
       });
       this.#activationOperation++;
+      // A tool window takes its owner's look from the start.
+      const active = windowSystem(owner).frameState().active;
+      if (tool && windowSystem(win).frameState().active !== active)
+        windowSystem(win).applyFrameState({ active, ...(active ? { attention: false } : {}) });
     }
   }
 
@@ -406,6 +419,9 @@ export class DesktopWindowSystem {
     const modals = new Set(
       this.#transients.filter((t) => t.parent === null && t.current()).map((t) => t.win),
     );
+    // Tool windows are part of their owner: the owner and its tool windows
+    // are active together, whichever of them is raised.
+    const tools = new Set(this.#toolFamilies(ordered));
     const raiseUnder = this.#ownerChain(win).filter((owner) => !orderedSet.has(owner));
     const raiseOver = this.#ownedDescendants(win).filter((owned) => !orderedSet.has(owned));
     const deactivated: Array<ReturnType<Window["applyFrameState"]>> = [];
@@ -414,6 +430,7 @@ export class DesktopWindowSystem {
       if (
         !orderedSet.has(item) &&
         !sheets.has(item) &&
+        !tools.has(item) &&
         !modals.has(item) &&
         windowSystem(item).frameState().active
       ) {
@@ -438,12 +455,22 @@ export class DesktopWindowSystem {
         if (!transition.current() || !ownsOperation()) return null;
         if (item === win) windowTransition = transition;
         activated.push({ item, transition });
-      } else if (sheets.has(item) && !windowSystem(item).frameState().active) {
+      } else if ((sheets.has(item) || tools.has(item)) && !windowSystem(item).frameState().active) {
         // Not pushed on the active stack: the parent stays the active window.
         const transition = windowSystem(item).applyFrameState({ active: true, attention: false });
         if (!transition.current() || !ownsOperation()) return null;
         sheetsActivated.push(transition);
       }
+    }
+    // A tool window of the family that was not raised (the owner's other
+    // floats) takes the look too, where it is.
+    const raised = new Set([...raiseUnder, ...ordered, ...raiseOver]);
+    for (const item of tools) {
+      if (raised.has(item) || windowSystem(item).frameState().active) continue;
+      if (!ownsOperation() || !this.#isRegistered(item)) return null;
+      const transition = windowSystem(item).applyFrameState({ active: true, attention: false });
+      if (!transition.current() || !ownsOperation()) return null;
+      sheetsActivated.push(transition);
     }
     stackDebug("raise", () => ({
       target: win.label(),
@@ -1071,6 +1098,30 @@ export class DesktopWindowSystem {
       chain.unshift(owner);
     }
     return chain;
+  }
+
+  /** For each of `windows`, the window its tool windows belong to (itself,
+   *  or the owner a tool window hangs from) and every tool window of that
+   *  owner, tool windows of tool windows included. */
+  #toolFamilies(windows: readonly Window[]): Window[] {
+    const out = new Set<Window>();
+    for (const win of windows) {
+      let root = win;
+      const seen = new Set<Window>();
+      while (!seen.has(root) && this.#owners.get(root)?.tool) {
+        seen.add(root);
+        const owner = this.#ownerFor(root);
+        if (!owner) break;
+        root = owner;
+      }
+      const tools = this.#ownedDescendants(root).filter(
+        (owned) => this.#owners.get(owned)?.tool === true && this.#ownerFor(owned) !== null,
+      );
+      if (!tools.length) continue;
+      out.add(root);
+      for (const tool of tools) out.add(tool);
+    }
+    return [...out];
   }
 
   /** The current sheets on `parents`, and the sheets on those sheets. */

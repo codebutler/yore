@@ -67,10 +67,16 @@ export async function startPackagedSession(
     cleanup.push(desktop.dispose);
     cleanup.push(await startAppProviders());
     const signal = desktop.runtime.getProc(pkg.initialApp).signal;
-    await desktop.runtime.openApp(pkg.initialApp);
     return {
       windows: desktop.windows,
       signal,
+      /** Opens the initial app as it opens by itself (a document app's
+       *  Draft): what a launch with nothing to open shows. */
+      async openApp() {
+        await desktop.runtime.openApp(pkg.initialApp);
+      },
+      /** Whether the initial app has a window. */
+      hasWindow: () => desktop.runtime.appWindows(pkg.initialApp).length > 0,
       async requestQuit() {
         await desktop.runtime.quitApp(pkg.initialApp);
         return signal.aborted;

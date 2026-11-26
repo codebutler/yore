@@ -116,6 +116,7 @@ for (const id of ["glyphs", "calc"]) {
         onSuspend: () => () => {},
       });
       try {
+        await session.openApp();
         for (let i = 0; i < 100 && !session.windows.frontmost(id); i++) await Bun.sleep(20);
         expect(listRunningProcesses().some((p) => p.id === id && p.windowCount > 0)).toBe(true);
         const window = session.windows.frontmost(id);

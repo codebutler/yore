@@ -370,6 +370,10 @@ export interface StandaloneSession {
   /** Whether it ended because the app quit (not a restart): a terminate
    *  request macOS is still waiting on is then allowed. */
   quit(): boolean;
+  /** Called once, after the first pump has handed on what the OS queued
+   *  while the app launched (the documents it was launched to open). The
+   *  run loop keeps pumping while it runs; a failure ends the app. */
+  started?(): Promise<void>;
   dispose(): Promise<void> | void;
 }
 
@@ -515,9 +519,18 @@ export async function runStandaloneApp(
   try {
     menuBar = spec.menuBar?.(app, host) ?? null;
     session = await spec.mount(environment, host);
+    let started = false;
+    const start: { failure: { error: unknown } | null } = { failure: null };
     while (!session.closed()) {
       preferences.updateOs(app.status());
       host.pump();
+      if (!started) {
+        started = true;
+        session.started?.().catch((error: unknown) => {
+          start.failure = { error };
+        });
+      }
+      if (start.failure) throw start.failure.error;
       menuBar?.refresh();
       await new Promise<void>((done) => setTimeout(done, 8));
     }

@@ -59,7 +59,13 @@ async function until(condition: () => boolean, what: string) {
 async function session(
   observe?: StandaloneAppSpec["observe"],
   app = "glyphs",
-  options: { trash?: boolean } = {},
+  options: {
+    trash?: boolean;
+    /** Documents (in the home's Documents) macOS hands the app as it
+     *  launches: a double-click on one while the app is not running. A
+     *  null text names one that is not there. */
+    launchWith?: Record<string, string | null>;
+  } = {},
 ) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "yore-native-windows-")));
   const home = join(root, "home");
@@ -73,6 +79,11 @@ async function session(
   const ops = bunRealFileOperations(() => Promise.resolve(null));
   const releaseFiles = bindRealFileOperations({ ...ops, homeDirectory: () => home });
   const recorded = recordingNativeApp(kit);
+  for (const [name, text] of Object.entries(options.launchWith ?? {})) {
+    const document = join(home, "Documents", name);
+    if (text !== null) await writeFile(document, text);
+    recorded.push(null, 35, {}, document);
+  }
   const panels: NativeFilePanels & { windowHandle(): number } = {
     openFilePanel() {
       throw new Error("No file panel in this test");
@@ -111,6 +122,11 @@ async function session(
   });
   return {
     home,
+    /** The files in the app's Drafts folder. */
+    drafts: () => {
+      const folder = join(root, "support", app, "Drafts");
+      return existsSync(folder) ? readdirSync(folder) : [];
+    },
     trashed: () => (existsSync(join(root, "Trash")) ? readdirSync(join(root, "Trash")) : []),
     recorded,
     running,
@@ -645,6 +661,50 @@ test.skipIf(!onMac)(
       expect(s.returned()).toBe(false);
       for (const win of textWindows()) setWindowClosePrompt(win, () => Promise.resolve(true));
       for (const win of textWindows()) setWindowCloseAction(win, () => {});
+      s.recorded.push(null, 1);
+      await until(() => s.returned(), "the app to quit");
+      await s.running;
+    } finally {
+      await s.dispose();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!onMac)(
+  "launched from a document, the packaged app opens that document and no empty Draft",
+  async () => {
+    const s = await session(undefined, "text", { launchWith: { "letter.txt": "Dear Yore,\n" } });
+    try {
+      await until(() => textWindows().length >= 1, "Text's first window");
+      await until(
+        () => s.recorded.windows.some((each) => each.onScreen && !each.disposed),
+        "a window on screen",
+      );
+      await Bun.sleep(1000);
+      expect(textWindows()).toHaveLength(1);
+      expect(textWindows()[0]?.label()).toContain("letter");
+      expect(s.drafts()).toEqual([]);
+      for (const win of textWindows()) setWindowClosePrompt(win, () => Promise.resolve(true));
+      s.recorded.push(null, 1);
+      await until(() => s.returned(), "the app to quit");
+      await s.running;
+    } finally {
+      await s.dispose();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!onMac)(
+  "launched from a document that will not open, the packaged app opens as it does by itself",
+  async () => {
+    const s = await session(undefined, "text", { launchWith: { "gone.txt": null } });
+    try {
+      await until(() => textWindows().length === 1, "Text's first window");
+      expect(textWindows()[0]?.label()).toBe("Draft");
+      expect(s.drafts()).toHaveLength(1);
+      for (const win of textWindows()) setWindowClosePrompt(win, () => Promise.resolve(true));
       s.recorded.push(null, 1);
       await until(() => s.returned(), "the app to quit");
       await s.running;

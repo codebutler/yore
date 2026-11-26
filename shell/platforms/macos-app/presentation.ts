@@ -25,6 +25,16 @@ import { createOpenRequests, type OpenRequest } from "./open-requests.ts";
 import { createQuitRequests } from "./quit.ts";
 import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 
+/** What the app was launched to open: `localStorage["yore.native.openDebug"]
+ *  ="1"` or `YORE_NATIVE_OPEN_DEBUG=1` logs it as `[macos-app-open]`. */
+function openDebug(...values: unknown[]) {
+  if (
+    process.env["YORE_NATIVE_OPEN_DEBUG"] === "1" ||
+    readLocalStorage("yore.native.openDebug") === "1"
+  )
+    console.log("[macos-app-open]", ...values);
+}
+
 /** The quit's trace: `localStorage["yore.native.quitDebug"]="1"` (the app's
  *  profile) or `YORE_NATIVE_QUIT_DEBUG=1` logs each quit request, its
  *  answer and why a session ended, as `[macos-app-quit]`. */
@@ -164,10 +174,22 @@ export async function presentPackage(
           }
           return quit();
         };
-        openRequests.ready();
         return {
           closed: () => restart.signal.aborted || owner.signal.aborted,
           quit,
+          // A launch from a document opens that document, and nothing more
+          // (no empty Draft beside it); the app opens as it does by itself
+          // when nothing came with the launch, or nothing it brought opened.
+          async started() {
+            const waited = openRequests.ready();
+            openDebug("launch", waited ? `with ${String(waited)} to open` : "with nothing to open");
+            if (waited) {
+              await openRequests.idle();
+              if (owner.hasWindow()) return;
+              openDebug("nothing opened: the app opens by itself");
+            }
+            await owner.openApp();
+          },
           async dispose() {
             quitDebug("session ends", quit() ? "the app quit" : "not a quit (restart)");
             openRequests.pause();

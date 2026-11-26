@@ -130,3 +130,17 @@ test("pausing while an open runs stops the queue after it", async () => {
   await settle();
   expect(opened).toEqual(["/a", "/b"]);
 });
+
+test("ready says how many requests waited for it, and idle settles once they have opened", async () => {
+  const r = recorder();
+  // Nothing came with the launch: the app opens as it does by itself.
+  expect(r.requests.ready()).toBe(0);
+  await r.requests.idle();
+  r.requests.pause();
+  // A document came with it (a double-click launched the app).
+  r.requests.push({ kind: "file", value: "/Users/a/one.txt" });
+  r.requests.push({ kind: "file", value: "/Users/a/two.txt" });
+  expect(r.requests.ready()).toBe(2);
+  await r.requests.idle();
+  expect(r.opened).toEqual(["file /Users/a/one.txt", "file /Users/a/two.txt"]);
+});

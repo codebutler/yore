@@ -1,0 +1,173 @@
+// SDL input records as the Skia renderer receives them: the records carry
+// what metal.mm writes (kind in values[0], position 2–3, button 4, keycode 6,
+// scancode 7, modifiers 8, repeat 9, wheel 10–11, raw 13, key location or
+// edit length 14).
+
+import { expect, test } from "bun:test";
+import type { KeyInput } from "../keyboard.ts";
+import type { SkiaPointerSample, SkiaWheelSample } from "../renderer/skia-renderer-core.ts";
+import type { EditingInput } from "../renderer/editing-contract.ts";
+import { dispatchNativeInput, type NativeInputWindow } from "./native-input-dispatch.ts";
+
+const SHIFT = 1 << 0;
+const META = 1 << 3;
+
+function record(kind: number, fields: Record<number, number> = {}, text = "") {
+  const values = new Float64Array(16);
+  values[0] = kind;
+  for (const [index, value] of Object.entries(fields)) values[Number(index)] = value;
+  return { values, text };
+}
+
+function recording(hitPopup: (x: number, y: number) => boolean = () => false) {
+  const calls: Array<[string, unknown, unknown?]> = [];
+  const keys: KeyInput[] = [];
+  const captures: boolean[] = [];
+  let cancellations = 0;
+  const renderer = {
+    pointer: (tree: string, sample: SkiaPointerSample) => calls.push(["pointer", tree, sample]),
+    wheel: (tree: string, sample: SkiaWheelSample) => calls.push(["wheel", tree, sample]),
+    textInput: (input: EditingInput) => calls.push(["text", input]),
+    editingTarget: () => ({ composing: false, multiline: true }),
+    observeHostBlur: (tree: string) => {
+      calls.push(["blur", tree]);
+    },
+  };
+  const keyboard = {
+    dispatch: (event: KeyInput) => keys.push(event),
+    captureCancellation: () => ({
+      finish() {
+        cancellations++;
+      },
+    }),
+  };
+  const window: NativeInputWindow<string> = {
+    root: "window",
+    trees: () => ["window", "popup"],
+    hit: (tree, x, y) => (tree === "popup" ? hitPopup(x, y) : true),
+    pointerOwner: undefined,
+    capture: (value) => {
+      captures.push(value);
+    },
+  };
+  return {
+    calls,
+    keys,
+    captures,
+    window,
+    cancellations: () => cancellations,
+    send: (event: ReturnType<typeof record>) =>
+      dispatchNativeInput(renderer, keyboard, window, event),
+  };
+}
+
+test("motion, a press and its release: hit tree, capture, buttons and modifiers", () => {
+  const r = recording((x) => x > 100);
+  r.send(record(2, { 2: 150, 3: 20, 8: 0 }));
+  r.send(record(3, { 2: 150, 3: 20, 4: 3, 8: SHIFT }));
+  // The pressed pointer stays with the popup it went down on.
+  r.send(record(2, { 2: 10, 3: 20 }));
+  r.send(record(4, { 2: 10, 3: 20, 4: 3 }));
+  const [move, down, drag, up] = r.calls;
+  expect(move?.[1]).toBe("popup");
+  expect(move?.[2]).toMatchObject({ type: "move", x: 150, y: 20, button: 0 });
+  expect(down?.[1]).toBe("popup");
+  expect(down?.[2]).toMatchObject({
+    type: "down",
+    button: 2,
+    streamCapture: "confirmed",
+    modifiers: { shift: true, meta: false },
+  });
+  expect(drag?.[1]).toBe("popup");
+  expect(up?.[2]).toMatchObject({ type: "up", button: 2 });
+  expect(r.captures).toEqual([true, false]);
+  expect(r.window.pointerOwner).toBeUndefined();
+  // Released, the next move goes where it is.
+  r.send(record(2, { 2: 10, 3: 20 }));
+  expect(r.calls.at(-1)?.[1]).toBe("window");
+});
+
+test("a press the OS refuses to capture still arrives, marked refused", () => {
+  const r = recording();
+  r.window.capture = () => {
+    throw new Error("no capture");
+  };
+  r.send(record(3, { 2: 5, 3: 5, 4: 1 }));
+  expect(r.calls[0]?.[2]).toMatchObject({ type: "down", button: 0, streamCapture: "refused" });
+});
+
+test("wheel: SDL's deltas inverted, in lines", () => {
+  const r = recording();
+  r.send(record(5, { 2: 30, 3: 40, 10: 1, 11: -2, 8: META }));
+  const [kind, tree, sample] = r.calls[0] ?? [];
+  expect([kind, tree]).toEqual(["wheel", "window"]);
+  expect(sample).toMatchObject({
+    x: 30,
+    y: 40,
+    deltaX: -1,
+    deltaY: 2,
+    unit: "line",
+    lineStep: 16,
+    modifiers: { meta: true },
+  });
+});
+
+test("key down and up with modifiers reach the keyboard, in the editor's context", () => {
+  const r = recording();
+  const a = "a".codePointAt(0) ?? 0;
+  r.send(record(6, { 6: a, 7: 4, 8: META | SHIFT, 9: 0, 13: 0, 14: 0 }));
+  r.send(record(7, { 6: a, 7: 4, 8: 0, 9: 0, 13: 0, 14: 0 }));
+  expect(r.keys).toHaveLength(2);
+  expect(r.keys[0]).toMatchObject({
+    kind: "down",
+    code: "KeyA",
+    meta: true,
+    shift: true,
+    repeat: false,
+    inText: true,
+    inMultilineText: true,
+  });
+  expect(r.keys[1]).toMatchObject({ kind: "up", code: "KeyA", meta: false });
+});
+
+test("an invalid key location is refused", () => {
+  const r = recording();
+  expect(() => r.send(record(6, { 6: 97, 7: 4, 14: 9 }))).toThrow("Invalid native key location");
+});
+
+test("text, and an IME edit whose offsets count code points", () => {
+  const r = recording();
+  r.send(record(8, {}, "é"));
+  // "😀に": the edit starts after the emoji (one code point, two UTF-16
+  // units) and spans one code point.
+  r.send(record(9, { 13: 1, 14: 1 }, "😀に"));
+  expect(r.calls).toEqual([
+    ["text", { type: "text", text: "é" }],
+    ["text", { type: "preedit", text: "😀に", start: 2, length: 1 }],
+  ]);
+});
+
+test("focus lost cancels the pointer and key captures and blurs every root", () => {
+  const r = recording();
+  r.send(record(3, { 2: 5, 3: 5, 4: 1 }));
+  r.calls.length = 0;
+  r.send(record(10));
+  expect(r.calls).toEqual([
+    ["text", { type: "focus", focused: false }],
+    ["pointer", "window", expect.objectContaining({ type: "cancel" })],
+    ["blur", "window"],
+    ["blur", "popup"],
+  ]);
+  expect(r.window.pointerOwner).toBeUndefined();
+  expect(r.cancellations()).toBe(1);
+  r.calls.length = 0;
+  r.send(record(11));
+  expect(r.calls).toEqual([["text", { type: "focus", focused: true }]]);
+});
+
+test("a record that is not input is left alone", () => {
+  const r = recording();
+  expect(r.send(record(28, { 2: 1, 3: 2 }))).toBe(false);
+  expect(r.send(record(1))).toBe(false);
+  expect(r.calls).toEqual([]);
+});

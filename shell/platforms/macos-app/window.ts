@@ -10,10 +10,7 @@ import {
   NativeSkiaGeometryChanged,
   type createNativeSkiaFromBindings,
 } from "../../../sdk/platform/native/skia/objects.ts";
-import {
-  mapSdlShortcutKey,
-  nativeShortcutModifiers,
-} from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
+import { dispatchNativeInput } from "../../../sdk/platform/native/native-input-dispatch.ts";
 import {
   SkiaWidgetRenderer,
   type SkiaLayoutProvider,
@@ -42,12 +39,6 @@ function metrics(width: number, height: number) {
     characterWidth: 7,
     safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
   };
-}
-
-function eventValue(values: Float64Array, index: number): number {
-  const value = values[index];
-  if (value === undefined || !Number.isFinite(value)) throw new Error("Invalid native event field");
-  return value;
 }
 
 export interface StandaloneWindow {
@@ -142,13 +133,6 @@ export async function runStandaloneWindow(
     },
   };
   const trees: SkiaTree[] = [];
-  function hitTree(x: number, y: number) {
-    for (let i = trees.length - 1; i >= 0; i--) {
-      const tree = trees[i];
-      if (tree && renderer.pointerHit(tree, x, y)) return tree;
-    }
-    return undefined;
-  }
   let pointerOwner: SkiaTree | undefined;
   let standalone: StandaloneWindow | undefined;
   const geometryListeners = new Set<() => void>();
@@ -278,109 +262,26 @@ export async function runStandaloneWindow(
         const root = standalone.root;
         const tree = root && renderer.tree(windowSystem(root).frameId());
         if (!tree) continue;
-        if (kind === 2 || kind === 3 || kind === 4) {
-          const button = v[4] === 3 ? 2 : v[4] === 2 ? 1 : 0;
-          let capture: "confirmed" | "refused" | undefined;
-          if (kind === 3) {
-            try {
-              peer.capture(true);
-              capture = "confirmed";
-            } catch {
-              capture = "refused";
-            }
-          }
-          const x = eventValue(v, 2);
-          const y = eventValue(v, 3);
-          const destination = pointerOwner ?? hitTree(x, y) ?? tree;
-          if (kind === 3) pointerOwner = destination;
-          renderer.pointer(destination, {
-            type: kind === 2 ? "move" : kind === 3 ? "down" : "up",
-            x,
-            y,
-            pointerId: 1,
-            pointerType: "mouse",
-            primary: true,
-            button,
-            modifiers: nativeShortcutModifiers(eventValue(v, 8)),
-            streamCapture: capture,
-          });
-          if (kind === 4) {
-            pointerOwner = undefined;
-            peer.capture(false);
-          }
-        } else if (kind === 5) {
-          const x = eventValue(v, 2);
-          const y = eventValue(v, 3);
-          const destination = hitTree(x, y) ?? tree;
-          renderer.wheel(destination, {
-            x,
-            y,
-            deltaX: -eventValue(v, 10),
-            deltaY: -eventValue(v, 11),
-            unit: "line",
-            lineStep: 16,
-            modifiers: nativeShortcutModifiers(eventValue(v, 8)),
-          });
-        } else if (kind === 6 || kind === 7) {
-          const location = v[14];
-          if (location !== 0 && location !== 1 && location !== 2 && location !== 3)
-            throw new Error("Invalid native key location");
-          const key = mapSdlShortcutKey({
-            phase: kind === 6 ? 1 : 2,
-            location,
-            scancode: eventValue(v, 7),
-            keycode: eventValue(v, 6),
-            raw: eventValue(v, 13),
-            modifiers: eventValue(v, 8),
-            repeat: v[9] !== 0,
-          });
-          if (key.status === "mapped") {
-            const value = key.value;
-            const editor = renderer.editingTarget();
-            keyboard.dispatch({
-              kind: value.kind,
-              key: value.key,
-              code: value.code,
-              keyCode: value.keyCode,
-              location: value.location,
-              repeat: value.repeat,
-              ...value.modifiers,
-              inText: editor !== null,
-              inMultilineText: editor?.multiline ?? false,
-              composing: editor?.composing ?? false,
-              consume() {},
-              preventDefault() {},
-            });
-          }
-        } else if (kind === 8) {
-          renderer.textInput({ type: "text", text: e.text });
-        } else if (kind === 9) {
-          const offset = (count: number) =>
-            Array.from(e.text).slice(0, Math.max(0, count)).join("").length;
-          const start = eventValue(v, 13);
-          renderer.textInput({
-            type: "preedit",
-            text: e.text,
-            start: offset(start),
-            length: offset(start + Math.max(0, eventValue(v, 14))) - offset(start),
-          });
-        } else if (kind === 10 || kind === 11) {
-          renderer.textInput({ type: "focus", focused: kind === 11 });
-          if (kind === 10) {
-            renderer.pointer(pointerOwner ?? tree, {
-              type: "cancel",
-              x: 0,
-              y: 0,
-              pointerId: 1,
-              pointerType: "mouse",
-              primary: true,
-            });
-            pointerOwner = undefined;
-            keyboard.captureCancellation().finish();
-            for (const mounted of trees) renderer.observeHostBlur(mounted);
-          }
-          standalone.activate(kind === 11);
-        }
+        dispatchNativeInput(
+          renderer,
+          keyboard,
+          {
+            root: tree,
+            trees: () => trees,
+            hit: (each, x, y) => renderer.pointerHit(each, x, y),
+            get pointerOwner() {
+              return pointerOwner;
+            },
+            set pointerOwner(owner) {
+              pointerOwner = owner;
+            },
+            capture: (value) => {
+              peer.capture(value);
+            },
+          },
+          e,
+        );
+        if (kind === 10 || kind === 11) standalone.activate(kind === 11);
       }
       if (standalone.closed()) break;
       standalone.root?.flush();

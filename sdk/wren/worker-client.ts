@@ -15,6 +15,7 @@ const FRAME_DEBUG = "yore.wrench.frameDebug";
 const SITE_ROOT = new URL("../../", import.meta.url).href;
 import {
   ABORT,
+  ABORT_ANY,
   COMMAND,
   CONTROL_BYTES,
   MAILBOX_BYTES,
@@ -124,6 +125,13 @@ export async function createWorkerVM(
     clock?.dispose();
     death = error;
     worker = null;
+    // A script spinning in a loop (`while (true) {}`) that has run long
+    // enough to be optimized gives JavaScriptCore no point to stop its thread
+    // at: Bun ended one only seconds after terminate() (1-15 s idle, 30 s and
+    // more under load). End the script first through the interrupt hook, so
+    // the thread is back in its event loop when the termination lands. Only
+    // VMs with a watchdog install the hook.
+    if (words && watchdogOpts) Atomics.store(words, ABORT, ABORT_ANY);
     exited = owned.dispose();
     for (const job of pending.values()) job.reject(error);
     pending.clear();

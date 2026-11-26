@@ -527,6 +527,9 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     const trees = treesOf(view);
     for (const each of trees) each.flush();
     if (!view.dirty) return;
+    // Two frames already wait on the GPU: draw on a later pump (the native
+    // host refuses a third, "presentation backpressure").
+    if (view.os.poll().inFlight >= 2) return;
     view.dirty = false;
     try {
       const frame = view.os.acquireFrame(view.status.geometry);

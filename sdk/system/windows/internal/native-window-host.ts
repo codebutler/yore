@@ -75,6 +75,12 @@ interface WindowRecord {
   maximized: boolean;
   /** Whether this host believes the window holds the OS keyboard focus. */
   key: boolean;
+  /** The frame's active state when last carried to the OS window. */
+  active: boolean;
+  /** Where the frame was moved while the OS owned its place (maximized or
+   *  minimized): applied once it is a plain window again (a restore puts
+   *  the frame back where it was before the zoom). */
+  pending: { x: number; y: number } | null;
   title: string | null;
   regions: string;
   disposed: boolean;
@@ -167,12 +173,19 @@ export function createNativeWindowHost(
       moveTo(left, top) {
         const current = record();
         if (current.disposed) return;
-        // A maximized or minimized window's place is the OS's.
+        const x = left + at().x;
+        const y = top + at().y;
+        // A maximized or minimized window's place is the OS's until it is
+        // a plain window again.
         const state = windowSystem(current.win).frameMounted()
           ? windowSystem(current.win).frameState()
           : null;
-        if (state?.maximized || state?.minimized) return;
-        setRect(current, { ...current.screen, x: left + at().x, y: top + at().y });
+        if (state?.maximized || state?.minimized) {
+          current.pending = { x, y };
+          return;
+        }
+        current.pending = null;
+        setRect(current, { ...current.screen, x, y });
       },
     };
   }
@@ -208,6 +221,8 @@ export function createNativeWindowHost(
         minimized: false,
         maximized: false,
         key: false,
+        active: false,
+        pending: null,
         title: null,
         regions: "",
         disposed: false,
@@ -323,8 +338,10 @@ export function createNativeWindowHost(
     }
     if (!state.minimized && !state.maximized) {
       const frame = win.frame();
+      const place = record.pending ?? record.screen;
+      record.pending = null;
       if (frame.width > 0 && frame.height > 0)
-        setRect(record, { ...record.screen, width: frame.width, height: frame.height });
+        setRect(record, { x: place.x, y: place.y, width: frame.width, height: frame.height });
     }
     const title = win.label();
     if (title !== record.title) {
@@ -344,11 +361,17 @@ export function createNativeWindowHost(
       else if (!state.minimized) os.hide();
     }
     // Yore activated the window (a new window, a close that activates the
-    // one behind): it becomes the key window.
-    if (shown && state.active && !state.minimized && !record.key) {
-      record.key = true;
-      focused = win;
-      os.focus();
+    // one behind): it becomes the key window. Only on the change: a dialog
+    // keeps its owner painted active beside it, and asking for both would
+    // pass the key window back and forth for ever.
+    if (shown && !state.minimized) {
+      const activated = state.active && !record.active;
+      record.active = state.active;
+      if (activated && !record.key) {
+        record.key = true;
+        focused = win;
+        os.focus();
+      }
     }
   }
 

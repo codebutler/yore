@@ -27,6 +27,8 @@ export class FakeOsWindow {
   constructor(
     readonly options: NativeSkiaWindowOptions,
     private readonly kit: SkiaTarget["kit"],
+    /** The OS answers a focus request: key moves to this window. */
+    private readonly focused: (window: FakeOsWindow) => void = () => {},
   ) {
     this.rect = { x: 200, y: 200, width: options.width, height: options.height };
   }
@@ -86,7 +88,10 @@ export class FakeOsWindow {
       raise: op("raise"),
       show: op("show"),
       hide: op("hide"),
-      focus: op("focus"),
+      focus: () => {
+        this.ops.push("focus");
+        this.focused(this);
+      },
       setRect: (rect) => {
         this.ops.push(
           `rect ${String(rect.x)},${String(rect.y)} ${String(rect.width)}x${String(rect.height)}`,
@@ -117,9 +122,29 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
   const windows: FakeOsWindow[] = [];
   const handles = new Map<NativeSkiaWindow, FakeOsWindow>();
   const queue: NativeSkiaAppEvent[] = [];
+  let key: FakeOsWindow | null = null;
+  const handleOf = (fake: FakeOsWindow) => {
+    for (const [handle, each] of handles) if (each === fake) return handle;
+    throw new Error("unknown fake window");
+  };
+  /** The OS reports `kind` for `fake` (null: app-wide). */
+  const push = (fake: FakeOsWindow | null, kind: number, fields: Record<number, number> = {}) => {
+    const values = new Float64Array(16);
+    values[0] = kind;
+    for (const [index, value] of Object.entries(fields)) values[Number(index)] = value;
+    queue.push({ values, text: "", window: fake ? handleOf(fake) : null });
+  };
+  // Like the OS, a focus request takes the key window from the one that had
+  // it: focus lost there, then focus gained here.
+  const focused = (fake: FakeOsWindow) => {
+    if (key === fake) return;
+    if (key && !key.disposed) push(key, 10);
+    key = fake;
+    push(fake, 11);
+  };
   const app: NativeSkiaApp = {
     createWindow(options) {
-      const fake = new FakeOsWindow(options, kit);
+      const fake = new FakeOsWindow(options, kit, focused);
       const handle = fake.window();
       windows.push(fake);
       handles.set(handle, fake);
@@ -132,16 +157,11 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
   return {
     app,
     windows,
-    handleOf(fake: FakeOsWindow) {
-      for (const [handle, each] of handles) if (each === fake) return handle;
-      throw new Error("unknown fake window");
-    },
-    /** The OS reports `kind` for `fake` (null: app-wide). */
-    push(fake: FakeOsWindow | null, kind: number, fields: Record<number, number> = {}) {
-      const values = new Float64Array(16);
-      values[0] = kind;
-      for (const [index, value] of Object.entries(fields)) values[Number(index)] = value;
-      queue.push({ values, text: "", window: fake ? this.handleOf(fake) : null });
+    handleOf,
+    push,
+    /** The window the OS last made key, as a click on it would. */
+    focus(fake: FakeOsWindow) {
+      focused(fake);
     },
   };
 }

@@ -17,6 +17,7 @@ import { wasmYogaEngine } from "../../../platform/renderer/yoga-wasm-engine.ts";
 import { SkiaText } from "../../../platform/renderer/skia-text.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
 import { UiEnvironment } from "../../../platform/ui-environment.ts";
+import { shellViewport } from "../../../platform/viewport.ts";
 import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
@@ -27,7 +28,8 @@ import { installDesktopEnvironment } from "../../environment/internal/ui-environ
 import { bindAppRuntime } from "../../apps.ts";
 import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { bindWindowMounts } from "../mount.ts";
-import { minimizeWindow } from "../../windows.ts";
+import { minimizeWindow, snapWindow, toggleMaximize } from "../../windows.ts";
+import { alertDialog } from "../../dialog.ts";
 import { setWindowCloseAction } from "./window-policy-state.ts";
 import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
 import { bindDesktopWindowSystem, createDesktopWindowSystem } from "./desktop-window-binding.ts";
@@ -93,6 +95,12 @@ function standalone() {
     (widget, owner, options) => render.mountOverlay(widget, owner, options, host.keyWindow()),
   );
   const uninstall = installDesktopEnvironment(environment);
+  // The desktop runtime's viewport (Tile and maximize read it): the display.
+  const releaseViewport = shellViewport.install({
+    read: () => host.desktop(),
+    subscribe: (listener) => host.onDesktopChange(listener),
+    scrollY: () => 0,
+  });
   const unbindSystem = bindDesktopWindowSystem(system);
   const mounts = createDesktopWindowMounts({
     environment,
@@ -126,6 +134,7 @@ function standalone() {
       unbindSystem();
       system.dispose();
       host.dispose();
+      releaseViewport();
       uninstall();
       environment.dispose();
       text.dispose();
@@ -294,6 +303,89 @@ test("a window that cannot resize gets a fixed OS window with no resize regions"
     expect(os.regions.every((region) => region.kind === "drag" || region.kind === "normal")).toBe(
       true,
     );
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a dialog over its window asks for the key window once, with no tug of war", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    s.system.bringToFront(a);
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    // An alert keeps its owner painted active beside it: two active windows.
+    void alertDialog("Second window", { title: "Probe" });
+    for (let i = 0; i < 10; i++) await s.settle(100);
+    const osDialog = s.native.windows[1];
+    const dialog = s.host.windows()[1];
+    if (!osDialog || !dialog) throw new Error("no dialog OS window");
+    expect(windowSystem(dialog).frameState().active).toBe(true);
+    expect(windowSystem(a).frameState().active).toBe(true);
+    // Each OS window was asked to become key once: the OS's answer (focus
+    // lost on the other) does not make the host ask again.
+    expect(osA.ops.filter((op) => op === "focus")).toHaveLength(1);
+    expect(osDialog.ops.filter((op) => op === "focus")).toHaveLength(1);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("maximize and Tile: Yore's zoom is the OS window's, and the OS's is Yore's", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+
+    const before = { ...osA.rect };
+    const zoom = () => {
+      osA.rect = { ...USABLE };
+      osA.osResize(USABLE.width, USABLE.height);
+      s.native.push(osA, 28, { 2: USABLE.x, 3: USABLE.y });
+      s.native.push(osA, 30);
+    };
+    toggleMaximize(a);
+    await s.settle(400);
+    expect(windowSystem(a).frameState().maximized).toBe(true);
+    expect(osA.ops.filter((op) => op === "maximize")).toHaveLength(1);
+    // The OS zoomed it to the usable area: the frame takes that size.
+    zoom();
+    await s.settle(400);
+    expect(a.frame()).toMatchObject({ width: USABLE.width, height: USABLE.height });
+    // Yore's restore: the OS window unzooms back where it was.
+    toggleMaximize(a);
+    await s.settle(400);
+    expect(windowSystem(a).frameState().maximized).toBe(false);
+    expect(osA.ops.filter((op) => op === "restore")).toHaveLength(1);
+    expect(osA.rect).toEqual(before);
+
+    // The OS zooms it (the green button, a titlebar double-click): Yore
+    // follows, and asks nothing back.
+    zoom();
+    await s.settle(400);
+    expect(windowSystem(a).frameState().maximized).toBe(true);
+    expect(osA.ops.filter((op) => op === "maximize")).toHaveLength(1);
+    // The OS restores it: Yore follows.
+    s.native.push(osA, 31);
+    await s.settle(400);
+    expect(windowSystem(a).frameState().maximized).toBe(false);
+    expect(osA.ops.filter((op) => op === "restore")).toHaveLength(1);
+
+    // Tile left: the left half of the display's usable area.
+    snapWindow(a, "left");
+    await s.settle(400);
+    const tiled = a.frame();
+    expect(tiled.left).toBeLessThanOrEqual(0);
+    expect(Math.abs(tiled.width - USABLE.width / 2)).toBeLessThanOrEqual(2);
+    expect(osA.rect).toMatchObject({
+      x: USABLE.x + Math.round(tiled.left),
+      y: USABLE.y + Math.round(tiled.top),
+      width: Math.ceil(tiled.width),
+    });
   } finally {
     s.dispose();
   }

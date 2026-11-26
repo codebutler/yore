@@ -160,7 +160,12 @@ test("system preferences go to the shared store; the app's own keys stay in its 
   try {
     const heard: StorageChange[] = [];
     const stop = b.onLocalChange((change) => heard.push(change));
+    const own: StorageChange[] = [];
+    const stopOwn = a.onLocalChange((change) => own.push(change));
     a.local.set("yore.accent", "purple");
+    // The app that made the change hears it at once, as its own.
+    expect(own[0]).toEqual({ key: "yore.accent", origin: "local" });
+    stopOwn();
     a.local.set("yore.window-geoms", "{}");
     expect(b.local.get("yore.accent")).toBe("purple");
     expect(b.local.get("yore.window-geoms")).toBeNull();

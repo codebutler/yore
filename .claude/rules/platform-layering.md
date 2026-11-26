@@ -278,7 +278,9 @@ one place that decides what fills every host seam for that platform.
   bootstraps (`shell/bootstrap-*.ts`) and the Bun desktop
   (`scripts/native/desktop.ts`) are its host adapters and bind the rest.
 - **`macos-app`** (`macos-app/`): a standalone macOS app. It runs the YoreOS
-  root for the shared seams, binds its own storage and files, and binds
+  root for the shared seams, binds its own storage and files, the
+  appearance preferences and the identity every standalone app shares
+  (`macos-app/shared-store.ts`), and binds
   `unavailable()` for what it does not provide (`macos-app/bindings.ts`).
 
 **The registry.** `shell/platforms/seams.ts` lists every seam: each `bind*`
@@ -301,7 +303,7 @@ the gate's `EXCLUDED` list with a reason.
 from (rule 3 above). It binds the seam to a function that calls
 `unavailable(feature, platform)` (`shell/platforms/unavailable.ts`), which
 throws `"<feature> is not available in <where>"` with code `ENOTSUP`. Today the
-macOS app binds ten seams this way. The other 46 it registers `unavailable` are
+macOS app binds eleven seams this way. The other 42 it registers `unavailable` are
 left unbound, each with its `unbound` reason: a probe or nullable accessor
 (`clipboardHostBound` gating Copy) reads them, or their unbound path is quiet,
 so a stub would change how the app behaves now. They wait for the plan that

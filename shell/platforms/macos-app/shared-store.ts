@@ -30,7 +30,9 @@ const BUSY_TIMEOUT_MS = 5000;
 const WATCH_INTERVAL_MS = 500;
 
 /** The Settings values every app shares (the rest of an app's storage is its
- *  own). Debug flags, window positions and app settings stay per app. */
+ *  own): the storage keys of the services the Settings panels and the
+ *  Appearance/Sound settings write. Debug flags, window positions and app
+ *  settings stay per app. A new system setting's key is added here. */
 export const SYSTEM_PREFERENCE_KEYS: ReadonlySet<string> = new Set([
   // Appearance
   "yore.accent",
@@ -51,6 +53,9 @@ export const SYSTEM_PREFERENCE_KEYS: ReadonlySet<string> = new Set([
   "yore.monospaceFontSize",
   "yore.codeFont",
   "yore.codeFontSize",
+  // Sound
+  "yore-volume",
+  "yore-muted",
   // Speech
   "yore.tts.engine",
   "yore.tts.rate",
@@ -67,6 +72,10 @@ export const SYSTEM_PREFERENCE_KEYS: ReadonlySet<string> = new Set([
   "yore.vnet.reach",
   "yore.vnet.wan",
   "yore.vnet.uplinkOffered",
+  // Sharing
+  "yore.netweb.serving",
+  "yore.shellServer.serving",
+  "yore.remoteDesktop.serving",
 ]);
 
 export function isSystemPreference(key: string): boolean {

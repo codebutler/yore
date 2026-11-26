@@ -1,0 +1,10 @@
+{
+  "extends": "../../../../tsconfig.json",
+  "include": [],
+  "exclude": [],
+  "files": ["launch.ts", "wren.ts", "wren-worker.ts"],
+  "compilerOptions": {
+    "types": ["node"],
+    "typeRoots": ["../../../../node_modules/@types"]
+  }
+}

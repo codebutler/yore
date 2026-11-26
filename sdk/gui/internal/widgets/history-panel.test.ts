@@ -79,6 +79,7 @@ function setup() {
   const selectedVersion = signal<number | null>(null);
   const selectedSession = signal<string | null>(null);
   const canRestore = signal(true);
+  const versionsUnavailable = signal(false);
   const log: string[] = [];
   const panel = new HistoryPanel({
     timeline,
@@ -86,6 +87,7 @@ function setup() {
     selectedVersion,
     selectedSession,
     canRestore,
+    versionsUnavailable,
     onJump: (n) => {
       log.push(`jump:${String(n)}`);
       timeline.set({ ...timeline.get(), position: n });
@@ -135,6 +137,7 @@ function setup() {
     selectedVersion,
     selectedSession,
     canRestore,
+    versionsUnavailable,
     log,
     panel,
     renderer,
@@ -315,4 +318,20 @@ test("a reset names where the history now starts; a limit reports drops; empty S
   expect(widgetKernel(text("Earlier steps were cleared")).state.layout.hidden).toBe(false);
   timeline.set({ ...timelineOf(["Fill"], 1), dropped: 2 });
   expect(widgetKernel(text("2 older steps discarded.")).state.layout.hidden).toBe(false);
+});
+
+test("a file that keeps no versions says so and offers no Name This Version…", () => {
+  const { panel, saved, versionsUnavailable, text, button } = setup();
+  saved.set({ named: [], sessions: [], older: [] });
+  const unavailable = text("Version history isn't available for this file");
+  const footer = requiredFixtureValue(
+    all(panel).find((n) => n.childNodes.includes(button("Name This Version…"))),
+    "history-panel.test.ts: the Name This Version… footer",
+  );
+  expect(widgetKernel(unavailable).state.layout.hidden).toBe(true);
+  expect(widgetKernel(footer).state.layout.hidden).toBe(false);
+  versionsUnavailable.set(true);
+  expect(widgetKernel(unavailable).state.layout.hidden).toBe(false);
+  expect(widgetKernel(text("No saved versions yet")).state.layout.hidden).toBe(true);
+  expect(widgetKernel(footer).state.layout.hidden).toBe(true);
 });

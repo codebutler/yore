@@ -1,20 +1,26 @@
-// The package chooses the initial app. Discovery, process ownership and window
-// registration all belong to the same runtime used by the desktop.
+// The package chooses the initial app. Process ownership and window
+// registration belong to the same runtime used by the desktop; the apps come
+// from the package itself (./apps.ts), and the files are the Mac's own.
 import { createDesktopRuntime, type DesktopRuntimeOptions } from "../yoreos.ts";
 import { bindSeam } from "../seams.ts";
 import { startAppProviders } from "../../../sdk/system/apps.ts";
-import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
 import {
-  applicationVfs,
-  type VfsInstance,
-} from "../../../sdk/system/files/internal/vfs-instance.ts";
+  bindFileSystem,
+  type FileSystemHost,
+} from "../../../sdk/system/files/internal/files-binding.ts";
+import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
+import { registerPackagedApps } from "./apps.ts";
 
 export async function startPackagedSession(
-  initialApp: string,
-  files: VfsInstance,
-  options: Omit<DesktopRuntimeOptions, "vfs" | "backgroundServices" | "bootServices">,
+  pkg: AppPackage,
+  files: FileSystemHost,
+  readAsset: (path: string) => Promise<ArrayBuffer>,
+  options: Omit<
+    DesktopRuntimeOptions,
+    "vfs" | "backgroundServices" | "bootServices" | "bundledWaps" | "appProviders"
+  >,
 ) {
-  const cleanup: Array<() => Promise<void> | void> = [() => files.dispose()];
+  const cleanup: Array<() => Promise<void> | void> = [];
   let stopping: Promise<void> | undefined;
   function dispose() {
     return (stopping ??= (async () => {
@@ -30,28 +36,24 @@ export async function startPackagedSession(
     })());
   }
   try {
-    await files.init();
-    const vfs = applicationVfs(files);
-    cleanup.push(
-      bindSeam("bindFileSystem", () =>
-        bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }),
-      ),
-    );
+    cleanup.push(bindSeam("bindFileSystem", () => bindFileSystem(files)));
     const desktop = await createDesktopRuntime({
       ...options,
-      vfs,
+      vfs: files,
+      bundledWaps: pkg.bundledWaps,
+      appProviders: () => registerPackagedApps(pkg, readAsset),
       backgroundServices: [],
       bootServices: [],
     });
     cleanup.push(desktop.dispose);
     cleanup.push(await startAppProviders());
-    const signal = desktop.runtime.getProc(initialApp).signal;
-    await desktop.runtime.openApp(initialApp);
+    const signal = desktop.runtime.getProc(pkg.initialApp).signal;
+    await desktop.runtime.openApp(pkg.initialApp);
     return {
       windows: desktop.windows,
       signal,
       async requestQuit() {
-        await desktop.runtime.quitApp(initialApp);
+        await desktop.runtime.quitApp(pkg.initialApp);
         return signal.aborted;
       },
       dispose,

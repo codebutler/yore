@@ -96,6 +96,9 @@ export interface DesktopRuntimeOptions {
   readonly backgroundServices: DesktopBackgroundServices;
   readonly services: UiHostServices;
   readonly bundledWaps: readonly BundledWap[];
+  /** Registers where the apps come from; the returned function removes them.
+   *  The desktop's providers (installed files, droplets) when none is given. */
+  readonly appProviders?: () => () => void;
   /** The desktop's UI environment. The runtime attaches `services` unless
    *  the host already attached its own set. */
   readonly environment: UiEnvironment;
@@ -276,7 +279,11 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     cleanup.splice(1, 0, unbindAppRuntime);
     const unbindMounts = bindSeam("bindWindowMounts", () => bindWindowMounts(windowMounts));
     cleanup.splice(2, 0, unbindMounts);
-    cleanup.splice(2, 0, registerDesktopAppProviders(options.bundledWaps));
+    cleanup.splice(
+      2,
+      0,
+      options.appProviders?.() ?? registerDesktopAppProviders(options.bundledWaps),
+    );
 
     const shellStops: Array<() => void | Promise<void>> = [];
     const disposeShell = async () => {

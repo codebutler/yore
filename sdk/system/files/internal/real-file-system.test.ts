@@ -366,3 +366,128 @@ test("the backend's own saves are not reported twice by the disk watcher", async
     `remove ${docs}/b.txt`,
   ]);
 });
+
+// ── Races: a path's mutations and the watcher's view of it run in order ──
+
+/** Resolves when `gate` does, or after `ms` (a gate the fixed code never
+ *  opens must not hang the test). */
+const gateOr = (gate: Promise<unknown>, ms: number) => Promise.race([gate, Bun.sleep(ms)]);
+const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+
+/** Ops whose `stat` of the inode a write of `slowAfter` made blocks until
+ *  `release` (once): the save's own stat-after-write then lands late. */
+function racingOps(slowAfter: string) {
+  const base = testOps(root, home);
+  const opened = Promise.withResolvers<null>();
+  const written = Promise.withResolvers<null>();
+  const release = Promise.withResolvers<null>();
+  let slowInode: number | null = null;
+  const ops: RealFileOperations = {
+    ...base,
+    async write(path, bytes) {
+      await base.write(path, bytes);
+      if (text(bytes) === slowAfter) {
+        slowInode = (await base.stat(path))?.inode ?? null;
+        written.resolve(null);
+      }
+    },
+    async stat(path) {
+      const info = await base.stat(path);
+      if (info && info.inode === slowInode) {
+        slowInode = null;
+        opened.resolve(null);
+        await gateOr(release.promise, 200);
+      }
+      return info;
+    },
+  };
+  return {
+    ops,
+    written: written.promise,
+    opened: opened.promise,
+    release: () => {
+      release.resolve(null);
+    },
+  };
+}
+
+test("overlapping saves of one file keep its id on the file", async () => {
+  const path = `${home}/Documents/doc.txt`;
+  const race = racingOps("first");
+  fs = createRealFileSystem({ ops: race.ops, appDataRoot: appData });
+  const id = (await fs.writeText(path, "zero")).id ?? "";
+  const first = fs.writeById(id, { type: "note", body: "first" });
+  // The second save starts while the first one's stat-after-write is held.
+  await gateOr(race.opened, 200);
+  const second = fs.writeById(id, { type: "note", body: "second" });
+  await second.catch(() => null);
+  race.release();
+  await Promise.allSettled([first, second]);
+  await second;
+  expect(await fs.pathFor(id)).toBe(path);
+  expect((await fs.statById(id))?.id).toBe(id);
+  expect((await fs.stat(path))?.id).toBe(id);
+  expect(await readFile(path, "utf8")).toBe("second");
+});
+
+test("a path write during a save does not give the file a second id", async () => {
+  const path = `${home}/Documents/doc.txt`;
+  const race = racingOps("first");
+  fs = createRealFileSystem({ ops: race.ops, appDataRoot: appData });
+  const id = (await fs.writeText(path, "zero")).id ?? "";
+  const first = fs.writeById(id, { type: "note", body: "first" });
+  await gateOr(race.opened, 200);
+  const second = fs.writeText(path, "second");
+  await Bun.sleep(30);
+  race.release();
+  await Promise.all([first, second]);
+  expect((await fs.stat(path))?.id).toBe(id);
+  expect(await fs.pathFor(id)).toBe(path);
+});
+
+test("a watcher report of a save, before the save finishes, adds no id and no events", async () => {
+  const docs = `${home}/Documents`;
+  const path = `${docs}/doc.txt`;
+  const base = testOps(root, home);
+  const reporters = new Map<string, (path: string) => void>();
+  let slowNextStat = false;
+  const ops: RealFileOperations = {
+    ...base,
+    async write(at, bytes) {
+      await base.write(at, bytes);
+      if (text(bytes) !== "two") return;
+      slowNextStat = true;
+      // The host reports the rename at once (inotify does).
+      setTimeout(() => reporters.get(docs)?.(at), 0);
+    },
+    async stat(at) {
+      const info = await base.stat(at);
+      if (slowNextStat) {
+        slowNextStat = false;
+        await Bun.sleep(50);
+      }
+      return info;
+    },
+    watch(dir, onChange) {
+      reporters.set(dir, onChange);
+      return () => {
+        reporters.delete(dir);
+      };
+    },
+  };
+  fs = createRealFileSystem({ ops, appDataRoot: appData });
+  const id = (await fs.writeText(path, "one")).id ?? "";
+  const events: string[] = [];
+  const watch = fs.watch(docs, (event) => {
+    const { kind, path: at, id: eventId } = event as { kind?: string; path: string; id?: string };
+    events.push(`${kind ?? "change"} ${at} ${eventId === id ? "id" : String(eventId)}`);
+  });
+  await fs.writeById(id, { type: "note", body: "two" });
+  await Bun.sleep(150);
+  await fs.rename(path, `${docs}/renamed.txt`);
+  reporters.get(docs)?.(path);
+  reporters.get(docs)?.(`${docs}/renamed.txt`);
+  await Bun.sleep(150);
+  watch.cancel();
+  expect(events).toEqual([`change ${path} id`, `move ${path} id`, `move ${docs}/renamed.txt id`]);
+});

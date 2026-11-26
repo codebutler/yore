@@ -112,6 +112,42 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     if (!known || dirname(known.path) !== dirname(path)) syncDiskWatches();
   }
 
+  // ── Order ────────────────────────────────────────────────────────────
+  // Every mutation of a path and every watcher classification of it run one
+  // after another, keyed by path (and an id-keyed operation first by its
+  // id, so the path it resolves is current). A save re-points its id at the
+  // new inode before anything else looks at that path: a second save, a
+  // path write, or the host's report of the save's own rename.
+  const tails = new Map<string, Promise<void>>();
+
+  function inOrder<T>(keys: readonly string[], run: () => Promise<T>): Promise<T> {
+    const unique = [...new Set(keys)];
+    const result = Promise.all(unique.map((key) => tails.get(key) ?? Promise.resolve())).then(run);
+    const settled = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    for (const key of unique) tails.set(key, settled);
+    void settled.then(() => {
+      for (const key of unique) if (tails.get(key) === settled) tails.delete(key);
+    });
+    return result;
+  }
+
+  /** Runs `run` on the id's current path, in order on the id and the path
+   *  (and `alsoAt(path)`, when the operation reaches a second path). */
+  function atIdPath<T>(
+    id: string,
+    run: (path: string) => Promise<T>,
+    alsoAt: (path: string) => Promise<string | null> = () => Promise.resolve(null),
+  ): Promise<T> {
+    return inOrder([`id:${id}`], async () => {
+      const path = await requirePath(id);
+      const other = await alsoAt(path);
+      return inOrder(other === null ? [path] : [path, other], () => run(path));
+    });
+  }
+
   function idFor(stat: RealStat): string {
     const key = inodeKey(stat);
     return canonical.get(key) ?? `real:${key}`;
@@ -240,7 +276,10 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
         diskWatches.set(
           dir,
           ops.watch(dir, (path) => {
-            diskChanged(normalize(path));
+            // A report of the watched folder itself (some hosts send one, with
+            // no name, beside the children's) says nothing the children's
+            // reports do not.
+            if (normalize(path) !== dir) diskChanged(normalize(path));
           }),
         );
       } catch (error) {
@@ -272,7 +311,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     classifying = classifying
       .then(() => {
         reported.delete(path);
-        return classify(path);
+        return inOrder([path], () => classify(path));
       })
       .catch((error: unknown) => {
         console.error("[real-files] watch:", error);
@@ -320,7 +359,9 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       }
     }
     const before = seen.get(id);
-    if (before && before.signature === signatureOf(info)) return;
+    // A known folder's modified time moves with its children, which report
+    // themselves.
+    if (before && (before.signature === signatureOf(info) || info.kind === "directory")) return;
     seen.set(id, { path, signature: signatureOf(info) });
     dropUrl(id);
     notify(path, { id });
@@ -389,9 +430,11 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   }
 
   async function writeById(id: string, record: FileRecord, _opts?: WriteOptions) {
-    const path = await requirePath(id);
-    if (record.type === "folder") throw new YoreError(`EISDIR: ${path}`, "EISDIR");
-    return writeBytes(path, await recordBytes(record), id);
+    const bytes = record.type === "folder" ? null : await recordBytes(record);
+    return atIdPath(id, (path) => {
+      if (!bytes) throw new YoreError(`EISDIR: ${path}`, "EISDIR");
+      return writeBytes(path, bytes, id);
+    });
   }
 
   async function patchAt(path: string, partial: FileRecord, id?: string): Promise<FileEntry> {
@@ -407,12 +450,23 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     return entry;
   }
 
+  /** Where a patch renames its file to, if it does. */
+  function patchTarget(path: string, partial: FileRecord): string | null {
+    return typeof partial.name === "string" ? join(dirname(path), partial.name) : null;
+  }
+
   async function patch(path: string, partial: FileRecord) {
-    return patchAt(normalize(path), partial);
+    path = normalize(path);
+    const to = patchTarget(path, partial);
+    return inOrder(to === null ? [path] : [path, to], () => patchAt(path, partial));
   }
 
   async function patchById(id: string, partial: FileRecord) {
-    return patchAt(await requirePath(id), partial, id);
+    return atIdPath(
+      id,
+      (path) => patchAt(path, partial, id),
+      (path) => Promise.resolve(patchTarget(path, partial)),
+    );
   }
 
   async function mkdir(path: string, _opts?: MkdirOptions): Promise<FileEntry> {
@@ -445,7 +499,7 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     if (!(await ops.stat(parent))) throw notFound(`parent not found: ${parent}`);
     let size = 0;
     if (opts.append) size = (await ops.stat(path))?.size ?? 0;
-    else await writeBytes(path, new Uint8Array());
+    else await inOrder([path], () => writeBytes(path, new Uint8Array()));
     let closed = false;
     const guard = () => {
       if (closed) throw new Error("EBADF: writer is closed");
@@ -465,16 +519,20 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
         guard();
         const bytes = new Uint8Array(await asBlob(data).arrayBuffer());
         if (bytes.byteLength === 0) return;
-        await ops.append(path, bytes);
-        size += bytes.byteLength;
-        await changed();
+        await inOrder([path], async () => {
+          await ops.append(path, bytes);
+          size += bytes.byteLength;
+          await changed();
+        });
       },
       async truncate(length) {
         guard();
         if (length < 0 || length > size) throw new RangeError("truncate size out of range");
-        const bytes = await ops.read(path);
-        await writeBytes(path, bytes.slice(0, length));
-        size = length;
+        await inOrder([path], async () => {
+          const bytes = await ops.read(path);
+          await writeBytes(path, bytes.slice(0, length));
+          size = length;
+        });
       },
       // Each write is already on disk: there is nothing buffered to flush.
       flush() {
@@ -546,8 +604,8 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
   }
 
   async function removeById(id: string): Promise<void> {
-    const path = await pathOfId(id);
-    if (path !== null) await remove(path);
+    if ((await pathOfId(id)) === null) return;
+    await atIdPath(id, (path) => remove(path));
   }
 
   async function renameById(
@@ -558,12 +616,20 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       overwrite,
     }: { name?: string; parentId?: string | null; overwrite?: boolean } = {},
   ): Promise<FileEntry> {
-    const from = await requirePath(id);
-    const parent = parentId ? await requirePath(parentId) : dirname(from);
-    const to = join(parent, name ?? basename(from));
-    if (to === from) return read(from);
-    if (!overwrite && (await ops.stat(to))) throw new YoreError(`EEXIST: ${to}`, "EEXIST");
-    return move(from, to);
+    let to = "";
+    return atIdPath(
+      id,
+      async (from) => {
+        if (to === from) return read(from);
+        if (!overwrite && (await ops.stat(to))) throw new YoreError(`EEXIST: ${to}`, "EEXIST");
+        return move(from, to);
+      },
+      async (from) => {
+        const parent = parentId ? await requirePath(parentId) : dirname(from);
+        to = join(parent, name ?? basename(from));
+        return to;
+      },
+    );
   }
 
   async function uniqueName(parent: string, base: string): Promise<string> {
@@ -636,8 +702,10 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     readText,
     readTexts: (paths: readonly string[]) =>
       Promise.all(paths.map((path) => readText(path).catch(() => null))),
-    writeText,
-    writeBlob,
+    writeText: (path: string, text: string) =>
+      inOrder([normalize(path)], () => writeText(path, text)),
+    writeBlob: (path: string, bytes: Uint8Array) =>
+      inOrder([normalize(path)], () => writeBlob(path, bytes)),
     checkpointById: noVersions,
     checkpoint: noVersions,
     labelVersionById: noVersions,
@@ -669,7 +737,8 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
       throw unsupported("Ejecting");
     },
     isEjectable: () => false,
-    write,
+    write: (path: string, record: WriteRecord) =>
+      inOrder([normalize(path)], () => write(path, record)),
     openWrite,
     storageQuotaShortfall: (bytesNeeded: number) => {
       if (!Number.isSafeInteger(bytesNeeded) || bytesNeeded < 0)
@@ -682,16 +751,19 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
           : "Storage capacity is unknown on this host. The download cannot start safely.",
       );
     },
-    mkdir,
+    mkdir: (path: string) => inOrder([normalize(path)], () => mkdir(path)),
     patch,
-    move,
-    rename: move,
-    remove,
-    copy,
+    move: (from: string, to: string) =>
+      inOrder([normalize(from), normalize(to)], () => move(from, to)),
+    rename: (from: string, to: string) =>
+      inOrder([normalize(from), normalize(to)], () => move(from, to)),
+    remove: (path: string) => inOrder([normalize(path)], () => remove(path)),
+    copy: (from: string, to: string) =>
+      inOrder([normalize(from), normalize(to)], () => copy(from, to)),
     mkAlias: () => Promise.reject(unsupported("Aliases")),
     // A real file is never a Yore alias: resolving one is the file itself.
     resolveAlias: (path: string) => stat(path),
-    moveToTrash,
+    moveToTrash: (path: string) => inOrder([normalize(path)], () => moveToTrash(path)),
     restoreFromTrash: () => Promise.reject(unsupported("Restoring from the Trash")),
     emptyTrash: () => Promise.reject(unsupported("Emptying the Trash")),
     uniqueName,

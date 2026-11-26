@@ -6055,8 +6055,16 @@ export class SkiaWidgetRenderer
   /** Optional host transport. Ordinary in-desktop moves remain shared policy. */
   exportFile?: (file: FileDragSnapshot) => boolean;
   #externalDrop: SkiaFileDragOwner | null = null;
+  /** Where the external drop is, in its target root's coordinates. */
+  #externalPoint: { x: number; y: number } = { x: 0, y: 0 };
   #externalDropRevision = 0;
   #externalTargetRevision: number | undefined;
+  /** Optional host transport: where a point, in the coordinates a file
+   *  drag's pointer (or an external drop) arrives in, lies in `tree`'s own.
+   *  A host whose roots are separate OS windows, each at its own (0, 0),
+   *  gives it so a drag ends on the window under the pointer. Absent, every
+   *  root shares one plane. */
+  fileDragPoint?: (tree: SkiaTree, x: number, y: number) => { x: number; y: number };
 
   /** Host file drag ingress uses the same topmost retained roots and toolkit
    * target policy as internal dragging. Host paths never enter this renderer. */
@@ -6065,14 +6073,19 @@ export class SkiaWidgetRenderer
     const previous = this.#externalDrop;
     this.#externalDrop = null;
     let owner: SkiaFileDragOwner | null = null;
+    let point = { x, y };
     for (const tree of this.fileDragRoots?.() ?? []) {
       if (!this.#current(tree)) continue;
-      const hit = this.#hit(tree, x, y);
+      const at = this.fileDragPoint?.(tree, x, y) ?? { x, y };
+      const hit = this.#hit(tree, at.x, at.y);
       if (hit === null) continue;
       const id = this.#targetWidgets(tree, hit).find(
         (value) => tree.scene.get(value).state.interactions.fileDropTarget,
       );
-      if (id !== undefined) owner = this.#fileDragOwner(tree, id);
+      if (id !== undefined) {
+        owner = this.#fileDragOwner(tree, id);
+        point = at;
+      }
       break;
     }
     if (
@@ -6083,11 +6096,12 @@ export class SkiaWidgetRenderer
       previous.tree.events({ type: "file-drop-leave", id: previous.id });
     if (revision !== this.#externalDropRevision || !owner) return false;
     this.#externalDrop = owner;
+    this.#externalPoint = point;
     const response = owner.tree.events({
       type: "file-drop-over",
       id: owner.id,
       paths: [],
-      point: { x, y },
+      point,
       external: true,
     });
     if (revision !== this.#externalDropRevision || this.#externalDrop !== owner) return false;
@@ -6119,6 +6133,7 @@ export class SkiaWidgetRenderer
   ): ((files: readonly ExternalDropFile[]) => boolean) | null {
     if (!this.externalFileOver(x, y)) return null;
     const owner = requireSkiaState(this.#externalDrop, "this.#externalDrop");
+    const point = this.#externalPoint;
     const revision = this.#externalDropRevision;
     const targetRevision = this.#externalTargetRevision;
     let used = false;
@@ -6142,7 +6157,7 @@ export class SkiaWidgetRenderer
         type: "file-drop",
         targetRevision,
         id: owner.id,
-        point: { x, y },
+        point,
         drop: { type: "external", files },
       });
       return response.type !== "ignored";
@@ -10385,16 +10400,22 @@ export class SkiaWidgetRenderer
       drag.target = null;
   }
 
-  #fileDropTarget(drag: SkiaFileDrag, x: number, y: number): SkiaFileDragOwner | null {
+  /** The drop target under (x, y), and the point in its root's coordinates. */
+  #fileDropTarget(
+    drag: SkiaFileDrag,
+    x: number,
+    y: number,
+  ): { readonly owner: SkiaFileDragOwner; readonly x: number; readonly y: number } | null {
     for (const tree of this.fileDragRoots?.() ?? [drag.source.tree]) {
       if (!this.#current(tree)) continue;
-      const hit = this.#hit(tree, x, y);
+      const at = this.fileDragPoint?.(tree, x, y) ?? { x, y };
+      const hit = this.#hit(tree, at.x, at.y);
       if (hit === null) continue;
       const id = this.#targetWidgets(tree, hit).find(
         (value) => tree.scene.get(value).state.interactions.fileDropTarget,
       );
       // An opaque root without a drop target still occludes lower roots.
-      return id === undefined ? null : this.#fileDragOwner(tree, id);
+      return id === undefined ? null : { owner: this.#fileDragOwner(tree, id), ...at };
     }
     return null;
   }
@@ -10481,7 +10502,9 @@ export class SkiaWidgetRenderer
       if (!owns()) return true;
     }
     tree.pointerSamples.set(drag.pointerId, sample);
-    const next = this.#fileDropTarget(drag, sample.x, sample.y);
+    const found = this.#fileDropTarget(drag, sample.x, sample.y);
+    const next = found?.owner ?? null;
+    const point = found ? { x: found.x, y: found.y } : { x: sample.x, y: sample.y };
     if (!owns()) return true;
     const previous = drag.target;
     if (
@@ -10502,7 +10525,7 @@ export class SkiaWidgetRenderer
         paths: drag.paths,
         itemId: drag.itemId,
         external: false,
-        point: { x: sample.x, y: sample.y, modifiers: { alt: sample.modifiers?.alt === true } },
+        point: { ...point, modifiers: { alt: sample.modifiers?.alt === true } },
       });
       if (!owns()) return true;
       // Kernel rejects a callback-replaced target synchronously, before its
@@ -10519,7 +10542,7 @@ export class SkiaWidgetRenderer
       this.#finishFileDrag(
         drag,
         accepted && next
-          ? { owner: next, x: sample.x, y: sample.y, alt: sample.modifiers?.alt === true }
+          ? { owner: next, x: point.x, y: point.y, alt: sample.modifiers?.alt === true }
           : undefined,
       );
     return true;

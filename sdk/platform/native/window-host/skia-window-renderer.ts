@@ -381,9 +381,22 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
   let editingView: WindowView | null = null;
   /** Where the pointer last was, in its window's coordinates. */
   let pointer: { view: WindowView; x: number; y: number } | null = null;
-  const renderer = new WindowRenderer(options.layout, "broker", () =>
-    inputView ? topmostFirst(inputTreesOf(inputView)) : [],
-  );
+  // A file dragged (or dropped from Finder) lands on the window under the
+  // pointer: the window its points arrive in first, then every other
+  // window, newest first, each hit at the point in its own coordinates.
+  const renderer = new WindowRenderer(options.layout, "broker", () => {
+    if (!inputView) return [];
+    const others = [...views.values()].reverse().filter((view) => view !== inputView);
+    return [inputView, ...others].flatMap((view) => topmostFirst(inputTreesOf(view)));
+  });
+  renderer.fileDragPoint = (tree, x, y) => {
+    const root = tree.scene.rootId;
+    const target = byRoot.get(root) ?? overlayViews.get(root) ?? popupViews.get(root)?.base;
+    if (!inputView || !target || target === inputView) return { x, y };
+    const from = inputView.placement.screenPosition();
+    const to = target.placement.screenPosition();
+    return { x: x + from.left - to.left, y: y + from.top - to.top };
+  };
 
   function newSurface(status: NativeSkiaStatus) {
     const pixels = status.geometry.surfacePixels;

@@ -1429,6 +1429,73 @@ test("a file dropped from Finder goes to the window it was dropped on, at its po
   }
 });
 
+test("a file dragged from one window drops on the window under the pointer, at its points", async () => {
+  const s = standalone();
+  try {
+    const source = new Box().w(80).h(40).child(new Text("notes.txt"));
+    widgetKernel(source).fileDragSource({ paths: () => ["/Home/notes.txt"] });
+    const dropped: { paths: readonly string[]; x: number; y: number }[] = [];
+    const zone = new Box().grow().child(new Text("Drop here"));
+    widgetKernel(zone).fileDropTarget({
+      accepts: () => true,
+      onDrop: (paths, point) => {
+        dropped.push({ paths, x: point.x, y: point.y });
+      },
+    });
+    const { os: osA } = await placedAt(s, "Alpha", 100, 100, { body: source });
+    const { os: osB } = await placedAt(s, "Beta", 600, 300, { body: zone });
+    // Pressed in Alpha (the pointer captured there), released over Beta.
+    const at = source.measure();
+    const from = { x: osA.rect.x + at.left + 20, y: osA.rect.y + at.top + 20 };
+    const to = { x: osB.rect.x + 120, y: osB.rect.y + 80 };
+    pointerAt(s, osA, 2, from.x, from.y);
+    pointerAt(s, osA, 3, from.x, from.y);
+    await s.settle();
+    for (let i = 1; i <= 6; i++) {
+      pointerAt(s, osA, 2, from.x + ((to.x - from.x) * i) / 6, from.y + ((to.y - from.y) * i) / 6);
+      await s.settle();
+    }
+    pointerAt(s, osA, 4, to.x, to.y);
+    await s.settle();
+    expect(dropped).toEqual([{ paths: ["/Home/notes.txt"], x: 120, y: 80 }]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a file dropped from Finder goes to the window under the drop point, whichever window reports it", async () => {
+  const s = standalone();
+  const directory = mkdtempSync(join(tmpdir(), "yore-native-drop-"));
+  try {
+    const file = join(directory, "notes.txt");
+    writeFileSync(file, "hello");
+    const a = dropZone("Alpha");
+    const b = dropZone("Beta");
+    const { os: osA } = await placedAt(s, "Alpha", 100, 100, { body: a.zone });
+    const { os: osB } = await placedAt(s, "Beta", 600, 300, { body: b.zone });
+    // The last input was Alpha's; the drop's points are reported in
+    // Alpha's window but lie over Beta.
+    s.native.push(osA, 2, { 2: 30, 3: 60, 8: 0 });
+    await s.settle();
+    const x = osB.rect.x + 120 - osA.rect.x;
+    const y = osB.rect.y + 80 - osA.rect.y;
+    s.native.push(osA, 13, { 2: x, 3: y });
+    s.native.push(osA, 14, { 2: x, 3: y });
+    s.native.push(osA, 15, { 2: x, 3: y }, file);
+    s.native.push(osA, 16, { 2: x, 3: y });
+    for (let i = 0; i < 20 && b.received.length === 0; i++) {
+      await s.settle();
+      await new Promise((done) => setTimeout(done, 10));
+    }
+    expect(s.errors).toEqual([]);
+    expect(b.received).toEqual([{ names: ["notes.txt"], point: { x: 120, y: 80 } }]);
+    expect(a.received).toEqual([]);
+  } finally {
+    s.dispose();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 /** The node named `name` in an accessibility tree publication, with its root. */
 function accessible(json: string, name: string): { root: number; id: number } | null {
   const roots = JSON.parse(json || "[]") as { root: number; nodes: AccessibleWire[] }[];

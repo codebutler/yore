@@ -33,6 +33,8 @@ export function bundleManifest(id: string): PlistManifest & { readonly icon: str
       ...(manifest.openExts ? { openExts: manifest.openExts } : {}),
       ...(manifest.openMimes ? { openMimes: manifest.openMimes } : {}),
       ...(manifest.secondaryOpens ? { secondaryOpens: manifest.secondaryOpens } : {}),
+      ...(manifest.scheme ? { scheme: manifest.scheme } : {}),
+      ...(manifest.schemes ? { schemes: manifest.schemes } : {}),
     };
   for (const wap of SHIPPED_WRAP_PROJECTS) {
     const project = parseProject(readFileSync(fileURLToPath(wap.url), "utf8")).project;

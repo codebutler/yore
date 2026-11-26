@@ -567,6 +567,11 @@ export class DesktopWindowSystem {
     this.#clearInputLead(win);
   }
 
+  /** The window keys go to (the selected input lead), or null. */
+  inputLead(): Window | null {
+    return this.#selectedInputLead;
+  }
+
   activeWindow(): Window | null {
     for (let index = this.#activeStack.length - 1; index >= 0; index--) {
       const candidate = this.#activeStack[index];

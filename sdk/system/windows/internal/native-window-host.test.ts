@@ -917,6 +917,113 @@ test("a modal with no parent is app-modal, centred on its opener's display", asy
   }
 });
 
+/** A left click at `widget`'s centre, through `os`. */
+function clickOn(
+  s: ReturnType<typeof standalone>,
+  os: FakeOsWindow,
+  widget: { measure(): { left: number; top: number; width: number; height: number } },
+) {
+  const at = widget.measure();
+  const x = at.left + at.width / 2;
+  const y = at.top + at.height / 2;
+  s.native.push(os, 2, { 2: x, 3: y, 8: 0 });
+  s.native.push(os, 3, { 2: x, 3: y, 4: 1, 8: 0 });
+  s.native.push(os, 4, { 2: x, 3: y, 4: 1, 8: 0 });
+}
+
+test("an app-modal dialog takes the app's other windows' presses and keys", async () => {
+  const s = standalone();
+  try {
+    let pressed = 0;
+    const button = new Button("Go").onClick(() => {
+      pressed++;
+    });
+    const field = new Input();
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 100, 100, {
+      width: 300,
+      height: 200,
+      body: new Box().flexCol().child(button).child(field),
+    });
+    clickOn(s, osA, button);
+    await s.settle(100);
+    expect(pressed).toBe(1);
+
+    const answered = alertDialog("Wait.", { title: "Modal" });
+    for (let i = 0; i < 6; i++) await s.settle(100);
+    const osModal = s.native.windows.find((each) => each.title === "Modal");
+    if (!osModal) throw new Error("no modal window");
+    // A press in Alpha while the modal is up reaches nothing in Alpha.
+    clickOn(s, osA, button);
+    await s.settle(100);
+    expect(pressed).toBe(1);
+    // Nor do keys typed while the OS holds Alpha key: Escape does not answer
+    // the modal from there, and text does not reach Alpha's field.
+    s.native.push(osA, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(osA, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(osA, 8, {}, "x");
+    for (let i = 0; i < 4; i++) await s.settle(100);
+    expect(osModal.disposed).toBe(false);
+    expect(field.getValue()).toBe("");
+    expect(a.lifecycle).toBe("mounted");
+
+    // Dismissed: Alpha takes presses again.
+    s.native.push(osModal, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(osModal, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    for (let i = 0; i < 8; i++) await s.settle(100);
+    await answered;
+    clickOn(s, osA, button);
+    await s.settle(100);
+    expect(pressed).toBe(2);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("keys follow the OS key window between a window and its tool window", async () => {
+  const s = standalone();
+  try {
+    const { win: owner, os: osOwner } = await placedAt(s, "Burst", 100, 100);
+    const float = await s.mount("Tools", { utility: true, toolWindow: true });
+    s.system.setOwner(float, owner, { tool: true });
+    await s.settle();
+    const osFloat = s.native.windows.find((each) => each.title === "Tools");
+    if (!osFloat) throw new Error("no float window");
+    const heard: string[] = [];
+    owner.onKey((key) => {
+      heard.push(`Burst ${key.key}`);
+    });
+    float.onKey((key) => {
+      heard.push(`Tools ${key.key}`);
+    });
+    /** Presses "a" (SDL keycode 97, scancode 4) in `os`. */
+    const typeA = (os: FakeOsWindow) => {
+      s.native.push(os, 6, { 6: 97, 7: 4, 8: 0, 9: 0, 13: 0, 14: 0 });
+      s.native.push(os, 7, { 6: 97, 7: 4, 8: 0, 9: 0, 13: 0, 14: 0 });
+    };
+    s.native.focus(osOwner);
+    await s.settle();
+    // Both are painted active: the float shares its owner's look.
+    expect(windowSystem(owner).frameState().active).toBe(true);
+    expect(windowSystem(float).frameState().active).toBe(true);
+
+    // The OS makes the float key (nothing else, as ⌘\` would): keys go there.
+    s.native.focus(osFloat);
+    await s.settle();
+    typeA(osFloat);
+    await s.settle();
+    expect(heard).toEqual(["Tools a"]);
+
+    // And back to the owner.
+    s.native.focus(osOwner);
+    await s.settle();
+    typeA(osOwner);
+    await s.settle();
+    expect(heard).toEqual(["Tools a", "Burst a"]);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("an app's own utility window (a compact frame) is a normal OS window", async () => {
   const s = standalone();
   try {

@@ -58,6 +58,14 @@ export interface NativeWindowPolicy {
   /** The window `win` belongs to (a dock panel's float its layout's
    *  window), or null. */
   ownerOf(win: Window): Window | null;
+  /** Whether `win` takes pointer input now: not while a modal of the app
+   *  (or a sheet of its, beyond its frame) has it (the desktop router's
+   *  admission). */
+  acceptsPointer(win: Window): boolean;
+  /** Whether `win` takes keys and text now (not while a modal has them). */
+  acceptsInput(win: Window): boolean;
+  /** Whether keys go to `win` (it is the window system's input lead). */
+  isInputLead(win: Window): boolean;
   /** The app's own quit (⌘Q, the Dock's Quit): the app runtime's quit, with
    *  its documents' close prompts, which may cancel it. Not a close of each
    *  window: a window that only hides when closed (a tray app's) would keep
@@ -85,6 +93,9 @@ export function desktopNativeWindowPolicy(
       restoreWindow(win);
     },
     ownerOf: (win: Window) => windows().ownerOf(win),
+    acceptsPointer: (win: Window) => windows().acceptsWindowPointer(win),
+    acceptsInput: (win: Window) => windows().acceptsWindowInput(win),
+    isInputLead: (win: Window) => windows().inputLead() === win,
     quit,
   });
 }
@@ -122,6 +133,9 @@ interface WindowRecord {
   /** The OS gave its keyboard to one of its popups (a menu opening): the
    *  focus gained when the popup gives it back is not news. */
   lentToPopup: boolean;
+  /** A press it took is still held (its moves and release are delivered
+   *  whatever modal opened meanwhile). */
+  pressing: boolean;
   disposed: boolean;
 }
 
@@ -622,6 +636,7 @@ export function createNativeWindowHost(
         modal: null,
         sheets: new Set(),
         lentToPopup: false,
+        pressing: false,
         disposed: false,
       };
       record = created;
@@ -645,11 +660,37 @@ export function createNativeWindowHost(
   }
 
   /** Carries what the OS did to a window to the window system. */
+  /** Whether the window system takes input event `kind` for the window now:
+   *  while a modal of the app is up, the app's other windows take no
+   *  presses, moves or wheel, keys or text (as the desktop router refuses
+   *  them). A release, a key's release and focus changes always pass, so a
+   *  press begun before the modal is not left captured. */
+  function admitted(record: WindowRecord, kind: number): boolean {
+    switch (kind) {
+      case 2:
+        return record.pressing || policy.acceptsPointer(record.win);
+      case 3:
+      case 5:
+        return policy.acceptsPointer(record.win);
+      case 6:
+      case 8:
+      case 9:
+        return policy.acceptsInput(record.win);
+      default:
+        return true;
+    }
+  }
+
   function osEvent(record: WindowRecord, event: NativeSkiaAppEvent) {
     const v = event.values;
     const kind = v[0];
     const { win } = record;
-    if (kind !== undefined && kind >= 2 && kind <= 9) inputWindow = record;
+    if (kind !== undefined && kind >= 2 && kind <= 9) {
+      if (!admitted(record, kind)) return;
+      inputWindow = record;
+      if (kind === 3) record.pressing = true;
+      else if (kind === 4) record.pressing = false;
+    }
     switch (kind) {
       case 1:
         policy.close(win);
@@ -665,7 +706,10 @@ export function createNativeWindowHost(
         focused = win;
         record.key = true;
         render.input(win, event);
-        if (!windowSystem(win).frameState().active) policy.activate(win);
+        // Keys follow the key window, also between windows painted active
+        // together (an owner and its tool windows).
+        if (!windowSystem(win).frameState().active || !policy.isInputLead(win))
+          policy.activate(win);
         return;
       case 10:
         // The keyboard went to one of its own popups (a menu opening): the
@@ -680,6 +724,7 @@ export function createNativeWindowHost(
           batch.focusLost = true;
         }
         record.key = false;
+        record.pressing = false;
         render.input(win, event);
         return;
       case 28: {

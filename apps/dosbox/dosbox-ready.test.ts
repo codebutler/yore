@@ -39,7 +39,9 @@ for (const phase of ["initialization", "file"] as const) {
     };
     const timers = new Set<number>();
     let nextTimer = 0;
-    const command = {
+    // Dos() answers a boot promise; main() resolves to the command interface.
+    const command = { on() {}, shell() {}, exit() {} };
+    const boot = {
       ready(callback: (fs: object, main: () => object) => unknown) {
         // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Exercise the vendor's non-Error failure identity without normalizing it.
         if (phase === "initialization") return Promise.reject(failure);
@@ -57,16 +59,13 @@ for (const phase of ["initialization", "file"] as const) {
         });
         return Promise.resolve({ fs: {}, main: () => command });
       },
-      on() {},
-      shell() {},
-      exit() {},
     };
     const loadModule = (url: string): Promise<unknown> => {
       if (url.endsWith("dosbox-worker-host.ts"))
         return Promise.resolve({
           installDosboxWorkerHost: () => ({
             canvas: () => ({}),
-            loadDos: () => Promise.resolve(() => command),
+            loadDos: () => Promise.resolve(() => boot),
           }),
         });
       if (url.endsWith("worker-frame-publisher.ts"))

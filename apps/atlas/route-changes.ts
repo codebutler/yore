@@ -37,6 +37,8 @@ export interface ChangeSide {
   runs: readonly RouteRun[];
 }
 
+export type ChangeTone = "new" | "gone" | "changed" | "different";
+
 export type ChangeKind = "missing" | "renamed" | "renumbered" | "reclassified" | "different";
 
 export interface ChangeRow {
@@ -47,6 +49,13 @@ export interface ChangeRow {
   detail: string;
   /** Where along the shown route it stands, metres (rows are in this order). */
   at: number;
+  /** Where it ends along the shown route, metres (≥ `at`). */
+  to: number;
+  /**
+   * How the ribbon and the map tint it: a road only the newer map has, one
+   * only the older map has, the same road changed, or a different way.
+   */
+  tone: ChangeTone;
   /** The stretch, lon/lat degrees, for the map's highlight. */
   path: [number, number][];
   /** Which route the stretch is on. */
@@ -301,6 +310,8 @@ export function compareRoutes(input: CompareInput): RouteChanges {
           title: missingTitle(shown.year, other.year),
           detail: `${here} · ${milesText(meters)}`,
           at,
+          to: base + st.to,
+          tone: shown.year > other.year ? "new" : "gone",
           path,
           on: "shown",
         });
@@ -315,6 +326,8 @@ export function compareRoutes(input: CompareInput): RouteChanges {
           title: "Reclassified",
           detail: `${here}: limited-access on the ${String(nowA1 ? newer : older)} map, not on the ${String(nowA1 ? older : newer)} map · ${milesText(meters)}`,
           at,
+          to: base + st.to,
+          tone: "changed",
           path,
           on: "shown",
         });
@@ -326,6 +339,8 @@ export function compareRoutes(input: CompareInput): RouteChanges {
         title: status.kind === "renamed" ? "Renamed" : "Renumbered",
         detail: `${from} → ${to}`,
         at,
+        to: base + st.to,
+        tone: "changed",
         path,
         on: "shown",
       });
@@ -341,15 +356,20 @@ export function compareRoutes(input: CompareInput): RouteChanges {
       if (st.status.kind !== "missing" || st.to - st.from < rules.gapMeters) continue;
       const path = slicePath(run.pts, st.from, st.to);
       const first = path[0];
+      const last = path[path.length - 1];
+      const along = (p: [number, number] | undefined) =>
+        p ? nearestAlong(shownSamples, [Math.round(p[0] * 1e6), Math.round(p[1] * 1e6)]) : 0;
+      const a = along(first);
+      const b = along(last);
       missingSpans.push({ on: "other", from: base + st.from, to: base + st.to });
       const meters = run.meters * ((st.to - st.from) / Math.max(1, atIndex(O.lengths, i)));
       rows.push({
         kind: "missing",
         title: missingTitle(other.year, shown.year),
         detail: `${roadName(run)} · ${milesText(meters)} (the ${String(other.year)} way)`,
-        at: first
-          ? nearestAlong(shownSamples, [Math.round(first[0] * 1e6), Math.round(first[1] * 1e6)])
-          : 0,
+        at: Math.min(a, b),
+        to: Math.max(a, b),
+        tone: other.year > shown.year ? "new" : "gone",
         path,
         on: "other",
       });
@@ -392,6 +412,8 @@ export function compareRoutes(input: CompareInput): RouteChanges {
       title: "Different way",
       detail: there ? `${way(shown.year, here)}; ${way(other.year, there)}` : way(shown.year, here),
       at: d.from,
+      to: d.to,
+      tone: "different",
       path: S.runs.flatMap((r, i) => {
         const s = atIndex(S.starts, i);
         const len = atIndex(S.lengths, i);
@@ -414,6 +436,7 @@ export function compareRoutes(input: CompareInput): RouteChanges {
       last.on === r.on
     ) {
       last.path = [...last.path, ...r.path];
+      last.to = Math.max(last.to, r.to);
       continue;
     }
     merged.push(r);

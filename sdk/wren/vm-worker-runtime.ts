@@ -33,7 +33,7 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
     started: number;
   };
   let activeBridge: BridgeTrace | null = null;
-  const runningBridges: BridgeTrace[] = [];
+  let requests = Promise.resolve();
   const pending = new Map<
     number,
     {
@@ -166,8 +166,12 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
       return;
     }
     const started = wallMs();
-    let bridge: BridgeTrace | null = null;
-    void (async () => {
+    // An interpret owns its drawing until it publishes the result. Starting
+    // the next interpret before the previous flush can end the next painter's
+    // frame while it is suspended in a host call. Replies and surface
+    // messages above must still run immediately to unblock the current job.
+    const run = async () => {
+      let bridge: BridgeTrace | null = null;
       try {
         let result = 0;
         if (data.type === "inspect") {
@@ -274,7 +278,6 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
           await surfaces.ready();
           if (traceBridge) {
             bridge = { calls: {}, posts: {}, waitMs: 0, started: wallMs() };
-            runningBridges.push(bridge);
             activeBridge = bridge;
           }
           result = await vm.interpret(data.source, {
@@ -300,12 +303,17 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
           ...(await committedSurfaces()),
         });
       } finally {
-        if (bridge) {
-          const index = runningBridges.indexOf(bridge);
-          if (index >= 0) runningBridges.splice(index, 1);
-          activeBridge = runningBridges.at(-1) ?? null;
-        }
+        activeBridge = null;
       }
-    })();
+    };
+    const settle = (error: unknown) => {
+      // A failed surface flush must settle the request (and release the queue).
+      scope.postMessage({ type: "result", id: data.id, error: errorMessage(error) });
+    };
+    // Only interprets draw, so only they wait their turn. Inspecting globals,
+    // replacing methods or seeding still answer while a program is parked in
+    // a host call, as Watches and Apply Code Changes need.
+    if (data.type === "interpret") requests = requests.then(run).catch(settle);
+    else void run().catch(settle);
   });
 }

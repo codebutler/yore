@@ -56,6 +56,8 @@ export interface DesktopHostPlatform {
   readonly isApple: boolean;
   /** Browser chrome can take window/tab keys before a page receives keydown. */
   readonly browserTab?: boolean;
+  /** A standalone OS presentation can delegate HTTP links to the system browser. */
+  readonly openHttp?: (url: string) => Promise<AppUrlIntentResult>;
   /** Web deployment opened by a portable link copied from this desktop. */
   readonly portableLinkBase: string;
   /** Uncaught faults the crash screen reports, and how it starts over. */
@@ -203,10 +205,12 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       },
       appContext: {
         assets: options.environment.services.assets,
-        openHttp: async (url: string): Promise<AppUrlIntentResult> => {
-          await runtime.openApp("surf", { url });
-          return Object.freeze({ disposition: "opened", target: "in-process-content" });
-        },
+        openHttp:
+          options.platform.openHttp ??
+          (async (url: string): Promise<AppUrlIntentResult> => {
+            await runtime.openApp("surf", { url });
+            return Object.freeze({ disposition: "opened", target: "in-process-content" });
+          }),
         onSuspend: options.onSuspend,
       },
       appWindows: {

@@ -25,6 +25,7 @@ verify-*.png
 
 # Standalone ScriptC build of Calc.
 /calc
+/glyphs
 
 # Local compiler recovery bundles, patches, and cached build outputs.
 /.desktop-compiler-recovery/

@@ -159,8 +159,7 @@ It runs the same on the DOM and Skia renderers.
 
 ## What it doesn't do yet
 
-The ribbon does not fade changed stretches; the Atlas design asked for that
-and it is left for later. Across a re-survey, recall at chain
+Across a re-survey, recall at chain
 level is about 93%, so some rows will still be the survey. The note says so
 rather than hiding it.
 
@@ -184,3 +183,36 @@ to read. Longer trips still compare totals and draw both routes.
   user would.
 - **Say what the data shows, not what it implies.** "Not on the 1992 map" is
   less exciting than "Not built yet", and it is true.
+
+## Addendum: the fades
+
+The one part of Time deferred from the first PR was the design's fades:
+changed stretches should fade in and out on the map and on the ribbon as
+you compare or Play through the years. A follow-up PR adds them.
+
+Each Changes row now carries where it ends along the route as well as
+where it starts, and a tone: green for a road only the newer map has, red
+for one only the older map has, the accent for a road that was renamed,
+renumbered or reclassified. The ribbon recolours its own band along those
+stretches. The first try drew a stripe beside the band, and on the very
+first screenshot the only green row was hidden under the I-691 shield
+riding the band. The band itself is the one place nothing sits on top of.
+A row on the other year's route is a tick on the miles side of the band,
+where that route left this one.
+
+![The strip ribbon with Compare on: the amber band recoloured in the accent
+where roads were renumbered, and green at mile 8 where I-91 is not on the
+1992 map.](assets/2026-11-22-atlas-finds-the-same-road/ribbon-fades.png)
+
+The fade itself runs in the ribbon's painter worker. The panel switches
+the canvas to animate for 800 ms whenever the answer changes. The worker
+eases the old rows out to zero, swaps in the new ones, and eases them in,
+350 ms each way, so a Play step never shows two years' rows at once. The
+map does the same in five redraws, each tinting the stretches over the
+route line at a higher opacity.
+
+Zoomed in on Middletown, the map also showed why the first row in that
+screenshot is suspect: the 1992 route runs dashed about 40 m beside the
+2020 one along Washington St. "Bernie O Rourke Road → Washington St" is
+probably the re-survey offset, the kind of row the note above the list
+warns about.
